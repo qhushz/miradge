@@ -225,9 +225,10 @@ export function Chat({
               </button>
             )}
           </div>
-          <div className="mt-2 text-center text-[11px] text-muted-foreground">
-            MIRADGE speaks with the voice that built empires. No apologies.
+          <div className="mt-2 text-center text-xs text-muted-foreground/60">
+            MIRADGE can make mistakes, so double-check it
           </div>
+
         </div>
       </div>
     </div>
