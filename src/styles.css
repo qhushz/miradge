@@ -38,29 +38,30 @@
 
 :root {
   --radius: 1rem;
-  /* MIRADGE palette */
-  --background: oklch(0.16 0.03 260);      /* #0A0E17 deep obsidian blue */
-  --foreground: oklch(0.98 0.005 250);     /* #F8FAFC crisp white */
-  --surface: oklch(0.22 0.035 260);        /* #111827 dark slate */
-  --card: oklch(0.22 0.035 260);
-  --card-foreground: oklch(0.98 0.005 250);
-  --popover: oklch(0.22 0.035 260);
-  --popover-foreground: oklch(0.98 0.005 250);
-  --primary: oklch(0.62 0.20 260);         /* #3B82F6 electric blue */
-  --primary-foreground: oklch(0.99 0.005 250);
-  --secondary: oklch(0.27 0.04 260);
-  --secondary-foreground: oklch(0.98 0.005 250);
-  --muted: oklch(0.27 0.04 260);
-  --muted-foreground: oklch(0.72 0.03 250); /* #94A3B8 slate gray */
-  --accent: oklch(0.27 0.04 260);
-  --accent-foreground: oklch(0.98 0.005 250);
+  /* MIRADGE palette — pure black, Gemini-clean */
+  --background: oklch(0 0 0);              /* #000000 pure black */
+  --foreground: oklch(0.97 0 0);           /* near white */
+  --surface: oklch(0.14 0 0);              /* #1a1a1a subtle surface */
+  --card: oklch(0.14 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --popover: oklch(0.14 0 0);
+  --popover-foreground: oklch(0.97 0 0);
+  --primary: oklch(0.97 0 0);              /* neutral white primary */
+  --primary-foreground: oklch(0.15 0 0);
+  --secondary: oklch(0.18 0 0);            /* #232323 */
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.18 0 0);
+  --muted-foreground: oklch(0.65 0 0);     /* neutral gray */
+  --accent: oklch(0.18 0 0);
+  --accent-foreground: oklch(0.97 0 0);
   --destructive: oklch(0.62 0.24 27);
-  --destructive-foreground: oklch(0.98 0.005 250);
-  --border: oklch(0.29 0.04 260);          /* #1E293B blue-tinted border */
-  --input: oklch(0.29 0.04 260);
-  --ring: oklch(0.72 0.19 255);            /* #60A5FA glow */
-  --glow: oklch(0.72 0.19 255);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.24 0 0);               /* subtle neutral border */
+  --input: oklch(0.24 0 0);
+  --ring: oklch(0.55 0 0);
+  --glow: oklch(0.55 0 0);
 }
+
 
 @layer base {
   * {
