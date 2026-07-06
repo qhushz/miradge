@@ -26,7 +26,7 @@ function renderInline(text: string): ReactNode[] {
 
 export function Markdown({ text }: { text: string }) {
   const lines = text.split("\n");
-  const blocks: React.ReactNode[] = [];
+  const blocks: ReactNode[] = [];
   let i = 0;
   let key = 0;
 
