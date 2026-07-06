@@ -94,11 +94,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       {
-        rel: "stylesheet",
-        href: appCss,
+        rel: "icon",
+        href: "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+        type: "image/jpeg",
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      {
+        rel: "apple-touch-icon",
+        href: "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+      },
     ],
   }),
   shellComponent: RootShell,
