@@ -1,0 +1,25 @@
+{
+  "name": "MIRADGE — The Voice That Built Empires",
+  "short_name": "MIRADGE",
+  "description": "Brutal AI counsel. Zero apologies. Empire-builder intelligence.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0E17",
+  "theme_color": "#0A0E17",
+  "icons": [
+    {
+      "src": "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
