@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, Flame } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import { Markdown } from "@/lib/miradge/markdown";
+import logoAsset from "@/assets/miradge-logo.asset.json";
 import {
   listMessages,
   renameThread,
@@ -18,9 +19,11 @@ const OPENERS = [
 
 export function Chat({
   threadId,
+  persistent,
   onThreadUpdated,
 }: {
   threadId: string;
+  persistent: boolean;
   onThreadUpdated: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -33,11 +36,15 @@ export function Chat({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    listMessages(threadId).then(setMessages).catch(console.error);
     setPending("");
     setInput("");
+    if (persistent) {
+      listMessages(threadId).then(setMessages).catch(console.error);
+    } else {
+      setMessages([]);
+    }
     textareaRef.current?.focus();
-  }, [threadId]);
+  }, [threadId, persistent]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
@@ -50,20 +57,25 @@ export function Chat({
     setStreaming(true);
     setPending("");
 
-    const userMsg = await saveMessage(threadId, "user", text);
+    let userMsg: Message;
+    if (persistent) {
+      userMsg = await saveMessage(threadId, "user", text);
+      if (messages.length === 0) {
+        const title = text.slice(0, 48) + (text.length > 48 ? "…" : "");
+        renameThread(threadId, title).then(onThreadUpdated).catch(() => {});
+      }
+    } else {
+      userMsg = {
+        id: crypto.randomUUID(),
+        thread_id: threadId,
+        role: "user",
+        content: text,
+        created_at: new Date().toISOString(),
+      };
+    }
     setMessages((prev) => [...prev, userMsg]);
 
-    // Auto-title thread from first user message
-    if (messages.length === 0) {
-      const title = text.slice(0, 48) + (text.length > 48 ? "…" : "");
-      renameThread(threadId, title).then(onThreadUpdated).catch(() => {});
-    }
-
-    const history = [...messages, userMsg].map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
-
+    const history = [...messages, userMsg].map((m) => ({ role: m.role, content: m.content }));
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
@@ -90,16 +102,27 @@ export function Chat({
       }
     } finally {
       if (acc) {
-        const assistantMsg = await saveMessage(threadId, "assistant", acc);
+        let assistantMsg: Message;
+        if (persistent) {
+          assistantMsg = await saveMessage(threadId, "assistant", acc);
+        } else {
+          assistantMsg = {
+            id: crypto.randomUUID(),
+            thread_id: threadId,
+            role: "assistant",
+            content: acc,
+            created_at: new Date().toISOString(),
+          };
+        }
         setMessages((prev) => [...prev, assistantMsg]);
       }
       setPending("");
       setStreaming(false);
       abortRef.current = null;
-      touchThread(threadId).then(onThreadUpdated).catch(() => {});
+      if (persistent) touchThread(threadId).then(onThreadUpdated).catch(() => {});
       textareaRef.current?.focus();
     }
-  }, [input, streaming, messages, threadId, onThreadUpdated]);
+  }, [input, streaming, messages, threadId, onThreadUpdated, persistent]);
 
   function stop() {
     abortRef.current?.abort();
@@ -115,38 +138,43 @@ export function Chat({
   const empty = messages.length === 0 && !pending;
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-full flex-col">
       <div ref={scrollerRef} className="miradge-scroll flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl px-6 pb-40 pt-16">
+        <div className="mx-auto max-w-3xl px-6 pb-44 pt-20">
           {empty ? (
-            <div className="flex flex-col items-center justify-center py-24 text-center">
-              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/15 miradge-glow">
-                <Flame className="h-8 w-8 text-primary" />
-              </div>
-              <h1 className="text-4xl font-bold tracking-tight text-foreground">
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              <img
+                src={logoAsset.url}
+                alt="MIRADGE"
+                className="mb-6 h-16 w-16 rounded-2xl object-cover ring-1 ring-border miradge-glow"
+              />
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
                 Speak. I'm listening.
               </h1>
-              <p className="mt-3 max-w-md text-sm text-muted-foreground">
-                {opener}
-              </p>
+              <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
+              {!persistent && (
+                <p className="mt-6 text-[11px] uppercase tracking-widest text-muted-foreground/70">
+                  Guest mode · history not saved
+                </p>
+              )}
             </div>
           ) : (
-            <div className="space-y-8">
+            <div className="space-y-10">
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[80%] rounded-3xl rounded-br-md bg-primary px-5 py-3 text-[15px] text-primary-foreground shadow-lg">
+                    <div className="max-w-[85%] rounded-3xl rounded-br-md bg-secondary/70 px-5 py-3 text-[15px] text-foreground">
                       {m.content}
                     </div>
                   </div>
                 ) : (
-                  <div key={m.id} className="text-[15px] leading-relaxed text-foreground">
+                  <div key={m.id} className="text-[15px] leading-[1.75] text-foreground">
                     <Markdown text={m.content} />
                   </div>
                 ),
               )}
               {streaming && (
-                <div className="text-[15px] leading-relaxed text-foreground">
+                <div className="text-[15px] leading-[1.75] text-foreground">
                   {pending ? (
                     <Markdown text={pending} />
                   ) : (
@@ -163,9 +191,9 @@ export function Chat({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/90 to-transparent pb-6 pt-16">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pb-6 pt-16">
         <div className="pointer-events-auto mx-auto max-w-3xl px-6">
-          <div className="flex items-end gap-2 rounded-3xl border border-border bg-[oklch(0.22_0.035_260_/_0.85)] p-2 pl-5 shadow-2xl backdrop-blur-md miradge-glow">
+          <div className="flex items-end gap-2 rounded-full border border-border bg-secondary/60 px-2 py-1.5 pl-5 shadow-xl backdrop-blur-md focus-within:border-primary/60">
             <textarea
               ref={textareaRef}
               value={input}
@@ -173,22 +201,22 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Speak to MIRADGE…"
               rows={1}
-              className="flex-1 resize-none bg-transparent py-2.5 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "200px" }}
             />
             {streaming ? (
               <button
                 onClick={stop}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/70"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90"
                 aria-label="Stop"
               >
-                <Square className="h-4 w-4 fill-current" />
+                <Square className="h-3.5 w-3.5 fill-current" />
               </button>
             ) : (
               <button
                 onClick={send}
                 disabled={!input.trim()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label="Send"
               >
                 <ArrowUp className="h-4 w-4" />

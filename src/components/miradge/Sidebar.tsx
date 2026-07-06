@@ -1,7 +1,21 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { createThread, deleteThread, listThreads, type Thread } from "@/lib/miradge/db";
-import { Plus, MessageSquare, Trash2, Flame, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import {
+  Plus,
+  MessageSquare,
+  Trash2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogIn,
+  LogOut,
+  Download,
+  Smartphone,
+} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/miradge/auth";
+import { useInstallPrompt } from "@/lib/miradge/pwa";
+import logoAsset from "@/assets/miradge-logo.asset.json";
 
 export function Sidebar({
   activeId,
@@ -11,14 +25,26 @@ export function Sidebar({
   refreshKey: number;
 }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [open, setOpen] = useState(true);
+  const [showInstall, setShowInstall] = useState(false);
+  const { canInstall, installed, install, isIOS } = useInstallPrompt();
 
   useEffect(() => {
+    if (!user) {
+      setThreads([]);
+      return;
+    }
     listThreads().then(setThreads).catch(console.error);
-  }, [refreshKey, activeId]);
+  }, [refreshKey, activeId, user]);
 
   async function onNew() {
+    if (!user) {
+      const anonId = `anon-${crypto.randomUUID()}`;
+      navigate({ to: "/$threadId", params: { threadId: anonId } });
+      return;
+    }
     const t = await createThread("New Chat");
     setThreads((prev) => [t, ...prev]);
     navigate({ to: "/$threadId", params: { threadId: t.id } });
@@ -36,89 +62,185 @@ export function Sidebar({
     }
   }
 
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/" });
+  }
+
+  async function onInstall() {
+    if (isIOS) {
+      setShowInstall(true);
+      return;
+    }
+    const r = await install();
+    if (r === "unavailable") setShowInstall(true);
+  }
+
   return (
-    <aside
-      className={`flex h-screen flex-col border-r border-border bg-[oklch(0.20_0.035_260)] transition-all duration-300 ${
-        open ? "w-72" : "w-16"
-      }`}
-    >
-      <div className="flex items-center justify-between px-4 py-4">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/15">
-            <Flame className="h-4 w-4 text-primary" />
-          </div>
-          {open && (
-            <div className="text-sm font-bold tracking-widest text-foreground">MIRADGE</div>
-          )}
-        </div>
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-          aria-label="Toggle sidebar"
-        >
-          {open ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-        </button>
-      </div>
-
-      <div className="px-3">
-        <button
-          onClick={onNew}
-          className="flex w-full items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
-        >
-          <Plus className="h-4 w-4" />
-          {open && <span>New conversation</span>}
-        </button>
-      </div>
-
-      {open && (
-        <div className="mt-6 flex-1 overflow-y-auto px-2 miradge-scroll">
-          <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            History
-          </div>
-          <div className="space-y-1">
-            {threads.map((t) => {
-              const active = t.id === activeId;
-              return (
-                <div
-                  key={t.id}
-                  className={`group flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
-                    active
-                      ? "bg-primary/15 text-foreground"
-                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                  }`}
-                >
-                  <Link
-                    to="/$threadId"
-                    params={{ threadId: t.id }}
-                    className="flex min-w-0 flex-1 items-center gap-2"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{t.title || "New Chat"}</span>
-                  </Link>
-                  <button
-                    onClick={(e) => onDelete(t.id, e)}
-                    className="opacity-0 transition group-hover:opacity-100"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                  </button>
-                </div>
-              );
-            })}
-            {threads.length === 0 && (
-              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                No conversations yet
+    <>
+      <aside
+        className={`flex h-screen shrink-0 flex-col border-r border-border bg-[oklch(0.19_0.03_260)] transition-all duration-300 ${
+          open ? "w-72" : "w-16"
+        }`}
+      >
+        <div className="flex items-center justify-between px-4 py-4">
+          <Link to="/" className="flex items-center gap-2 min-w-0">
+            <img
+              src={logoAsset.url}
+              alt="MIRADGE"
+              className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-border"
+            />
+            {open && (
+              <div className="truncate text-sm font-bold tracking-[0.2em] text-foreground">
+                MIRADGE
               </div>
             )}
+          </Link>
+          <button
+            onClick={() => setOpen((v) => !v)}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+            aria-label="Toggle sidebar"
+          >
+            {open ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+          </button>
+        </div>
+
+        <div className="px-3">
+          <button
+            onClick={onNew}
+            className="flex w-full items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
+          >
+            <Plus className="h-4 w-4" />
+            {open && <span>New conversation</span>}
+          </button>
+        </div>
+
+        {open && (
+          <div className="mt-6 flex-1 overflow-y-auto px-2 miradge-scroll">
+            <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {user ? "History" : "Guest mode"}
+            </div>
+            {!user && (
+              <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
+                Your history isn't being saved.{" "}
+                <Link to="/auth" className="text-primary hover:underline">
+                  Sign in
+                </Link>{" "}
+                to keep every conversation.
+              </div>
+            )}
+            <div className="space-y-1">
+              {threads.map((t) => {
+                const active = t.id === activeId;
+                return (
+                  <div
+                    key={t.id}
+                    className={`group flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                      active
+                        ? "bg-primary/15 text-foreground"
+                        : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                    }`}
+                  >
+                    <Link
+                      to="/$threadId"
+                      params={{ threadId: t.id }}
+                      className="flex min-w-0 flex-1 items-center gap-2"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                      <span className="truncate">{t.title || "New Chat"}</span>
+                    </Link>
+                    <button
+                      onClick={(e) => onDelete(t.id, e)}
+                      className="opacity-0 transition group-hover:opacity-100"
+                      aria-label="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                    </button>
+                  </div>
+                );
+              })}
+              {user && threads.length === 0 && (
+                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  No conversations yet
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {open && (
+          <div className="space-y-2 border-t border-border p-3">
+            {!installed && (
+              <button
+                onClick={onInstall}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download MIRADGE
+              </button>
+            )}
+            {user ? (
+              <div className="flex items-center gap-2 rounded-xl px-3 py-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/20 text-[11px] font-bold text-primary">
+                  {(user.email ?? "?").slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs text-foreground">{user.email}</div>
+                </div>
+                <button
+                  onClick={signOut}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <Link
+                to="/auth"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in / Sign up
+              </Link>
+            )}
+          </div>
+        )}
+      </aside>
+
+      {showInstall && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm"
+          onClick={() => setShowInstall(false)}
+        >
+          <div
+            className="max-w-sm rounded-3xl border border-border bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center gap-3">
+              <Smartphone className="h-5 w-5 text-primary" />
+              <h3 className="text-lg font-semibold">Install MIRADGE</h3>
+            </div>
+            {isIOS ? (
+              <p className="text-sm text-muted-foreground">
+                On iPhone: tap the <strong>Share</strong> icon in Safari, then choose{" "}
+                <strong>Add to Home Screen</strong>. MIRADGE will launch as a full-screen app.
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Open MIRADGE in Chrome or Edge on your phone. Tap the browser menu and choose{" "}
+                <strong>Install app</strong> or <strong>Add to Home Screen</strong>.
+              </p>
+            )}
+            <button
+              onClick={() => setShowInstall(false)}
+              className="mt-5 w-full rounded-full bg-primary py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              Got it
+            </button>
           </div>
         </div>
       )}
-
-      {open && (
-        <div className="border-t border-border px-4 py-3 text-[10px] uppercase tracking-widest text-muted-foreground">
-          Zero apology · Zero mercy
-        </div>
-      )}
-    </aside>
+    </>
   );
 }
