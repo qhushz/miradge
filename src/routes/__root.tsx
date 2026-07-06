@@ -96,6 +96,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "MIRADGE" },
+      { name: "twitter:title", content: "MIRADGE — The Voice That Built Empires" },
+      { name: "description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
+      { property: "og:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
+      { name: "twitter:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
