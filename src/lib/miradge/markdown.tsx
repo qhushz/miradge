@@ -1,10 +1,10 @@
 // Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings.
 // Zero dependencies — keeps the UI weightless.
 
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
-function renderInline(text: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
+function renderInline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
   const regex = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
   let last = 0;
   let m: RegExpExecArray | null;
