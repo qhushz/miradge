@@ -1,24 +1,33 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createThread, listThreads } from "@/lib/miradge/db";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  ssr: false,
+  component: Landing,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Landing() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const threads = await listThreads();
+        const target = threads[0] ?? (await createThread("New Chat"));
+        navigate({ to: "/$threadId", params: { threadId: target.id }, replace: true });
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+  }, [navigate]);
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="text-center">
+        <div className="text-4xl font-bold tracking-tight text-foreground">MIRADGE</div>
+        <div className="mt-2 text-sm text-muted-foreground">Igniting the fire…</div>
+      </div>
     </div>
   );
 }
