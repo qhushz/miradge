@@ -1,5 +1,4 @@
 import { supabase } from "@/integrations/supabase/client";
-import { getDeviceId } from "./device";
 
 export type Thread = {
   id: string;
@@ -16,22 +15,28 @@ export type Message = {
   created_at: string;
 };
 
+async function uid(): Promise<string> {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) throw new Error("not signed in");
+  return data.user.id;
+}
+
 export async function listThreads(): Promise<Thread[]> {
-  const device = getDeviceId();
+  const user_id = await uid();
   const { data, error } = await supabase
     .from("threads")
     .select("id, title, created_at, updated_at")
-    .eq("device_id", device)
+    .eq("user_id", user_id)
     .order("updated_at", { ascending: false });
   if (error) throw error;
   return (data ?? []) as Thread[];
 }
 
 export async function createThread(title = "New Chat"): Promise<Thread> {
-  const device = getDeviceId();
+  const user_id = await uid();
   const { data, error } = await supabase
     .from("threads")
-    .insert({ device_id: device, title })
+    .insert({ user_id, title })
     .select("id, title, created_at, updated_at")
     .single();
   if (error) throw error;
@@ -65,10 +70,10 @@ export async function saveMessage(
   role: Message["role"],
   content: string,
 ): Promise<Message> {
-  const device = getDeviceId();
+  const user_id = await uid();
   const { data, error } = await supabase
     .from("messages")
-    .insert({ thread_id: threadId, device_id: device, role, content })
+    .insert({ thread_id: threadId, user_id, role, content })
     .select("id, thread_id, role, content, created_at")
     .single();
   if (error) throw error;
