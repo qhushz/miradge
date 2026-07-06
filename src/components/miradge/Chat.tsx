@@ -149,8 +149,8 @@ export function Chat({
                 alt="MIRADGE"
                 className="mb-6 h-16 w-16 rounded-2xl object-cover ring-1 ring-border miradge-glow"
               />
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-                Speak. I'm listening.
+              <h1 className="text-3xl font-normal tracking-tight text-foreground">
+                Hello.
               </h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
@@ -159,6 +159,7 @@ export function Chat({
                 </p>
               )}
             </div>
+
           ) : (
             <div className="space-y-10">
               {messages.map((m) =>
