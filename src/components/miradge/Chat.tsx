@@ -11,11 +11,12 @@ import {
 } from "@/lib/miradge/db";
 
 const OPENERS = [
-  "What excuse will you kill today?",
-  "Name the empire. Then name the first move.",
-  "Tell me the blind spot you've been dodging.",
-  "What did you fail to execute yesterday?",
+  "What's on your mind?",
+  "Where do you want to start?",
+  "Tell me what you're working on.",
+  "What are you thinking about today?",
 ];
+
 
 export function Chat({
   threadId,
@@ -148,8 +149,8 @@ export function Chat({
                 alt="MIRADGE"
                 className="mb-6 h-16 w-16 rounded-2xl object-cover ring-1 ring-border miradge-glow"
               />
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-                Speak. I'm listening.
+              <h1 className="text-3xl font-normal tracking-tight text-foreground">
+                Hello.
               </h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
@@ -158,6 +159,7 @@ export function Chat({
                 </p>
               )}
             </div>
+
           ) : (
             <div className="space-y-10">
               {messages.map((m) =>
@@ -223,9 +225,10 @@ export function Chat({
               </button>
             )}
           </div>
-          <div className="mt-2 text-center text-[11px] text-muted-foreground">
-            MIRADGE speaks with the voice that built empires. No apologies.
+          <div className="mt-2 text-center text-xs text-muted-foreground/60">
+            MIRADGE can make mistakes, so double-check it
           </div>
+
         </div>
       </div>
     </div>
