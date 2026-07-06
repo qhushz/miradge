@@ -11,11 +11,12 @@ import {
 } from "@/lib/miradge/db";
 
 const OPENERS = [
-  "What excuse will you kill today?",
-  "Name the empire. Then name the first move.",
-  "Tell me the blind spot you've been dodging.",
-  "What did you fail to execute yesterday?",
+  "What's on your mind?",
+  "Where do you want to start?",
+  "Tell me what you're working on.",
+  "What are you thinking about today?",
 ];
+
 
 export function Chat({
   threadId,
