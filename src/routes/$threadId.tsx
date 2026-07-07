@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sidebar } from "@/components/miradge/Sidebar";
 import { Chat } from "@/components/miradge/Chat";
 import { useAuth } from "@/lib/miradge/auth";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export const Route = createFileRoute("/$threadId")({
   ssr: false,
@@ -12,18 +13,36 @@ export const Route = createFileRoute("/$threadId")({
 function ThreadPage() {
   const { threadId } = Route.useParams();
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const [refreshKey, setRefreshKey] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const persistent = !!user && !threadId.startsWith("anon-");
 
+  useEffect(() => {
+    setSidebarOpen(!isMobile);
+  }, [isMobile]);
+
+  // Close on route change (mobile)
+  useEffect(() => {
+    if (isMobile) setSidebarOpen(false);
+  }, [threadId, isMobile]);
+
   return (
-    <div className="relative flex h-screen w-full bg-background text-foreground">
-      <Sidebar activeId={threadId} refreshKey={refreshKey} />
+    <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
+      <Sidebar
+        activeId={threadId}
+        refreshKey={refreshKey}
+        open={sidebarOpen}
+        onOpenChange={setSidebarOpen}
+        isMobile={isMobile}
+      />
       <main className="relative flex-1 overflow-hidden">
         <Chat
           key={threadId}
           threadId={threadId}
           persistent={persistent}
           onThreadUpdated={() => setRefreshKey((n) => n + 1)}
+          onOpenSidebar={isMobile ? () => setSidebarOpen(true) : undefined}
         />
       </main>
     </div>
