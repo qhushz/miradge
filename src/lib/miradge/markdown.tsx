@@ -1,21 +1,46 @@
-// Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings.
-// Zero dependencies — keeps the UI weightless.
+// Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos.
 
 import { Fragment, type ReactNode } from "react";
 
+function isVideoUrl(url: string) {
+  return /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.includes("wavespeed") && url.includes("video");
+}
+
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const regex = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
+  const regex = /!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = regex.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
-    if (m[1]) nodes.push(<strong key={i++}>{m[1]}</strong>);
-    else if (m[2]) nodes.push(<code key={i++}>{m[2]}</code>);
-    else if (m[3]) nodes.push(
-      <a key={i++} href={m[4]} target="_blank" rel="noreferrer">
-        {m[3]}
+    if (m[2] !== undefined) {
+      const url = m[2];
+      if (isVideoUrl(url)) {
+        nodes.push(
+          <video
+            key={i++}
+            src={url}
+            controls
+            playsInline
+            className="my-2 max-w-full rounded-2xl border border-border"
+          />,
+        );
+      } else {
+        nodes.push(
+          <img
+            key={i++}
+            src={url}
+            alt={m[1] || ""}
+            className="my-2 max-w-full rounded-2xl border border-border"
+          />,
+        );
+      }
+    } else if (m[3]) nodes.push(<strong key={i++}>{m[3]}</strong>);
+    else if (m[4]) nodes.push(<code key={i++}>{m[4]}</code>);
+    else if (m[5]) nodes.push(
+      <a key={i++} href={m[6]} target="_blank" rel="noreferrer">
+        {m[5]}
       </a>,
     );
     last = regex.lastIndex;
@@ -33,7 +58,6 @@ export function Markdown({ text }: { text: string }) {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Code fence
     if (line.startsWith("```")) {
       const buf: string[] = [];
       i++;
@@ -50,7 +74,6 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // Blockquote (consecutive)
     if (line.startsWith(">")) {
       const buf: string[] = [];
       while (i < lines.length && lines[i].startsWith(">")) {
@@ -70,7 +93,6 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // Heading
     const h = /^(#{1,3})\s+(.*)/.exec(line);
     if (h) {
       const level = h[1].length;
@@ -82,7 +104,6 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // Bullet list
     if (/^[-*]\s+/.test(line)) {
       const buf: string[] = [];
       while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
@@ -99,7 +120,6 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // Numbered list
     if (/^\d+\.\s+/.test(line)) {
       const buf: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
@@ -116,13 +136,20 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
-    // Paragraph (collect until blank line)
     if (line.trim() === "") {
       i++;
       continue;
     }
     const buf: string[] = [];
-    while (i < lines.length && lines[i].trim() !== "" && !lines[i].startsWith(">") && !lines[i].startsWith("```") && !/^[-*]\s+/.test(lines[i]) && !/^\d+\.\s+/.test(lines[i]) && !/^#{1,3}\s+/.test(lines[i])) {
+    while (
+      i < lines.length &&
+      lines[i].trim() !== "" &&
+      !lines[i].startsWith(">") &&
+      !lines[i].startsWith("```") &&
+      !/^[-*]\s+/.test(lines[i]) &&
+      !/^\d+\.\s+/.test(lines[i]) &&
+      !/^#{1,3}\s+/.test(lines[i])
+    ) {
       buf.push(lines[i]);
       i++;
     }
