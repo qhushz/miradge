@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, Menu, ImageIcon, Video } from "lucide-react";
+import { ArrowUp, Square, Menu, ImageIcon, Video, Paperclip, X } from "lucide-react";
 import { Markdown } from "@/lib/miradge/markdown";
 import logoAsset from "@/assets/miradge-logo.asset.json";
 import {
@@ -23,7 +23,6 @@ const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
 
 function extractPrompt(text: string): string {
-  // strip leading command words to get to the real subject
   return text
     .replace(
       /^\s*(please\s+)?(generate|create|make|draw|render|paint|design|animate)\s+(an?\s+|the\s+|me\s+an?\s+|me\s+the\s+)?(image|picture|photo|pic|art|illustration|logo|poster|wallpaper|drawing|video|clip|animation|movie)\s+(of\s+|about\s+|showing\s+|for\s+|:|-)?\s*/i,
@@ -31,6 +30,39 @@ function extractPrompt(text: string): string {
     )
     .trim() || text;
 }
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressImage(file: File, maxDim = 1280, quality = 0.82): Promise<string> {
+  const dataUrl = await fileToDataUrl(file);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+type Attachment = { id: string; dataUrl: string; name: string };
 
 export function Chat({
   threadId,
@@ -45,6 +77,7 @@ export function Chat({
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -52,11 +85,13 @@ export function Chat({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setPending("");
     setInput("");
     setStatus(null);
+    setAttachments([]);
     if (persistent) {
       listMessages(threadId).then(setMessages).catch(console.error);
     } else {
@@ -69,12 +104,13 @@ export function Chat({
   }, [messages, pending]);
 
   const appendUser = useCallback(
-    async (text: string): Promise<Message> => {
+    async (text: string, imageMarkdown: string): Promise<Message> => {
+      const stored = imageMarkdown ? `${imageMarkdown}${text ? "\n\n" + text : ""}` : text;
       let userMsg: Message;
       if (persistent) {
-        userMsg = await saveMessage(threadId, "user", text);
+        userMsg = await saveMessage(threadId, "user", stored);
         if (messages.length === 0) {
-          const title = text.slice(0, 48) + (text.length > 48 ? "…" : "");
+          const title = (text || "Image").slice(0, 48) + ((text || "Image").length > 48 ? "…" : "");
           renameThread(threadId, title).then(onThreadUpdated).catch(() => {});
         }
       } else {
@@ -82,7 +118,7 @@ export function Chat({
           id: crypto.randomUUID(),
           thread_id: threadId,
           role: "user",
-          content: text,
+          content: stored,
           created_at: new Date().toISOString(),
         };
       }
@@ -123,7 +159,7 @@ export function Chat({
         signal: ctrl.signal,
       });
       if (!res.ok) {
-        await appendAssistant("The image generator failed. Try again in a moment.");
+        await appendAssistant("Traffic is high right now — please retry.");
         return;
       }
       const { url } = (await res.json()) as { url: string };
@@ -134,7 +170,7 @@ export function Chat({
 
   const generateVideo = useCallback(
     async (text: string, ctrl: AbortController) => {
-      setStatus("Generating video… this can take a couple of minutes.");
+      setStatus("Generating video…");
       const prompt = extractPrompt(text);
       const res = await fetch("/api/generate-video", {
         method: "POST",
@@ -143,8 +179,7 @@ export function Chat({
         signal: ctrl.signal,
       });
       if (!res.ok) {
-        const { error } = await res.json().catch(() => ({ error: "unknown" }));
-        await appendAssistant(`The video generator didn't come through: ${error ?? "failed"}.`);
+        await appendAssistant("Traffic is high right now — please retry.");
         return;
       }
       const { url } = (await res.json()) as { url: string };
@@ -154,8 +189,23 @@ export function Chat({
   );
 
   const streamText = useCallback(
-    async (text: string, userMsg: Message, ctrl: AbortController) => {
-      const history = [...messages, userMsg].map((m) => ({ role: m.role, content: m.content }));
+    async (
+      text: string,
+      userMsg: Message,
+      imageUrls: string[],
+      ctrl: AbortController,
+    ) => {
+      // Build history for API: past messages as plain text; current turn as multimodal if images.
+      const past = messages.map((m) => ({ role: m.role, content: m.content }));
+      const currentContent =
+        imageUrls.length > 0
+          ? [
+              { type: "text" as const, text: text || "What's in this image?" },
+              ...imageUrls.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+            ]
+          : text;
+      const history = [...past, { role: userMsg.role, content: currentContent }];
+
       let acc = "";
       try {
         const res = await fetch("/api/chat", {
@@ -175,7 +225,7 @@ export function Chat({
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          acc = acc || `The line went dead. Try again.`;
+          acc = acc || "Traffic is high right now — please retry.";
         }
       }
       if (acc) await appendAssistant(acc);
@@ -186,23 +236,26 @@ export function Chat({
 
   const send = useCallback(async () => {
     const text = input.trim();
-    if (!text || streaming) return;
+    if ((!text && attachments.length === 0) || streaming) return;
     setInput("");
+    const imgs = attachments;
+    setAttachments([]);
     setStreaming(true);
     setPending("");
     setStatus(null);
 
-    const userMsg = await appendUser(text);
+    const imageMarkdown = imgs.map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
+    const userMsg = await appendUser(text, imageMarkdown);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
     try {
-      if (VIDEO_INTENT.test(text)) {
+      if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
         await generateVideo(text, ctrl);
-      } else if (IMAGE_INTENT.test(text)) {
+      } else if (imgs.length === 0 && IMAGE_INTENT.test(text)) {
         await generateImage(text, ctrl);
       } else {
-        await streamText(text, userMsg, ctrl);
+        await streamText(text, userMsg, imgs.map((a) => a.dataUrl), ctrl);
       }
     } finally {
       setStreaming(false);
@@ -210,7 +263,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendUser, generateImage, generateVideo, input, streamText, streaming]);
+  }, [appendUser, attachments, generateImage, generateVideo, input, streamText, streaming]);
 
   function stop() {
     abortRef.current?.abort();
@@ -221,6 +274,17 @@ export function Chat({
       e.preventDefault();
       send();
     }
+  }
+
+  async function onFiles(files: FileList | null) {
+    if (!files) return;
+    const next: Attachment[] = [];
+    for (const file of Array.from(files).slice(0, 4)) {
+      if (!file.type.startsWith("image/")) continue;
+      const dataUrl = await compressImage(file);
+      next.push({ id: crypto.randomUUID(), dataUrl, name: file.name });
+    }
+    setAttachments((prev) => [...prev, ...next].slice(0, 4));
   }
 
   const empty = messages.length === 0 && !pending && !status;
@@ -249,10 +313,13 @@ export function Chat({
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground/70">
                 <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
-                  <ImageIcon className="h-3 w-3" /> try: “generate an image of a lion at dusk”
+                  <ImageIcon className="h-3 w-3" /> try: "generate an image of a lion at dusk"
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
-                  <Video className="h-3 w-3" /> try: “generate a video of waves on a beach”
+                  <Video className="h-3 w-3" /> try: "generate a video of waves on a beach"
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
+                  <Paperclip className="h-3 w-3" /> attach a photo to ask about it
                 </span>
               </div>
               {!persistent && (
@@ -267,7 +334,7 @@ export function Chat({
                 m.role === "user" ? (
                   <div key={m.id} className="flex justify-end">
                     <div className="max-w-[85%] rounded-3xl rounded-br-md bg-secondary/70 px-5 py-3 text-[15px] text-foreground">
-                      {m.content}
+                      <Markdown text={m.content} />
                     </div>
                   </div>
                 ) : (
@@ -299,13 +366,48 @@ export function Chat({
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pb-6 pt-16">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
-          <div className="flex items-end gap-2 rounded-full border border-border bg-secondary/60 px-2 py-1.5 pl-5 shadow-xl backdrop-blur-md focus-within:border-primary/60">
+          {attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {attachments.map((a) => (
+                <div key={a.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-border">
+                  <img src={a.dataUrl} alt={a.name} className="h-full w-full object-cover" />
+                  <button
+                    onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
+                    className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground"
+                    aria-label="Remove"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex items-end gap-2 rounded-3xl border border-border bg-secondary/60 px-2 py-1.5 pl-2 shadow-xl backdrop-blur-md focus-within:border-primary/60">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                onFiles(e.target.files);
+                if (fileInputRef.current) fileInputRef.current.value = "";
+              }}
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
+              aria-label="Attach image"
+              type="button"
+            >
+              <Paperclip className="h-4 w-4" />
+            </button>
             <textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKey}
-              placeholder="Speak to MIRADGE…"
+              placeholder="Ask MIRADGE…"
               rows={1}
               className="flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "200px" }}
@@ -321,7 +423,7 @@ export function Chat({
             ) : (
               <button
                 onClick={send}
-                disabled={!input.trim()}
+                disabled={!input.trim() && attachments.length === 0}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label="Send"
               >

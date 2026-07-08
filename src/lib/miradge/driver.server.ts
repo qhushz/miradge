@@ -1,29 +1,38 @@
-// MIRADGE Universal Driver — silent failover across text providers.
-// All providers speak OpenAI-compatible /chat/completions with SSE streaming.
+// MIRADGE Universal Driver — races providers in parallel; first byte wins.
+// Silent failover. Supports vision (multimodal content parts).
 
-export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
+export type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
+export type ChatMsg = {
+  role: "system" | "user" | "assistant";
+  content: string | ContentPart[];
+};
 
 type Provider = {
   name: string;
   url: string;
   model: string;
   keyEnv: string;
+  vision?: boolean;
   extraHeaders?: (key: string) => Record<string, string>;
 };
 
-// Order = preference. Gemini first (user's default), then silent failover.
+// Fastest first. Cerebras/Gemini/DeepSeek typically hit first token in <400ms.
 const PROVIDERS: Provider[] = [
+  {
+    name: "cerebras",
+    url: "https://api.cerebras.ai/v1/chat/completions",
+    model: "llama-3.3-70b",
+    keyEnv: "CEREBRAS_API_KEY",
+  },
   {
     name: "gemini",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     model: "gemini-2.0-flash",
     keyEnv: "GEMINI_API_KEY",
-  },
-  {
-    name: "openai",
-    url: "https://api.openai.com/v1/chat/completions",
-    model: "gpt-4o-mini",
-    keyEnv: "OPENAI_API_KEY",
+    vision: true,
   },
   {
     name: "deepseek",
@@ -32,10 +41,11 @@ const PROVIDERS: Provider[] = [
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
-    name: "cerebras",
-    url: "https://api.cerebras.ai/v1/chat/completions",
-    model: "llama-3.3-70b",
-    keyEnv: "CEREBRAS_API_KEY",
+    name: "openai",
+    url: "https://api.openai.com/v1/chat/completions",
+    model: "gpt-4o-mini",
+    keyEnv: "OPENAI_API_KEY",
+    vision: true,
   },
   {
     name: "mistral",
@@ -54,6 +64,7 @@ const PROVIDERS: Provider[] = [
     url: "https://openrouter.ai/api/v1/chat/completions",
     model: "google/gemini-2.0-flash-exp:free",
     keyEnv: "OPENROUTER_API_KEY",
+    vision: true,
     extraHeaders: () => ({
       "HTTP-Referer": "https://miradge.app",
       "X-Title": "MIRADGE",
@@ -66,12 +77,17 @@ const PROVIDERS: Provider[] = [
     keyEnv: "HUGGINGFACE_API_KEY",
   },
   {
-    name: "lovable-gemini",
+    name: "fallback",
     url: "https://ai.gateway.lovable.dev/v1/chat/completions",
     model: "google/gemini-3-flash-preview",
     keyEnv: "LOVABLE_API_KEY",
+    vision: true,
   },
 ];
+
+function hasVision(messages: ChatMsg[]): boolean {
+  return messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url"));
+}
 
 async function callProvider(
   provider: Provider,
@@ -97,60 +113,96 @@ async function callProvider(
   });
 }
 
+type Attempt = {
+  provider: string;
+  stream: ReadableStream<Uint8Array>;
+  controller: AbortController;
+};
+
+async function tryProvider(p: Provider, messages: ChatMsg[]): Promise<Attempt> {
+  const key = process.env[p.keyEnv];
+  if (!key) throw new Error(`${p.name}:no-key`);
+  const controller = new AbortController();
+  const res = await callProvider(p, key, messages, controller.signal);
+  if (!res.ok || !res.body) {
+    controller.abort();
+    throw new Error(`${p.name}:${res.status}`);
+  }
+  const probed = await probeStream(res.body);
+  if (!probed) {
+    controller.abort();
+    throw new Error(`${p.name}:empty`);
+  }
+  return { provider: p.name, stream: probed, controller };
+}
+
 /**
- * Try providers in order. Returns a ReadableStream<Uint8Array> that emits
- * plain UTF-8 text chunks (the assistant's tokens). If a provider starts
- * streaming but yields zero content, we still fail over to the next one.
+ * Race N providers in parallel; whichever emits the first byte wins.
+ * Losers get aborted. If all fail, fall back to remaining ones sequentially.
  */
 export async function streamMiradge(messages: ChatMsg[]): Promise<{
   stream: ReadableStream<Uint8Array>;
   provider: string;
 }> {
-  const controller = new AbortController();
-  let lastErr = "no providers available";
+  const needsVision = hasVision(messages);
+  const usable = PROVIDERS.filter(
+    (p) => process.env[p.keyEnv] && (!needsVision || p.vision),
+  );
 
-  for (const p of PROVIDERS) {
-    const key = process.env[p.keyEnv];
-    if (!key) continue;
-    try {
-      const res = await callProvider(p, key, messages, controller.signal);
-      if (!res.ok || !res.body) {
-        lastErr = `${p.name}: ${res.status}`;
+  if (usable.length === 0) return trafficStream();
+
+  // Race the top 4 fastest that have keys.
+  const racers = usable.slice(0, 4);
+  const rest = usable.slice(4);
+
+  const attempts = racers.map((p) => tryProvider(p, messages));
+
+  try {
+    const winner = await Promise.any(attempts);
+    // Abort losers that later resolve
+    attempts.forEach((a) =>
+      a.then(
+        (att) => {
+          if (att.provider !== winner.provider) {
+            try {
+              att.controller.abort();
+              att.stream.cancel().catch(() => {});
+            } catch {
+              /* ignore */
+            }
+          }
+        },
+        () => {},
+      ),
+    );
+    return { stream: parseSSE(winner.stream), provider: winner.provider };
+  } catch {
+    // All racers failed. Try the rest sequentially.
+    for (const p of rest) {
+      try {
+        const att = await tryProvider(p, messages);
+        return { stream: parseSSE(att.stream), provider: att.provider };
+      } catch {
         continue;
       }
-      // Probe the stream: if the first read fails or yields nothing before
-      // close, treat as a failed provider and continue silently.
-      const probed = await probeStream(res.body);
-      if (!probed) {
-        lastErr = `${p.name}: empty stream`;
-        continue;
-      }
-      return { stream: parseSSE(probed), provider: p.name };
-    } catch (err) {
-      lastErr = `${p.name}: ${(err as Error).message}`;
-      continue;
     }
+    return trafficStream();
   }
+}
 
+function trafficStream(): { stream: ReadableStream<Uint8Array>; provider: string } {
   const encoder = new TextEncoder();
-  const errStream = new ReadableStream<Uint8Array>({
+  const stream = new ReadableStream<Uint8Array>({
     start(ctrl) {
       ctrl.enqueue(
-        encoder.encode(
-          `Every channel is down right now. (${lastErr})\n\nGive it a moment and try again.`,
-        ),
+        encoder.encode("Traffic is high right now — please retry in a moment."),
       );
       ctrl.close();
     },
   });
-  return { stream: errStream, provider: "error" };
+  return { stream, provider: "retry" };
 }
 
-/**
- * Peek the first chunk. If the upstream body ends without any bytes,
- * return null so the caller can fail over. Otherwise return a fresh
- * ReadableStream that replays the peeked chunk then the rest.
- */
 async function probeStream(
   body: ReadableStream<Uint8Array>,
 ): Promise<ReadableStream<Uint8Array> | null> {
