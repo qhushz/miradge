@@ -19,13 +19,32 @@ type Provider = {
   extraHeaders?: (key: string) => Record<string, string>;
 };
 
-// Fastest first. Cerebras/Gemini/DeepSeek typically hit first token in <400ms.
+// Fastest first. Cerebras/Groq/Gemini typically hit first token in <400ms.
+// Multiple keys per platform = automatic rotation when one hits rate limit.
 const PROVIDERS: Provider[] = [
   {
     name: "cerebras",
     url: "https://api.cerebras.ai/v1/chat/completions",
     model: "llama-3.3-70b",
     keyEnv: "CEREBRAS_API_KEY",
+  },
+  {
+    name: "cerebras-2",
+    url: "https://api.cerebras.ai/v1/chat/completions",
+    model: "llama-3.3-70b",
+    keyEnv: "CEREBRAS_API_KEY_2",
+  },
+  {
+    name: "groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    model: "llama-3.3-70b-versatile",
+    keyEnv: "GROQ_API_KEY",
+  },
+  {
+    name: "groq-2",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    model: "llama-3.3-70b-versatile",
+    keyEnv: "GROQ_API_KEY_2",
   },
   {
     name: "gemini",
@@ -35,16 +54,36 @@ const PROVIDERS: Provider[] = [
     vision: true,
   },
   {
+    name: "gemini-2",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model: "gemini-2.0-flash",
+    keyEnv: "GEMINI_API_KEY_2",
+    vision: true,
+  },
+  {
     name: "deepseek",
     url: "https://api.deepseek.com/v1/chat/completions",
     model: "deepseek-chat",
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
+    name: "deepseek-2",
+    url: "https://api.deepseek.com/v1/chat/completions",
+    model: "deepseek-chat",
+    keyEnv: "DEEPSEEK_API_KEY_2",
+  },
+  {
     name: "openai",
     url: "https://api.openai.com/v1/chat/completions",
     model: "gpt-4o-mini",
     keyEnv: "OPENAI_API_KEY",
+    vision: true,
+  },
+  {
+    name: "openai-2",
+    url: "https://api.openai.com/v1/chat/completions",
+    model: "gpt-4o-mini",
+    keyEnv: "OPENAI_API_KEY_2",
     vision: true,
   },
   {
@@ -71,6 +110,17 @@ const PROVIDERS: Provider[] = [
     }),
   },
   {
+    name: "openrouter-2",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    model: "google/gemini-2.0-flash-exp:free",
+    keyEnv: "OPENROUTER_API_KEY_2",
+    vision: true,
+    extraHeaders: () => ({
+      "HTTP-Referer": "https://miradge.app",
+      "X-Title": "MIRADGE",
+    }),
+  },
+  {
     name: "huggingface",
     url: "https://router.huggingface.co/v1/chat/completions",
     model: "meta-llama/Llama-3.1-8B-Instruct:novita",
@@ -84,6 +134,7 @@ const PROVIDERS: Provider[] = [
     vision: true,
   },
 ];
+
 
 function hasVision(messages: ChatMsg[]): boolean {
   return messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_url"));
