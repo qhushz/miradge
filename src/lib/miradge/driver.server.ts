@@ -68,6 +68,13 @@ const PROVIDERS: Provider[] = [
     vision: true,
   },
   {
+    name: "gemini-3",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model: "gemini-2.0-flash",
+    keyEnv: "GEMINI_API_KEY_3",
+    vision: true,
+  },
+  {
     name: "deepseek",
     url: "https://api.deepseek.com/v1/chat/completions",
     model: "deepseek-chat",
@@ -79,6 +86,13 @@ const PROVIDERS: Provider[] = [
     model: "deepseek-chat",
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
+  {
+    name: "deepseek-3",
+    url: "https://api.deepseek.com/v1/chat/completions",
+    model: "deepseek-chat",
+    keyEnv: "DEEPSEEK_API_KEY_3",
+  },
+
   {
     name: "openai",
     url: "https://api.openai.com/v1/chat/completions",
