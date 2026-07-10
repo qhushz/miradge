@@ -108,6 +108,13 @@ const PROVIDERS: Provider[] = [
     vision: true,
   },
   {
+    name: "openai-3",
+    url: "https://api.openai.com/v1/chat/completions",
+    model: "gpt-4o-mini",
+    keyEnv: "OPENAI_API_KEY_3",
+    vision: true,
+  },
+  {
     name: "mistral",
     url: "https://api.mistral.ai/v1/chat/completions",
     model: "mistral-large-latest",
@@ -141,6 +148,18 @@ const PROVIDERS: Provider[] = [
       "X-Title": "MIRADGE",
     }),
   },
+  {
+    name: "openrouter-3",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    model: "google/gemini-2.0-flash-exp:free",
+    keyEnv: "OPENROUTER_API_KEY_3",
+    vision: true,
+    extraHeaders: () => ({
+      "HTTP-Referer": "https://miradge.app",
+      "X-Title": "MIRADGE",
+    }),
+  },
+
   {
     name: "huggingface",
     url: "https://router.huggingface.co/v1/chat/completions",
