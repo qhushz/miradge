@@ -107,18 +107,23 @@ export const Route = createFileRoute("/api/generate-image")({
 
         const attempts: Array<{ name: string; run: () => Promise<string | null> }> = [];
         const modelsKey = process.env.MODELSLAB_API_KEY;
+        const modelsKeyAlt = process.env.MODELSLAB_API_KEY_ALT;
         const pixKey = process.env.PIXAZO_API_KEY;
+        const pixKey2 = process.env.PIXAZO_API_KEY_2;
         const stabKey = process.env.STABILITY_API_KEY;
         const cfKey = process.env.CLOUDFLARE_API_KEY;
         const cfAcct = process.env.CLOUDFLARE_ACCOUNT_ID;
         const lovKey = process.env.LOVABLE_API_KEY;
 
         if (modelsKey) attempts.push({ name: "modelslab", run: () => modelslab(prompt, modelsKey) });
+        if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: () => modelslab(prompt, modelsKeyAlt) });
         if (pixKey) attempts.push({ name: "pixazo", run: () => pixazo(prompt, pixKey) });
+        if (pixKey2) attempts.push({ name: "pixazo-2", run: () => pixazo(prompt, pixKey2) });
         if (stabKey) attempts.push({ name: "stability", run: () => stability(prompt, stabKey) });
         if (cfKey && cfAcct)
           attempts.push({ name: "cloudflare", run: () => cloudflare(prompt, cfAcct, cfKey) });
         if (lovKey) attempts.push({ name: "gemini", run: () => lovableGemini(prompt, lovKey) });
+
 
         for (const a of attempts) {
           try {
