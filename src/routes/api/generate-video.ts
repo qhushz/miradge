@@ -173,6 +173,7 @@ export const Route = createFileRoute("/api/generate-video")({
         const attempts: Array<{ name: string; run: () => Promise<string | null> }> = [];
         const klingKey = process.env.KLING_API_KEY;
         const klingKey2 = process.env.KLING_API_KEY_2;
+        const klingKey3 = process.env.KLING_API_KEY_3;
         const hailKey = process.env.HAILUO_API_KEY;
         const hailKeyAlt = process.env.HAILUO_API_KEY_ALT;
         const wsKey = process.env.WAVESPEED_API_KEY;
@@ -181,6 +182,8 @@ export const Route = createFileRoute("/api/generate-video")({
 
         if (klingKey) attempts.push({ name: "kling", run: () => kling(prompt, klingKey) });
         if (klingKey2) attempts.push({ name: "kling-2", run: () => kling(prompt, klingKey2) });
+        if (klingKey3) attempts.push({ name: "kling-3", run: () => kling(prompt, klingKey3) });
+
         if (hailKey) attempts.push({ name: "hailuo", run: () => hailuo(prompt, hailKey) });
         if (hailKeyAlt) attempts.push({ name: "hailuo-2", run: () => hailuo(prompt, hailKeyAlt) });
         if (wsKey) attempts.push({ name: "wavespeed", run: () => wavespeed(prompt, wsKey) });

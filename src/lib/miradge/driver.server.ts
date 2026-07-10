@@ -35,6 +35,13 @@ const PROVIDERS: Provider[] = [
     keyEnv: "CEREBRAS_API_KEY_2",
   },
   {
+    name: "cerebras-3",
+    url: "https://api.cerebras.ai/v1/chat/completions",
+    model: "llama-3.3-70b",
+    keyEnv: "CEREBRAS_API_KEY_3",
+  },
+
+  {
     name: "groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
     model: "llama-3.3-70b-versatile",
@@ -61,6 +68,13 @@ const PROVIDERS: Provider[] = [
     vision: true,
   },
   {
+    name: "gemini-3",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model: "gemini-2.0-flash",
+    keyEnv: "GEMINI_API_KEY_3",
+    vision: true,
+  },
+  {
     name: "deepseek",
     url: "https://api.deepseek.com/v1/chat/completions",
     model: "deepseek-chat",
@@ -73,6 +87,13 @@ const PROVIDERS: Provider[] = [
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
   {
+    name: "deepseek-3",
+    url: "https://api.deepseek.com/v1/chat/completions",
+    model: "deepseek-chat",
+    keyEnv: "DEEPSEEK_API_KEY_3",
+  },
+
+  {
     name: "openai",
     url: "https://api.openai.com/v1/chat/completions",
     model: "gpt-4o-mini",
@@ -84,6 +105,13 @@ const PROVIDERS: Provider[] = [
     url: "https://api.openai.com/v1/chat/completions",
     model: "gpt-4o-mini",
     keyEnv: "OPENAI_API_KEY_2",
+    vision: true,
+  },
+  {
+    name: "openai-3",
+    url: "https://api.openai.com/v1/chat/completions",
+    model: "gpt-4o-mini",
+    keyEnv: "OPENAI_API_KEY_3",
     vision: true,
   },
   {
@@ -120,6 +148,18 @@ const PROVIDERS: Provider[] = [
       "X-Title": "MIRADGE",
     }),
   },
+  {
+    name: "openrouter-3",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    model: "google/gemini-2.0-flash-exp:free",
+    keyEnv: "OPENROUTER_API_KEY_3",
+    vision: true,
+    extraHeaders: () => ({
+      "HTTP-Referer": "https://miradge.app",
+      "X-Title": "MIRADGE",
+    }),
+  },
+
   {
     name: "huggingface",
     url: "https://router.huggingface.co/v1/chat/completions",

@@ -110,6 +110,7 @@ export const Route = createFileRoute("/api/generate-image")({
         const modelsKeyAlt = process.env.MODELSLAB_API_KEY_ALT;
         const pixKey = process.env.PIXAZO_API_KEY;
         const pixKey2 = process.env.PIXAZO_API_KEY_2;
+        const pixKey3 = process.env.PIXAZO_API_KEY_3;
         const stabKey = process.env.STABILITY_API_KEY;
         const cfKey = process.env.CLOUDFLARE_API_KEY;
         const cfAcct = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -119,6 +120,8 @@ export const Route = createFileRoute("/api/generate-image")({
         if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: () => modelslab(prompt, modelsKeyAlt) });
         if (pixKey) attempts.push({ name: "pixazo", run: () => pixazo(prompt, pixKey) });
         if (pixKey2) attempts.push({ name: "pixazo-2", run: () => pixazo(prompt, pixKey2) });
+        if (pixKey3) attempts.push({ name: "pixazo-3", run: () => pixazo(prompt, pixKey3) });
+
         if (stabKey) attempts.push({ name: "stability", run: () => stability(prompt, stabKey) });
         if (cfKey && cfAcct)
           attempts.push({ name: "cloudflare", run: () => cloudflare(prompt, cfAcct, cfKey) });
