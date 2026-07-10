@@ -35,6 +35,13 @@ const PROVIDERS: Provider[] = [
     keyEnv: "CEREBRAS_API_KEY_2",
   },
   {
+    name: "cerebras-3",
+    url: "https://api.cerebras.ai/v1/chat/completions",
+    model: "llama-3.3-70b",
+    keyEnv: "CEREBRAS_API_KEY_3",
+  },
+
+  {
     name: "groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
     model: "llama-3.3-70b-versatile",
