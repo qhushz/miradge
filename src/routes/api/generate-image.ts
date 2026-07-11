@@ -194,18 +194,44 @@ export const Route = createFileRoute("/api/generate-image")({
         const cfKey = process.env.CLOUDFLARE_API_KEY;
         const cfAcct = process.env.CLOUDFLARE_ACCOUNT_ID;
         const lovKey = process.env.LOVABLE_API_KEY;
+        const geminiKeys = [
+          process.env.GEMINI_API_KEY,
+          process.env.GEMINI_API_KEY_2,
+          process.env.GEMINI_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const openaiKeys = [
+          process.env.OPENAI_API_KEY,
+          process.env.OPENAI_API_KEY_2,
+          process.env.OPENAI_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const openrouterKeys = [
+          process.env.OPENROUTER_API_KEY,
+          process.env.OPENROUTER_API_KEY_2,
+          process.env.OPENROUTER_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const hfKey = process.env.HUGGINGFACE_API_KEY;
 
         if (modelsKey) attempts.push({ name: "modelslab", run: () => modelslab(prompt, modelsKey) });
         if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: () => modelslab(prompt, modelsKeyAlt) });
         if (pixKey) attempts.push({ name: "pixazo", run: () => pixazo(prompt, pixKey) });
         if (pixKey2) attempts.push({ name: "pixazo-2", run: () => pixazo(prompt, pixKey2) });
         if (pixKey3) attempts.push({ name: "pixazo-3", run: () => pixazo(prompt, pixKey3) });
-
         if (stabKey) attempts.push({ name: "stability", run: () => stability(prompt, stabKey) });
         if (cfKey && cfAcct)
           attempts.push({ name: "cloudflare", run: () => cloudflare(prompt, cfAcct, cfKey) });
-        if (lovKey) attempts.push({ name: "gemini", run: () => lovableGemini(prompt, lovKey) });
 
+        // Brain-model fallbacks — text APIs that can also render images
+        if (lovKey) attempts.push({ name: "gemini-gateway", run: () => lovableGemini(prompt, lovKey) });
+        geminiKeys.forEach((k, i) =>
+          attempts.push({ name: `gemini-direct${i ? `-${i + 1}` : ""}`, run: () => geminiDirect(prompt, k) }),
+        );
+        openaiKeys.forEach((k, i) =>
+          attempts.push({ name: `openai${i ? `-${i + 1}` : ""}`, run: () => openaiImage(prompt, k) }),
+        );
+        openrouterKeys.forEach((k, i) =>
+          attempts.push({ name: `openrouter${i ? `-${i + 1}` : ""}`, run: () => openrouterImage(prompt, k) }),
+        );
+        if (hfKey) attempts.push({ name: "hf-flux", run: () => hfFlux(prompt, hfKey) });
 
         for (const a of attempts) {
           try {
@@ -221,9 +247,10 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
         return new Response(
-          JSON.stringify({ error: "all image providers failed" }),
-          { status: 502, headers: { "Content-Type": "application/json" } },
+          JSON.stringify({ error: "Traffic is high right now — please retry." }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
         );
+
       },
     },
   },
