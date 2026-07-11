@@ -77,7 +77,7 @@ async function cloudflare(
   return bytesToDataUrl(await res.arrayBuffer(), "image/png");
 }
 
-// Lovable Gemini image — last-resort fallback
+// Lovable Gemini image — via gateway
 async function lovableGemini(prompt: string, key: string): Promise<string | null> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
@@ -91,6 +91,85 @@ async function lovableGemini(prompt: string, key: string): Promise<string | null
   if (!res.ok) return null;
   const json = await res.json().catch(() => null);
   const img = json?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+  return typeof img === "string" ? img : null;
+}
+
+// Direct Google Gemini image (native API) — brain-model fallback
+async function geminiDirect(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${key}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+      }),
+    },
+  );
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const parts = j?.candidates?.[0]?.content?.parts ?? [];
+  for (const p of parts) {
+    const data = p?.inlineData?.data ?? p?.inline_data?.data;
+    const mime = p?.inlineData?.mimeType ?? p?.inline_data?.mime_type ?? "image/png";
+    if (data) return `data:${mime};base64,${data}`;
+  }
+  return null;
+}
+
+// OpenAI gpt-image-1 — brain-model fallback
+async function openaiImage(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gpt-image-1", prompt, size: "1024x1024", n: 1 }),
+  });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const item = j?.data?.[0];
+  if (!item) return null;
+  if (typeof item.url === "string") return item.url;
+  if (typeof item.b64_json === "string") return `data:image/png;base64,${item.b64_json}`;
+  return null;
+}
+
+// HuggingFace FLUX schnell — brain-model fallback
+async function hfFlux(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch(
+    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ inputs: prompt }),
+    },
+  );
+  if (!res.ok) return null;
+  const ct = res.headers.get("content-type") ?? "";
+  if (!ct.startsWith("image/")) return null;
+  return bytesToDataUrl(await res.arrayBuffer(), ct || "image/png");
+}
+
+// OpenRouter image-capable model — brain-model fallback
+async function openrouterImage(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "google/gemini-2.5-flash-image-preview",
+      messages: [{ role: "user", content: prompt }],
+      modalities: ["image", "text"],
+    }),
+  });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const msg = j?.choices?.[0]?.message;
+  const img =
+    msg?.images?.[0]?.image_url?.url ??
+    msg?.images?.[0]?.url ??
+    (Array.isArray(msg?.content)
+      ? msg.content.find((c: any) => c?.image_url?.url)?.image_url?.url
+      : null);
   return typeof img === "string" ? img : null;
 }
 
@@ -115,18 +194,44 @@ export const Route = createFileRoute("/api/generate-image")({
         const cfKey = process.env.CLOUDFLARE_API_KEY;
         const cfAcct = process.env.CLOUDFLARE_ACCOUNT_ID;
         const lovKey = process.env.LOVABLE_API_KEY;
+        const geminiKeys = [
+          process.env.GEMINI_API_KEY,
+          process.env.GEMINI_API_KEY_2,
+          process.env.GEMINI_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const openaiKeys = [
+          process.env.OPENAI_API_KEY,
+          process.env.OPENAI_API_KEY_2,
+          process.env.OPENAI_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const openrouterKeys = [
+          process.env.OPENROUTER_API_KEY,
+          process.env.OPENROUTER_API_KEY_2,
+          process.env.OPENROUTER_API_KEY_3,
+        ].filter(Boolean) as string[];
+        const hfKey = process.env.HUGGINGFACE_API_KEY;
 
         if (modelsKey) attempts.push({ name: "modelslab", run: () => modelslab(prompt, modelsKey) });
         if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: () => modelslab(prompt, modelsKeyAlt) });
         if (pixKey) attempts.push({ name: "pixazo", run: () => pixazo(prompt, pixKey) });
         if (pixKey2) attempts.push({ name: "pixazo-2", run: () => pixazo(prompt, pixKey2) });
         if (pixKey3) attempts.push({ name: "pixazo-3", run: () => pixazo(prompt, pixKey3) });
-
         if (stabKey) attempts.push({ name: "stability", run: () => stability(prompt, stabKey) });
         if (cfKey && cfAcct)
           attempts.push({ name: "cloudflare", run: () => cloudflare(prompt, cfAcct, cfKey) });
-        if (lovKey) attempts.push({ name: "gemini", run: () => lovableGemini(prompt, lovKey) });
 
+        // Brain-model fallbacks — text APIs that can also render images
+        if (lovKey) attempts.push({ name: "gemini-gateway", run: () => lovableGemini(prompt, lovKey) });
+        geminiKeys.forEach((k, i) =>
+          attempts.push({ name: `gemini-direct${i ? `-${i + 1}` : ""}`, run: () => geminiDirect(prompt, k) }),
+        );
+        openaiKeys.forEach((k, i) =>
+          attempts.push({ name: `openai${i ? `-${i + 1}` : ""}`, run: () => openaiImage(prompt, k) }),
+        );
+        openrouterKeys.forEach((k, i) =>
+          attempts.push({ name: `openrouter${i ? `-${i + 1}` : ""}`, run: () => openrouterImage(prompt, k) }),
+        );
+        if (hfKey) attempts.push({ name: "hf-flux", run: () => hfFlux(prompt, hfKey) });
 
         for (const a of attempts) {
           try {
@@ -142,9 +247,10 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
         return new Response(
-          JSON.stringify({ error: "all image providers failed" }),
-          { status: 502, headers: { "Content-Type": "application/json" } },
+          JSON.stringify({ error: "Traffic is high right now — please retry." }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
         );
+
       },
     },
   },
