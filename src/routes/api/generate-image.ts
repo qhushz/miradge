@@ -77,7 +77,7 @@ async function cloudflare(
   return bytesToDataUrl(await res.arrayBuffer(), "image/png");
 }
 
-// Lovable Gemini image — last-resort fallback
+// Lovable Gemini image — via gateway
 async function lovableGemini(prompt: string, key: string): Promise<string | null> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
@@ -91,6 +91,85 @@ async function lovableGemini(prompt: string, key: string): Promise<string | null
   if (!res.ok) return null;
   const json = await res.json().catch(() => null);
   const img = json?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+  return typeof img === "string" ? img : null;
+}
+
+// Direct Google Gemini image (native API) — brain-model fallback
+async function geminiDirect(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${key}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+      }),
+    },
+  );
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const parts = j?.candidates?.[0]?.content?.parts ?? [];
+  for (const p of parts) {
+    const data = p?.inlineData?.data ?? p?.inline_data?.data;
+    const mime = p?.inlineData?.mimeType ?? p?.inline_data?.mime_type ?? "image/png";
+    if (data) return `data:${mime};base64,${data}`;
+  }
+  return null;
+}
+
+// OpenAI gpt-image-1 — brain-model fallback
+async function openaiImage(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gpt-image-1", prompt, size: "1024x1024", n: 1 }),
+  });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const item = j?.data?.[0];
+  if (!item) return null;
+  if (typeof item.url === "string") return item.url;
+  if (typeof item.b64_json === "string") return `data:image/png;base64,${item.b64_json}`;
+  return null;
+}
+
+// HuggingFace FLUX schnell — brain-model fallback
+async function hfFlux(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch(
+    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ inputs: prompt }),
+    },
+  );
+  if (!res.ok) return null;
+  const ct = res.headers.get("content-type") ?? "";
+  if (!ct.startsWith("image/")) return null;
+  return bytesToDataUrl(await res.arrayBuffer(), ct || "image/png");
+}
+
+// OpenRouter image-capable model — brain-model fallback
+async function openrouterImage(prompt: string, key: string): Promise<string | null> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "google/gemini-2.5-flash-image-preview",
+      messages: [{ role: "user", content: prompt }],
+      modalities: ["image", "text"],
+    }),
+  });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const msg = j?.choices?.[0]?.message;
+  const img =
+    msg?.images?.[0]?.image_url?.url ??
+    msg?.images?.[0]?.url ??
+    (Array.isArray(msg?.content)
+      ? msg.content.find((c: any) => c?.image_url?.url)?.image_url?.url
+      : null);
   return typeof img === "string" ? img : null;
 }
 
