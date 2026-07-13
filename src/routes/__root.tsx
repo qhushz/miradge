@@ -77,18 +77,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "MIRADGE — The Voice That Built Empires" },
+      { title: "Miradge" },
       {
         name: "description",
         content:
           "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders.",
       },
       { name: "author", content: "MIRADGE" },
-      { property: "og:title", content: "MIRADGE — The Voice That Built Empires" },
+      { property: "og:title", content: "Miradge" },
       {
         property: "og:description",
         content:
-          "Brutal AI counsel. Zero apologies. Universal failover across GPT, Gemini, DeepSeek, and OpenRouter — one voice, one weapon.",
+          "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -96,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "MIRADGE" },
-      { name: "twitter:title", content: "MIRADGE — The Voice That Built Empires" },
+      { name: "twitter:title", content: "Miradge" },
       { name: "description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
       { property: "og:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
       { name: "twitter:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
@@ -109,7 +109,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         rel: "icon",
         href: "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
-        type: "image/jpeg",
+        type: "image/x-icon",
       },
       {
         rel: "apple-touch-icon",
