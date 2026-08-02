@@ -1,9 +1,58 @@
-// Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos.
+// Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos, audio.
 
 import { Fragment, type ReactNode } from "react";
+import { Download } from "lucide-react";
 
 function isVideoUrl(url: string) {
-  return /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.includes("wavespeed") && url.includes("video");
+  return /\.(mp4|webm|mov)(\?|$)/i.test(url) || (url.includes("wavespeed") && url.includes("video"));
+}
+
+function isAudioUrl(url: string) {
+  return /^data:audio\//i.test(url) || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url);
+}
+
+async function downloadUrl(url: string, filename: string) {
+  try {
+    let href = url;
+    if (!url.startsWith("data:")) {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      href = URL.createObjectURL(blob);
+    }
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (href !== url) setTimeout(() => URL.revokeObjectURL(href), 4000);
+  } catch {
+    window.open(url, "_blank");
+  }
+}
+
+function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image" | "video" | "audio" }) {
+  const ext = kind === "image" ? "png" : kind === "video" ? "mp4" : "mp3";
+  const name = `miradge-${kind}-${Date.now()}.${ext}`;
+  return (
+    <span className="group relative my-2 inline-block max-w-full align-top">
+      {kind === "image" && (
+        <img src={url} alt={alt} className="max-w-full rounded-2xl border border-border" />
+      )}
+      {kind === "video" && (
+        <video src={url} controls playsInline className="max-w-full rounded-2xl border border-border" />
+      )}
+      {kind === "audio" && <audio src={url} controls className="w-full max-w-sm align-middle" />}
+      <button
+        type="button"
+        onClick={() => downloadUrl(url, name)}
+        aria-label="Download"
+        className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background/30 text-foreground/80 backdrop-blur-md transition hover:bg-background/70 hover:text-foreground"
+      >
+        <Download className="h-3.5 w-3.5" />
+      </button>
+    </span>
+  );
 }
 
 function renderInline(text: string): ReactNode[] {
@@ -16,26 +65,8 @@ function renderInline(text: string): ReactNode[] {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     if (m[2] !== undefined) {
       const url = m[2];
-      if (isVideoUrl(url)) {
-        nodes.push(
-          <video
-            key={i++}
-            src={url}
-            controls
-            playsInline
-            className="my-2 max-w-full rounded-2xl border border-border"
-          />,
-        );
-      } else {
-        nodes.push(
-          <img
-            key={i++}
-            src={url}
-            alt={m[1] || ""}
-            className="my-2 max-w-full rounded-2xl border border-border"
-          />,
-        );
-      }
+      const kind = isAudioUrl(url) ? "audio" : isVideoUrl(url) ? "video" : "image";
+      nodes.push(<MediaBlock key={i++} url={url} alt={m[1] || ""} kind={kind} />);
     } else if (m[3]) nodes.push(<strong key={i++}>{m[3]}</strong>);
     else if (m[4]) nodes.push(<code key={i++}>{m[4]}</code>);
     else if (m[5]) nodes.push(
@@ -48,6 +79,7 @@ function renderInline(text: string): ReactNode[] {
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
+
 
 export function Markdown({ text }: { text: string }) {
   const lines = text.split("\n");

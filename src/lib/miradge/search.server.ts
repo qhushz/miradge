@@ -1,0 +1,104 @@
+// Live web search for MIRADGE — keeps answers accurate on fresh / niche topics.
+
+const FRESH_HINTS =
+  /\b(latest|newest|recent|today|todays|tonight|yesterday|this (week|month|year)|current|currently|right now|news|update[sd]?|release[sd]?|launch(ed|ing)?|price|stock|score|won|winner|schedule|version|202[4-9]|203\d|who is|what happened|trending|live)\b/i;
+
+export function needsSearch(text: string): boolean {
+  if (!text || text.length < 3) return false;
+  return FRESH_HINTS.test(text);
+}
+
+function stripTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+type Hit = { title: string; snippet: string };
+
+async function duckduckgo(query: string, signal: AbortSignal): Promise<Hit[]> {
+  const res = await fetch(
+    `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
+    {
+      signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36",
+        Accept: "text/html",
+      },
+    },
+  );
+  if (!res.ok) throw new Error(`ddg:${res.status}`);
+  const html = await res.text();
+  const titles = [...html.matchAll(/class="result__a"[^>]*>([\s\S]*?)<\/a>/g)].map((m) =>
+    stripTags(m[1]),
+  );
+  const snippets = [...html.matchAll(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g)].map((m) =>
+    stripTags(m[1]),
+  );
+  const hits: Hit[] = [];
+  for (let i = 0; i < Math.min(6, Math.max(titles.length, snippets.length)); i++) {
+    const title = titles[i] ?? "";
+    const snippet = snippets[i] ?? "";
+    if (title || snippet) hits.push({ title, snippet });
+  }
+  return hits.filter((h) => h.snippet || h.title);
+}
+
+async function ddgInstant(query: string, signal: AbortSignal): Promise<Hit[]> {
+  const res = await fetch(
+    `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`,
+    { signal },
+  );
+  if (!res.ok) throw new Error(`ddg-api:${res.status}`);
+  const json = (await res.json()) as {
+    AbstractText?: string;
+    Heading?: string;
+    RelatedTopics?: { Text?: string }[];
+  };
+  const hits: Hit[] = [];
+  if (json.AbstractText) hits.push({ title: json.Heading ?? query, snippet: json.AbstractText });
+  for (const t of json.RelatedTopics ?? []) {
+    if (t.Text) hits.push({ title: "", snippet: t.Text });
+    if (hits.length >= 6) break;
+  }
+  return hits;
+}
+
+/** Returns a compact context block, or null when nothing useful was found. */
+export async function webContext(query: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+  try {
+    let hits: Hit[] = [];
+    try {
+      hits = await duckduckgo(query, ctrl.signal);
+    } catch {
+      hits = [];
+    }
+    if (hits.length === 0) {
+      try {
+        hits = await ddgInstant(query, ctrl.signal);
+      } catch {
+        hits = [];
+      }
+    }
+    if (hits.length === 0) return null;
+    const lines = hits
+      .slice(0, 6)
+      .map((h, i) => `${i + 1}. ${h.title ? h.title + " — " : ""}${h.snippet}`.slice(0, 400));
+    return `WEB CONTEXT (live search results, fetched ${new Date().toUTCString()}). Use these for anything recent; they beat your training data:\n${lines.join(
+      "\n",
+    )}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
