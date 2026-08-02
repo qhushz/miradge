@@ -319,7 +319,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendUser, attachments, generateImage, generateVideo, input, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, streamText, streaming]);
 
   function stop() {
     abortRef.current?.abort();
