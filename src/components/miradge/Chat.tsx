@@ -21,6 +21,30 @@ const IMAGE_INTENT =
   /^\s*(generate|create|make|draw|render|paint|design)\s+.*\b(image|picture|photo|pic|art|illustration|logo|poster|wallpaper|drawing)\b/i;
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
+const TTS_INTENT =
+  /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
+
+const VOICES = [
+  { id: "aria", label: "Aria · warm female" },
+  { id: "sarah", label: "Sarah · soft female" },
+  { id: "lily", label: "Lily · bright female" },
+  { id: "roger", label: "Roger · deep male" },
+  { id: "george", label: "George · calm male" },
+  { id: "charlie", label: "Charlie · playful male" },
+];
+
+function extractSpeechText(text: string): string {
+  const quoted = /["“']([^"”']{2,})["”']/.exec(text);
+  if (quoted) return quoted[1].trim();
+  return (
+    text
+      .replace(
+        /^.*?(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|say\s+this\s+(out\s+)?loud|speak\s+this|voice\s*over|make\s+(a\s+)?voice\s+(over|note|of))\s*(of|for|this|that|:|-)?\s*/i,
+        "",
+      )
+      .trim() || text
+  );
+}
 
 function extractPrompt(text: string): string {
   return text
@@ -81,6 +105,7 @@ export function Chat({
   const [streaming, setStreaming] = useState(false);
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -92,6 +117,7 @@ export function Chat({
     setInput("");
     setStatus(null);
     setAttachments([]);
+    setVoicePrompt(null);
     if (persistent) {
       listMessages(threadId).then(setMessages).catch(console.error);
     } else {
@@ -188,6 +214,33 @@ export function Chat({
     [appendAssistant],
   );
 
+  const speak = useCallback(
+    async (text: string, voice: string) => {
+      setVoicePrompt(null);
+      setStreaming(true);
+      setStatus("Generating voice…");
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { audio?: string };
+        if (!res.ok || !data.audio) {
+          await appendAssistant("Traffic is high right now — please retry.");
+          return;
+        }
+        await appendAssistant(`![voice](${data.audio})`);
+      } catch {
+        await appendAssistant("Traffic is high right now — please retry.");
+      } finally {
+        setStreaming(false);
+        setStatus(null);
+      }
+    },
+    [appendAssistant],
+  );
+
   const streamText = useCallback(
     async (
       text: string,
@@ -250,7 +303,10 @@ export function Chat({
     abortRef.current = ctrl;
 
     try {
-      if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
+      if (imgs.length === 0 && TTS_INTENT.test(text)) {
+        setVoicePrompt(extractSpeechText(text));
+        await appendAssistant("Pick a voice and I'll say it 🎙️");
+      } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
         await generateVideo(text, ctrl);
       } else if (imgs.length === 0 && IMAGE_INTENT.test(text)) {
         await generateImage(text, ctrl);
@@ -342,6 +398,20 @@ export function Chat({
                     <Markdown text={m.content} />
                   </div>
                 ),
+              )}
+              {voicePrompt && !streaming && (
+                <div className="flex flex-wrap gap-2">
+                  {VOICES.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => speak(voicePrompt, v.id)}
+                      className="rounded-full border border-border bg-secondary/50 px-3 py-1.5 text-xs text-foreground transition hover:bg-secondary"
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
               )}
               {streaming && (
                 <div className="text-[15px] leading-[1.75] text-foreground">
