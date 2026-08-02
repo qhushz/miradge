@@ -1,0 +1,129 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+type Body = { text?: string; voice?: string };
+
+// Voice catalogue exposed to the UI. Each entry maps to a provider-specific id.
+const VOICES: Record<string, { eleven: string; minimax: string; openai: string }> = {
+  aria: { eleven: "9BWtsMINqrJLrRacOk9x", minimax: "English_graceful_lady", openai: "shimmer" },
+  roger: { eleven: "CwhRBWXzGAHq8TQ4Fs17", minimax: "English_ManWithDeepVoice", openai: "onyx" },
+  sarah: { eleven: "EXAVITQu4vr4xnSDxMaL", minimax: "English_Soft-spokenGirl", openai: "nova" },
+  george: { eleven: "JBFqnCBsd6RMkjVDRZzb", minimax: "English_Wiselector", openai: "echo" },
+  charlie: { eleven: "IKne3meq5aSn9XLyUdCD", minimax: "English_PlayfulMan", openai: "fable" },
+  lily: { eleven: "pFZP5JQG7iQjIQuC4Bku", minimax: "English_SweetGirl", openai: "alloy" },
+};
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function hexToBase64(hex: string): string {
+  const clean = hex.trim();
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+  }
+  return toBase64(bytes.buffer);
+}
+
+async function elevenlabs(text: string, voiceId: string): Promise<string | null> {
+  const key = process.env["ELEVENLABS_API_KEY"];
+  if (!key) return null;
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+    {
+      method: "POST",
+      headers: { "xi-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_multilingual_v2",
+        voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.4, use_speaker_boost: true },
+      }),
+    },
+  );
+  if (!res.ok) return null;
+  return `data:audio/mpeg;base64,${toBase64(await res.arrayBuffer())}`;
+}
+
+async function minimax(text: string, voiceId: string): Promise<string | null> {
+  const key = process.env["MINIMAX_API_KEY"];
+  const group = process.env["MINIMAX_GROUP_ID"];
+  if (!key) return null;
+  const url = group
+    ? `https://api.minimax.io/v1/t2a_v2?GroupId=${group}`
+    : "https://api.minimax.io/v1/t2a_v2";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "speech-02-turbo",
+      text,
+      stream: false,
+      voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
+      audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3", channel: 1 },
+    }),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { data?: { audio?: string } };
+  const hex = json?.data?.audio;
+  if (!hex) return null;
+  return `data:audio/mpeg;base64,${hexToBase64(hex)}`;
+}
+
+async function lovableTts(text: string, voice: string): Promise<string | null> {
+  const key = process.env["LOVABLE_API_KEY"];
+  if (!key) return null;
+  const res = await fetch("https://ai.gateway.lovable.dev/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "openai/gpt-4o-mini-tts",
+      input: text,
+      voice,
+      response_format: "mp3",
+    }),
+  });
+  if (!res.ok) return null;
+  return `data:audio/mpeg;base64,${toBase64(await res.arrayBuffer())}`;
+}
+
+export const Route = createFileRoute("/api/tts")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const { text, voice } = (await request.json()) as Body;
+        if (!text || !text.trim()) {
+          return new Response("text required", { status: 400 });
+        }
+        const picked = VOICES[voice ?? "aria"] ?? VOICES.aria;
+        const clipped = text.slice(0, 2500);
+
+        for (const attempt of [
+          () => elevenlabs(clipped, picked.eleven),
+          () => minimax(clipped, picked.minimax),
+          () => lovableTts(clipped, picked.openai),
+        ]) {
+          try {
+            const audio = await attempt();
+            if (audio) {
+              return new Response(JSON.stringify({ audio }), {
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+          } catch {
+            continue;
+          }
+        }
+        return new Response(
+          JSON.stringify({ error: "Traffic is high right now — please retry." }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    },
+  },
+});
