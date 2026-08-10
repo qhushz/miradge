@@ -49,6 +49,54 @@ export type Database = {
           },
         ]
       }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          terms_accepted_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id: string
+          terms_accepted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          terms_accepted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      subscriptions: {
+        Row: {
+          current_period_end: string | null
+          plan: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          current_period_end?: string | null
+          plan?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          current_period_end?: string | null
+          plan?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       threads: {
         Row: {
           created_at: string
@@ -73,12 +121,51 @@ export type Database = {
         }
         Relationships: []
       }
+      usage_counters: {
+        Row: {
+          locked_until: string | null
+          minute_count: number
+          minute_start: string | null
+          subject: string
+          updated_at: string
+          window_count: number
+        }
+        Insert: {
+          locked_until?: string | null
+          minute_count?: number
+          minute_start?: string | null
+          subject: string
+          updated_at?: string
+          window_count?: number
+        }
+        Update: {
+          locked_until?: string | null
+          minute_count?: number
+          minute_start?: string | null
+          subject?: string
+          updated_at?: string
+          window_count?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      consume_quota: {
+        Args: {
+          _free_limit?: number
+          _lock_seconds?: number
+          _per_minute?: number
+          _subject: string
+        }
+        Returns: Json
+      }
+      peek_quota: {
+        Args: { _free_limit?: number; _subject: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
