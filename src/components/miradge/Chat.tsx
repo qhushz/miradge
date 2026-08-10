@@ -350,12 +350,13 @@ export function Chat({
       {onOpenSidebar && (
         <button
           onClick={onOpenSidebar}
-          className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/70 text-muted-foreground backdrop-blur transition hover:text-foreground md:hidden"
+          className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/70 text-muted-foreground backdrop-blur transition hover:text-foreground"
           aria-label="Open menu"
         >
           <Menu className="h-4 w-4" />
         </button>
       )}
+
       <div ref={scrollerRef} className="miradge-scroll flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
