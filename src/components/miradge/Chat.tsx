@@ -387,6 +387,72 @@ export function Chat({
     setAttachments((prev) => [...prev, ...next].slice(0, 4));
   }
 
+  const copyMsg = useCallback(async (m: Message) => {
+    await navigator.clipboard.writeText(m.content);
+    setCopiedId(m.id);
+    setTimeout(() => setCopiedId(null), 1500);
+  }, []);
+
+  const editMsg = useCallback(
+    async (m: Message) => {
+      const idx = messages.findIndex((x) => x.id === m.id);
+      if (idx < 0) return;
+      setMessages(messages.slice(0, idx));
+      setInput(m.content.replace(/!\[[^\]]*\]\([^)]*\)\n*/g, "").trim());
+      if (persistent) deleteMessagesFrom(threadId, m.created_at).catch(() => {});
+      textareaRef.current?.focus();
+    },
+    [messages, persistent, threadId],
+  );
+
+  const regenerate = useCallback(
+    async (m: Message) => {
+      const idx = messages.findIndex((x) => x.id === m.id);
+      if (idx < 1 || streaming) return;
+      const base = messages.slice(0, idx);
+      setMessages(base);
+      if (persistent) deleteMessagesFrom(threadId, m.created_at).catch(() => {});
+      setStreaming(true);
+      setQuotaNotice(null);
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      let acc = "";
+      try {
+        const res = await apiFetch("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            messages: base.map((x) => ({ role: x.role, content: x.content })),
+          }),
+          signal: ctrl.signal,
+        });
+        const blocked = await readQuotaError(res);
+        if (blocked) {
+          setQuotaNotice(blocked.message);
+          return;
+        }
+        if (!res.body) throw new Error("no stream");
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          acc += decoder.decode(value, { stream: true });
+          setPending(acc);
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          acc = acc || "Traffic is high right now — please retry.";
+        }
+      } finally {
+        setPending("");
+        if (acc) await appendAssistant(acc);
+        setStreaming(false);
+        abortRef.current = null;
+      }
+    },
+    [appendAssistant, messages, persistent, streaming, threadId],
+  );
+
   const empty = messages.length === 0 && !pending && !status;
 
   return (
@@ -433,14 +499,38 @@ export function Chat({
             <div className="space-y-10">
               {messages.map((m) =>
                 m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end">
+                  <div key={m.id} className="group flex flex-col items-end">
                     <div className="max-w-[85%] rounded-3xl rounded-br-md bg-secondary/70 px-5 py-3 text-[15px] text-foreground">
                       <Markdown text={m.content} />
                     </div>
+                    <div className="mt-1 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                      <ActionBtn label="Copy" onClick={() => copyMsg(m)}>
+                        {copiedId === m.id ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </ActionBtn>
+                      <ActionBtn label="Edit" onClick={() => editMsg(m)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </ActionBtn>
+                    </div>
                   </div>
                 ) : (
-                  <div key={m.id} className="text-[15px] leading-[1.75] text-foreground">
+                  <div key={m.id} className="group text-[15px] leading-[1.75] text-foreground">
                     <Markdown text={m.content} />
+                    <div className="mt-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                      <ActionBtn label="Copy" onClick={() => copyMsg(m)}>
+                        {copiedId === m.id ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </ActionBtn>
+                      <ActionBtn label="Regenerate" onClick={() => regenerate(m)}>
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      </ActionBtn>
+                    </div>
                   </div>
                 ),
               )}
@@ -497,6 +587,17 @@ export function Chat({
               ))}
             </div>
           )}
+          {quotaNotice && (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">
+              <span>{quotaNotice}</span>
+              <Link
+                to="/pricing"
+                className="rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground"
+              >
+                Go unlimited · $2/mo
+              </Link>
+            </div>
+          )}
           <div className="flex items-end gap-2 rounded-3xl border border-border bg-secondary/60 px-2 py-1.5 pl-2 shadow-xl backdrop-blur-md focus-within:border-primary/60">
             <input
               ref={fileInputRef}
@@ -548,9 +649,39 @@ export function Chat({
           </div>
           <div className="mt-2 text-center text-xs text-muted-foreground/60">
             MIRADGE can make mistakes, so double-check it
+            {usage && !usage.unlimited && !usage.lockedUntil && (
+              <>
+                {" · "}
+                <span>
+                  {usage.used}/{usage.limit} free
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function ActionBtn({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+    >
+      {children}
+    </button>
   );
 }
