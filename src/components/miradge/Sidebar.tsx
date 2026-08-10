@@ -179,6 +179,19 @@ export function Sidebar({
         </div>
 
         <div className="space-y-2 border-t border-border p-3">
+          <div className="flex items-center justify-center gap-3 pb-1 text-[10px] text-muted-foreground/70">
+            <Link to="/pricing" className="hover:text-foreground">
+              Pricing
+            </Link>
+            <span>·</span>
+            <Link to="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
+            <span>·</span>
+            <Link to="/privacy" className="hover:text-foreground">
+              Privacy
+            </Link>
+          </div>
           {!installed && (
             <button
               onClick={onInstall}

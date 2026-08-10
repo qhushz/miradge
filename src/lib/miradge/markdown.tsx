@@ -2,6 +2,8 @@
 
 import { Fragment, type ReactNode } from "react";
 import { Download } from "lucide-react";
+import { CodeBlock } from "@/components/miradge/CodeBlock";
+
 
 function isVideoUrl(url: string) {
   return /\.(mp4|webm|mov)(\?|$)/i.test(url) || (url.includes("wavespeed") && url.includes("video"));
@@ -91,6 +93,7 @@ export function Markdown({ text }: { text: string }) {
     const line = lines[i];
 
     if (line.startsWith("```")) {
+      const lang = line.slice(3).trim();
       const buf: string[] = [];
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) {
@@ -98,13 +101,10 @@ export function Markdown({ text }: { text: string }) {
         i++;
       }
       i++;
-      blocks.push(
-        <pre key={key++}>
-          <code>{buf.join("\n")}</code>
-        </pre>,
-      );
+      blocks.push(<CodeBlock key={key++} code={buf.join("\n")} lang={lang} />);
       continue;
     }
+
 
     if (line.startsWith(">")) {
       const buf: string[] = [];

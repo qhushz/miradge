@@ -76,7 +76,7 @@ async function ddgInstant(query: string, signal: AbortSignal): Promise<Hit[]> {
 /** Returns a compact context block, or null when nothing useful was found. */
 export async function webContext(query: string): Promise<string | null> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 4500);
+  const timer = setTimeout(() => ctrl.abort(), 2800);
   try {
     let hits: Hit[] = [];
     try {

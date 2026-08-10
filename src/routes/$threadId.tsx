@@ -42,7 +42,7 @@ function ThreadPage() {
           threadId={threadId}
           persistent={persistent}
           onThreadUpdated={() => setRefreshKey((n) => n + 1)}
-          onOpenSidebar={isMobile ? () => setSidebarOpen(true) : undefined}
+          onOpenSidebar={sidebarOpen ? undefined : () => setSidebarOpen(true)}
         />
       </main>
     </div>

@@ -210,41 +210,94 @@ type Attempt = {
   controller: AbortController;
 };
 
+// ---- Latency scoreboard -------------------------------------------------
+// Remembers how fast each provider answered so the next request starts with
+// whatever is currently quickest. Failing keys get cooled off automatically.
+type Score = { avgMs: number; cooldownUntil: number; fails: number };
+const scoreboard = new Map<string, Score>();
+const FIRST_TOKEN_TIMEOUT_MS = 6000;
+const COOLDOWN_MS = 3 * 60 * 1000;
+
+function score(name: string): Score {
+  let s = scoreboard.get(name);
+  if (!s) {
+    s = { avgMs: 1200, cooldownUntil: 0, fails: 0 };
+    scoreboard.set(name, s);
+  }
+  return s;
+}
+
+function recordWin(name: string, ms: number) {
+  const s = score(name);
+  s.avgMs = s.avgMs * 0.7 + ms * 0.3;
+  s.fails = 0;
+  s.cooldownUntil = 0;
+}
+
+function recordFail(name: string) {
+  const s = score(name);
+  s.fails += 1;
+  s.avgMs = Math.min(15000, s.avgMs * 1.5 + 500);
+  if (s.fails >= 2) s.cooldownUntil = Date.now() + COOLDOWN_MS;
+}
+
+function rank(providers: Provider[]): Provider[] {
+  const now = Date.now();
+  return [...providers].sort((a, b) => {
+    const sa = score(a.name);
+    const sb = score(b.name);
+    const ca = sa.cooldownUntil > now ? 1 : 0;
+    const cb = sb.cooldownUntil > now ? 1 : 0;
+    if (ca !== cb) return ca - cb;
+    return sa.avgMs - sb.avgMs;
+  });
+}
+
 async function tryProvider(p: Provider, messages: ChatMsg[]): Promise<Attempt> {
   const key = process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
   const controller = new AbortController();
-  const res = await callProvider(p, key, messages, controller.signal);
-  if (!res.ok || !res.body) {
-    controller.abort();
-    throw new Error(`${p.name}:${res.status}`);
+  const started = Date.now();
+  const timer = setTimeout(() => controller.abort(), FIRST_TOKEN_TIMEOUT_MS);
+  try {
+    const res = await callProvider(p, key, messages, controller.signal);
+    if (!res.ok || !res.body) {
+      controller.abort();
+      throw new Error(`${p.name}:${res.status}`);
+    }
+    const probed = await probeStream(res.body);
+    if (!probed) {
+      controller.abort();
+      throw new Error(`${p.name}:empty`);
+    }
+    recordWin(p.name, Date.now() - started);
+    return { provider: p.name, stream: probed, controller };
+  } catch (err) {
+    recordFail(p.name);
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  const probed = await probeStream(res.body);
-  if (!probed) {
-    controller.abort();
-    throw new Error(`${p.name}:empty`);
-  }
-  return { provider: p.name, stream: probed, controller };
 }
 
 /**
- * Race N providers in parallel; whichever emits the first byte wins.
- * Losers get aborted. If all fail, fall back to remaining ones sequentially.
+ * Race the currently-fastest providers in parallel; first byte wins.
+ * Losers get aborted. If all fail, cascade the rest sequentially.
  */
 export async function streamMiradge(messages: ChatMsg[]): Promise<{
   stream: ReadableStream<Uint8Array>;
   provider: string;
 }> {
   const needsVision = hasVision(messages);
-  const usable = PROVIDERS.filter(
-    (p) => process.env[p.keyEnv] && (!needsVision || p.vision),
+  const usable = rank(
+    PROVIDERS.filter((p) => process.env[p.keyEnv] && (!needsVision || p.vision)),
   );
 
   if (usable.length === 0) return trafficStream();
 
-  // Race the top 4 fastest that have keys.
-  const racers = usable.slice(0, 4);
-  const rest = usable.slice(4);
+  // Race only the top few so we don't burn every key on every message.
+  const racers = usable.slice(0, 3);
+  const rest = usable.slice(3);
 
   const attempts = racers.map((p) => tryProvider(p, messages));
 
@@ -280,6 +333,7 @@ export async function streamMiradge(messages: ChatMsg[]): Promise<{
     return trafficStream();
   }
 }
+
 
 function trafficStream(): { stream: ReadableStream<Uint8Array>; provider: string } {
   const encoder = new TextEncoder();
