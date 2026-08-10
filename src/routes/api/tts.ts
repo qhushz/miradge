@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 
 type Body = { text?: string; voice?: string };
 
@@ -96,6 +97,9 @@ export const Route = createFileRoute("/api/tts")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+
         const { text, voice } = (await request.json()) as Body;
         if (!text || !text.trim()) {
           return new Response("text required", { status: 400 });

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 
 type Body = { prompt?: string };
 
@@ -163,6 +164,9 @@ export const Route = createFileRoute("/api/generate-video")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+
         const { prompt } = (await request.json()) as Body;
         if (!prompt || !prompt.trim()) {
           return new Response(JSON.stringify({ error: "prompt required" }), {
