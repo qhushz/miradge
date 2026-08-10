@@ -17,6 +17,7 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,6 +26,7 @@ function AuthPage() {
     setLoading(true);
     try {
       if (mode === "signup") {
+        if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
         const { error } = await supabase.auth.signUp({
           email,
           password,
@@ -110,11 +112,32 @@ function AuthPage() {
               placeholder="Password"
               className="w-full rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
+            {mode === "signup" && (
+              <label className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={accepted}
+                  onChange={(e) => setAccepted(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[oklch(0.62_0.19_255)]"
+                />
+                <span>
+                  I agree to the{" "}
+                  <Link to="/terms" className="text-primary hover:underline">
+                    Terms &amp; Conditions
+                  </Link>{" "}
+                  and{" "}
+                  <Link to="/privacy" className="text-primary hover:underline">
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+            )}
             {error && <div className="text-xs text-destructive">{error}</div>}
             {info && <div className="text-xs text-primary">{info}</div>}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (mode === "signup" && !accepted)}
               className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? "…" : mode === "signin" ? "Sign in" : "Create account"}
