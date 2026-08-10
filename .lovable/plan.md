@@ -1,33 +1,56 @@
-# API Key Health Check
+# MIRADGE — Stability, Limits, Subscription & Legal
 
-You currently have **41 secrets** stored (40 yours + 1 Lovable-managed gateway key).
+## 1. Speed, accuracy and traffic stability
 
-## What's stored right now
+- Keep the multi-provider racer, but add a small in-memory **latency scoreboard**: every successful reply records how fast that provider answered, and the next request starts with the currently fastest keys instead of a fixed order. Slow or failing keys get cooled off for a few minutes automatically.
+- Trim the parallel race so we don't burn every key on every message (race the top 2–3, cascade the rest only on failure). This lowers cost and reduces the chance of hitting limits.
+- Shorter first-token timeout so a stalled provider is dropped fast instead of making the user wait.
+- Any total failure still shows only: "Traffic is high right now — please retry."
+- Web-search injection stays, but it only fires when the question actually needs fresh info, and it gets a hard time budget so it can never slow a normal reply.
 
-| Category | Keys |
-| --- | --- |
-| Text brains | Cerebras x3, Gemini x3, DeepSeek x3, OpenAI x3, OpenRouter x3, Groq x2, Mistral, Cohere, HuggingFace, Lovable gateway |
-| Image | ModelsLab x2, Pixazo x3, Stability, Cloudflare (key + account id) |
-| Video | Kling x3, Hailuo x2, PixVerse, Vidu, WaveSpeed |
-| Voice | ElevenLabs, MiniMax (key + group id), Smallest.ai |
+## 2. Sidebar toggle on laptop (bug fix)
 
-Storing a key does not prove it works — only a live call does. Nothing has been tested yet, so I can't tell you which are dead until we actually ping each provider.
+Confirmed issue: the open-sidebar button is rendered only on mobile, so once the sidebar is collapsed on desktop there is no way to bring it back. Fix: always render a small toggle button in the top-left of the chat area whenever the sidebar is closed — on desktop and mobile.
 
-## Plan: a real key-health scanner
+## 3. Message actions (ChatGPT / Grok style)
 
-1. Add a protected diagnostics endpoint that, for every key above, fires one tiny, cheapest-possible live request to that provider (1-token chat completion, a models list, or a balance/account endpoint where the provider offers one).
-2. Classify each key from the real HTTP response:
-   - **live** — 200 OK
-   - **dead** — 401/403 (invalid or revoked)
-   - **rate-limited / out of credit** — 429 or 402
-   - **unreachable** — timeout or network error
-3. Run all checks in parallel with a short timeout so the full scan finishes in a few seconds.
-4. Report back in chat: a per-key table of status, plus a summary of how many are live vs dead, and which providers are down to zero working keys.
-5. Optionally keep the endpoint as a hidden `/health` page so you can re-scan anytime a key expires.
+A hover action row under every message:
+- Assistant: Copy, Regenerate, Read aloud, Good/Bad feedback
+- User: Copy, Edit (edit resends from that point and drops the replies after it)
+
+## 4. Landing page
+
+A real landing page at `/` — logo, tagline, what MIRADGE does (chat, images, video, voice, code), pricing, Sign in / Start chatting buttons, footer links to Privacy and Terms, plus proper page title and description. Signed-in users still jump straight to their last chat.
+
+## 5. Rate limits & free tier
+
+- **20 messages per minute** hard rate limit per user/device.
+- **Free tier: 20 messages, then locked for 2 hours.** A clear counter ("12 of 20 left today") plus an upgrade card when locked.
+- **$2/month subscription = unlimited messages.**
+- Counting happens on the server so it can't be bypassed from the browser.
+
+## 6. Subscription & payments
+
+You picked Lovable's built-in payments (no provider account or API keys needed — cards and wallets, no PayPal button). Flow:
+1. Enable the built-in payments integration.
+2. Create the $2/month plan.
+3. New `/pricing` page: Free vs Pro comparison, Subscribe button, checkout, and a "manage subscription" state for existing subscribers.
+4. Subscription status is stored in the backend and unlocks unlimited messages instantly after payment.
+
+## 7. Code runner in chat
+
+- I'll request your **onlinecompiler.io API key** as the first build step (secure form).
+- Code blocks in chat get a **Run** button; output appears under the block.
+- HTML/CSS/JavaScript runs live in a sandboxed preview inside the chat, so JS canvas/animation demos render right there.
+
+## 8. Privacy Policy & Terms
+
+- `/privacy` and `/terms` pages with your exact text (dated August 10, 2026), linked from the landing page footer and the sidebar.
+- Signup requires ticking "I agree to the Terms and Privacy Policy" — the account can't be created without it, and the agreement timestamp is recorded.
 
 ## Technical notes
 
-- New file `src/routes/api/public/key-health.ts` (TanStack server route), guarded by a secret query token so it isn't publicly scannable.
-- Read every key inside the handler via `process.env[...]`; never return key values, only names + status.
-- Image/video providers get their cheapest metadata or account endpoint rather than an actual generation, so the scan costs nothing.
-- Providers with no free status endpoint (ModelsLab, Pixazo, Vidu) get a minimal request whose auth error vs. validation error distinguishes a dead key from a live one.
+- New tables: `profiles` (agreement acceptance), `usage_counters` (message counts, lock-until timestamps), `subscriptions` (plan status). All with RLS scoped to the user; server-side enforcement in the chat/image/video/tts routes.
+- Guests are limited by a device identifier; signing in migrates them to their account record.
+- Rate limiting and quota checks live in a shared server helper used by every AI route, so no endpoint can be used to bypass the cap.
+- Provider scoreboard lives in the server driver module; no schema needed.
