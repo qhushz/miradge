@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Square, Menu, ImageIcon, Video, Paperclip, X } from "lucide-react";
+import {
+  ArrowUp,
+  Square,
+  Menu,
+  ImageIcon,
+  Video,
+  Paperclip,
+  X,
+  Copy,
+  Check,
+  Pencil,
+  RefreshCw,
+} from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
 import logoAsset from "@/assets/miradge-logo.asset.json";
+import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
 import {
+  deleteMessagesFrom,
   listMessages,
   renameThread,
   saveMessage,
@@ -106,6 +121,9 @@ export function Chat({
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
+  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [usage, setUsage] = useState<QuotaInfo | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -124,6 +142,14 @@ export function Chat({
       setMessages([]);
     }
   }, [threadId, persistent]);
+
+  const refreshUsage = useCallback(() => {
+    fetchUsage().then(setUsage);
+  }, []);
+
+  useEffect(() => {
+    refreshUsage();
+  }, [refreshUsage, messages.length]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
@@ -178,12 +204,16 @@ export function Chat({
     async (text: string, ctrl: AbortController) => {
       setStatus("Generating image…");
       const prompt = extractPrompt(text);
-      const res = await fetch("/api/generate-image", {
+      const res = await apiFetch("/api/generate-image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),
         signal: ctrl.signal,
       });
+      const blocked = await readQuotaError(res);
+      if (blocked) {
+        setQuotaNotice(blocked.message);
+        return;
+      }
       if (!res.ok) {
         await appendAssistant("Traffic is high right now — please retry.");
         return;
@@ -198,12 +228,16 @@ export function Chat({
     async (text: string, ctrl: AbortController) => {
       setStatus("Generating video…");
       const prompt = extractPrompt(text);
-      const res = await fetch("/api/generate-video", {
+      const res = await apiFetch("/api/generate-video", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),
         signal: ctrl.signal,
       });
+      const blocked = await readQuotaError(res);
+      if (blocked) {
+        setQuotaNotice(blocked.message);
+        return;
+      }
       if (!res.ok) {
         await appendAssistant("Traffic is high right now — please retry.");
         return;
@@ -220,11 +254,15 @@ export function Chat({
       setStreaming(true);
       setStatus("Generating voice…");
       try {
-        const res = await fetch("/api/tts", {
+        const res = await apiFetch("/api/tts", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, voice }),
         });
+        const blocked = await readQuotaError(res);
+        if (blocked) {
+          setQuotaNotice(blocked.message);
+          return;
+        }
         const data = (await res.json().catch(() => ({}))) as { audio?: string };
         if (!res.ok || !data.audio) {
           await appendAssistant("Traffic is high right now — please retry.");
@@ -261,12 +299,17 @@ export function Chat({
 
       let acc = "";
       try {
-        const res = await fetch("/api/chat", {
+        const res = await apiFetch("/api/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messages: history }),
           signal: ctrl.signal,
         });
+        const blocked = await readQuotaError(res);
+        if (blocked) {
+          setQuotaNotice(blocked.message);
+          setPending("");
+          return;
+        }
         if (!res.body) throw new Error("no stream");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -296,6 +339,7 @@ export function Chat({
     setStreaming(true);
     setPending("");
     setStatus(null);
+    setQuotaNotice(null);
 
     const imageMarkdown = imgs.map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
     const userMsg = await appendUser(text, imageMarkdown);
