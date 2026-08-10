@@ -79,3 +79,12 @@ export async function saveMessage(
   if (error) throw error;
   return data as Message;
 }
+
+export async function deleteMessage(id: string) {
+  await supabase.from("messages").delete().eq("id", id);
+}
+
+/** Deletes the given message and everything created after it in the thread. */
+export async function deleteMessagesFrom(threadId: string, createdAt: string) {
+  await supabase.from("messages").delete().eq("thread_id", threadId).gte("created_at", createdAt);
+}
