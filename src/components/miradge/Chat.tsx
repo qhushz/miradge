@@ -503,7 +503,7 @@ export function Chat({
                     <div className="max-w-[85%] rounded-3xl rounded-br-md bg-secondary/70 px-5 py-3 text-[15px] text-foreground">
                       <Markdown text={m.content} />
                     </div>
-                    <div className="mt-1 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                    <div className="mt-1 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                       <ActionBtn label="Copy" onClick={() => copyMsg(m)}>
                         {copiedId === m.id ? (
                           <Check className="h-3.5 w-3.5" />
@@ -519,7 +519,7 @@ export function Chat({
                 ) : (
                   <div key={m.id} className="group text-[15px] leading-[1.75] text-foreground">
                     <Markdown text={m.content} />
-                    <div className="mt-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
+                    <div className="mt-2 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                       <ActionBtn label="Copy" onClick={() => copyMsg(m)}>
                         {copiedId === m.id ? (
                           <Check className="h-3.5 w-3.5" />
