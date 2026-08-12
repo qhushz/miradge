@@ -162,10 +162,10 @@ export function Sidebar({
                   </Link>
                   <button
                     onClick={(e) => onDelete(t.id, e)}
-                    className="opacity-0 transition group-hover:opacity-100"
-                    aria-label="Delete"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-100 transition hover:bg-secondary hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                    aria-label={`Delete ${t.title || "conversation"}`}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               );
