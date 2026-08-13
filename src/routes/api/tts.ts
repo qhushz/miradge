@@ -1,7 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import {
+  LIMITS,
+  badRequest,
+  optionalString,
+  readJson,
+  requireString,
+} from "@/lib/miradge/validate.server";
 
-type Body = { text?: string; voice?: string };
+type Body = { text?: unknown; voice?: unknown };
+
 
 // Voice catalogue exposed to the UI. Each entry maps to a provider-specific id.
 const VOICES: Record<string, { eleven: string; minimax: string; openai: string }> = {
