@@ -32,7 +32,7 @@ export function compilerFor(lang: string): string | null {
   return COMPILERS[lang.trim().toLowerCase()] ?? null;
 }
 
-type Body = { language?: string; code?: string; input?: string };
+type Body = { language?: unknown; code?: unknown; input?: unknown };
 
 export const Route = createFileRoute("/api/run-code")({
   server: {
@@ -41,12 +41,19 @@ export const Route = createFileRoute("/api/run-code")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const { language = "", code = "", input = "" } = (await request.json()) as Body;
-        if (!code.trim()) return Response.json({ error: "No code to run." }, { status: 400 });
-        if (code.length > 40000) {
-          return Response.json({ error: "That snippet is too long to run." }, { status: 400 });
+        let language: string;
+        let code: string;
+        let input: string;
+        try {
+          const body = await readJson<Body>(request);
+          language = optionalString(body.language, 32);
+          code = requireString(body.code, LIMITS.code, "code");
+          input = optionalString(body.input, LIMITS.stdin);
+        } catch (err) {
+          return badRequest(err);
         }
 
+        // Allow-list only: the language string never reaches the runner raw.
         const compiler = compilerFor(language);
         if (!compiler) {
           return Response.json(
@@ -54,6 +61,7 @@ export const Route = createFileRoute("/api/run-code")({
             { status: 400 },
           );
         }
+
 
         const key = process.env["ONLINECOMPILER_API_KEY"];
         if (!key) {
