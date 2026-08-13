@@ -3,6 +3,8 @@
 import { Fragment, type ReactNode } from "react";
 import { Download } from "lucide-react";
 import { CodeBlock } from "@/components/miradge/CodeBlock";
+import { safeLinkUrl, safeMediaUrl } from "@/lib/miradge/safe-url";
+
 
 
 function isVideoUrl(url: string) {
@@ -66,21 +68,34 @@ function renderInline(text: string): ReactNode[] {
   while ((m = regex.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     if (m[2] !== undefined) {
-      const url = m[2];
-      const kind = isAudioUrl(url) ? "audio" : isVideoUrl(url) ? "video" : "image";
-      nodes.push(<MediaBlock key={i++} url={url} alt={m[1] || ""} kind={kind} />);
+      // Model/user supplied URL: only http(s) or whitelisted media data URLs.
+      const url = safeMediaUrl(m[2]);
+      if (url) {
+        const kind = isAudioUrl(url) ? "audio" : isVideoUrl(url) ? "video" : "image";
+        nodes.push(<MediaBlock key={i++} url={url} alt={m[1] || ""} kind={kind} />);
+      } else {
+        nodes.push(m[1] || "");
+      }
     } else if (m[3]) nodes.push(<strong key={i++}>{m[3]}</strong>);
     else if (m[4]) nodes.push(<code key={i++}>{m[4]}</code>);
-    else if (m[5]) nodes.push(
-      <a key={i++} href={m[6]} target="_blank" rel="noreferrer">
-        {m[5]}
-      </a>,
-    );
+    else if (m[5]) {
+      const href = safeLinkUrl(m[6]);
+      nodes.push(
+        href ? (
+          <a key={i++} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
+            {m[5]}
+          </a>
+        ) : (
+          <Fragment key={i++}>{m[5]}</Fragment>
+        ),
+      );
+    }
     last = regex.lastIndex;
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
+
 
 
 export function Markdown({ text }: { text: string }) {
