@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
-type Body = { prompt?: string };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
