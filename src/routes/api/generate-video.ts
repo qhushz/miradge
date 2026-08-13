@@ -167,12 +167,14 @@ export const Route = createFileRoute("/api/generate-video")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const { prompt } = (await request.json()) as Body;
-        if (!prompt || !prompt.trim()) {
-          return new Response(JSON.stringify({ error: "prompt required" }), {
-            status: 400,
-          });
+        let prompt: string;
+        try {
+          const body = await readJson<{ prompt?: unknown }>(request);
+          prompt = requireString(body.prompt, LIMITS.prompt, "prompt");
+        } catch (err) {
+          return badRequest(err);
         }
+
 
         const attempts: Array<{ name: string; run: () => Promise<string | null> }> = [];
         const klingKey = process.env.KLING_API_KEY;

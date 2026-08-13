@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
-type Body = { prompt?: string };
+type Body = { prompt?: unknown };
+
 
 async function bytesToDataUrl(buf: ArrayBuffer, mime = "image/png"): Promise<string> {
   const bytes = new Uint8Array(buf);
@@ -181,12 +183,14 @@ export const Route = createFileRoute("/api/generate-image")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const { prompt } = (await request.json()) as Body;
-        if (!prompt || !prompt.trim()) {
-          return new Response(JSON.stringify({ error: "prompt required" }), {
-            status: 400,
-          });
+        let prompt: string;
+        try {
+          const body = await readJson<Body>(request);
+          prompt = requireString(body.prompt, LIMITS.prompt, "prompt");
+        } catch (err) {
+          return badRequest(err);
         }
+
 
         const attempts: Array<{ name: string; run: () => Promise<string | null> }> = [];
         const modelsKey = process.env.MODELSLAB_API_KEY;

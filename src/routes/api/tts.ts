@@ -100,12 +100,18 @@ export const Route = createFileRoute("/api/tts")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const { text, voice } = (await request.json()) as Body;
-        if (!text || !text.trim()) {
-          return new Response("text required", { status: 400 });
+        let clipped: string;
+        let voice: string;
+        try {
+          const body = await readJson<Body>(request);
+          clipped = requireString(body.text, LIMITS.ttsText, "text");
+          voice = optionalString(body.voice, 32);
+        } catch (err) {
+          return badRequest(err);
         }
-        const picked = VOICES[voice ?? "aria"] ?? VOICES.aria;
-        const clipped = text.slice(0, 2500);
+        // Voice is an allow-list key only — never passed through to a provider raw.
+        const picked = VOICES[voice] ?? VOICES.aria;
+
 
         for (const attempt of [
           () => elevenlabs(clipped, picked.eleven),
