@@ -2,6 +2,8 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
+import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
 import logoAsset from "@/assets/miradge-logo.asset.json";
 
 export const Route = createFileRoute("/auth")({
@@ -9,15 +11,61 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+const inputClass =
+  "w-full rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+
+  const pwCheck = checkPassword(password, email);
+
+  /** After a password login, finish the second factor when the account has one. */
+  async function completeMfaOrEnter() {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
+      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const factor = factors?.totp?.[0];
+      if (factor) {
+        setMfaFactorId(factor.id);
+        setInfo("Enter the 6-digit code from your authenticator app.");
+        return;
+      }
+    }
+    navigate({ to: "/" });
+  }
+
+  async function verifyMfa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mfaFactorId) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const { data: challenge, error: cErr } = await supabase.auth.mfa.challenge({
+        factorId: mfaFactorId,
+      });
+      if (cErr) throw cErr;
+      const { error: vErr } = await supabase.auth.mfa.verify({
+        factorId: mfaFactorId,
+        challengeId: challenge.id,
+        code: mfaCode.trim(),
+      });
+      if (vErr) throw vErr;
+      navigate({ to: "/" });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,25 +73,62 @@ function AuthPage() {
     setInfo(null);
     setLoading(true);
     try {
-      if (mode === "signup") {
+      if (mode === "forgot") {
+        await guardAuthAttempt("reset", email);
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        setInfo("If that email exists, a reset link is on its way.");
+      } else if (mode === "signup") {
         if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
+        if (!pwCheck.ok) throw new Error(`Password too weak: ${pwCheck.failed.join(", ")}.`);
+        await guardAuthAttempt("signup", email);
         const { error } = await supabase.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        setInfo("Check your email to confirm — then sign in.");
+        setInfo("Check your inbox and verify your email — then sign in.");
         setMode("signin");
+        setPassword("");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        navigate({ to: "/" });
+        await guardAuthAttempt("signin", email);
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          if (/confirm/i.test(error.message)) {
+            throw new Error("Verify your email first — check your inbox for the link.");
+          }
+          throw error;
+        }
+        if (data.user && !data.user.email_confirmed_at) {
+          await supabase.auth.signOut();
+          throw new Error("Verify your email first — check your inbox for the link.");
+        }
+        await completeMfaOrEnter();
       }
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function resendVerification() {
+    setError(null);
+    setInfo(null);
+    try {
+      await guardAuthAttempt("signup", email);
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      setInfo("Verification email sent again.");
+    } catch (err) {
+      setError((err as Error).message);
     }
   }
 
@@ -69,98 +154,217 @@ function AuthPage() {
         </Link>
 
         <div className="rounded-3xl border border-border bg-card/60 p-8 shadow-2xl backdrop-blur">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {mode === "signin" ? "Return to the fire." : "Claim your place."}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {mode === "signin"
-              ? "Sign in to save every conversation to your empire."
-              : "Create an account to save your history across devices."}
-          </p>
-
-          <button
-            onClick={google}
-            className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.5-1.7 4.4-5.5 4.4-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.9 3.7 14.7 2.7 12 2.7 6.9 2.7 2.8 6.9 2.8 12S6.9 21.3 12 21.3c6.9 0 9.4-4.8 9.4-8.6 0-.6-.1-1-.1-1.4H12z" />
-            </svg>
-            Continue with Google
-          </button>
-
-          <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-muted-foreground">
-            <div className="h-px flex-1 bg-border" />
-            or email
-            <div className="h-px flex-1 bg-border" />
-          </div>
-
-          <form onSubmit={onSubmit} className="space-y-3">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@empire.com"
-              className="w-full rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-            {mode === "signup" && (
-              <label className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
+          {mfaFactorId ? (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                Two-factor check
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Enter the 6-digit code from your authenticator app.
+              </p>
+              <form onSubmit={verifyMfa} className="mt-6 space-y-3">
                 <input
-                  type="checkbox"
-                  checked={accepted}
-                  onChange={(e) => setAccepted(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[oklch(0.62_0.19_255)]"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="123456"
+                  className={`${inputClass} text-center tracking-[0.5em]`}
                 />
-                <span>
-                  I agree to the{" "}
-                  <Link to="/terms" className="text-primary hover:underline">
-                    Terms &amp; Conditions
-                  </Link>{" "}
-                  and{" "}
-                  <Link to="/privacy" className="text-primary hover:underline">
-                    Privacy Policy
-                  </Link>
-                  .
-                </span>
-              </label>
-            )}
-            {error && <div className="text-xs text-destructive">{error}</div>}
-            {info && <div className="text-xs text-primary">{info}</div>}
-            <button
-              type="submit"
-              disabled={loading || (mode === "signup" && !accepted)}
-              className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
-            >
-              {loading ? "…" : mode === "signin" ? "Sign in" : "Create account"}
-            </button>
-          </form>
+                {error && <div className="text-xs text-destructive">{error}</div>}
+                <button
+                  type="submit"
+                  disabled={loading || mfaCode.length !== 6}
+                  className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {loading ? "…" : "Verify"}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                {mode === "signin"
+                  ? "Return to the fire."
+                  : mode === "signup"
+                    ? "Claim your place."
+                    : "Reset your password."}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {mode === "signin"
+                  ? "Sign in to save every conversation to your empire."
+                  : mode === "signup"
+                    ? "Create an account to save your history across devices."
+                    : "We'll email you a secure link to set a new password."}
+              </p>
 
-          <div className="mt-5 text-center text-xs text-muted-foreground">
-            {mode === "signin" ? (
-              <>
-                No account?{" "}
-                <button onClick={() => setMode("signup")} className="text-primary hover:underline">
-                  Create one
+              {mode !== "forgot" && (
+                <>
+                  <button
+                    onClick={google}
+                    className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
+                  >
+                    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+                      <path
+                        fill="#EA4335"
+                        d="M12 10.2v3.9h5.5c-.24 1.5-1.7 4.4-5.5 4.4-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.9 3.7 14.7 2.7 12 2.7 6.9 2.7 2.8 6.9 2.8 12S6.9 21.3 12 21.3c6.9 0 9.4-4.8 9.4-8.6 0-.6-.1-1-.1-1.4H12z"
+                      />
+                    </svg>
+                    Continue with Google
+                  </button>
+
+                  <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-muted-foreground">
+                    <div className="h-px flex-1 bg-border" />
+                    or email
+                    <div className="h-px flex-1 bg-border" />
+                  </div>
+                </>
+              )}
+
+              <form onSubmit={onSubmit} className={mode === "forgot" ? "mt-6 space-y-3" : "space-y-3"}>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@empire.com"
+                  className={inputClass}
+                />
+                {mode !== "forgot" && (
+                  <input
+                    type="password"
+                    required
+                    minLength={mode === "signup" ? MIN_PASSWORD_LENGTH : 1}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    className={inputClass}
+                  />
+                )}
+
+                {mode === "signup" && password.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-secondary">
+                        <div
+                          className={`h-full transition-all ${
+                            pwCheck.score >= 5
+                              ? "bg-primary"
+                              : pwCheck.score >= 3
+                                ? "bg-yellow-500"
+                                : "bg-destructive"
+                          }`}
+                          style={{ width: `${(pwCheck.score / 5) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {strengthLabel(pwCheck.score)}
+                      </span>
+                    </div>
+                    {!pwCheck.ok && (
+                      <ul className="text-[11px] text-muted-foreground">
+                        {pwCheck.failed.map((f) => (
+                          <li key={f}>• {f}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {mode === "signup" && (
+                  <label className="flex items-start gap-2 pt-1 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={accepted}
+                      onChange={(e) => setAccepted(e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[oklch(0.62_0.19_255)]"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link to="/terms" className="text-primary hover:underline">
+                        Terms &amp; Conditions
+                      </Link>{" "}
+                      and{" "}
+                      <Link to="/privacy" className="text-primary hover:underline">
+                        Privacy Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                )}
+                {error && <div className="text-xs text-destructive">{error}</div>}
+                {info && <div className="text-xs text-primary">{info}</div>}
+                <button
+                  type="submit"
+                  disabled={
+                    loading ||
+                    (mode === "signup" && (!accepted || !pwCheck.ok))
+                  }
+                  className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {loading
+                    ? "…"
+                    : mode === "signin"
+                      ? "Sign in"
+                      : mode === "signup"
+                        ? "Create account"
+                        : "Send reset link"}
                 </button>
-              </>
-            ) : (
-              <>
-                Already registered?{" "}
-                <button onClick={() => setMode("signin")} className="text-primary hover:underline">
-                  Sign in
-                </button>
-              </>
-            )}
-          </div>
+              </form>
+
+              <div className="mt-5 space-y-2 text-center text-xs text-muted-foreground">
+                {mode === "signin" && (
+                  <>
+                    <div>
+                      No account?{" "}
+                      <button
+                        onClick={() => setMode("signup")}
+                        className="text-primary hover:underline"
+                      >
+                        Create one
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-center gap-3">
+                      <button
+                        onClick={() => {
+                          setMode("forgot");
+                          setError(null);
+                          setInfo(null);
+                        }}
+                        className="hover:text-foreground"
+                      >
+                        Forgot password?
+                      </button>
+                      <span>·</span>
+                      <button onClick={resendVerification} className="hover:text-foreground">
+                        Resend verification
+                      </button>
+                    </div>
+                  </>
+                )}
+                {mode === "signup" && (
+                  <div>
+                    Already registered?{" "}
+                    <button
+                      onClick={() => setMode("signin")}
+                      className="text-primary hover:underline"
+                    >
+                      Sign in
+                    </button>
+                  </div>
+                )}
+                {mode === "forgot" && (
+                  <button onClick={() => setMode("signin")} className="text-primary hover:underline">
+                    Back to sign in
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="mt-6 text-center text-xs text-muted-foreground">
