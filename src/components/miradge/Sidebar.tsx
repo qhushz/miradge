@@ -10,6 +10,7 @@ import {
   LogOut,
   Download,
   Smartphone,
+  ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -209,6 +210,13 @@ export function Sidebar({
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs text-foreground">{user.email}</div>
               </div>
+              <Link
+                to="/security"
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                aria-label="Security settings"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+              </Link>
               <button
                 onClick={signOut}
                 className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
