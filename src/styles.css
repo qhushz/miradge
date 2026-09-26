@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* MIRADGE Design System — Dark Blue Intensity */
+/* MIRADGE design system — black, charcoal, ivory and restrained gold */
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -37,29 +37,29 @@
 }
 
 :root {
-  --radius: 1rem;
+  --radius: 0.5rem;
   /* MIRADGE palette — pure black, Gemini-clean */
   --background: oklch(0 0 0);              /* #000000 pure black */
-  --foreground: oklch(0.97 0 0);           /* near white */
+  --foreground: oklch(0.94 0.01 85);        /* soft ivory */
   --surface: oklch(0.14 0 0);              /* #1a1a1a subtle surface */
   --card: oklch(0.14 0 0);
-  --card-foreground: oklch(0.97 0 0);
+  --card-foreground: oklch(0.94 0.01 85);
   --popover: oklch(0.14 0 0);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.97 0 0);              /* neutral white primary */
-  --primary-foreground: oklch(0.15 0 0);
+  --popover-foreground: oklch(0.94 0.01 85);
+  --primary: oklch(0.81 0.09 80);           /* antique gold accent */
+  --primary-foreground: oklch(0.12 0 0);
   --secondary: oklch(0.18 0 0);            /* #232323 */
-  --secondary-foreground: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.94 0.01 85);
   --muted: oklch(0.18 0 0);
   --muted-foreground: oklch(0.65 0 0);     /* neutral gray */
   --accent: oklch(0.18 0 0);
-  --accent-foreground: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.94 0.01 85);
   --destructive: oklch(0.62 0.24 27);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.24 0 0);               /* subtle neutral border */
   --input: oklch(0.24 0 0);
-  --ring: oklch(0.55 0 0);
-  --glow: oklch(0.55 0 0);
+  --ring: oklch(0.81 0.09 80);
+  --glow: oklch(0.81 0.09 80);
 }
 
 
@@ -73,13 +73,13 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
-    letter-spacing: 0.005em;
+    font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: oklch(0.62 0.20 260 / 0.35);
+    background: oklch(0.81 0.09 80 / 0.35);
   }
 }
 
@@ -140,5 +140,17 @@
   .miradge-prose h2 { font-size: 1.25em; }
   .miradge-prose h3 { font-size: 1.1em; }
   .miradge-prose a { color: oklch(0.85 0 0); text-decoration: underline; text-underline-offset: 3px; }
+
+  .miradge-mark { isolation: isolate; }
+  .miradge-mark--intro { animation: miradge-arrive .55s ease-out both; }
+  .miradge-mark--thinking { animation: miradge-breathe 1.8s ease-in-out infinite; }
+  .miradge-mark--generating { animation: miradge-breathe 1.1s ease-in-out infinite; }
+  .miradge-mark--settled { animation: miradge-arrive .35s ease-out both; }
+  @keyframes miradge-arrive { from { opacity: .35; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+  @keyframes miradge-breathe { 50% { opacity: .6; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) {
+    .miradge-mark { animation: none !important; }
+    .miradge-dot { animation: none !important; }
+  }
 
 }

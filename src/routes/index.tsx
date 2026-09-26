@@ -2,9 +2,18 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { createThread, listThreads } from "@/lib/miradge/db";
+import { BrandMark } from "@/components/miradge/BrandMark";
 
 export const Route = createFileRoute("/")({
   ssr: false,
+  head: () => ({ meta: [
+    { title: "MIRADGE — Chat" },
+    { name: "description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
+    { property: "og:title", content: "MIRADGE — Chat" },
+    { property: "og:description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: Landing,
 });
 
@@ -33,8 +42,9 @@ function Landing() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="text-center">
-        <div className="text-4xl font-bold tracking-[0.3em] text-foreground">MIRADGE</div>
-        <div className="mt-2 text-sm text-muted-foreground">Igniting the fire…</div>
+        <BrandMark size={96} motion="intro" className="mx-auto" />
+        <div className="mt-4 text-lg font-semibold text-foreground">MIRADGE</div>
+        <div className="mt-2 text-sm text-muted-foreground">Opening your conversation…</div>
       </div>
     </div>
   );
