@@ -15,7 +15,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
 import { useInstallPrompt } from "@/lib/miradge/pwa";
-import logoAsset from "@/assets/miradge-logo.asset.json";
+import { BrandMark } from "@/components/miradge/BrandMark";
 
 export function Sidebar({
   activeId,
@@ -82,10 +82,10 @@ export function Sidebar({
   }
 
   const asideClass = isMobile
-    ? `fixed inset-y-0 left-0 z-40 flex h-screen w-72 flex-col border-r border-border bg-[oklch(0.14_0_0)] transition-transform duration-300 ${
+    ? `fixed inset-y-0 left-0 z-40 flex h-dvh w-[min(18rem,calc(100vw-2rem))] flex-col border-r border-border bg-card transition-transform duration-300 ${
         open ? "translate-x-0" : "-translate-x-full"
       }`
-    : `relative flex h-screen shrink-0 flex-col border-r border-border bg-[oklch(0.14_0_0)] transition-all duration-300 ${
+    : `relative flex h-dvh shrink-0 flex-col border-r border-border bg-card transition-all duration-300 ${
         open ? "w-72" : "w-0 border-r-0 overflow-hidden"
       }`;
 
@@ -100,12 +100,8 @@ export function Sidebar({
       <aside className={asideClass}>
         <div className="flex items-center justify-between px-4 py-4">
           <Link to="/" className="flex min-w-0 items-center gap-2">
-            <img
-              src={logoAsset.url}
-              alt="MIRADGE"
-              className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-border"
-            />
-            <div className="truncate text-sm font-bold tracking-[0.2em] text-foreground">
+            <BrandMark size={36} />
+            <div className="truncate text-sm font-bold text-foreground">
               MIRADGE
             </div>
           </Link>
@@ -121,7 +117,7 @@ export function Sidebar({
         <div className="px-3">
           <button
             onClick={onNew}
-            className="flex w-full items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
+            className="flex w-full items-center gap-2 rounded-md border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
           >
             <Plus className="h-4 w-4" />
             <span>New conversation</span>
@@ -228,7 +224,7 @@ export function Sidebar({
           ) : (
             <Link
               to="/auth"
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90"
             >
               <LogIn className="h-3.5 w-3.5" />
               Sign in / Sign up

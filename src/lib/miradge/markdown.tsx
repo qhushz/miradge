@@ -41,10 +41,10 @@ function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image
   return (
     <span className="group relative my-2 inline-block max-w-full align-top">
       {kind === "image" && (
-        <img src={url} alt={alt} className="max-w-full rounded-2xl border border-border" />
+        <img src={url} alt={alt} className="max-w-full rounded-md border border-border" />
       )}
       {kind === "video" && (
-        <video src={url} controls playsInline className="max-w-full rounded-2xl border border-border" />
+        <video src={url} controls playsInline className="max-w-full rounded-md border border-border" />
       )}
       {kind === "audio" && <audio src={url} controls className="w-full max-w-sm align-middle" />}
       <button

@@ -76,7 +76,7 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   }
 
   return (
-    <div className="my-3 overflow-hidden rounded-2xl border border-border bg-[oklch(0.16_0_0)]">
+    <div className="my-3 overflow-hidden rounded-md border border-border bg-card">
       <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
         <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
           {language || "code"}

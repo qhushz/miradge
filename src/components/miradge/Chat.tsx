@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
-import logoAsset from "@/assets/miradge-logo.asset.json";
+import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
 import {
   deleteMessagesFrom,
@@ -470,22 +470,18 @@ export function Chat({
       <div ref={scrollerRef} className="miradge-scroll flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <img
-                src={logoAsset.url}
-                alt="MIRADGE"
-                className="mb-6 h-16 w-16 rounded-2xl object-cover ring-1 ring-border miradge-glow"
-              />
-              <h1 className="text-3xl font-normal tracking-tight text-foreground">Hello.</h1>
+            <div className="flex flex-col items-center justify-center py-8 text-center sm:py-20">
+              <BrandMark size={88} motion="intro" className="mb-4" />
+              <h1 className="text-3xl font-medium text-foreground">Hello.</h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground/70">
-                <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
                   <ImageIcon className="h-3 w-3" /> try: "generate an image of a lion at dusk"
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
+                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
                   <Video className="h-3 w-3" /> try: "generate a video of waves on a beach"
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1">
+                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
                   <Paperclip className="h-3 w-3" /> attach a photo to ask about it
                 </span>
               </div>
@@ -500,7 +496,7 @@ export function Chat({
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="group flex flex-col items-end">
-                    <div className="max-w-[85%] rounded-3xl rounded-br-md bg-secondary/70 px-5 py-3 text-[15px] text-foreground">
+                    <div className="max-w-[88%] overflow-hidden rounded-lg bg-secondary px-4 py-3 text-[15px] text-foreground sm:max-w-[80%]">
                       <Markdown text={m.content} />
                     </div>
                     <div className="mt-1 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
@@ -554,12 +550,7 @@ export function Chat({
                     <Markdown text={pending} />
                   ) : (
                     <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="miradge-dot h-2 w-2 rounded-full bg-primary" style={{ animationDelay: "0ms" }} />
-                        <span className="miradge-dot h-2 w-2 rounded-full bg-primary" style={{ animationDelay: "150ms" }} />
-                        <span className="miradge-dot h-2 w-2 rounded-full bg-primary" style={{ animationDelay: "300ms" }} />
-                      </div>
-                      {status && <span className="text-xs text-muted-foreground">{status}</span>}
+                      <BrandStatus label={status ?? "Thinking…"} mode={status?.includes("Generating") ? "generating" : "thinking"} />
                     </div>
                   )}
                 </div>
@@ -569,7 +560,7 @@ export function Chat({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pb-6 pt-16">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/95 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
           {attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
@@ -588,7 +579,7 @@ export function Chat({
             </div>
           )}
           {quotaNotice && (
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">
               <span>{quotaNotice}</span>
               <Link
                 to="/pricing"
@@ -598,7 +589,7 @@ export function Chat({
               </Link>
             </div>
           )}
-          <div className="flex items-end gap-2 rounded-3xl border border-border bg-secondary/60 px-2 py-1.5 pl-2 shadow-xl backdrop-blur-md focus-within:border-primary/60">
+          <div className="flex items-end gap-2 rounded-lg border border-border bg-secondary px-2 py-1.5 pl-2 focus-within:border-primary/70">
             <input
               ref={fileInputRef}
               type="file"
@@ -625,7 +616,7 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
-              className="flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "200px" }}
             />
             {streaming ? (
@@ -647,7 +638,7 @@ export function Chat({
               </button>
             )}
           </div>
-          <div className="mt-2 text-center text-xs text-muted-foreground/60">
+          <div className="mt-2 text-center text-[11px] text-muted-foreground">
             MIRADGE can make mistakes, so double-check it
             {usage && !usage.unlimited && !usage.lockedUntil && (
               <>
