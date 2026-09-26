@@ -7,6 +7,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 
 export const Route = createFileRoute("/$threadId")({
   ssr: false,
+  head: () => ({ meta: [
+    { title: "Conversation — MIRADGE" },
+    { name: "description", content: "Your MIRADGE conversation." },
+    { property: "og:title", content: "Conversation — MIRADGE" },
+    { property: "og:description", content: "Your MIRADGE conversation." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ThreadPage,
 });
 
