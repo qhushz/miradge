@@ -1,26 +1,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Check, Zap, Infinity as InfinityIcon } from "lucide-react";
-import logoAsset from "@/assets/miradge-logo.asset.json";
+import { BrandMark } from "@/components/miradge/BrandMark";
 import { fetchUsage, type QuotaInfo } from "@/lib/miradge/api";
 
-const PAYPAL_URL = import.meta.env["VITE_PAYPAL_SUBSCRIBE_URL"] as string | undefined;
+const DAY_PASS_URL = "https://rzp.io/rzp/V4aZ1oA";
+const WEEK_PASS_URL = "https://rzp.io/rzp/OH0NzsC";
+const PRO_URL = import.meta.env["VITE_RAZORPAY_PRO_URL"] as string | undefined;
+const MAX_URL = import.meta.env["VITE_RAZORPAY_MAX_URL"] as string | undefined;
 
 export const Route = createFileRoute("/pricing")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Pricing — MIRADGE Unlimited for $2/month" },
+      { title: "Pricing — MIRADGE" },
       {
         name: "description",
-        content:
-          "Start free with 20 messages, or unlock unlimited MIRADGE chats, images, video and voice for $2 a month via PayPal.",
+        content: "MIRADGE access passes and monthly plans.",
       },
-      { property: "og:title", content: "Pricing — MIRADGE Unlimited for $2/month" },
-      {
-        property: "og:description",
-        content: "20 free messages, or unlimited MIRADGE for $2 a month.",
-      },
+      { property: "og:title", content: "Pricing — MIRADGE" },
+      { property: "og:description", content: "Choose a MIRADGE access plan." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -37,19 +36,15 @@ function Pricing() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-3xl px-6 py-16">
+      <div className="mx-auto max-w-5xl px-6 py-14">
         <Link to="/" className="mb-12 flex items-center gap-3">
-          <img
-            src={logoAsset.url}
-            alt="MIRADGE"
-            className="h-9 w-9 rounded-xl object-cover ring-1 ring-border"
-          />
+          <BrandMark size={34} motion="idle" />
           <span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span>
         </Link>
 
-        <h1 className="text-4xl font-semibold tracking-tight">Stop hitting the wall.</h1>
-        <p className="mt-3 max-w-xl text-sm text-muted-foreground">
-          MIRADGE is free to use. When you're running hard, two dollars a month removes the leash.
+        <h1 className="text-4xl font-semibold tracking-tight">Choose your access.</h1>
+        <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
+          Start free, buy a temporary access pass, or use a monthly plan when recurring access is configured.
         </p>
 
         {usage && !usage.unlimited && (
@@ -60,70 +55,114 @@ function Pricing() {
               : `${usage.used} / ${usage.limit} free messages used`}
           </div>
         )}
+
         {usage?.unlimited && (
           <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 py-1.5 text-xs text-primary">
             <InfinityIcon className="h-3 w-3" /> Unlimited active
           </div>
         )}
 
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          <div className="rounded-3xl border border-border bg-card/40 p-7">
-            <div className="text-xs uppercase tracking-widest text-muted-foreground">Free</div>
-            <div className="mt-2 text-3xl font-semibold">$0</div>
-            <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
-              <Item>20 messages, then a 2-hour cooldown</Item>
-              <Item>20 requests per minute</Item>
-              <Item>Image, video and voice generation</Item>
-              <Item>Saved history when signed in</Item>
-            </ul>
-            <Link
-              to="/"
-              className="mt-7 block rounded-full border border-border py-2.5 text-center text-sm font-medium transition hover:bg-secondary"
-            >
-              Keep chatting
-            </Link>
-          </div>
+        <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <Plan
+            name="Day Pass"
+            price="₹19"
+            detail="24 hours"
+            description="One-time payment. No subscription."
+            items={["24 hours of access", "No automatic renewal", "Existing MIRADGE features"]}
+            href={DAY_PASS_URL}
+            cta="Get Day Pass"
+          />
 
-          <div className="rounded-3xl border border-primary/50 bg-primary/5 p-7 shadow-[0_0_40px_-20px] shadow-primary/40">
-            <div className="text-xs uppercase tracking-widest text-primary">Unlimited</div>
-            <div className="mt-2 text-3xl font-semibold">
-              $2 <span className="text-sm font-normal text-muted-foreground">/ month</span>
-            </div>
-            <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
-              <Item>No message cap, no 2-hour lock</Item>
-              <Item>Priority routing to the fastest engines</Item>
-              <Item>Unlimited images, video and voice</Item>
-              <Item>Cancel anytime from PayPal</Item>
-            </ul>
-            {PAYPAL_URL ? (
-              <a
-                href={PAYPAL_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-7 block rounded-full bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
-              >
-                Subscribe with PayPal
-              </a>
-            ) : (
-              <div className="mt-7 rounded-2xl border border-dashed border-border px-4 py-3 text-center text-xs text-muted-foreground">
-                PayPal checkout link not configured yet.
-              </div>
-            )}
-          </div>
+          <Plan
+            name="Week Pass"
+            price="₹129"
+            detail="7 days"
+            description="One-time payment. No subscription."
+            items={["7 days of access", "No automatic renewal", "Existing MIRADGE features"]}
+            href={WEEK_PASS_URL}
+            cta="Get Week Pass"
+          />
+
+          <Plan
+            name="PRO"
+            price="₹299"
+            detail="per month"
+            description="Recurring monthly access."
+            items={["Higher access limits", "Priority provider routing", "PRO entitlement"]}
+            href={PRO_URL}
+            cta="Open PRO checkout"
+          />
+
+          <Plan
+            name="MAX"
+            price="₹999"
+            detail="per month"
+            description="Recurring monthly access."
+            items={["Maximum access tier", "Priority routing", "MAX entitlement"]}
+            href={MAX_URL}
+            cta="Open MAX checkout"
+          />
         </div>
+
+        <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">
+          Day Pass and Week Pass are one-time payments. They never create an automatic renewal.
+        </p>
 
         <div className="mt-14 flex gap-6 border-t border-border pt-6 text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">
-            ← Back to chat
-          </Link>
-          <Link to="/terms" className="hover:text-foreground">
-            Terms
-          </Link>
-          <Link to="/privacy" className="hover:text-foreground">
-            Privacy
-          </Link>
+          <Link to="/" className="hover:text-foreground">← Back to chat</Link>
+          <Link to="/terms" className="hover:text-foreground">Terms</Link>
+          <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
+          <Link to="/security" className="hover:text-foreground">Security</Link>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Plan({
+  name,
+  price,
+  detail,
+  description,
+  items,
+  href,
+  cta,
+}: {
+  name: string;
+  price: string;
+  detail: string;
+  description: string;
+  items: string[];
+  href?: string;
+  cta: string;
+}) {
+  return (
+    <div className="flex min-h-[390px] flex-col border border-border bg-card/40 p-6">
+      <div className="text-xs uppercase tracking-widest text-primary">{name}</div>
+      <div className="mt-2 text-3xl font-semibold">{price}</div>
+      <div className="text-xs text-muted-foreground">{detail}</div>
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">{description}</p>
+
+      <ul className="mt-6 flex-1 space-y-3 text-sm text-muted-foreground">
+        {items.map((item) => (
+          <Item key={item}>{item}</Item>
+        ))}
+      </ul>
+
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-7 block border border-primary bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+        >
+          {cta}
+        </a>
+      ) : (
+        <div className="mt-7 border border-dashed border-border px-4 py-3 text-center text-xs text-muted-foreground">
+          Checkout link not configured yet.
+        </div>
+      )}
     </div>
   );
 }
