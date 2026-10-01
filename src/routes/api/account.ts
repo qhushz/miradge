@@ -1,0 +1,82 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+function bearer(request: Request): string | null {
+  const value = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(value.trim());
+  return match?.[1] ?? null;
+}
+
+async function currentUser(request: Request) {
+  const token = bearer(request);
+  if (!token) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data.user) return null;
+  return { admin: supabaseAdmin, user: data.user };
+}
+
+export const Route = createFileRoute("/api/account")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const session = await currentUser(request);
+        if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });
+        const { admin, user } = session;
+        const [profile, threads, messages, subscription, usage] = await Promise.all([
+          admin.from("profiles").select("id, email, terms_accepted_at, created_at, updated_at").eq("id", user.id).maybeSingle(),
+          admin.from("threads").select("id, title, created_at, updated_at").eq("user_id", user.id).order("created_at"),
+          admin.from("messages").select("id, thread_id, role, content, created_at").eq("user_id", user.id).order("created_at"),
+          admin.from("subscriptions").select("user_id, status, plan, current_period_end, updated_at").eq("user_id", user.id).maybeSingle(),
+          admin.from("usage_counters").select("subject, minute_start, minute_count, window_count, locked_until, updated_at").eq("subject", `user:${user.id}`).maybeSingle(),
+        ]);
+        if ([profile, threads, messages, subscription, usage].some((result) => result.error)) {
+          console.error("Account export query failed", { userId: user.id, errors: [profile.error, threads.error, messages.error, subscription.error, usage.error] });
+          return Response.json({ error: "This feature is temporarily unavailable. Please try again shortly." }, { status: 503 });
+        }
+        const payload = {
+          exported_at: new Date().toISOString(),
+          account: { id: user.id, email: user.email ?? null, created_at: user.created_at },
+          profile: profile.data,
+          conversations: threads.data ?? [],
+          messages: messages.data ?? [],
+          subscription: subscription.data,
+          usage: usage.data,
+        };
+        return new Response(JSON.stringify(payload, null, 2), {
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Disposition": `attachment; filename="miradge-data-${user.id}.json"`,
+            "Cache-Control": "private, no-store",
+          },
+        });
+      },
+      DELETE: async ({ request }) => {
+        const session = await currentUser(request);
+        if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });
+        let confirmed = false;
+        try {
+          const body = (await request.json()) as { confirmation?: unknown };
+          confirmed = body.confirmation === "DELETE";
+        } catch {
+          confirmed = false;
+        }
+        if (!confirmed) return Response.json({ error: "Confirmation required." }, { status: 400 });
+
+        const { admin, user } = session;
+        try {
+          await admin.from("messages").delete().eq("user_id", user.id);
+          await admin.from("threads").delete().eq("user_id", user.id);
+          await admin.from("profiles").delete().eq("id", user.id);
+          await admin.from("subscriptions").delete().eq("user_id", user.id);
+          await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
+          const { error } = await admin.auth.admin.deleteUser(user.id);
+          if (error) throw error;
+          return Response.json({ ok: true });
+        } catch (error) {
+          console.error("Account deletion failed", { userId: user.id, error });
+          return Response.json({ error: "This feature is temporarily unavailable. Please try again shortly." }, { status: 503 });
+        }
+      },
+    },
+  },
+});

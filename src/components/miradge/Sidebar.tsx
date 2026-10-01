@@ -34,6 +34,7 @@ export function Sidebar({
   const { user } = useAuth();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [showInstall, setShowInstall] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
 
   useEffect(() => {
@@ -58,6 +59,13 @@ export function Sidebar({
   async function onDelete(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
+    setDeleteId(id);
+  }
+
+  async function confirmDelete() {
+    if (!deleteId) return;
+    const id = deleteId;
+    setDeleteId(null);
     await deleteThread(id);
     const remaining = threads.filter((t) => t.id !== id);
     setThreads(remaining);
@@ -263,6 +271,25 @@ export function Sidebar({
             >
               Got it
             </button>
+          </div>
+        </div>
+      )}
+
+      {deleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <h3 className="text-lg font-semibold text-foreground">Delete conversation?</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This permanently removes the conversation and its messages.
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button onClick={() => setDeleteId(null)} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-secondary">
+                Cancel
+              </button>
+              <button onClick={confirmDelete} className="rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90">
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}
