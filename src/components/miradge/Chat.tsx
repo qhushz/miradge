@@ -516,13 +516,23 @@ export function Chat({
   return (
     <div className="flex h-full flex-col">
       {onOpenSidebar && (
-        <button
-          onClick={onOpenSidebar}
-          className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/70 text-muted-foreground backdrop-blur transition hover:text-foreground"
-          aria-label="Open menu"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
+        <>
+          <button
+            onClick={onOpenSidebar}
+            className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/70 text-muted-foreground backdrop-blur transition hover:text-foreground"
+            aria-label="Open menu"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <Link
+            to="/"
+            className="absolute left-14 top-3 z-20 flex items-center gap-2 rounded-xl px-1.5 py-1 text-foreground backdrop-blur"
+            aria-label="MIRADGE home"
+          >
+            <BrandMark size={30} tile />
+            <span className="text-xs font-semibold tracking-[0.28em]">MIRADGE</span>
+          </Link>
+        </>
       )}
 
       <div ref={scrollerRef} className="miradge-scroll flex-1 overflow-y-auto">
