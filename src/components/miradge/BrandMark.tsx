@@ -57,11 +57,13 @@ export function BrandMark({
           d="M200 28 C207 105 208 153 244 184 C254 192 267 197 298 200 C267 203 254 208 244 216 C208 247 207 295 200 372 C193 295 192 247 156 216 C146 208 133 203 102 200 C133 197 146 192 156 184 C192 153 193 105 200 28Z"
           fill="currentColor"
         />
+        <g className="miradge-spark-orbit">
         <path
           className="miradge-spark"
           d="M307 92 C311 113 314 117 335 121 C314 125 311 129 307 150 C303 129 300 125 279 121 C300 117 303 113 307 92Z"
           fill="currentColor"
         />
+        </g>
       </svg>    </span>
   );
 }
