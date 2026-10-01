@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 
@@ -13,13 +14,28 @@ function bearer(request: Request): string | null {
 
 async function getUserId(request: Request): Promise<string | null> {
   const token = bearer(request);
-  if (!token) return null;
-  try {
-    const { data } = await supabaseAdmin.auth.getUser(token);
-    return data.user?.id ?? null;
-  } catch {
-    return null;
+  if (token) {
+    try {
+      const { data } = await supabaseAdmin.auth.getUser(token);
+      if (data.user?.id) return data.user.id;
+    } catch {}
   }
+
+  const agentToken = request.headers.get("x-miradge-agent-token")?.trim();
+  if (!agentToken) return null;
+  const hash = createHash("sha256").update(agentToken).digest("hex");
+  const { data } = await supabaseAdmin
+    .from("agent_devices")
+    .select("user_id,id")
+    .eq("token_hash", hash)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (!data?.user_id) return null;
+  await supabaseAdmin
+    .from("agent_devices")
+    .update({ last_seen_at: new Date().toISOString() })
+    .eq("id", data.id);
+  return data.user_id;
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
