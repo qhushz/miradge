@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <style>
-.bg{fill:#f5f5f0}.fg{fill:#050505}
-@media (prefers-color-scheme:dark){.bg{fill:#050505}.fg{fill:#f5f5f0}}
+.bg{fill:#f5f5f0}.fg{fill:#050505;color:#050505}
+@media (prefers-color-scheme:dark){.bg{fill:#050505}.fg{fill:#f5f5f0;color:#f5f5f0}}
 </style>
 <rect class="bg" width="512" height="512" rx="112"/>
 <g class="fg">
