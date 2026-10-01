@@ -715,14 +715,6 @@ export function Chat({
           </div>
           <div className="mt-2 text-center text-[11px] text-muted-foreground">
             MIRADGE can make mistakes, so double-check it
-            {usage && !usage.unlimited && !usage.lockedUntil && (
-              <>
-                {" · "}
-                <span>
-                  {usage.used}/{usage.limit} free
-                </span>
-              </>
-            )}
           </div>
         </div>
       </div>
