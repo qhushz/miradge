@@ -1,0 +1,129 @@
+import { chromium, type Browser, type Page } from "playwright";
+import { keyboard, mouse, screen, Button, Key } from "@nut-tree/nut-js";
+import { z } from "zod";
+
+const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
+const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
+const POLL_MS = Number(process.env.MIRADGE_AGENT_POLL_MS ?? 1500);
+if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
+
+const BrowserAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("open"), url: z.string().url() }),
+  z.object({ action: z.literal("back") }),
+  z.object({ action: z.literal("reload") }),
+  z.object({ action: z.literal("click"), selector: z.string().min(1).max(500) }),
+  z.object({ action: z.literal("type"), selector: z.string().min(1).max(500), text: z.string().max(10000) }),
+  z.object({ action: z.literal("press"), key: z.string().min(1).max(50) }),
+  z.object({ action: z.literal("scroll"), amount: z.number().min(-3000).max(3000) }),
+  z.object({ action: z.literal("inspect") }),
+  z.object({ action: z.literal("screenshot") }),
+]);
+
+const DesktopAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("open_app"), app: z.enum(["chrome", "notepad", "calculator", "explorer"]) }),
+  z.object({ action: z.literal("type"), text: z.string().max(10000) }),
+  z.object({ action: z.literal("press"), key: z.string().min(1).max(50) }),
+  z.object({ action: z.literal("click"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000) }),
+  z.object({ action: z.literal("screenshot") }),
+]);
+
+type Task = { id:string; kind:"browser"|"desktop"; status:string; title:string; instructions:{actions?:unknown[]} };
+let browser: Browser | null = null;
+let page: Page | null = null;
+
+async function api(path:string, init:RequestInit={}) {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", "Bearer " + SESSION_TOKEN);
+  headers.set("Content-Type", "application/json");
+  const response = await fetch(BASE_URL + path, { ...init, headers });
+  if (!response.ok) throw new Error("MIRADGE API " + response.status);
+  return response.json();
+}
+
+async function updateTask(taskId:string,status:string,extra:Record<string,unknown>={}) {
+  await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
+}
+
+async function ensureBrowser() {
+  if (!browser) browser = await chromium.launch({headless:false});
+  if (!page || page.isClosed()) page = await browser.newPage({viewport:{width:1440,height:900}});
+  return page;
+}
+
+async function runBrowser(actions:unknown[]) {
+  const current=await ensureBrowser();
+  const parsed=actions.map((a)=>BrowserAction.parse(a));
+  const results:unknown[]=[];
+  for (const action of parsed) {
+    switch(action.action) {
+      case "open": await current.goto(action.url,{waitUntil:"domcontentloaded",timeout:30000}); results.push({action:"open",url:current.url(),title:await current.title()}); break;
+      case "back": await current.goBack({waitUntil:"domcontentloaded",timeout:30000}).catch(()=>{}); results.push({action:"back",url:current.url()}); break;
+      case "reload": await current.reload({waitUntil:"domcontentloaded",timeout:30000}); results.push({action:"reload",url:current.url()}); break;
+      case "click": await current.locator(action.selector).first().click({timeout:10000}); results.push({action:"click",selector:action.selector}); break;
+      case "type": await current.locator(action.selector).first().fill(action.text,{timeout:10000}); results.push({action:"type",selector:action.selector}); break;
+      case "press": await current.keyboard.press(action.key); results.push({action:"press",key:action.key}); break;
+      case "scroll": await current.mouse.wheel(0,action.amount); results.push({action:"scroll",amount:action.amount}); break;
+      case "inspect": results.push({action:"inspect",url:current.url(),title:await current.title(),text:(await current.locator("body").innerText()).slice(0,20000)}); break;
+      case "screenshot": results.push({action:"screenshot",data:await current.screenshot({type:"png"}).then((b)=>b.toString("base64"))}); break;
+    }
+  }
+  return results;
+}
+
+function desktopKey(key:string):Key {
+  const map:Record<string,Key>={ENTER:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,CTRL:Key.LeftControl,ALT:Key.LeftAlt,SHIFT:Key.LeftShift};
+  const mapped=map[key.toUpperCase()];
+  if(mapped) return mapped;
+  const single=(Key as unknown as Record<string,Key>)[key.toUpperCase()];
+  if(single) return single;
+  throw new Error("Unsupported desktop key: "+key);
+}
+
+async function runDesktop(actions:unknown[]) {
+  const parsed=actions.map((a)=>DesktopAction.parse(a));
+  const results:unknown[]=[];
+  for(const action of parsed) {
+    switch(action.action) {
+      case "open_app": {
+        const cp=await import("node:child_process");
+        const commands:Record<string,{command:string,args:string[]}>= {
+          chrome:process.platform==="win32"?{command:"cmd.exe",args:["/c","start","","chrome"]}:{command:"open",args:["-a","Google Chrome"]},
+          notepad:process.platform==="win32"?{command:"notepad.exe",args:[]}:{command:"open",args:["-a","TextEdit"]},
+          calculator:process.platform==="win32"?{command:"calc.exe",args:[]}:{command:"open",args:["-a","Calculator"]},
+          explorer:process.platform==="win32"?{command:"explorer.exe",args:[]}:{command:"open",args:["."]},
+        };
+        const target=commands[action.app];
+        const child=cp.spawn(target.command,target.args,{detached:true,stdio:"ignore"});
+        child.unref();
+        results.push({action:"open_app",app:action.app});
+        break;
+      }
+      case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
+      case "press": await keyboard.pressKey(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
+      case "click": await mouse.setPosition({x:action.x,y:action.y}); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
+      case "screenshot": results.push({action:"screenshot",data:await screen.captureRegion({left:0,top:0,width:1440,height:900}).then((b)=>b.toString("base64"))}); break;
+    }
+  }
+  return results;
+}
+
+async function execute(task:Task) {
+  await updateTask(task.id,"executing");
+  try {
+    const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions:[];
+    const result=task.kind==="browser"?await runBrowser(actions):await runDesktop(actions);
+    await updateTask(task.id,"completed",{result:{actions:result}});
+  } catch(error) {
+    await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
+  }
+}
+
+async function poll() {
+  const data=await api("/api/agent/tasks?status=pending");
+  const tasks=(data.tasks??[]) as Task[];
+  if(tasks[0]) await execute(tasks[0]);
+}
+
+console.log("MIRADGE local agent connected to "+BASE_URL);
+setInterval(()=>{poll().catch((error)=>console.error("[MIRADGE agent]",error));},POLL_MS);
+await poll();
