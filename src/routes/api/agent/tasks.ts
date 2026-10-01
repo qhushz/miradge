@@ -64,9 +64,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (["completed", "failed", "cancelled"].includes(body.status)) update.completed_at = new Date().toISOString();
         if (body.result !== undefined) update.result = body.result;
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
-        const { data, error } = await supabaseAdmin.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id)
+        let query = supabaseAdmin.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id);
+        if (body.status === "executing") query = query.eq("status", "pending");
+        const { data, error } = await query
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").single();
-        if (error) return Response.json({ error: "Could not update task" }, { status: 500 });
+        if (error) return Response.json({ error: body.status === "executing" ? "Task was already claimed" : "Could not update task" }, { status: body.status === "executing" ? 409 : 500 });
         return Response.json({ task: data });
       },
     },
