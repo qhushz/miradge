@@ -1,7 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="112" fill="#f5f5f0"/>
-<g fill="#050505">
-<ellipse cx="256" cy="256" rx="198" ry="80" transform="rotate(-17 256 256)" fill="none" stroke="#050505" stroke-width="12" stroke-linecap="round"/>
+<style>
+.bg{fill:#f5f5f0}.fg{fill:#050505;color:#050505}
+@media (prefers-color-scheme:dark){.bg{fill:#050505}.fg{fill:#f5f5f0;color:#f5f5f0}}
+</style>
+<rect class="bg" width="512" height="512" rx="112"/>
+<g class="fg">
+<ellipse cx="256" cy="256" rx="198" ry="80" transform="rotate(-17 256 256)" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
 <path d="M256 35 C265 135 266 196 313 235 C326 246 343 252 385 256 C343 260 326 266 313 277 C266 316 265 377 256 477 C247 377 246 316 199 277 C186 266 169 260 127 256 C169 252 186 246 199 235 C246 196 247 135 256 35Z"/>
 <path d="M393 118 C398 145 402 150 429 155 C402 160 398 165 393 192 C388 165 384 160 357 155 C384 150 388 145 393 118Z"/>
 </g></svg>
