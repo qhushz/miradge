@@ -539,7 +539,12 @@ export function Chat({
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
             <div className="flex flex-col items-center justify-center py-8 text-center sm:py-20">
-              <BrandMark size={88} motion="intro" tile className="mb-4" />
+              <img
+                src="/miradge-hero.svg"
+                alt="MIRADGE"
+                className="mb-4 h-28 w-28 object-contain sm:h-32 sm:w-32"
+                draggable={false}
+              />
               <h1 className="text-3xl font-medium text-foreground">Hello.</h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
