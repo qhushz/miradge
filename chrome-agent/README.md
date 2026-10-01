@@ -1,17 +1,23 @@
 # MIRADGE Chrome Agent
 
-Load this folder in Chrome with:
+The active browser executor is chrome-extension/.
 
-1. Open `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Click **Load unpacked**.
-4. Select the `chrome-agent` folder.
+## Real flow
 
-The extension currently provides a real Chrome tab-opening primitive.
+MIRADGE chat
+→ authenticated agent task
+→ Chrome extension claims the task
+→ Chrome opens the requested website
 
-## Test immediately
+Ordinary navigation does not require user approval.
 
-Use the extension keyboard shortcut:
-`Ctrl+Shift+M` → opens YouTube.
+Examples:
+- Open YouTube
+- Open Google
+- Go to Gmail
+- Visit a website
+- Navigate to a URL
 
-This is intentionally not the full MIRADGE cloud-to-browser bridge yet. The next bridge step is to connect the authenticated local MIRADGE agent to this extension with an authenticated localhost channel.
+Sensitive actions remain behind MIRADGE's approval state.
+
+Use chrome-extension/ with Chrome's Load unpacked flow. The /agent page in MIRADGE creates the device pairing token.
