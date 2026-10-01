@@ -79,7 +79,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (["completed", "failed", "cancelled"].includes(body.status)) update.completed_at = new Date().toISOString();
         if (body.result !== undefined) update.result = body.result;
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
-        let query = supabaseAdmin.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id);
+        let query = client.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id);
         if (body.status === "executing") query = query.eq("status", "pending");
         const { data, error } = await query
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").single();
