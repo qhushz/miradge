@@ -11,6 +11,8 @@ import {
   Check,
   Pencil,
   RefreshCw,
+  Mic,
+  MicOff,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
@@ -118,6 +120,7 @@ export function Chat({
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [listening, setListening] = useState(false);
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
@@ -129,10 +132,12 @@ export function Chat({
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     setPending("");
     setInput("");
+    setListening(false);
     setStatus(null);
     setAttachments([]);
     setVoicePrompt(null);
@@ -330,6 +335,59 @@ export function Chat({
     [appendAssistant, messages],
   );
 
+  const toggleListening = useCallback(() => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const Recognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!Recognition) {
+      setQuotaNotice("Voice input isn't supported by this browser. You can still type normally.");
+      return;
+    }
+
+    const recognition = new Recognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = navigator.language || "en-IN";
+
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onresult = (event: any) => {
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (transcript.trim()) {
+        setInput((previous) => {
+          const spacer = previous && !previous.endsWith(" ") ? " " : "";
+          return previous + spacer + transcript.trim();
+        });
+      }
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  }, [listening]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+    };
+  }, []);
+
   const send = useCallback(async () => {
     const text = input.trim();
     if ((!text && attachments.length === 0) || streaming) return;
@@ -349,7 +407,7 @@ export function Chat({
     try {
       if (imgs.length === 0 && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
-        await appendAssistant("Pick a voice and I'll say it 🎙️");
+        await appendAssistant("Pick a voice and I'll say it.");
       } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
         await generateVideo(text, ctrl);
       } else if (imgs.length === 0 && IMAGE_INTENT.test(text)) {
@@ -583,9 +641,9 @@ export function Chat({
               <span>{quotaNotice}</span>
               <Link
                 to="/pricing"
-                className="rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground"
+                className="rounded-md bg-primary px-3 py-1 font-semibold text-primary-foreground"
               >
-                Go unlimited · $2/mo
+                View plans
               </Link>
             </div>
           )}
@@ -619,6 +677,19 @@ export function Chat({
               className="min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "200px" }}
             />
+            {!streaming && (
+              <div className="flex items-center gap-1">
+                {listening && <BrandMark size={24} motion="listening" />}
+                <button
+                  onClick={toggleListening}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
+                  aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  type="button"
+                >
+                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
+              </div>
+            )}
             {streaming ? (
               <button
                 onClick={stop}
