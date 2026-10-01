@@ -3,8 +3,8 @@ import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
+import { BrandMark } from "@/components/miradge/BrandMark";
 import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
-import logoAsset from "@/assets/miradge-logo.asset.json";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 const inputClass =
-  "w-full rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+  "w-full rounded-md border border-border bg-background/60 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none";
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -144,16 +144,12 @@ function AuthPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6">
       <div className="w-full max-w-md">
-        <Link to="/" className="mb-8 flex items-center justify-center gap-3">
-          <img
-            src={logoAsset.url}
-            alt="MIRADGE"
-            className="h-12 w-12 rounded-2xl object-cover ring-1 ring-border"
-          />
-          <div className="text-lg font-bold tracking-[0.25em]">MIRADGE</div>
+        <Link to="/" className="mb-10 flex items-center justify-center gap-3">
+          <BrandMark size={42} motion="idle" />
+          <div className="text-lg font-semibold tracking-[0.32em]">MIRADGE</div>
         </Link>
 
-        <div className="rounded-3xl border border-border bg-card/60 p-8 shadow-2xl backdrop-blur">
+        <div className="border border-border bg-card/60 p-7 shadow-2xl backdrop-blur">
           {mfaFactorId ? (
             <>
               <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -177,7 +173,7 @@ function AuthPage() {
                 <button
                   type="submit"
                   disabled={loading || mfaCode.length !== 6}
-                  className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                  className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                 >
                   {loading ? "…" : "Verify"}
                 </button>
@@ -204,7 +200,7 @@ function AuthPage() {
                 <>
                   <button
                     onClick={google}
-                    className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
+                    className="mt-6 flex w-full items-center justify-center gap-3 rounded-md border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
                   >
                     <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
                       <path
@@ -304,7 +300,7 @@ function AuthPage() {
                     loading ||
                     (mode === "signup" && (!accepted || !pwCheck.ok))
                   }
-                  className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                  className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                 >
                   {loading
                     ? "…"
