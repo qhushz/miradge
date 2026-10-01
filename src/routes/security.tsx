@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, ShieldAlert, Trash2, ArrowLeft } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Trash2, ArrowLeft, Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
+import { deleteAccount, exportAccountData } from "@/lib/miradge/account";
 
 export const Route = createFileRoute("/security")({
   ssr: false,
@@ -20,6 +21,8 @@ function SecurityPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.auth.mfa.listFactors();
@@ -84,6 +87,34 @@ function SecurityPage() {
     else {
       setInfo("Two-factor removed.");
       await refresh();
+    }
+  }
+
+  async function downloadData() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    try {
+      await exportAccountData();
+      setInfo("Your MIRADGE data download is ready.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function permanentlyDeleteAccount() {
+    if (confirmation !== "DELETE") return;
+    setError(null);
+    setBusy(true);
+    try {
+      await deleteAccount();
+      await supabase.auth.signOut();
+      navigate({ to: "/auth" });
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
     }
   }
 
@@ -192,6 +223,57 @@ function SecurityPage() {
 
             {error && <div className="mt-3 text-xs text-destructive">{error}</div>}
             {info && <div className="mt-3 text-xs text-primary">{info}</div>}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card/60 p-5">
+            <h2 className="text-sm font-medium text-foreground">Your data</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Download your account, conversations, messages, subscription and usage data.
+            </p>
+            <button
+              onClick={downloadData}
+              disabled={busy}
+              className="mt-4 inline-flex items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 py-2 text-xs font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Download my data
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5">
+            <h2 className="text-sm font-medium text-foreground">Delete account</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Permanently erase your account, chats and associated data. This cannot be undone.
+            </p>
+            {!showDelete ? (
+              <button
+                onClick={() => setShowDelete(true)}
+                className="mt-4 inline-flex items-center gap-2 rounded-full border border-destructive/50 px-4 py-2 text-xs font-medium text-destructive transition hover:bg-destructive/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete my account
+              </button>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <p className="text-xs text-destructive">Type DELETE to confirm permanent removal.</p>
+                <input
+                  value={confirmation}
+                  onChange={(e) => setConfirmation(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full rounded-xl border border-destructive/40 bg-background/60 px-4 py-2.5 text-sm text-foreground focus:border-destructive focus:outline-none"
+                />
+                <div className="flex gap-2">
+                  <button onClick={() => { setShowDelete(false); setConfirmation(""); }} className="rounded-lg border border-border px-4 py-2 text-xs text-foreground hover:bg-secondary">
+                    Cancel
+                  </button>
+                  <button
+                    onClick={permanentlyDeleteAccount}
+                    disabled={busy || confirmation !== "DELETE"}
+                    className="rounded-lg bg-destructive px-4 py-2 text-xs font-semibold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+                  >
+                    Permanently delete
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
