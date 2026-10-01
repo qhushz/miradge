@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "MIRADGE Chrome Agent",
+  "version": "0.1.0",
+  "description": "Local Chrome execution bridge for MIRADGE.",
+  "permissions": [
+    "tabs",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "MIRADGE Chrome Agent"
+  },
+  "commands": {
+    "open-youtube": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+M"
+      },
+      "description": "Open YouTube"
+    }
+  }
+}
