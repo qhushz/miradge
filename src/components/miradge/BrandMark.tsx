@@ -99,12 +99,14 @@ export function BrandMark({
           opacity="0.35"
         />
 
-        <path
-          className="miradge-spark"
-          d="M76 18 L78 25 L85 27 L78 29 L76 36 L74 29 L67 27 L74 25 Z"
-          fill="currentColor"
-          filter="url(#miradge-glow)"
-        />
+        <g className="miradge-spark-orbit">
+          <path
+            className="miradge-spark"
+            d="M76 18 L78 25 L85 27 L78 29 L76 36 L74 29 L67 27 L74 25 Z"
+            fill="currentColor"
+            filter="url(#miradge-glow)"
+          />
+        </g>
       </svg>
     </span>
   );

@@ -4,10 +4,10 @@ import { Check, Zap, Infinity as InfinityIcon } from "lucide-react";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { fetchUsage, type QuotaInfo } from "@/lib/miradge/api";
 
-const DAY_PASS_URL = "https://rzp.io/rzp/V4aZ1oA";
-const WEEK_PASS_URL = "https://rzp.io/rzp/OH0NzsC";
-const PRO_URL = import.meta.env["VITE_RAZORPAY_PRO_URL"] as string | undefined;
-const MAX_URL = import.meta.env["VITE_RAZORPAY_MAX_URL"] as string | undefined;
+const PRO_MONTHLY_URL = "https://rzp.io/rzp/s2yRgdw";
+const PRO_YEARLY_URL = "https://rzp.io/rzp/pZYE4fs";
+const MAX_MONTHLY_URL = "https://rzp.io/rzp/TDCCy0tr";
+const MAX_YEARLY_URL = "https://rzp.io/rzp/Vr7HCr1o";
 
 export const Route = createFileRoute("/pricing")({
   ssr: false,
@@ -64,48 +64,48 @@ function Pricing() {
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Plan
-            name="Day Pass"
-            price="₹19"
-            detail="24 hours"
-            description="One-time payment. No subscription."
-            items={["24 hours of access", "No automatic renewal", "Existing MIRADGE features"]}
-            href={DAY_PASS_URL}
-            cta="Get Day Pass"
-          />
-
-          <Plan
-            name="Week Pass"
-            price="₹129"
-            detail="7 days"
-            description="One-time payment. No subscription."
-            items={["7 days of access", "No automatic renewal", "Existing MIRADGE features"]}
-            href={WEEK_PASS_URL}
-            cta="Get Week Pass"
+            name="PRO"
+            price="₹189"
+            detail="per month"
+            description="Monthly access with automatic renewal."
+            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "Cancel anytime"]}
+            href={PRO_MONTHLY_URL}
+            cta="Choose PRO monthly"
           />
 
           <Plan
             name="PRO"
-            price="₹299"
-            detail="per month"
-            description="Recurring monthly access."
-            items={["Higher access limits", "Priority provider routing", "PRO entitlement"]}
-            href={PRO_URL}
-            cta="Open PRO checkout"
+            price="₹1,814.40"
+            detail="per year · 20% off"
+            description="Annual PRO access with automatic renewal."
+            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "20% annual saving"]}
+            href={PRO_YEARLY_URL}
+            cta="Choose PRO yearly"
           />
 
           <Plan
             name="MAX"
-            price="₹999"
+            price="₹699"
             detail="per month"
-            description="Recurring monthly access."
-            items={["Maximum access tier", "Priority routing", "MAX entitlement"]}
-            href={MAX_URL}
-            cta="Open MAX checkout"
+            description="Maximum access with automatic renewal."
+            items={["Maximum access tier", "Priority routing", "Auto-Pay", "Cancel anytime"]}
+            href={MAX_MONTHLY_URL}
+            cta="Choose MAX monthly"
+          />
+
+          <Plan
+            name="MAX"
+            price="₹6,710.40"
+            detail="per year · 20% off"
+            description="Annual MAX access with automatic renewal."
+            items={["Maximum access tier", "Priority routing", "Auto-Pay", "20% annual saving"]}
+            href={MAX_YEARLY_URL}
+            cta="Choose MAX yearly"
           />
         </div>
 
         <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">
-          Day Pass and Week Pass are one-time payments. They never create an automatic renewal.
+          Annual plans include the 20% discount. Auto-Pay renews the plan; cancellation remains available.
         </p>
 
         <div className="mt-14 flex gap-6 border-t border-border pt-6 text-xs text-muted-foreground">

@@ -4,7 +4,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* MIRADGE design system — black, charcoal, ivory and restrained gold */
+/* MIRADGE design system — monochrome black, charcoal and ivory */
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -45,8 +45,8 @@
   --card-foreground: oklch(0.94 0.01 85);
   --popover: oklch(0.14 0 0);
   --popover-foreground: oklch(0.94 0.01 85);
-  --primary: oklch(0.81 0.09 80);
-  --primary-foreground: oklch(0.12 0 0);
+  --primary: oklch(0.94 0.01 85);
+  --primary-foreground: oklch(0.08 0 0);
   --secondary: oklch(0.18 0 0);
   --secondary-foreground: oklch(0.94 0.01 85);
   --muted: oklch(0.18 0 0);
@@ -57,8 +57,8 @@
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.24 0 0);
   --input: oklch(0.24 0 0);
-  --ring: oklch(0.81 0.09 80);
-  --glow: oklch(0.81 0.09 80);
+  --ring: oklch(0.94 0.01 85);
+  --glow: oklch(0.94 0.01 85);
 }
 
 @layer base {
@@ -72,7 +72,7 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  ::selection { background: oklch(0.81 0.09 80 / 0.35); }
+  ::selection { background: oklch(0.94 0.01 85 / 0.2); }
 }
 
 @layer utilities {
@@ -127,7 +127,7 @@
 
   .miradge-mark {
     isolation: isolate;
-    color: oklch(0.87 0.075 82);
+    color: oklch(0.94 0.01 85);
     contain: layout paint;
   }
 
@@ -150,11 +150,13 @@
   .miradge-mark--complete .miradge-orbit-light { animation: miradge-orbit-settle .65s ease-out both; }
   .miradge-mark--complete .miradge-star { animation: miradge-complete .6s ease-out both; }
 
+  .miradge-spark-orbit { transform-box: view-box; transform-origin: 50% 50%; }
   .miradge-spark { transform-origin: 76px 27px; }
-  .miradge-mark--listening .miradge-spark,
-  .miradge-mark--thinking .miradge-spark { animation: miradge-spark-drift 2.8s ease-in-out infinite; }
-  .miradge-mark--generating .miradge-spark { animation: miradge-spark-drift 1.5s ease-in-out infinite; }
-  .miradge-mark--speaking .miradge-spark { animation: miradge-spark-drift .75s ease-in-out infinite; }
+  .miradge-mark--idle .miradge-spark-orbit { animation: miradge-spark-orbit 8s linear infinite; }
+  .miradge-mark--listening .miradge-spark-orbit { animation: miradge-spark-orbit 4s linear infinite; }
+  .miradge-mark--thinking .miradge-spark-orbit { animation: miradge-spark-orbit 3.2s linear infinite; }
+  .miradge-mark--generating .miradge-spark-orbit { animation: miradge-spark-orbit 2.2s linear infinite; }
+  .miradge-mark--speaking .miradge-spark-orbit { animation: miradge-spark-orbit 1.6s linear infinite; }
 
   @keyframes miradge-pulse {
     0%, 100% { opacity: 0.4; transform: scale(0.9); }
@@ -192,10 +194,7 @@
     0%, 100% { transform: scale(.99); }
     50% { transform: scale(1.045); }
   }
-  @keyframes miradge-spark-drift {
-    0%, 100% { transform: translate(0, 0) scale(.9); opacity: .55; }
-    50% { transform: translate(2px, -2px) scale(1.12); opacity: 1; }
-  }
+  @keyframes miradge-spark-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes miradge-complete {
     0% { transform: scale(1.05); opacity: 1; }
     100% { transform: scale(1); opacity: 1; }
