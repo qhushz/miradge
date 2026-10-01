@@ -38,7 +38,7 @@ function Pricing() {
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-5xl px-6 py-14">
         <Link to="/" className="mb-12 flex items-center gap-3">
-          <BrandMark size={34} motion="idle" />
+          <BrandMark size={34} motion="idle" tile />
           <span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span>
         </Link>
 
@@ -137,7 +137,7 @@ function Plan({
   cta: string;
 }) {
   return (
-    <div className="flex min-h-[390px] flex-col border border-border bg-card/40 p-6">
+    <div className="flex min-h-[390px] flex-col rounded-2xl border border-border bg-card/40 p-6">
       <div className="text-xs uppercase tracking-widest text-primary">{name}</div>
       <div className="mt-2 text-3xl font-semibold">{price}</div>
       <div className="text-xs text-muted-foreground">{detail}</div>
