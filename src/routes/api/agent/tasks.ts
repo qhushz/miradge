@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
@@ -11,17 +12,25 @@ function bearer(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-async function getUserId(request: Request): Promise<string | null> {
+function authenticatedSupabase(request: Request) {
   const token = bearer(request);
-  if (!token) return null;
-  try {
-    const { data } = await supabaseAdmin.auth.getUser(token);
-    return data.user?.id ?? null;
-  } catch {
-    return null;
-  }
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!token || !url || !key) return null;
+  return createClient<Database>(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
+async function getUserId(request: Request): Promise<string | null> {
+  const client = authenticatedSupabase(request);
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getUser();
+    return data.user?.id ?? null;
+  } catch { return null; }
+}
 export const Route = createFileRoute("/api/agent/tasks")({
   server: {
     handlers: {
@@ -30,7 +39,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const url = new URL(request.url);
         const status = url.searchParams.get("status") as TaskStatus | null;
-        const query = supabaseAdmin.from("agent_tasks")
+        const query = client.from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
           .eq("user_id", id).order("created_at", { ascending: false }).limit(20);
         if (status) query.eq("status", status);
