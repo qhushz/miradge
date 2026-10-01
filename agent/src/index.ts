@@ -5,7 +5,6 @@ import { z } from "zod";
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
 const POLL_MS = Number(process.env.MIRADGE_AGENT_POLL_MS ?? 1500);
-const BROWSER_CHANNEL = process.env.MIRADGE_BROWSER_CHANNEL ?? "chrome";
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
 
 const BrowserAction = z.discriminatedUnion("action", [
@@ -46,15 +45,8 @@ async function updateTask(taskId:string,status:string,extra:Record<string,unknow
 }
 
 async function ensureBrowser() {
-  if (!browser) {
-    try {
-      browser = await chromium.launch({ channel: BROWSER_CHANNEL, headless: false });
-    } catch {
-      // If installed Chrome is unavailable, fall back to the bundled Chromium runtime.
-      browser = await chromium.launch({ headless: false });
-    }
-  }
-  if (!page || page.isClosed()) page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  if (!browser) browser = await chromium.launch({headless:false});
+  if (!page || page.isClosed()) page = await browser.newPage({viewport:{width:1440,height:900}});
   return page;
 }
 
@@ -107,7 +99,7 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.pressKey(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
+      case "press": await keyboard.type(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
       case "click": await mouse.setPosition({x:action.x,y:action.y}); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
       case "screenshot": results.push({action:"screenshot",data:await screen.capture().then((image)=>image.toDataURL())}); break;
     }
@@ -128,8 +120,8 @@ async function execute(task:Task) {
 
 async function poll() {
   const data=await api("/api/agent/tasks?status=pending");
-  const tasks=(data.tasks??[]) as Task[];
-  if(tasks[0]) await execute(tasks[0]);
+  const tasks=((data.tasks ?? []) as Task[]).filter((task) => task.kind === "desktop");
+  if (tasks[0]) await execute(tasks[0]);
 }
 
 console.log("MIRADGE local agent connected to "+BASE_URL);

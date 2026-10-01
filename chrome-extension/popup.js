@@ -1,1 +1,36 @@
-const url=document.getElementById("url"),token=document.getElementById("token"),status=document.getElementById("status");chrome.storage.local.get(["miradgeUrl","agentToken"],v=>{if(v.miradgeUrl)url.value=v.miradgeUrl;if(v.agentToken){token.value=v.agentToken;status.textContent="Token saved. Agent will poll automatically."}});document.getElementById("save").onclick=async()=>{await chrome.storage.local.set({miradgeUrl:url.value.replace(/\/$/,""),agentToken:token.value.trim()});status.textContent="Connected. MIRADGE can now open websites without asking permission for ordinary navigation.";chrome.runtime.sendMessage({type:"pollNow"});};
+const url = document.getElementById("url");
+const token = document.getElementById("token");
+const status = document.getElementById("status");
+
+chrome.storage.local.get(["miradgeUrl", "agentToken"], (value) => {
+  if (value.miradgeUrl) url.value = value.miradgeUrl;
+  if (value.agentToken) {
+    token.value = value.agentToken;
+    status.textContent = "Connected. Waiting for MIRADGE tasks.";
+  }
+});
+
+document.getElementById("save").onclick = async () => {
+  const base = url.value.trim().replace(/\/$/, "");
+  const secret = token.value.trim();
+
+  if (!secret) {
+    status.textContent = "Paste the pairing token from MIRADGE /agent.";
+    return;
+  }
+
+  await chrome.storage.local.set({
+    miradgeUrl: base,
+    agentToken: secret,
+  });
+
+  status.textContent = "Connected. Ordinary website navigation needs no approval.";
+  chrome.runtime.sendMessage({ type: "pollNow" });
+};
+
+document.getElementById("youtube").onclick = async () => {
+  chrome.runtime.sendMessage({
+    type: "openUrl",
+    url: "https://www.youtube.com/",
+  });
+};

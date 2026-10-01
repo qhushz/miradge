@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.1.0",
-  "description": "MIRADGE Chrome execution layer.",
+  "version": "0.2.0",
+  "description": "MIRADGE's Chrome execution layer.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "tabs"
   ],
   "host_permissions": [
     "https://miradge-n2zt.vercel.app/*",
@@ -16,7 +17,16 @@
     "type": "module"
   },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_title": "MIRADGE Agent"
   },
-  "options_page": "popup.html"
+  "options_page": "popup.html",
+  "commands": {
+    "open-youtube": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+M"
+      },
+      "description": "Open YouTube with MIRADGE"
+    }
+  }
 }
