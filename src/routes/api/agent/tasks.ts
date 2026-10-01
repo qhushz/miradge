@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
 type TaskKind = "browser" | "desktop";
@@ -46,8 +47,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (body.kind !== "browser" && body.kind !== "desktop") return Response.json({ error: "Invalid task kind" }, { status: 400 });
         if (!body.title?.trim() || body.title.length > 200) return Response.json({ error: "Invalid task title" }, { status: 400 });
         if (!body.instructions || typeof body.instructions !== "object") return Response.json({ error: "Task instructions required" }, { status: 400 });
+        const instructions = body.instructions as { actions?: unknown[] };
+        const status = requiresAgentApproval(instructions) ? "awaiting_user_approval" : "pending";
         const { data, error } = await supabaseAdmin.from("agent_tasks").insert({
-          user_id: id, kind: body.kind, title: body.title.trim(), instructions: body.instructions, status: "pending"
+          user_id: id, kind: body.kind, title: body.title.trim(), instructions, status
         }).select("id,kind,status,title,instructions,created_at").single();
         if (error) return Response.json({ error: "Could not create task" }, { status: 500 });
         return Response.json({ task: data }, { status: 201 });
