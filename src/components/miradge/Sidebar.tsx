@@ -11,11 +11,14 @@ import {
   Download,
   Smartphone,
   ShieldCheck,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
 import { useInstallPrompt } from "@/lib/miradge/pwa";
 import { BrandMark } from "@/components/miradge/BrandMark";
+import { useTheme } from "@/lib/miradge/theme";
 
 export function Sidebar({
   activeId,
@@ -36,6 +39,7 @@ export function Sidebar({
   const [showInstall, setShowInstall] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     if (!user) {
@@ -197,6 +201,14 @@ export function Sidebar({
               Privacy
             </Link>
           </div>
+          <button
+            onClick={toggleTheme}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
           {!installed && (
             <button
               onClick={onInstall}
