@@ -199,7 +199,7 @@ async function callProvider(
       model: provider.model,
       messages,
       stream: true,
-      temperature: 0.85,
+      ...(provider.name.startsWith("gemini") ? {} : { temperature: 0.85 }),
     }),
   });
 }
