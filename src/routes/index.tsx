@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/miradge/BrandMark";
 
 export const Route = createFileRoute("/")({
   ssr: false,
-  head: () => ({ meta: [
+  head: () => ({ links: [{ rel: "icon", href: "/miradge.svg", type: "image/svg+xml" }], meta: [
     { title: "MIRADGE — Chat" },
     { name: "description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
     { property: "og:title", content: "MIRADGE — Chat" },
