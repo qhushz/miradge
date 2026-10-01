@@ -15,100 +15,54 @@ export function BrandMark({
   size = 36,
   motion = "idle",
   className = "",
+  tile = false,
 }: {
   size?: number;
   motion?: Motion;
   className?: string;
+  tile?: boolean;
 }) {
   const stateClass = MOTION_CLASS[motion];
 
   return (
     <span
-      className={`miradge-mark ${stateClass} inline-flex shrink-0 items-center justify-center ${className}`}
+      className={`miradge-mark ${stateClass} ${tile ? "miradge-mark--tile" : ""} inline-flex shrink-0 items-center justify-center ${className}`}
       style={{ width: size, height: size }}
       role="img"
       aria-label={`MIRADGE ${motion} state`}
     >
-      <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id="miradge-glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feGaussianBlur stdDeviation="2.2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="miradge-soft-glow" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="4" />
-          </filter>
-        </defs>
-
+      <svg viewBox="0 0 400 400" width="100%" height="100%" aria-hidden="true" focusable="false">
         <ellipse
           className="miradge-orbit-glow"
-          cx="50"
-          cy="50"
-          rx="35"
-          ry="16"
-          transform="rotate(-24 50 50)"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          opacity="0.12"
-          filter="url(#miradge-soft-glow)"
+          cx="200" cy="200" rx="154" ry="62"
+          transform="rotate(-17 200 200)"
+          fill="none" stroke="currentColor" strokeWidth="10" opacity="0.08"
         />
-
         <ellipse
           className="miradge-orbit"
-          cx="50"
-          cy="50"
-          rx="35"
-          ry="16"
-          transform="rotate(-24 50 50)"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.15"
-          opacity="0.72"
+          cx="200" cy="200" rx="154" ry="62"
+          transform="rotate(-17 200 200)"
+          fill="none" stroke="currentColor" strokeWidth="3.8"
+          strokeLinecap="round"
         />
-
         <ellipse
           className="miradge-orbit-light"
-          cx="50"
-          cy="50"
-          rx="35"
-          ry="16"
-          transform="rotate(-24 50 50)"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeDasharray="1 45"
-          filter="url(#miradge-glow)"
+          cx="200" cy="200" rx="154" ry="62"
+          transform="rotate(-17 200 200)"
+          fill="none" stroke="currentColor" strokeWidth="6"
+          strokeLinecap="round" strokeDasharray="2 120"
         />
-
         <path
           className="miradge-star"
-          d="M50 7 L57.5 42.5 L93 50 L57.5 57.5 L50 93 L42.5 57.5 L7 50 L42.5 42.5 Z"
+          d="M200 28 C207 105 208 153 244 184 C254 192 267 197 298 200 C267 203 254 208 244 216 C208 247 207 295 200 372 C193 295 192 247 156 216 C146 208 133 203 102 200 C133 197 146 192 156 184 C192 153 193 105 200 28Z"
           fill="currentColor"
-          filter="url(#miradge-glow)"
         />
-
         <path
-          className="miradge-star-core"
-          d="M50 17 L54.5 45.5 L83 50 L54.5 54.5 L50 83 L45.5 54.5 L17 50 L45.5 45.5 Z"
+          className="miradge-spark"
+          d="M307 92 C311 113 314 117 335 121 C314 125 311 129 307 150 C303 129 300 125 279 121 C300 117 303 113 307 92Z"
           fill="currentColor"
-          opacity="0.35"
         />
-
-        <g className="miradge-spark-orbit">
-          <path
-            className="miradge-spark"
-            d="M76 18 L78 25 L85 27 L78 29 L76 36 L74 29 L67 27 L74 25 Z"
-            fill="currentColor"
-            filter="url(#miradge-glow)"
-          />
-        </g>
-      </svg>
-    </span>
+      </svg>    </span>
   );
 }
 
