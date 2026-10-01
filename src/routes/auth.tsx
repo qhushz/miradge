@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
@@ -277,7 +276,7 @@ function AuthPage() {
                       type="checkbox"
                       checked={accepted}
                       onChange={(e) => setAccepted(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[oklch(0.62_0.19_255)]"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
                     />
                     <span>
                       I agree to the{" "}
