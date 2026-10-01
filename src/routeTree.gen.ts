@@ -24,6 +24,7 @@ import { Route as ApiGenerateVideoRouteImport } from './routes/api/generate-vide
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiAuthGuardRouteImport } from './routes/api/auth-guard'
+import { Route as ApiAccountRouteImport } from './routes/api/account'
 
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
@@ -100,6 +101,11 @@ const ApiAuthGuardRoute = ApiAuthGuardRouteImport.update({
   path: '/api/auth-guard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAccountRoute = ApiAccountRouteImport.update({
+  id: '/api/account',
+  path: '/api/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/chat': typeof ApiChatRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
@@ -127,6 +134,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/chat': typeof ApiChatRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/terms': typeof TermsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/chat': typeof ApiChatRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
@@ -164,6 +173,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/terms'
+    | '/api/account'
     | '/api/auth-guard'
     | '/api/chat'
     | '/api/generate-image'
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/terms'
+    | '/api/account'
     | '/api/auth-guard'
     | '/api/chat'
     | '/api/generate-image'
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/terms'
+    | '/api/account'
     | '/api/auth-guard'
     | '/api/chat'
     | '/api/generate-image'
@@ -216,6 +228,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecurityRoute: typeof SecurityRoute
   TermsRoute: typeof TermsRoute
+  ApiAccountRoute: typeof ApiAccountRoute
   ApiAuthGuardRoute: typeof ApiAuthGuardRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
@@ -332,6 +345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthGuardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/account': {
+      id: '/api/account'
+      path: '/api/account'
+      fullPath: '/api/account'
+      preLoaderRoute: typeof ApiAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -344,6 +364,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SecurityRoute: SecurityRoute,
   TermsRoute: TermsRoute,
+  ApiAccountRoute: ApiAccountRoute,
   ApiAuthGuardRoute: ApiAuthGuardRoute,
   ApiChatRoute: ApiChatRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
