@@ -1,0 +1,38 @@
+# MIRADGE Local Agent
+
+This is the first real execution layer for MIRADGE.
+
+- MIRADGE Cloud stores authenticated tasks.
+- The local agent polls the task queue.
+- Browser tasks execute in a real Chromium window through Playwright.
+- Desktop tasks use a small allowlisted native-action bridge.
+- The agent never contains MIRADGE provider API keys.
+
+## Browser actions
+
+`open`, `back`, `reload`, `click`, `type`, `press`, `scroll`, `inspect`, `screenshot`.
+
+## Desktop actions
+
+`open_app` (Chrome, Notepad, Calculator, Explorer), `type`, `press`, `click`, `screenshot`.
+
+Critical actions such as payments, OTPs, credentials, sending messages, bookings, CAPTCHA handling, and destructive file operations are intentionally not exposed by this first runtime.
+
+## Run
+
+From the `agent` directory:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+PowerShell:
+
+```powershell
+$env:MIRADGE_URL="https://your-miradge-domain"
+$env:MIRADGE_SESSION_TOKEN="your_authenticated_session_token"
+npm start
+```
+
+The manual session-token bridge is temporary. The next agent milestone should replace it with a short-lived device-pairing flow.
