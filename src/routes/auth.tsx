@@ -134,11 +134,11 @@ function AuthPage() {
 
   async function google() {
     setError(null);
-    const res = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin },
     });
-    if (res.error) setError((res.error as Error).message ?? "Google sign-in failed");
-    if (!res.redirected && !res.error) navigate({ to: "/" });
+    if (error) setError(error.message ?? "Google sign-in failed");
   }
 
   return (
