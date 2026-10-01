@@ -28,10 +28,16 @@ import {
 } from "@/lib/miradge/db";
 
 const OPENERS = [
-  "What's on your mind?",
-  "Where do you want to start?",
-  "Tell me what you're working on.",
-  "What are you thinking about today?",
+  "Shape ideas",
+  "Build boldly",
+  "Think deeper",
+  "Start creating",
+  "Make progress",
+  "Solve something",
+  "Explore possibilities",
+  "Design futures",
+  "Create momentum",
+  "Make moves",
 ];
 
 const IMAGE_INTENT =
@@ -539,13 +545,8 @@ export function Chat({
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
             <div className="flex flex-col items-center justify-center py-8 text-center sm:py-20">
-              <img
-                src="/miradge-hero.svg"
-                alt="MIRADGE"
-                className="mb-4 h-28 w-28 object-contain sm:h-32 sm:w-32"
-                draggable={false}
-              />
-              <h1 className="text-3xl font-medium text-foreground">Hello.</h1>
+              <BrandMark size={112} motion="idle" tile className="mb-4 sm:h-32 sm:w-32" />
+              <h1 className="text-3xl font-medium text-foreground">{opener}</h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
                 <p className="mt-6 text-[11px] uppercase tracking-widest text-muted-foreground/70">
