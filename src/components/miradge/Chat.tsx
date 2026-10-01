@@ -44,6 +44,8 @@ const IMAGE_INTENT =
   /^\s*(generate|create|make|draw|render|paint|design)\s+.*\b(image|picture|photo|pic|art|illustration|logo|poster|wallpaper|drawing)\b/i;
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
+const AGENT_COMMAND_INTENT = /^(?:open|launch|go to|visit)\\s+(?:youtube|google|gmail|instagram|facebook|twitter|x|github|chatgpt|https?:\\/\\/|www\\.)/i;
+
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
 
@@ -290,6 +292,43 @@ export function Chat({
     [appendAssistant],
   );
 
+
+  const runAgentCommand = useCallback(
+    async (command: string) => {
+      setStatus("Connecting to MIRADGE Agent…");
+      const res = await apiFetch("/api/agent/command", {
+        method: "POST",
+        body: JSON.stringify({ command }),
+      });
+      if (res.status === 401) {
+        await appendAssistant("Sign in to use MIRADGE Agent.");
+        return true;
+      }
+      if (!res.ok) throw new Error("Agent command failed");
+      const data = (await res.json()) as { handled?: boolean; task?: { id: string } };
+      if (!data.handled || !data.task) return false;
+
+      await appendAssistant("Agent task queued. I’m waiting for the local agent to execute it.");
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const statusRes = await apiFetch(`/api/agent/command?taskId=${encodeURIComponent(data.task.id)}`);
+        if (!statusRes.ok) break;
+        const statusData = (await statusRes.json()) as { task?: { status?: string; error?: string } };
+        const task = statusData.task;
+        if (!task) break;
+        if (task.status === "completed") {
+          await appendAssistant("Done. MIRADGE Agent completed the browser task.");
+          break;
+        }
+        if (task.status === "failed") {
+          await appendAssistant(`MIRADGE Agent could not complete it: ${task.error ?? "execution failed"}`);
+          break;
+        }
+      }
+      return true;
+    },
+    [appendAssistant],
+  );
   const streamText = useCallback(
     async (
       text: string,
@@ -411,7 +450,7 @@ export function Chat({
     abortRef.current = ctrl;
 
     try {
-      if (imgs.length === 0 && TTS_INTENT.test(text)) {
+      if (imgs.length === 0 && AGENT_COMMAND_INTENT.test(text)) {\n        try {\n          await runAgentCommand(text);\n        } catch {\n          await appendAssistant("I couldn’t reach the MIRADGE Agent. Make sure the local agent is paired and running.");\n        }\n      } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
         await appendAssistant("Pick a voice and I'll say it.");
       } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
@@ -427,7 +466,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, streamText, streaming]);
 
   function stop() {
     abortRef.current?.abort();
