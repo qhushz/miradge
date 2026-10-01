@@ -61,6 +61,9 @@
   --glow: oklch(0.94 0.01 85);
 }
 
+/* MIRADGE premium surface: no pill/card rounding. */
+[class*="rounded"] { border-radius: 0 !important; }
+
 @layer base {
   * { border-color: var(--color-border); }
   html, body, #root { height: 100%; }
