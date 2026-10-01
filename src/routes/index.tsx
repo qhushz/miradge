@@ -42,7 +42,7 @@ function Landing() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="text-center">
-        <BrandMark size={96} motion="intro" className="mx-auto" />
+        <BrandMark size={96} motion="intro" tile className="mx-auto" />
         <div className="mt-4 text-lg font-semibold text-foreground">MIRADGE</div>
         <div className="mt-2 text-sm text-muted-foreground">Opening your conversation…</div>
       </div>
