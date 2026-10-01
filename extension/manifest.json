@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "MIRADGE Agent",
+  "version": "0.1.0",
+  "description": "Local Chrome execution bridge for MIRADGE.",
+  "permissions": [
+    "tabs",
+    "storage",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "https://miradge-n2zt.vercel.app/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "MIRADGE Agent"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://miradge-n2zt.vercel.app/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "content-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://miradge-n2zt.vercel.app/*",
+      "http://localhost/*"
+    ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
