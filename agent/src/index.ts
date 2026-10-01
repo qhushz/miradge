@@ -99,7 +99,7 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.type(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
+      case "press": await keyboard.pressKey(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
       case "click": await mouse.setPosition({x:action.x,y:action.y}); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
       case "screenshot": results.push({action:"screenshot",data:await screen.capture().then((image)=>image.toDataURL())}); break;
     }
@@ -120,7 +120,7 @@ async function execute(task:Task) {
 
 async function poll() {
   const data=await api("/api/agent/tasks?status=pending");
-  const tasks=((data.tasks ?? []) as Task[]).filter((task) => task.kind === "desktop");
+  const tasks=(data.tasks ?? []) as Task[];
   if (tasks[0]) await execute(tasks[0]);
 }
 
