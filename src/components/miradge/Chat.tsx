@@ -550,7 +550,7 @@ export function Chat({
                     <Markdown text={pending} />
                   ) : (
                     <div className="flex items-center gap-3">
-                      <BrandStatus label={status ?? "Thinking…"} mode={status?.includes("Generating") ? "generating" : "thinking"} />
+                      <BrandStatus label={status ?? "Thinking…"} mode={status?.toLowerCase().includes("voice") ? "speaking" : status?.includes("Generating") ? "generating" : "thinking"} />
                     </div>
                   )}
                 </div>
