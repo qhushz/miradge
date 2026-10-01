@@ -11,13 +11,9 @@ type Body = { messages?: unknown };
 
 function plainText(content: ChatMsg["content"]): string {
   if (typeof content === "string") return content;
-  return content
-    .filter((p) => p.type === "text")
-    .map((p) => (p as { text: string }).text)
-    .join(" ");
+  return content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ");
 }
 
-/** Accept only the exact message shape we support, with hard size caps. */
 function sanitizeMessages(input: unknown): ChatMsg[] | null {
   if (!Array.isArray(input)) return null;
   const out: ChatMsg[] = [];
@@ -35,15 +31,11 @@ function sanitizeMessages(input: unknown): ChatMsg[] | null {
     for (const p of m.content) {
       if (!p || typeof p !== "object") continue;
       const part = p as { type?: unknown; text?: unknown; image_url?: { url?: unknown } };
-      if (part.type === "text" && typeof part.text === "string") {
-        parts.push({ type: "text", text: part.text.slice(0, LIMITS.messageChars) });
-      } else if (part.type === "image_url" && typeof part.image_url?.url === "string") {
+      if (part.type === "text" && typeof part.text === "string") parts.push({ type: "text", text: part.text.slice(0, LIMITS.messageChars) });
+      else if (part.type === "image_url" && typeof part.image_url?.url === "string") {
         const url = part.image_url.url;
-        if (images >= LIMITS.imagesPerMessage) continue;
-        if (url.length > LIMITS.imageDataUrl) continue;
-        if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url) && !/^https:\/\//i.test(url)) {
-          continue;
-        }
+        if (images >= LIMITS.imagesPerMessage || url.length > LIMITS.imageDataUrl) continue;
+        if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url) && !/^https:\/\//i.test(url)) continue;
         images++;
         parts.push({ type: "image_url", image_url: { url } });
       }
@@ -57,8 +49,6 @@ export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!quota.allowed) return quotaResponse(quota);
-
         let convo: ChatMsg[] | null;
         try {
           const { messages } = await readJson<Body>(request);
@@ -71,30 +61,29 @@ export const Route = createFileRoute("/api/chat")({
         const agentIntent = detectAgentIntent(convo);
         if (agentIntent) {
           const auth = request.headers.get("authorization") ?? "";
-          const token = /^Bearer\\s+(.+)$/i.exec(auth.trim())?.[1];
+          const token = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1];
           if (!token) return new Response("Connect MIRADGE to your local agent first, then ask me to open websites.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
           const { data: authData } = await supabaseAdmin.auth.getUser(token);
           if (!authData.user) return new Response("Your MIRADGE session is not authenticated. Sign in before using the local agent.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
           const { data: task, error } = await supabaseAdmin.from("agent_tasks").insert({
-            user_id: authData.user.id, kind: agentIntent.kind, title: agentIntent.title, instructions: agentIntent.instructions, status: "pending"
+            user_id: authData.user.id,
+            kind: agentIntent.kind,
+            title: agentIntent.title,
+            instructions: agentIntent.instructions,
+            status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
           if (error || !task) return new Response("I couldn’t hand that to the local agent. Make sure the agent is connected.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
-          const target = agentIntent.title.replace(/^Open /, "");
-          return new Response(`Opening ${target} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
+          return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
 
         const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
 
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
-
         let context: string | null = null;
         if (query && needsSearch(query)) {
-          try {
-            context = await webContext(query);
-          } catch {
-            context = null;
-          }
+          try { context = await webContext(query); } catch { context = null; }
         }
 
         const full: ChatMsg[] = [
@@ -102,7 +91,6 @@ export const Route = createFileRoute("/api/chat")({
           ...(context ? [{ role: "system" as const, content: context }] : []),
           ...convo,
         ];
-
         const { stream, provider } = await streamMiradge(full);
         return new Response(stream, {
           headers: {
