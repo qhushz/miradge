@@ -144,11 +144,11 @@ function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-6">
       <div className="w-full max-w-md">
         <Link to="/" className="mb-10 flex items-center justify-center gap-3">
-          <BrandMark size={42} motion="idle" />
+          <BrandMark size={42} motion="idle" tile />
           <div className="text-lg font-semibold tracking-[0.32em]">MIRADGE</div>
         </Link>
 
-        <div className="border border-border bg-card/60 p-7 shadow-2xl backdrop-blur">
+        <div className="rounded-2xl border border-border bg-card/60 p-7 shadow-2xl backdrop-blur">
           {mfaFactorId ? (
             <>
               <h1 className="text-2xl font-semibold tracking-tight text-foreground">
