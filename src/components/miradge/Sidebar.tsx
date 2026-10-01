@@ -108,7 +108,7 @@ export function Sidebar({
       <aside className={asideClass}>
         <div className="flex items-center justify-between px-4 py-4">
           <Link to="/" className="flex min-w-0 items-center gap-2">
-            <BrandMark size={36} />
+            <BrandMark size={36} tile />
             <div className="truncate text-sm font-bold text-foreground">
               MIRADGE
             </div>

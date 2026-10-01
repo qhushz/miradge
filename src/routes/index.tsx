@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/miradge/BrandMark";
 
 export const Route = createFileRoute("/")({
   ssr: false,
-  head: () => ({ meta: [
+  head: () => ({ links: [{ rel: "icon", href: "/miradge.svg", type: "image/svg+xml" }], meta: [
     { title: "MIRADGE — Chat" },
     { name: "description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
     { property: "og:title", content: "MIRADGE — Chat" },
@@ -42,7 +42,7 @@ function Landing() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="text-center">
-        <BrandMark size={96} motion="intro" className="mx-auto" />
+        <BrandMark size={96} motion="intro" tile className="mx-auto" />
         <div className="mt-4 text-lg font-semibold text-foreground">MIRADGE</div>
         <div className="mt-2 text-sm text-muted-foreground">Opening your conversation…</div>
       </div>
