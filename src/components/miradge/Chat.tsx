@@ -18,6 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
+import { openUrl } from "@/lib/miradge/extension";
 import {
   deleteMessagesFrom,
   listMessages,
@@ -47,6 +48,28 @@ const VIDEO_INTENT =
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
 
+const OPEN_SITE_INTENT = /^\s*(?:please\s+)?(?:open|go\s+to|visit)\s+(.+?)\s*$/i;
+
+function siteUrl(value: string): string | null {
+  const raw = value.trim().replace(/[.!?,]+$/, "");
+  const known: Record<string, string> = {
+    youtube: "https://www.youtube.com/", "youtube.com": "https://www.youtube.com/",
+    google: "https://www.google.com/", "google.com": "https://www.google.com/",
+    gmail: "https://mail.google.com/", "gmail.com": "https://mail.google.com/",
+    github: "https://github.com/", "github.com": "https://github.com/",
+    instagram: "https://www.instagram.com/", "instagram.com": "https://www.instagram.com/",
+    facebook: "https://www.facebook.com/", "facebook.com": "https://www.facebook.com/",
+    linkedin: "https://www.linkedin.com/", "linkedin.com": "https://www.linkedin.com/",
+    reddit: "https://www.reddit.com/", "reddit.com": "https://www.reddit.com/",
+  };
+  if (known[raw.toLowerCase()]) return known[raw.toLowerCase()];
+  const candidate = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+  try {
+    const parsed = new URL(candidate);
+    if (!parsed.hostname.includes(".")) return null;
+    return parsed.toString();
+  } catch { return null; }
+}
 const VOICES = [
   { id: "aria", label: "Aria · warm female" },
   { id: "sarah", label: "Sarah · soft female" },
@@ -411,7 +434,17 @@ export function Chat({
     abortRef.current = ctrl;
 
     try {
-      if (imgs.length === 0 && TTS_INTENT.test(text)) {
+      const openMatch = imgs.length === 0 ? OPEN_SITE_INTENT.exec(text) : null;
+      const requestedUrl = openMatch ? siteUrl(openMatch[1]) : null;
+      if (requestedUrl) {
+        try {
+          const response = await openUrl(requestedUrl);
+          if (!response.ok) throw new Error(response.error || "Chrome Agent unavailable");
+          await appendAssistant("Opened " + requestedUrl);
+        } catch {
+          await streamText(text, userMsg, [], ctrl);
+        }
+      } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
         await appendAssistant("Pick a voice and I'll say it.");
       } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
