@@ -162,7 +162,7 @@
   .miradge-mark--complete .miradge-orbit-light { animation: miradge-orbit-settle .65s ease-out both; }
   .miradge-mark--complete .miradge-star { animation: miradge-complete .6s ease-out both; }
 
-  .miradge-spark-orbit { transform-box: view-box; transform-origin: 50% 50%; }
+  .miradge-spark-orbit { transform-box: view-box; transform-origin: 200px 200px; }
   .miradge-spark { transform-origin: 307px 121px; }
   .miradge-mark--idle .miradge-spark-orbit { animation: miradge-spark-orbit 8s linear infinite; }
   .miradge-mark--listening .miradge-spark-orbit { animation: miradge-spark-orbit 4s linear infinite; }
