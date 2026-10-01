@@ -99,9 +99,9 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.pressKey(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
+      case "press": await keyboard.type(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
       case "click": await mouse.setPosition({x:action.x,y:action.y}); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
-      case "screenshot": results.push({action:"screenshot",data:await screen.captureRegion({left:0,top:0,width:1440,height:900}).then((b)=>b.toString("base64"))}); break;
+      case "screenshot": results.push({action:"screenshot",data:await screen.capture().then((image)=>image.toDataURL())}); break;
     }
   }
   return results;
