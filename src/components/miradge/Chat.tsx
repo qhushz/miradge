@@ -529,20 +529,9 @@ export function Chat({
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
             <div className="flex flex-col items-center justify-center py-8 text-center sm:py-20">
-              <BrandMark size={88} motion="intro" className="mb-4" />
+              <BrandMark size={88} motion="intro" tile className="mb-4" />
               <h1 className="text-3xl font-medium text-foreground">Hello.</h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
-                  <ImageIcon className="h-3 w-3" /> try: "generate an image of a lion at dusk"
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
-                  <Video className="h-3 w-3" /> try: "generate a video of waves on a beach"
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-2">
-                  <Paperclip className="h-3 w-3" /> attach a photo to ask about it
-                </span>
-              </div>
               {!persistent && (
                 <p className="mt-6 text-[11px] uppercase tracking-widest text-muted-foreground/70">
                   Guest mode · history not saved
@@ -647,7 +636,7 @@ export function Chat({
               </Link>
             </div>
           )}
-          <div className="flex items-end gap-2 rounded-lg border border-border bg-secondary px-2 py-1.5 pl-2 focus-within:border-primary/70">
+          <div className="flex items-end gap-2 rounded-2xl border border-border bg-secondary px-2 py-1.5 pl-2 shadow-sm focus-within:border-primary/70">
             <input
               ref={fileInputRef}
               type="file"
