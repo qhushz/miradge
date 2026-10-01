@@ -57,8 +57,6 @@ export const Route = createFileRoute("/api/chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!quota.allowed) return quotaResponse(quota);
-
         let convo: ChatMsg[] | null;
         try {
           const { messages } = await readJson<Body>(request);
@@ -84,6 +82,7 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
 
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
