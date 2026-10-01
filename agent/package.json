@@ -1,0 +1,15 @@
+{
+  "name": "@miradge/local-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@nut-tree/nut-js": "^4.2.3",
+    "playwright": "^1.55.0",
+    "tsx": "^4.20.5",
+    "zod": "^3.25.0"
+  }
+}
