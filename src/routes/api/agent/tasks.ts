@@ -35,8 +35,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const url = new URL(request.url);
         const status = url.searchParams.get("status") as TaskStatus | null;
         const query = client.from("agent_tasks")
@@ -48,8 +49,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
         return Response.json({ tasks: data ?? [] });
       },
       POST: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         let body: { kind?: TaskKind; title?: string; instructions?: unknown };
         try { body = (await request.json()) as typeof body; }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
@@ -58,15 +60,16 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!body.instructions || typeof body.instructions !== "object") return Response.json({ error: "Task instructions required" }, { status: 400 });
         const instructions = body.instructions as { actions?: unknown[] };
         const status = requiresAgentApproval(instructions) ? "awaiting_user_approval" : "pending";
-        const { data, error } = await supabaseAdmin.from("agent_tasks").insert({
+        const { data, error } = await client.from("agent_tasks").insert({
           user_id: id, kind: body.kind, title: body.title.trim(), instructions, status
         }).select("id,kind,status,title,instructions,created_at").single();
         if (error) return Response.json({ error: "Could not create task" }, { status: 500 });
         return Response.json({ task: data }, { status: 201 });
       },
       PATCH: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
         try { body = (await request.json()) as typeof body; }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
