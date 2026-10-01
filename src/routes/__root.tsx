@@ -81,14 +81,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders.",
+          "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done.",
       },
       { name: "author", content: "MIRADGE" },
       { property: "og:title", content: "Miradge" },
       {
         property: "og:description",
         content:
-          "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders.",
+          "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -97,9 +97,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "MIRADGE" },
       { name: "twitter:title", content: "Miradge" },
-      { name: "description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
-      { property: "og:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
-      { name: "twitter:description", content: "MIRADGE is the AI that doesn't validate. Brutal, billionaire-father intelligence that cuts through excuses and forges empire builders." },
+      { name: "description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
+      { property: "og:description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
+      { name: "twitter:description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
       { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
     ],
@@ -108,12 +108,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "manifest", href: "/manifest.webmanifest" },
       {
         rel: "icon",
-        href: "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+        href: "/favicon.png",
         type: "image/x-icon",
       },
       {
         rel: "apple-touch-icon",
-        href: "/__l5e/assets-v1/ad1fba71-3e95-4c54-a4b1-01c89cd2759d/miradge-logo.jpg",
+        href: "/favicon.png",
       },
     ],
   }),
