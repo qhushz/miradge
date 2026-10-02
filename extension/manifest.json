@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "MIRADGE Agent",
+  "version": "0.1.0",
+  "description": "MIRADGE Chrome execution bridge.",
+  "permissions": ["tabs", "storage", "scripting", "activeTab"],
+  "host_permissions": ["http://localhost/*", "https://miradge-n2zt.vercel.app/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["https://miradge-n2zt.vercel.app/*", "http://localhost/*"],
+    "js": ["content-bridge.js"],
+    "run_at": "document_start"
+  }]
+}
