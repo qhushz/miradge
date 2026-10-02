@@ -82,6 +82,7 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          date_of_birth: string | null
           email: string | null
           id: string
           terms_accepted_at: string | null
@@ -89,6 +90,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          date_of_birth?: string | null
           email?: string | null
           id: string
           terms_accepted_at?: string | null
@@ -96,6 +98,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          date_of_birth?: string | null
           email?: string | null
           id?: string
           terms_accepted_at?: string | null
