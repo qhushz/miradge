@@ -18,6 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
+import { openUrl } from "@/lib/miradge/extension";
 import {
   deleteMessagesFrom,
   listMessages,
@@ -45,6 +46,27 @@ const IMAGE_INTENT =
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
+
+function requestedSiteUrl(text: string): string | null {
+  const match = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(.+?)\s*$/i.exec(text);
+  if (!match) return null;
+  const raw = match[1].trim().replace(/[.!?,]+$/, "");
+  const known: Record<string, string> = {
+    youtube: "https://www.youtube.com/", "youtube.com": "https://www.youtube.com/",
+    google: "https://www.google.com/", "google.com": "https://www.google.com/",
+    gmail: "https://mail.google.com/", "gmail.com": "https://mail.google.com/",
+    github: "https://github.com/", "github.com": "https://github.com/",
+    instagram: "https://www.instagram.com/", "instagram.com": "https://www.instagram.com/",
+    facebook: "https://www.facebook.com/", "facebook.com": "https://www.facebook.com/",
+    linkedin: "https://www.linkedin.com/", "linkedin.com": "https://www.linkedin.com/",
+    reddit: "https://www.reddit.com/", "reddit.com": "https://www.reddit.com/",
+    x: "https://x.com/", twitter: "https://x.com/", chatgpt: "https://chatgpt.com/",
+  };
+  if (known[raw.toLowerCase()]) return known[raw.toLowerCase()];
+  const candidate = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+  try { const url = new URL(candidate); return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null; }
+  catch { return null; }
+}
 
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
