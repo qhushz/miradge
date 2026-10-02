@@ -44,7 +44,7 @@ const IMAGE_INTENT =
   /^\s*(generate|create|make|draw|render|paint|design)\s+.*\b(image|picture|photo|pic|art|illustration|logo|poster|wallpaper|drawing)\b/i;
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
-const AGENT_COMMAND_INTENT = /^\\s*(?:please\\s+)?(?:open|launch|go to|visit|navigate to)\\s+(?:the\\s+)?(?:https?:\\/\\/|www\\.|[a-z0-9.-]+\\.[a-z]{2,}|youtube\\b|google\\b|gmail\\b|instagram\\b|facebook\\b|twitter\\b|x\\b|github\\b|chatgpt\\b)/i;
+const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
 
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;

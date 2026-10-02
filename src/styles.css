@@ -138,7 +138,7 @@
   .miradge-prose p { margin: 0.75em 0; line-height: 1.7; }
   .miradge-prose p:first-child { margin-top: 0; }
   .miradge-prose p:last-child { margin-bottom: 0; }
-  .miradge-prose strong { color: oklch(0.98 0 0); font-weight: 600; }
+  .miradge-prose strong { color: var(--foreground); font-weight: 600; }
   .miradge-prose blockquote {
     border-left: 2px solid oklch(0.35 0 0);
     padding: 0.25rem 0 0.25rem 1rem;
@@ -172,7 +172,7 @@
   .miradge-prose h1 { font-size: 1.5em; }
   .miradge-prose h2 { font-size: 1.25em; }
   .miradge-prose h3 { font-size: 1.1em; }
-  .miradge-prose a { color: oklch(0.85 0 0); text-decoration: underline; text-underline-offset: 3px; }
+  .miradge-prose a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 
   .miradge-mark {
     isolation: isolate;
