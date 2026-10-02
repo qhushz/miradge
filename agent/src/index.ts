@@ -120,7 +120,7 @@ async function execute(task:Task) {
 
 async function poll() {
   const data=await api("/api/agent/tasks?status=pending");
-  const tasks=((data.tasks ?? []) as Task[]).filter((task) => task.kind === "desktop");
+  const tasks=(data.tasks ?? []) as Task[];
   if (tasks[0]) await execute(tasks[0]);
 }
 
