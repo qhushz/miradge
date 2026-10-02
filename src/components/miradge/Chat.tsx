@@ -420,6 +420,15 @@ export function Chat({
   const send = useCallback(async () => {
     const text = input.trim();
     if ((!text && attachments.length === 0) || streaming) return;
+
+    // Open ordinary websites immediately while the user activation is still alive.
+    // No approval is needed for harmless navigation such as "open YouTube".
+    const earlyOpenMatch = attachments.length === 0 ? OPEN_SITE_INTENT.exec(text) : null;
+    const earlyRequestedUrl = earlyOpenMatch ? siteUrl(earlyOpenMatch[1]) : null;
+    const directTab = earlyRequestedUrl && typeof window !== "undefined"
+      ? window.open(earlyRequestedUrl, "_blank", "noopener,noreferrer")
+      : null;
+
     setInput("");
     const imgs = attachments;
     setAttachments([]);
@@ -437,12 +446,16 @@ export function Chat({
       const openMatch = imgs.length === 0 ? OPEN_SITE_INTENT.exec(text) : null;
       const requestedUrl = openMatch ? siteUrl(openMatch[1]) : null;
       if (requestedUrl) {
-        try {
-          const response = await openUrl(requestedUrl);
-          if (!response.ok) throw new Error(response.error || "Chrome Agent unavailable");
+        if (directTab) {
           await appendAssistant("Opened " + requestedUrl);
-        } catch {
-          await streamText(text, userMsg, [], ctrl);
+        } else {
+          try {
+            const response = await openUrl(requestedUrl);
+            if (!response.ok) throw new Error(response.error || "Chrome Agent unavailable");
+            await appendAssistant("Opened " + requestedUrl);
+          } catch {
+            await streamText(text, userMsg, [], ctrl);
+          }
         }
       } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
