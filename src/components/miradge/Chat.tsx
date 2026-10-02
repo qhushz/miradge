@@ -458,6 +458,14 @@ export function Chat({
   const send = useCallback(async () => {
     const text = input.trim();
     if ((!text && attachments.length === 0) || streaming) return;
+
+    // Harmless website navigation must happen immediately from the user action.
+    // Do not wait for the local agent, API, or an approval flow to open a site.
+    const directSiteUrl = attachments.length === 0 ? requestedSiteUrl(text) : null;
+    const directTab = directSiteUrl && typeof window !== "undefined"
+      ? window.open(directSiteUrl, "_blank", "noopener,noreferrer")
+      : null;
+
     setInput("");
     const imgs = attachments;
     setAttachments([]);
@@ -472,7 +480,24 @@ export function Chat({
     abortRef.current = ctrl;
 
     try {
-      if (imgs.length === 0 && AGENT_COMMAND_INTENT.test(text)) {\n        try {\n          await runAgentCommand(text);\n        } catch {\n          await appendAssistant("I couldn’t reach the MIRADGE Agent. Make sure the local agent is paired and running.");\n        }\n      } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
+      if (directSiteUrl) {
+        if (directTab) {
+          await appendAssistant("Opened " + directSiteUrl);
+        } else {
+          try {
+            await openUrl(directSiteUrl);
+            await appendAssistant("Opened " + directSiteUrl);
+          } catch {
+            await appendAssistant("Your browser blocked the new tab. Allow pop-ups for MIRADGE and try again.");
+          }
+        }
+      } else if (imgs.length === 0 && AGENT_COMMAND_INTENT.test(text)) {
+        try {
+          await runAgentCommand(text);
+        } catch {
+          await appendAssistant("I couldn’t reach the MIRADGE Agent. Make sure the local agent is paired and running.");
+        }
+      } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
         await appendAssistant("Pick a voice and I'll say it.");
       } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
@@ -488,8 +513,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, streamText, streaming]);
-
+  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, openUrl, runAgentCommand, streamText, streaming]);
   function stop() {
     abortRef.current?.abort();
   }
