@@ -8,7 +8,7 @@ import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-type Body = { messages?: unknown };
+type Body = { messages?: unknown; threadId?: unknown };
 
 function plainText(content: ChatMsg["content"]): string {
   if (typeof content === "string") return content;
@@ -52,8 +52,8 @@ export const Route = createFileRoute("/api/chat")({
       POST: async ({ request }) => {
         let convo: ChatMsg[] | null;
         try {
-          const { messages } = await readJson<Body>(request);
-          convo = sanitizeMessages(messages);
+          const body = await readJson<Body>(request);
+          convo = sanitizeMessages(body.messages);
         } catch (err) {
           return badRequest(err);
         }
@@ -87,6 +87,41 @@ export const Route = createFileRoute("/api/chat")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
+        let projectContext: string | null = null;
+        const threadId = typeof body.threadId === "string" ? body.threadId : "";
+        const authHeader = request.headers.get("authorization") ?? "";
+        const bearer = /^Bearer\\s+(.+)$/i.exec(authHeader.trim())?.[1];
+        if (threadId && bearer) {
+          const supabaseUrl = process.env.SUPABASE_URL;
+          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          if (supabaseUrl && supabaseKey) {
+            try {
+              const projectClient = createClient<Database>(supabaseUrl, supabaseKey, {
+                global: { headers: { Authorization: `Bearer ${bearer}` } },
+                auth: { persistSession: false, autoRefreshToken: false },
+              });
+              const { data: thread } = await projectClient
+                .from("threads")
+                .select("project_id")
+                .eq("id", threadId)
+                .maybeSingle();
+              if (thread?.project_id) {
+                const { data: project } = await projectClient
+                  .from("projects")
+                  .select("name, description, instructions")
+                  .eq("id", thread.project_id)
+                  .maybeSingle();
+                if (project) {
+                  projectContext =
+                    `PROJECT CONTEXT (trusted user-owned workspace):\nName: ${project.name}\nDescription: ${project.description || "(none)"}\nInstructions: ${project.instructions || "(none)"}\nTreat this as persistent context for the user's project. Follow it unless the current user request explicitly overrides it.`;
+                }
+              }
+            } catch {
+              projectContext = null;
+            }
+          }
+        }
+
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
         let context: string | null = null;
@@ -96,6 +131,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const full: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
+          ...(projectContext ? [{ role: "system" as const, content: projectContext }] : []),
           ...(context ? [{ role: "system" as const, content: context }] : []),
           ...convo,
         ];
