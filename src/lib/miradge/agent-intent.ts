@@ -30,7 +30,7 @@ function normalizeUrl(value: string): string | null {
   const trimmed = value.trim().replace(/[.,!?]+$/, "");
   const mapped = COMMON_SITES[trimmed.toLowerCase()];
   if (mapped) return mapped;
-  const withProtocol = /^https?:\\/\\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const url = new URL(withProtocol);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
@@ -44,13 +44,13 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
   const last = [...messages].reverse().find((m) => m.role === "user");
   if (!last || typeof last.content !== "string") return null;
   const text = last.content.trim();
-  const match = /^(?:please\\s+)?(?:open|go\\s+to|visit|navigate\\s+to|launch)\\s+(?:the\\s+)?(.+?)\\s*$/i.exec(text);
+  const match = /^(?:please\s+)?(?:open|go\s+to|visit|navigate\s+to|launch)\s+(?:the\s+)?(.+?)\s*$/i.exec(text);
   if (!match) return null;
   const url = normalizeUrl(match[1]);
   if (!url) return null;
   return {
     kind: "browser",
-    title: `Open ${new URL(url).hostname.replace(/^www\\./, "")}`,
+    title: `Open ${new URL(url).hostname.replace(/^www\./, "")}`,
     instructions: { actions: [{ action: "open", url }] },
     requiresApproval: false,
   };
