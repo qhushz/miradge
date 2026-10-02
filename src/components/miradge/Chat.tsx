@@ -63,6 +63,7 @@ function requestedSiteUrl(text: string): string | null {
     youtube: "https://www.youtube.com/", "youtube.com": "https://www.youtube.com/",
     google: "https://www.google.com/", "google.com": "https://www.google.com/",
     gmail: "https://mail.google.com/", "gmail.com": "https://mail.google.com/",
+    vercel: "https://vercel.com/", "vercel.com": "https://vercel.com/",
     github: "https://github.com/", "github.com": "https://github.com/",
     instagram: "https://www.instagram.com/", "instagram.com": "https://www.instagram.com/",
     facebook: "https://www.facebook.com/", "facebook.com": "https://www.facebook.com/",
