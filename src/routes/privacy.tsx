@@ -107,7 +107,12 @@ export function LegalShell({
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-2xl px-6 py-16">
         <Link to="/" className="mb-10 flex items-center gap-3">
-          <BrandMark size={36} motion="idle" tile className="rounded-xl" />
+          <BrandMark
+            size={40}
+            motion="idle"
+            tile
+            className="rounded-xl"
+          />
           <span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span>
         </Link>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
