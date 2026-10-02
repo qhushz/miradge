@@ -397,7 +397,7 @@ export function Chat({
       try {
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
