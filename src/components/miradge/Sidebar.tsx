@@ -1,6 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { createThread, deleteThread, listThreads, type Thread } from "@/lib/miradge/db";
+import {
+  createProject,
+  createThread,
+  deleteThread,
+  listProjects,
+  listThreads,
+  type Project,
+  type Thread,
+} from "@/lib/miradge/db";
 import {
   Plus,
   MessageSquare,
@@ -13,6 +21,7 @@ import {
   ShieldCheck,
   Sun,
   Moon,
+  FolderKanban,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -36,6 +45,11 @@ export function Sidebar({
   const navigate = useNavigate();
   const { user } = useAuth();
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : localStorage.getItem("miradge-project-id"),
+  );
+  const [projectName, setProjectName] = useState("");
   const [showInstall, setShowInstall] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
@@ -44,10 +58,33 @@ export function Sidebar({
   useEffect(() => {
     if (!user) {
       setThreads([]);
+      setProjects([]);
       return;
     }
-    listThreads().then(setThreads).catch(console.error);
-  }, [refreshKey, activeId, user]);
+    listProjects().then(setProjects).catch(console.error);
+  }, [refreshKey, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    listThreads(projectId).then(setThreads).catch(console.error);
+  }, [refreshKey, activeId, projectId, user]);
+
+  function selectProject(id: string | null) {
+    setProjectId(id);
+    if (typeof window !== "undefined") {
+      if (id) localStorage.setItem("miradge-project-id", id);
+      else localStorage.removeItem("miradge-project-id");
+    }
+  }
+
+  async function onCreateProject() {
+    const name = projectName.trim();
+    if (!name || !user) return;
+    const project = await createProject(name);
+    setProjects((prev) => [project, ...prev]);
+    setProjectName("");
+    selectProject(project.id);
+  }
 
   async function onNew() {
     if (!user) {
@@ -55,7 +92,7 @@ export function Sidebar({
       navigate({ to: "/$threadId", params: { threadId: anonId } });
       return;
     }
-    const t = await createThread("New Chat");
+    const t = await createThread("New Chat", projectId);
     setThreads((prev) => [t, ...prev]);
     navigate({ to: "/$threadId", params: { threadId: t.id } });
   }
@@ -136,9 +173,50 @@ export function Sidebar({
           </button>
         </div>
 
-        <div className="miradge-scroll mt-6 flex-1 overflow-y-auto px-2">
+        <div className="miradge-scroll mt-5 flex-1 overflow-y-auto px-2">
+          {user && (
+            <section className="mb-5">
+              <div className="flex items-center justify-between px-3 pb-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Projects
+                </div>
+                <FolderKanban className="h-3.5 w-3.5 text-muted-foreground" />
+              </div>
+              <div className="space-y-1">
+                <button
+                  onClick={() => selectProject(null)}
+                  className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (!projectId ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
+                >
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                  <span className="truncate">All conversations</span>
+                </button>
+                {projects.map((project) => (
+                  <button
+                    key={project.id}
+                    onClick={() => selectProject(project.id)}
+                    className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (projectId === project.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
+                  >
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                    <span className="truncate">{project.name}</span>
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={(e) => { e.preventDefault(); void onCreateProject(); }} className="mt-2 flex gap-1">
+                <input
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="New project"
+                  className="min-w-0 flex-1 rounded-lg border border-border bg-background/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <button type="submit" className="rounded-lg border border-border px-3 text-sm text-foreground hover:bg-secondary" aria-label="Create project">
+                  +
+                </button>
+              </form>
+            </section>
+          )}
+
           <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {user ? "History" : "Guest mode"}
+            {user ? (projectId ? "Project chats" : "History") : "Guest mode"}
           </div>
           {!user && (
             <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
