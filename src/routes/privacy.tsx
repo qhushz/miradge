@@ -106,14 +106,18 @@ export function LegalShell({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-2xl px-6 py-16">
-        <Link to="/" className="mb-10 flex items-center gap-3">
+        <Link
+          to="/"
+          className="mb-10 inline-flex items-center gap-3 rounded-full text-foreground transition-opacity hover:opacity-80"
+          aria-label="MIRADGE home"
+        >
           <BrandMark
-            size={40}
+            size={42}
             motion="idle"
             tile
-            className="rounded-xl"
+            className="rounded-full"
           />
-          <span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span>
+          <span className="text-sm font-bold tracking-[0.25em] text-foreground">MIRADGE</span>
         </Link>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 text-xs uppercase tracking-widest text-muted-foreground">{updated}</p>
