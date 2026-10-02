@@ -1,0 +1,134 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { ArrowUp, Code2, Copy, Check, ExternalLink, GitBranch, TerminalSquare } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { apiFetch } from "@/lib/miradge/api";
+import { Markdown } from "@/lib/miradge/markdown";
+import { BrandMark } from "@/components/miradge/BrandMark";
+
+export const Route = createFileRoute("/code")({
+  ssr: false,
+  component: CodeWorkspace,
+});
+
+function CodeWorkspace() {
+  const [task, setTask] = useState("");
+  const [result, setResult] = useState("");
+  const [working, setWorking] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function run() {
+    const value = task.trim();
+    if (!value || working) return;
+    setWorking(true);
+    setResult("");
+    try {
+      const res = await apiFetch("/api/code", {
+        method: "POST",
+        body: JSON.stringify({ task: value }),
+      });
+      const text = await res.text();
+      setResult(text || "No result returned.");
+    } catch {
+      setResult("MIRADGE CODE could not reach the coding engine. Try again.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function copyResult() {
+    if (!result) return;
+    await navigator.clipboard.writeText(result);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="flex items-center justify-between border-b border-border px-5 py-4">
+        <Link to="/" className="flex items-center gap-3">
+          <BrandMark size={34} tile />
+          <div>
+            <div className="text-sm font-bold tracking-[0.22em]">MIRADGE CODE</div>
+            <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Software workspace</div>
+          </div>
+        </Link>
+        <Link to="/" className="text-xs text-muted-foreground hover:text-foreground">Back to Chat</Link>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-5 py-8">
+        <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+          <section className="rounded-2xl border border-border bg-card p-5">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Code2 className="h-4 w-4 text-primary" /> Coding task
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Ask MIRADGE to design, debug, refactor, review, or explain code.
+            </p>
+            <textarea
+              value={task}
+              onChange={(e) => setTask(e.target.value)}
+              onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void run(); }}
+              placeholder="Fix the authentication flow and explain the changes…"
+              className="mt-5 min-h-56 w-full resize-y rounded-xl border border-border bg-background/60 p-4 text-sm leading-6 text-foreground outline-none focus:border-primary/60"
+            />
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-[11px] text-muted-foreground">Ctrl/Cmd + Enter to run</span>
+              <button
+                type="button"
+                onClick={() => void run()}
+                disabled={!task.trim() || working}
+                className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40"
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+                {working ? "Working…" : "Run"}
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <TerminalSquare className="h-4 w-4 text-primary" /> Agent workspace
+              </div>
+              <button type="button" onClick={() => void copyResult()} className="text-muted-foreground hover:text-foreground" aria-label="Copy result">
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              </button>
+            </div>
+            <div className="mt-4 min-h-80 rounded-xl border border-border bg-background/70 p-4">
+              {working ? (
+                <div className="space-y-3 text-xs text-muted-foreground">
+                  <div>→ Understanding task</div>
+                  <div>→ Planning implementation</div>
+                  <div>→ Producing code changes</div>
+                </div>
+              ) : result ? (
+                <div className="miradge-prose text-sm"><Markdown text={result} /></div>
+              ) : (
+                <div className="flex h-72 flex-col items-center justify-center text-center text-xs text-muted-foreground">
+                  <Code2 className="mb-3 h-8 w-8 opacity-40" />
+                  <div>Code work will appear here.</div>
+                  <div className="mt-1 max-w-xs">The next execution layer will connect this workspace to a real repository, terminal, tests, and diffs.</div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <section className="mt-5 grid gap-3 sm:grid-cols-3">
+          {[
+            ["Repository", "Connect GitHub and inspect a real codebase.", GitBranch],
+            ["Terminal", "Run commands, tests, linters, and builds.", TerminalSquare],
+            ["Diff & Deploy", "Review changes before commit, PR, or deploy.", ExternalLink],
+          ].map(([title, description, Icon]) => (
+            <div key={String(title)} className="rounded-2xl border border-border bg-card/60 p-4">
+              <Icon className="h-4 w-4 text-primary" />
+              <div className="mt-3 text-sm font-semibold">{title}</div>
+              <div className="mt-1 text-xs leading-5 text-muted-foreground">{description}</div>
+            </div>
+          ))}
+        </section>
+      </main>
+    </div>
+  );
+}
