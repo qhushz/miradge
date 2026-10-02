@@ -30,8 +30,6 @@ export function BrandMark({
       style={{
         width: size,
         height: size,
-        color: "var(--logo-fg)",
-        ...(tile ? { backgroundColor: "var(--logo-bg)" } : {}),
       }}
       role="img"
       aria-label={`MIRADGE ${motion} state`}
