@@ -194,8 +194,8 @@ export function Chat({
     const textarea = textareaRef.current;
     if (!textarea) return;
 
-    textarea.style.height = "0px";
-    const maxHeight = 320;
+    const maxHeight = 280;
+    textarea.style.height = "auto";
     const nextHeight = Math.min(Math.max(textarea.scrollHeight, 40), maxHeight);
     textarea.style.height = String(nextHeight) + "px";
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
@@ -781,18 +781,18 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
-              className="miradge-composer-textarea min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
-              style={{ maxHeight: "320px" }}
+              className="miradge-composer-textarea min-h-10 min-w-0 flex-1 basis-0 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
+              style={{ maxHeight: "280px" }}
             />
             {!streaming && (
               <div className="flex items-center gap-1">
                 {listening && (
-                  <BrandMark
-                    size={30}
-                    motion="listening"
-                    tile
-                    className="miradge-listening-mark rounded-full"
-                  />
+                  <span
+                    className="miradge-listening-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                    aria-hidden="true"
+                  >
+                    <BrandMark size={27} motion="listening" />
+                  </span>
                 )}
                 <button
                   onClick={toggleListening}
