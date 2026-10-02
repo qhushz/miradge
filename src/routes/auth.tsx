@@ -130,7 +130,8 @@ function AuthPage() {
           }
           throw error;
         }
-        if (data.user) await saveProfile(data.user);\n        if (data.user && !data.user.email_confirmed_at) {
+        if (data.user) await saveProfile(data.user);
+        if (data.user && !data.user.email_confirmed_at) {
           await supabase.auth.signOut();
           throw new Error("Verify your email first — check your inbox for the link.");
         }
@@ -268,6 +269,22 @@ function AuthPage() {
                   placeholder="you@empire.com"
                   className={inputClass}
                 />
+                {mode === "signup" && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-foreground">Date of birth</label>
+                    <input
+                      type="date"
+                      required
+                      value={dateOfBirth}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
+                      className={inputClass}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Used to determine age eligibility. MIRADGE currently requires users 18+.
+                    </p>
+                  </div>
+                )}
+
                 {mode !== "forgot" && (
                   <input
                     type="password"
