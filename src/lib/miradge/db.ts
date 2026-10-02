@@ -1,8 +1,18 @@
 import { supabase } from "@/integrations/supabase/client";
 
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Thread = {
   id: string;
   title: string;
+  project_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -21,34 +31,98 @@ async function uid(): Promise<string> {
   return data.user.id;
 }
 
-export async function listThreads(): Promise<Thread[]> {
+export async function listProjects(): Promise<Project[]> {
   const user_id = await uid();
   const { data, error } = await supabase
-    .from("threads")
-    .select("id, title, created_at, updated_at")
+    .from("projects")
+    .select("id, name, description, instructions, created_at, updated_at")
     .eq("user_id", user_id)
     .order("updated_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Project[];
+}
+
+export async function createProject(
+  name: string,
+  description = "",
+  instructions = "",
+): Promise<Project> {
+  const user_id = await uid();
+  const { data, error } = await supabase
+    .from("projects")
+    .insert({ user_id, name: name.trim(), description, instructions })
+    .select("id, name, description, instructions, created_at, updated_at")
+    .single();
+  if (error) throw error;
+  return data as Project;
+}
+
+export async function updateProject(
+  id: string,
+  patch: Partial<Pick<Project, "name" | "description" | "instructions">>,
+): Promise<void> {
+  const { error } = await supabase
+    .from("projects")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  const { error } = await supabase.from("projects").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function listThreads(projectId?: string | null): Promise<Thread[]> {
+  const user_id = await uid();
+  let query = supabase
+    .from("threads")
+    .select("id, title, project_id, created_at, updated_at")
+    .eq("user_id", user_id)
+    .order("updated_at", { ascending: false });
+  if (projectId) query = query.eq("project_id", projectId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as Thread[];
 }
 
-export async function createThread(title = "New Chat"): Promise<Thread> {
+export async function getThread(id: string): Promise<Thread | null> {
+  await uid();
+  const { data, error } = await supabase
+    .from("threads")
+    .select("id, title, project_id, created_at, updated_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Thread | null) ?? null;
+}
+
+export async function createThread(
+  title = "New Chat",
+  projectId?: string | null,
+): Promise<Thread> {
   const user_id = await uid();
   const { data, error } = await supabase
     .from("threads")
-    .insert({ user_id, title })
-    .select("id, title, created_at, updated_at")
+    .insert({ user_id, title, project_id: projectId ?? null })
+    .select("id, title, project_id, created_at, updated_at")
     .single();
   if (error) throw error;
   return data as Thread;
 }
 
 export async function renameThread(id: string, title: string) {
-  await supabase.from("threads").update({ title, updated_at: new Date().toISOString() }).eq("id", id);
+  await supabase
+    .from("threads")
+    .update({ title, updated_at: new Date().toISOString() })
+    .eq("id", id);
 }
 
 export async function touchThread(id: string) {
-  await supabase.from("threads").update({ updated_at: new Date().toISOString() }).eq("id", id);
+  await supabase
+    .from("threads")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", id);
 }
 
 export async function deleteThread(id: string) {
@@ -84,7 +158,10 @@ export async function deleteMessage(id: string) {
   await supabase.from("messages").delete().eq("id", id);
 }
 
-/** Deletes the given message and everything created after it in the thread. */
 export async function deleteMessagesFrom(threadId: string, createdAt: string) {
-  await supabase.from("messages").delete().eq("thread_id", threadId).gte("created_at", createdAt);
+  await supabase
+    .from("messages")
+    .delete()
+    .eq("thread_id", threadId)
+    .gte("created_at", createdAt);
 }
