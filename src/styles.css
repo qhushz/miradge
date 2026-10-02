@@ -86,6 +86,8 @@
   --glow: oklch(0.12 0 0);
   --logo-bg: #f5f5f0;
   --logo-fg: #050505;
+  --legal-surface: #ffffff;
+  --legal-text: #111111;
 }
 
 .dark {
@@ -110,6 +112,8 @@
   --glow: oklch(0.94 0.01 85);
   --logo-bg: #050505;
   --logo-fg: #f5f5f0;
+  --legal-surface: #080808;
+  --legal-text: #f5f5f0;
 }\n\n@layer base {
   * { border-color: var(--color-border); }
   html, body, #root { height: 100%; }
@@ -190,6 +194,12 @@
     padding: 5px;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--logo-fg) 12%, transparent), 0 8px 24px rgba(0,0,0,.18);
   }
+  .miradge-mark--tile svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    color: var(--logo-fg);
+  }
   .miradge-mark svg { overflow: visible; transform-origin: center; }
 
   .miradge-mark--intro { animation: miradge-arrive .55s cubic-bezier(.22,.8,.24,1) both; }
@@ -268,15 +278,41 @@
 
 @layer utilities {
   .miradge-composer-glass {
-    background: color-mix(in srgb, var(--background) 68%, transparent);
-    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
-    box-shadow: 0 14px 44px color-mix(in srgb, #000 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent);
-    -webkit-backdrop-filter: blur(22px) saturate(140%);
-    backdrop-filter: blur(22px) saturate(140%);
+    position: relative;
+    isolation: isolate;
+    background: color-mix(in srgb, var(--background) 58%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
+    box-shadow:
+      0 18px 55px color-mix(in srgb, #000 22%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--foreground) 9%, transparent);
+    -webkit-backdrop-filter: blur(26px) saturate(155%);
+    backdrop-filter: blur(26px) saturate(155%);
+  }
+  .miradge-composer-textarea {
+    scrollbar-width: none;
+  }
+  .miradge-composer-textarea::-webkit-scrollbar {
+    width: 0;
+    height: 0;
   }
   .light .miradge-composer-glass {
-    background: color-mix(in srgb, #ffffff 72%, transparent);
-    border-color: color-mix(in srgb, #000000 12%, transparent);
-    box-shadow: 0 14px 44px color-mix(in srgb, #000 10%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 70%, transparent);
+    background: color-mix(in srgb, #ffffff 76%, transparent);
+    border-color: color-mix(in srgb, #000000 15%, transparent);
+    box-shadow:
+      0 18px 55px color-mix(in srgb, #000 10%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 88%, transparent);
+  }
+  .light .miradge-prose {
+    color: var(--foreground);
+  }
+  .light .miradge-prose strong,
+  .light .miradge-prose h1,
+  .light .miradge-prose h2,
+  .light .miradge-prose h3 {
+    color: var(--foreground);
+  }
+  .light .miradge-prose code,
+  .light .miradge-prose pre {
+    color: var(--foreground);
   }
 }

@@ -27,7 +27,12 @@ export function BrandMark({
   return (
     <span
       className={`miradge-mark ${stateClass} ${tile ? "miradge-mark--tile" : ""} inline-flex shrink-0 items-center justify-center ${className}`}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size,
+        color: "var(--logo-fg)",
+        ...(tile ? { backgroundColor: "var(--logo-bg)" } : {}),
+      }}
       role="img"
       aria-label={`MIRADGE ${motion} state`}
     >
