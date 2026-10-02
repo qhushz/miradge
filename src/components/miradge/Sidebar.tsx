@@ -51,6 +51,8 @@ export function Sidebar({
   );
   const [projectName, setProjectName] = useState("");
   const [showInstall, setShowInstall] = useState(false);
+  const [showAuthGate, setShowAuthGate] = useState(false);
+  const [authFeature, setAuthFeature] = useState("this feature");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
@@ -69,7 +71,15 @@ export function Sidebar({
     listThreads(projectId).then(setThreads).catch(console.error);
   }, [refreshKey, activeId, projectId, user]);
 
+  function requireAuth(feature: string) {
+    if (user) return true;
+    setAuthFeature(feature);
+    setShowAuthGate(true);
+    return false;
+  }
+
   function selectProject(id: string | null) {
+    if (!requireAuth("Projects")) return;
     setProjectId(id);
     if (typeof window !== "undefined") {
       if (id) localStorage.setItem("miradge-project-id", id);
@@ -79,7 +89,7 @@ export function Sidebar({
 
   async function onCreateProject() {
     const name = projectName.trim();
-    if (!name || !user) return;
+    if (!name || !requireAuth("creating a project")) return;
     const project = await createProject(name);
     setProjects((prev) => [project, ...prev]);
     setProjectName("");
@@ -174,8 +184,7 @@ export function Sidebar({
         </div>
 
         <div className="miradge-scroll mt-5 flex-1 overflow-y-auto px-2">
-          {user && (
-            <section className="mb-5">
+          <section className="mb-5">
               <div className="flex items-center justify-between px-3 pb-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Projects
@@ -361,6 +370,41 @@ export function Sidebar({
             >
               Got it
             </button>
+          </div>
+        </div>
+      )}
+
+      {showAuthGate && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm"
+          onClick={() => setShowAuthGate(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <BrandMark size={40} tile className="rounded-xl" />
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">Unlock {authFeature}</h3>
+                <p className="text-xs text-muted-foreground">Guest mode can preview MIRADGE. Sign in to use account-based features.</p>
+              </div>
+            </div>
+            <div className="mt-5 flex gap-2">
+              <Link
+                to="/auth"
+                onClick={() => setShowAuthGate(false)}
+                className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-center text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                Sign in / Sign up
+              </Link>
+              <button
+                onClick={() => setShowAuthGate(false)}
+                className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground hover:bg-secondary"
+              >
+                Later
+              </button>
+            </div>
           </div>
         </div>
       )}
