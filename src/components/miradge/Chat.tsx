@@ -190,6 +190,14 @@ export function Chat({
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`;
+    textarea.style.overflowY = textarea.scrollHeight > 220 ? "auto" : "hidden";
+  }, [input]);
+
   const appendUser = useCallback(
     async (text: string, imageMarkdown: string): Promise<Message> => {
       const stored = imageMarkdown ? `${imageMarkdown}${text ? "\n\n" + text : ""}` : text;
@@ -708,7 +716,7 @@ export function Chat({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/95 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
           {attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
@@ -737,7 +745,7 @@ export function Chat({
               </Link>
             </div>
           )}
-          <div className="flex items-end gap-2 rounded-2xl border border-border bg-secondary px-2 py-1.5 pl-2 shadow-sm focus-within:border-primary/70">
+          <div className="miradge-composer-glass flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -769,7 +777,7 @@ export function Chat({
             />
             {!streaming && (
               <div className="flex items-center gap-1">
-                {listening && <BrandMark size={24} motion="listening" />}
+                {listening && <BrandMark size={28} motion="listening" tile className="rounded-full" />}
                 <button
                   onClick={toggleListening}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
