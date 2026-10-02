@@ -22,10 +22,22 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
 
   const pwCheck = checkPassword(password, email);
+
+  function isAtLeast18(value: string): boolean {
+    if (!value) return false;
+    const dob = new Date(`${value}T00:00:00`);
+    if (Number.isNaN(dob.getTime())) return false;
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const month = today.getMonth() - dob.getMonth();
+    if (month < 0 || (month === 0 && today.getDate() < dob.getDate())) age -= 1;
+    return age >= 18;
+  }
 
   /** After a password login, finish the second factor when the account has one. */
   async function completeMfaOrEnter() {
@@ -80,13 +92,14 @@ function AuthPage() {
         if (error) throw error;
         setInfo("If that email exists, a reset link is on its way.");
       } else if (mode === "signup") {
+        if (!dateOfBirth || !isAtLeast18(dateOfBirth)) throw new Error("MIRADGE is currently available only to users 18 or older.");
         if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
         if (!pwCheck.ok) throw new Error(`Password too weak: ${pwCheck.failed.join(", ")}.`);
         await guardAuthAttempt("signup", email);
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -297,7 +310,7 @@ function AuthPage() {
                   type="submit"
                   disabled={
                     loading ||
-                    (mode === "signup" && (!accepted || !pwCheck.ok))
+                    (mode === "signup" && (!accepted || !pwCheck.ok || !isAtLeast18(dateOfBirth)))
                   }
                   className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                 >
