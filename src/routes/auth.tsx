@@ -274,6 +274,8 @@ function AuthPage() {
                     <label className="text-xs font-medium text-foreground">Date of birth</label>
                     <input
                       type="date"
+                      min="1940-01-01"
+                      max="2026-12-31"
                       required
                       value={dateOfBirth}
                       onChange={(e) => setDateOfBirth(e.target.value)}
