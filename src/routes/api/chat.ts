@@ -51,8 +51,9 @@ export const Route = createFileRoute("/api/chat")({
     handlers: {
       POST: async ({ request }) => {
         let convo: ChatMsg[] | null;
+        let body: Body;
         try {
-          const body = await readJson<Body>(request);
+          body = await readJson<Body>(request);
           convo = sanitizeMessages(body.messages);
         } catch (err) {
           return badRequest(err);
@@ -90,7 +91,7 @@ export const Route = createFileRoute("/api/chat")({
         let projectContext: string | null = null;
         const threadId = typeof body.threadId === "string" ? body.threadId : "";
         const authHeader = request.headers.get("authorization") ?? "";
-        const bearer = /^Bearer\\s+(.+)$/i.exec(authHeader.trim())?.[1];
+        const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         if (threadId && bearer) {
           const supabaseUrl = process.env.SUPABASE_URL;
           const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
