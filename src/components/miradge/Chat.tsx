@@ -193,9 +193,11 @@ export function Chat({
   useEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-    textarea.style.height = "auto";
-    const maxHeight = 300;
-    textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
+
+    textarea.style.height = "0px";
+    const maxHeight = 320;
+    const nextHeight = Math.min(Math.max(textarea.scrollHeight, 40), maxHeight);
+    textarea.style.height = String(nextHeight) + "px";
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [input]);
 
@@ -779,12 +781,19 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
-              className="min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
-              style={{ maxHeight: "220px" }}
+              className="miradge-composer-textarea min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
+              style={{ maxHeight: "320px" }}
             />
             {!streaming && (
               <div className="flex items-center gap-1">
-                {listening && <BrandMark size={28} motion="listening" tile className="rounded-full" />}
+                {listening && (
+                  <BrandMark
+                    size={30}
+                    motion="listening"
+                    tile
+                    className="miradge-listening-mark rounded-full"
+                  />
+                )}
                 <button
                   onClick={toggleListening}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
