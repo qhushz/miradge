@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import logoAsset from "@/assets/miradge-logo.asset.json";
+import { BrandMark } from "@/components/miradge/BrandMark";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -107,11 +107,7 @@ export function LegalShell({
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-2xl px-6 py-16">
         <Link to="/" className="mb-10 flex items-center gap-3">
-          <img
-            src={logoAsset.url}
-            alt="MIRADGE"
-            className="h-9 w-9 rounded-xl object-cover ring-1 ring-border"
-          />
+          <BrandMark size={36} motion="idle" tile className="rounded-xl" />
           <span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span>
         </Link>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
