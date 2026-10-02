@@ -5,7 +5,8 @@ import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 
 type Body = { messages?: unknown };
 
@@ -63,9 +64,16 @@ export const Route = createFileRoute("/api/chat")({
           const auth = request.headers.get("authorization") ?? "";
           const token = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1];
           if (!token) return new Response("Connect MIRADGE to your local agent first, then ask me to open websites.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
-          const { data: authData } = await supabaseAdmin.auth.getUser(token);
+          const supabaseUrl = process.env.SUPABASE_URL;
+          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          if (!supabaseUrl || !supabaseKey) return new Response("MIRADGE agent backend is not configured yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          const supabase = createClient<Database>(supabaseUrl, supabaseKey, {
+            global: { headers: { Authorization: `Bearer ${token}` } },
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          const { data: authData } = await supabase.auth.getUser();
           if (!authData.user) return new Response("Your MIRADGE session is not authenticated. Sign in before using the local agent.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
-          const { data: task, error } = await supabaseAdmin.from("agent_tasks").insert({
+          const { data: task, error } = await supabase.from("agent_tasks").insert({
             user_id: authData.user.id,
             kind: agentIntent.kind,
             title: agentIntent.title,

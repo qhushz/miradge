@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createHash } from "node:crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
@@ -8,45 +8,40 @@ type TaskKind = "browser" | "desktop";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\\s+(.+)$/i.exec(value.trim());
+  const match = /^Bearer\s+(.+)$/i.exec(value.trim());
   return match?.[1] ?? null;
 }
 
-async function getUserId(request: Request): Promise<string | null> {
+function authenticatedSupabase(request: Request) {
   const token = bearer(request);
-  if (token) {
-    try {
-      const { data } = await supabaseAdmin.auth.getUser(token);
-      if (data.user?.id) return data.user.id;
-    } catch {}
-  }
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!token || !url || !key) return null;
+  return createClient<Database>(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
-  const agentToken = request.headers.get("x-miradge-agent-token")?.trim();
-  if (!agentToken) return null;
-  const hash = createHash("sha256").update(agentToken).digest("hex");
-  const { data } = await supabaseAdmin
-    .from("agent_devices")
-    .select("user_id,id")
-    .eq("token_hash", hash)
-    .is("revoked_at", null)
-    .maybeSingle();
-  if (!data?.user_id) return null;
-  await supabaseAdmin
-    .from("agent_devices")
-    .update({ last_seen_at: new Date().toISOString() })
-    .eq("id", data.id);
-  return data.user_id;
+async function getUserId(request: Request): Promise<string | null> {
+  const client = authenticatedSupabase(request);
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getUser();
+    return data.user?.id ?? null;
+  } catch { return null; }
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const url = new URL(request.url);
         const status = url.searchParams.get("status") as TaskStatus | null;
-        const query = supabaseAdmin.from("agent_tasks")
+        const query = client.from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
           .eq("user_id", id).order("created_at", { ascending: false }).limit(20);
         if (status) query.eq("status", status);
@@ -55,8 +50,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
         return Response.json({ tasks: data ?? [] });
       },
       POST: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         let body: { kind?: TaskKind; title?: string; instructions?: unknown };
         try { body = (await request.json()) as typeof body; }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
@@ -65,15 +61,16 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!body.instructions || typeof body.instructions !== "object") return Response.json({ error: "Task instructions required" }, { status: 400 });
         const instructions = body.instructions as { actions?: unknown[] };
         const status = requiresAgentApproval(instructions) ? "awaiting_user_approval" : "pending";
-        const { data, error } = await supabaseAdmin.from("agent_tasks").insert({
+        const { data, error } = await client.from("agent_tasks").insert({
           user_id: id, kind: body.kind, title: body.title.trim(), instructions, status
         }).select("id,kind,status,title,instructions,created_at").single();
         if (error) return Response.json({ error: "Could not create task" }, { status: 500 });
         return Response.json({ task: data }, { status: 201 });
       },
       PATCH: async ({ request }) => {
+        const client = authenticatedSupabase(request);
         const id = await getUserId(request);
-        if (!id) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!client || !id) return Response.json({ error: "Unauthorized" }, { status: 401 });
         let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
         try { body = (await request.json()) as typeof body; }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
@@ -83,10 +80,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (["completed", "failed", "cancelled"].includes(body.status)) update.completed_at = new Date().toISOString();
         if (body.result !== undefined) update.result = body.result;
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
-        let query = supabaseAdmin.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id);
+        let query = client.from("agent_tasks").update(update).eq("id", body.taskId).eq("user_id", id);
         if (body.status === "executing") query = query.eq("status", "pending");
-        const { data, error } = await query
-          .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").single();
+        const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").single();
         if (error) return Response.json({ error: body.status === "executing" ? "Task was already claimed" : "Could not update task" }, { status: body.status === "executing" ? 409 : 500 });
         return Response.json({ task: data });
       },
