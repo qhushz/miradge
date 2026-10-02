@@ -10,6 +10,8 @@ export type AgentIntent = {
 const COMMON_SITES: Record<string, string> = {
   youtube: "https://www.youtube.com",
   "youtube.com": "https://www.youtube.com",
+  vercel: "https://vercel.com",
+  "vercel.com": "https://vercel.com",
   google: "https://www.google.com",
   "google.com": "https://www.google.com",
   gmail: "https://mail.google.com",
