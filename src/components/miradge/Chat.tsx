@@ -430,6 +430,7 @@ export function Chat({
     recognition.interimResults = true;
     recognition.lang = navigator.language || "en-IN";
 
+    setListening(true);
     recognition.onstart = () => setListening(true);
     recognition.onend = () => {
       setListening(false);
@@ -453,7 +454,12 @@ export function Chat({
     };
 
     recognitionRef.current = recognition;
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      recognitionRef.current = null;
+    }
   }, [listening]);
 
   useEffect(() => {
