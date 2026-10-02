@@ -39,6 +39,22 @@ function AuthPage() {
     return age >= 18;
   }
 
+  async function saveProfile(user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }) {
+    const dob = typeof user.user_metadata?.date_of_birth === "string" ? user.user_metadata.date_of_birth : null;
+    if (!dob) return;
+    const { error } = await supabase.from("profiles").upsert(
+      {
+        id: user.id,
+        email: user.email ?? email,
+        date_of_birth: dob,
+        terms_accepted_at: accepted ? new Date().toISOString() : undefined,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
+
   /** After a password login, finish the second factor when the account has one. */
   async function completeMfaOrEnter() {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -114,7 +130,7 @@ function AuthPage() {
           }
           throw error;
         }
-        if (data.user && !data.user.email_confirmed_at) {
+        if (data.user) await saveProfile(data.user);\n        if (data.user && !data.user.email_confirmed_at) {
           await supabase.auth.signOut();
           throw new Error("Verify your email first — check your inbox for the link.");
         }
@@ -146,6 +162,17 @@ function AuthPage() {
 
   async function google() {
     setError(null);
+    if (mode === "signup") {
+      if (!dateOfBirth || !isAtLeast18(dateOfBirth)) {
+        setError("MIRADGE is currently available only to users 18 or older.");
+        return;
+      }
+      if (!accepted) {
+        setError("Please accept the Terms and Privacy Policy first.");
+        return;
+      }
+      localStorage.setItem("miradge-pending-dob", dateOfBirth);
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin },
