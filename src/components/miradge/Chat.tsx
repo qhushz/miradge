@@ -13,13 +13,21 @@ import {
   RefreshCw,
   Mic,
   MicOff,
+  ThumbsUp,
+  ThumbsDown,
+  Share2,
+  Volume2,
+  MoreHorizontal,
+  GitBranch,
+  ExternalLink,
 } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
 import { openUrl } from "@/lib/miradge/extension";
 import {
+  createThread,
   deleteMessagesFrom,
   listMessages,
   renameThread,
@@ -157,6 +165,10 @@ export function Chat({
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
+  const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
+  const [sourcesId, setSourcesId] = useState<string | null>(null);
+  const navigate = useNavigate();
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -571,6 +583,59 @@ export function Chat({
     [messages, persistent, threadId],
   );
 
+  const shareMsg = useCallback(async (m: Message) => {
+    const shareText = m.content.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "MIRADGE", text: shareText });
+      } else {
+        await navigator.clipboard.writeText(shareText);
+        setCopiedId(m.id);
+        setTimeout(() => setCopiedId(null), 1500);
+      }
+    } catch {}
+  }, []);
+
+  const readAloud = useCallback((m: Message) => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const text = m.content.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/[#*_`>]/g, "").trim();
+    if (!text) return;
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    setMoreMenuId(null);
+  }, []);
+
+  const branchFrom = useCallback(async (m: Message) => {
+    if (!persistent) {
+      setQuotaNotice("Sign in to branch this conversation.");
+      setMoreMenuId(null);
+      return;
+    }
+    try {
+      const idx = messages.findIndex((x) => x.id === m.id);
+      if (idx < 0) return;
+      const branch = await createThread("Branch — " + (m.content.replace(/\s+/g, " ").slice(0, 42) || "New Chat"));
+      for (const message of messages.slice(0, idx + 1)) {
+        await saveMessage(branch.id, message.role, message.content);
+      }
+      setMoreMenuId(null);
+      navigate({ to: "/$threadId", params: { threadId: branch.id } });
+    } catch (error) {
+      console.error(error);
+      setQuotaNotice("I couldn’t create the branch. Please try again.");
+      setMoreMenuId(null);
+    }
+  }, [messages, navigate, persistent]);
+
+  const extractSources = useCallback((text: string) => {
+    const found = new Set<string>();
+    const markdown = /\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = markdown.exec(text))) found.add(match[1]);
+    const plain = /https?:\/\/[^\s)]+/g;
+    while ((match = plain.exec(text))) found.add(match[0].replace(/[.,!?]+$/, ""));
+    return Array.from(found);
+  }, []);
   const regenerate = useCallback(
     async (m: Message) => {
       const idx = messages.findIndex((x) => x.id === m.id);
@@ -680,18 +745,56 @@ export function Chat({
                 ) : (
                   <div key={m.id} className="group text-[15px] leading-[1.75] text-foreground">
                     <Markdown text={m.content} />
-                    <div className="mt-2 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                    <div className="relative mt-2 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                       <ActionBtn label="Copy" onClick={() => copyMsg(m)}>
-                        {copiedId === m.id ? (
-                          <Check className="h-3.5 w-3.5" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
+                        {copiedId === m.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      </ActionBtn>
+                      <ActionBtn label="Like" onClick={() => setReactionById((prev) => ({ ...prev, [m.id]: prev[m.id] === "up" ? undefined : "up" }))}>
+                        <ThumbsUp className={reactionById[m.id] === "up" ? "h-3.5 w-3.5 fill-current text-primary" : "h-3.5 w-3.5"} />
+                      </ActionBtn>
+                      <ActionBtn label="Dislike" onClick={() => setReactionById((prev) => ({ ...prev, [m.id]: prev[m.id] === "down" ? undefined : "down" }))}>
+                        <ThumbsDown className={reactionById[m.id] === "down" ? "h-3.5 w-3.5 fill-current text-primary" : "h-3.5 w-3.5"} />
+                      </ActionBtn>
+                      <ActionBtn label="Share" onClick={() => shareMsg(m)}>
+                        <Share2 className="h-3.5 w-3.5" />
                       </ActionBtn>
                       <ActionBtn label="Regenerate" onClick={() => regenerate(m)}>
                         <RefreshCw className="h-3.5 w-3.5" />
                       </ActionBtn>
+                      <ActionBtn label="More" onClick={() => setMoreMenuId((id) => id === m.id ? null : m.id)}>
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </ActionBtn>
+                      {moreMenuId === m.id && (
+                        <div className="absolute left-0 top-9 z-30 min-w-48 overflow-hidden rounded-xl border border-border bg-background/95 p-1 shadow-2xl backdrop-blur-xl">
+                          {extractSources(m.content).length > 0 && (
+                            <button type="button" onClick={() => { setSourcesId(m.id); setMoreMenuId(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
+                              <ExternalLink className="h-3.5 w-3.5" /> View sources
+                            </button>
+                          )}
+                          <button type="button" onClick={() => branchFrom(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
+                            <GitBranch className="h-3.5 w-3.5" /> Branch in new chat
+                          </button>
+                          <button type="button" onClick={() => readAloud(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
+                            <Volume2 className="h-3.5 w-3.5" /> Read aloud
+                          </button>
+                        </div>
+                      )}
                     </div>
+                    {sourcesId === m.id && (
+                      <div className="mt-3 rounded-xl border border-border bg-secondary/30 p-3">
+                        <div className="mb-2 flex items-center justify-between text-xs font-semibold text-foreground">
+                          <span>Sources</span>
+                          <button type="button" onClick={() => setSourcesId(null)} className="text-muted-foreground hover:text-foreground">Close</button>
+                        </div>
+                        <div className="space-y-1.5">
+                          {extractSources(m.content).map((url) => (
+                            <a key={url} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 break-all text-xs text-primary hover:underline">
+                              <ExternalLink className="h-3 w-3 shrink-0" /> {url}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ),
               )}
