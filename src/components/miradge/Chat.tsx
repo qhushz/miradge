@@ -778,8 +778,8 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
-              className="min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none"
-              style={{ maxHeight: "200px" }}
+              className="min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
+              style={{ maxHeight: "220px" }}
             />
             {!streaming && (
               <div className="flex items-center gap-1">
