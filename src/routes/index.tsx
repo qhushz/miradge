@@ -25,6 +25,31 @@ function Landing() {
       const { data } = await supabase.auth.getUser();
       if (data.user) {
         try {
+          const pendingDob = localStorage.getItem("miradge-pending-dob");
+          if (pendingDob) {
+            const dob = new Date(`${pendingDob}T00:00:00`);
+            const today = new Date();
+            let age = today.getFullYear() - dob.getFullYear();
+            const month = today.getMonth() - dob.getMonth();
+            if (month < 0 || (month === 0 && today.getDate() < dob.getDate())) age -= 1;
+            if (age < 18) {
+              await supabase.auth.signOut();
+              localStorage.removeItem("miradge-pending-dob");
+              navigate({ to: "/auth", replace: true });
+              return;
+            }
+            await supabase.from("profiles").upsert(
+              {
+                id: data.user.id,
+                email: data.user.email ?? null,
+                date_of_birth: pendingDob,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "id" },
+            );
+            localStorage.removeItem("miradge-pending-dob");
+          }
+
           const threads = await listThreads();
           const target = threads[0] ?? (await createThread("New Chat"));
           navigate({ to: "/$threadId", params: { threadId: target.id }, replace: true });
