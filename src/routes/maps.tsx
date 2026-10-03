@@ -4,9 +4,39 @@ import { ExternalLink, LocateFixed, Map, Navigation, Search, Star } from "lucide
 import { Link } from "@tanstack/react-router";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
+type GoogleLocation = { lat(): number; lng(): number };
+type GoogleMap = {
+  panTo(position: { lat: number; lng: number }): void;
+  setZoom(zoom: number): void;
+};
+type GoogleMarker = { setMap(map: GoogleMap | null): void };
+type GooglePlaceResult = {
+  name?: string;
+  formatted_address?: string;
+  vicinity?: string;
+  place_id?: string;
+  geometry?: { location?: GoogleLocation };
+};
+type GooglePlacesService = {
+  textSearch(
+    request: { query: string },
+    callback: (results: GooglePlaceResult[] | null, status: string) => void,
+  ): void;
+};
+type GoogleMapsApi = {
+  maps: {
+    Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMap;
+    Marker: new (options: { map: GoogleMap; position: { lat: number; lng: number }; title?: string }) => GoogleMarker;
+    places: {
+      PlacesService: new (map: GoogleMap) => GooglePlacesService;
+      PlacesServiceStatus: { OK: string };
+    };
+  };
+};
+
 declare global {
   interface Window {
-    google?: typeof google;
+    google?: GoogleMapsApi;
   }
 }
 
@@ -20,7 +50,7 @@ type Place = {
 
 let googleMapsLoader: Promise<typeof google> | null = null;
 
-function loadGoogleMaps(): Promise<typeof google> {
+function loadGoogleMaps(): Promise<GoogleMapsApi> {
   if (typeof window === "undefined") return Promise.reject(new Error("Maps only runs in a browser."));
   if (window.google?.maps) return Promise.resolve(window.google);
   if (googleMapsLoader) return googleMapsLoader;
@@ -67,9 +97,9 @@ function googleDirections(origin: string, destination: string) {
 
 function MapsWorkspace() {
   const mapElement = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const markerRef = useRef<google.maps.marker.AdvancedMarkerElement | google.maps.Marker | null>(null);
-  const placesServiceRef = useRef<google.maps.places.PlacesService | null>(null);
+  const mapRef = useRef<GoogleMap | null>(null);
+  const markerRef = useRef<GoogleMarker | null>(null);
+  const placesServiceRef = useRef<GooglePlacesService | null>(null);
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
@@ -106,7 +136,7 @@ function MapsWorkspace() {
 
     return () => {
       cancelled = true;
-      if (markerRef.current && "setMap" in markerRef.current) {
+      if (markerRef.current) {
         markerRef.current.setMap(null);
       }
       markerRef.current = null;
@@ -121,11 +151,13 @@ function MapsWorkspace() {
     map.panTo(position);
     map.setZoom(16);
 
-    if (markerRef.current && "setMap" in markerRef.current) {
+    if (markerRef.current) {
       markerRef.current.setMap(null);
     }
 
-    markerRef.current = new google.maps.Marker({
+    const g = window.google;
+    if (!g) return;
+    markerRef.current = new g.maps.Marker({
       map,
       position,
       title: place.name,
@@ -143,7 +175,7 @@ function MapsWorkspace() {
     service.textSearch({ query: value }, (results, status) => {
       setSearching(false);
 
-      if (status !== google.maps.places.PlacesServiceStatus.OK || !results?.length) {
+      if (status !== window.google?.maps.places.PlacesServiceStatus.OK || !results?.length) {
         setPlaces([]);
         setSelected(null);
         setError("No places found. Try a more specific search.");
