@@ -221,12 +221,14 @@ async function runDesktop(actions:unknown[]) {
 async function execute(task:Task) {
   await updateTask(task.id,"executing");
   try {
+    if (task.kind === "code") {
+      await runCode(task);
+      return;
+    }
     const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions:[];
     const result=task.kind==="browser"
       ?await runBrowser(actions)
-      :task.kind==="code"
-        ?await runCode(actions)
-        :await runDesktop(actions);
+      :await runDesktop(actions);
     await updateTask(task.id,"completed",{result:{actions:result}});
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
