@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
-import { analyzeImageForSearch, streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/chat")({
         }
         if (!convo) return Response.json({ error: "messages required" }, { status: 400 });
 
-        const effort: EffortLevel = body.effort === "low" || body.effort === "smart" ? body.effort : "medium";
+        const effort: EffortLevel = body.effort === "smart" ? "smart" : "medium";
         const mode = body.mode === "cowork" ? "cowork" : "chat";
 
         const agentIntent = detectAgentIntent(convo);
