@@ -112,7 +112,7 @@ function MapsWorkspace() {
   useEffect(() => {
     let cancelled = false;
     void loadGoogleMaps()
-      .then((g) => {
+      .then(async (g) => {
         if (cancelled || !mapElement.current) return;
         const map = new g.maps.Map(mapElement.current, {
           center: { lat: 26.9124, lng: 75.7873 },
@@ -178,6 +178,8 @@ function MapsWorkspace() {
         textQuery: value,
         fields: ["displayName", "formattedAddress", "location", "id"],
         maxResultCount: 8,
+        language: "en",
+        region: "in",
       });
 
       const next: Place[] = (response.places ?? []).flatMap((result) => {
@@ -205,7 +207,12 @@ function MapsWorkspace() {
       console.error("MIRADGE MAPS place search failed:", err);
       setPlaces([]);
       setSelected(null);
-      setError("Google Places search failed. Check that Places API (New) is enabled for this API key.");
+      const message = err instanceof Error ? err.message : String(err ?? "Unknown Google Places error");
+      setError(
+        message.includes("REQUEST_DENIED") || message.includes("PERMISSION_DENIED")
+          ? "Google rejected this API key for Places. Enable Places API (New), keep Maps JavaScript API enabled, and make sure the key allows both APIs."
+          : "Google Places search failed: " + message,
+      );
     } finally {
       setSearching(false);
     }
