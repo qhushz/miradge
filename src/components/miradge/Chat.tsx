@@ -1052,6 +1052,15 @@ export function Chat({
                 >
                   {liveVoice ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
                 </button>
+                <button
+                  onClick={toggleListening}
+                  disabled={liveVoice}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground disabled:opacity-30"
+                  aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  type="button"
+                >
+                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
               </div>
             )}
             {streaming ? (
