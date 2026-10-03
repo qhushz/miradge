@@ -51,7 +51,7 @@ const QUICK_STARTERS = [
   { label: "Learn", icon: BookOpen, prompt: "Teach me this step by step." },
   { label: "Code", icon: Code2, prompt: "Help me build this and explain the implementation." },
   { label: "Life stuff", icon: Coffee, prompt: "Help me think through a practical life decision." },
-  { label: "MIRADGE's choice", icon: Lightbulb, prompt: "" },
+  { label: "MIRADGE's choice", icon: Lightbulb, prompt: "Choose the best way to help me with this request." },
 ];
 
 const OPENERS = [
@@ -1066,7 +1066,7 @@ export function Chat({
               <button type="button" onClick={() => setChatMode("cowork")} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={chatMode === "cowork"}>Cowork</button>
             </div>
             <div className="flex shrink-0 items-center rounded-xl border border-border bg-background/70 p-0.5 backdrop-blur-xl">
-              {(["low", "medium", "smart"] as EffortLevel[]).map((level) => (
+              {(["medium", "smart", "low"] as EffortLevel[]).map((level) => (
                 <button key={level} type="button" onClick={() => setEffort(level)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition ${effort === level ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={effort === level}>{level}</button>
               ))}
             </div>
