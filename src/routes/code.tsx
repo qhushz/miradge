@@ -53,7 +53,7 @@ function CodeWorkspace() {
       try {
         const res = await apiFetch("/api/agent/tasks");
         if (!res.ok) return;
-        const data = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { actions?: unknown[] } | null; error?: string | null }> };
+        const data = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[] } | null; error?: string | null }> };
         const current = data.tasks?.find((item) => item.id === taskId);
         if (!current || !active) return;
         setTaskStatus(current.status);
@@ -62,8 +62,19 @@ function CodeWorkspace() {
           setResult(`Task completed.\n\n${JSON.stringify(current.result ?? {}, null, 2)}`);
         } else if (current.status === "failed") {
           setResult(`Task failed.\n\n${current.error ?? "Unknown agent error"}`);
+        } else if (current.status === "executing") {
+          setResult(
+            current.result?.summary
+              ? `MIRADGE CODE is working.\\n\\n${current.result.summary}`
+              : "MIRADGE CODE is inspecting the workspace and executing the next verified step.",
+          );
         } else if (current.status === "awaiting_user_approval") {
-          setResult("Task is waiting for your approval before MIRADGE can execute a consequential action.");
+          const pending = current.result?.pendingActions?.length
+            ? `\\n\\nPending action:\\n${JSON.stringify(current.result.pendingActions, null, 2)}`
+            : "";
+          setResult(
+            `MIRADGE CODE paused for your approval before a consequential workspace action.${pending}`,
+          );
         }
       } catch {
         // Keep the current task state; the local agent may be offline.
@@ -183,9 +194,9 @@ function CodeWorkspace() {
 
         <section className="mt-5 grid gap-3 sm:grid-cols-3">
           {[
-            ["Repository", "Connect GitHub and inspect a real codebase.", GitBranch],
+            ["Workspace", "Inspect and modify the repository connected to the local agent.", GitBranch],
             ["Terminal", "Run commands, tests, linters, and builds.", TerminalSquare],
-            ["Diff & Deploy", "Review changes before commit, PR, or deploy.", ExternalLink],
+            ["Verify & Review", "Run checks and inspect the resulting diff before shipping.", ExternalLink],
           ].map(([title, description, Icon]) => (
             <div key={String(title)} className="rounded-2xl border border-border bg-card/60 p-4">
               <Icon className="h-4 w-4 text-primary" />
