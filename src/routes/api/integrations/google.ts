@@ -86,8 +86,8 @@ export const Route = createFileRoute("/api/integrations/google")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const action = new URL(request.url).searchParams.get("action");
-        if (action === "callback") {
+        const callbackRequest = new URL(request.url).searchParams.has("code") || new URL(request.url).searchParams.has("error");
+        if (callbackRequest) {
           const url = new URL(request.url);
           const code = url.searchParams.get("code");
           const state = url.searchParams.get("state");
@@ -106,7 +106,7 @@ export const Route = createFileRoute("/api/integrations/google")({
           }
 
           const redirectUri = new URL(request.url);
-          redirectUri.search = "";
+          redirectUri.search = "?action=callback";
           const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
             method: "POST",
             headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -190,7 +190,7 @@ export const Route = createFileRoute("/api/integrations/google")({
 
         const state = stateToken(userId);
         const redirectUri = new URL(request.url);
-        redirectUri.search = "";
+        redirectUri.search = "?action=callback";
         const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
         authUrl.searchParams.set("client_id", clientId);
         authUrl.searchParams.set("redirect_uri", redirectUri.toString());
