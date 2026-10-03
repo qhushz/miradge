@@ -93,6 +93,7 @@ export const Route = createFileRoute("/api/chat")({
 
         let projectContext: string | null = null;
         let memoryContext: string | null = null;
+        let globalFileContext: string | null = null;
         const threadId = typeof body.threadId === "string" ? body.threadId : "";
         const authHeader = request.headers.get("authorization") ?? "";
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
@@ -177,6 +178,32 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
+        if (bearer) {
+          const supabaseUrl = process.env.SUPABASE_URL;
+          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          if (supabaseUrl && supabaseKey && !projectContext) {
+            try {
+              const fileClient = createClient<Database>(supabaseUrl, supabaseKey, {
+                global: { headers: { Authorization: `Bearer ${bearer}` } },
+                auth: { persistSession: false, autoRefreshToken: false },
+              });
+              const { data: files } = await fileClient
+                .from("project_files")
+                .select("name,mime_type,content,updated_at")
+                .is("project_id", null)
+                .order("updated_at", { ascending: false })
+                .limit(8);
+              if (files?.length) {
+                globalFileContext = files
+                  .map((file) => `FILE: ${file.name} [${file.mime_type}]\n${String(file.content).slice(0, 12000)}`)
+                  .join("\n\n---\n\n");
+              }
+            } catch {
+              globalFileContext = null;
+            }
+          }
+        }
+
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
         const imageRequest = Boolean(
@@ -221,6 +248,7 @@ export const Route = createFileRoute("/api/chat")({
           ...(visualInstructions ? [{ role: "system" as const, content: visualInstructions }] : []),
           ...(projectContext ? [{ role: "system" as const, content: projectContext }] : []),
           ...(memoryContext ? [{ role: "system" as const, content: `USER MEMORY (explicitly saved by the user):\n${memoryContext}` }] : []),
+          ...(globalFileContext ? [{ role: "system" as const, content: `GLOBAL FILE KNOWLEDGE (user-owned):\n${globalFileContext}` }] : []),
           ...(visualBrief
             ? [{
                 role: "system" as const,
