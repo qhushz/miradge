@@ -47,11 +47,96 @@ type EffortLevel = "low" | "medium" | "smart";
 type ChatMode = "chat" | "cowork";
 
 const QUICK_STARTERS = [
-  { label: "Write", icon: PenLine, prompt: "Help me write something polished." },
-  { label: "Learn", icon: BookOpen, prompt: "Teach me this step by step." },
-  { label: "Code", icon: Code2, prompt: "Help me build this and explain the implementation." },
-  { label: "Life stuff", icon: Coffee, prompt: "Help me think through a practical life decision." },
-  { label: "MIRADGE's choice", icon: Lightbulb, prompt: "Choose the best way to help me with this request." },
+  {
+    label: "Write",
+    icon: PenLine,
+    prompts: [
+      "Write a sharp professional email for me.",
+      "Turn my rough idea into a polished post.",
+      "Rewrite this to sound confident and natural.",
+      "Write a compelling product description.",
+      "Create a clear one-page proposal.",
+      "Write a persuasive landing page headline and copy.",
+      "Turn these notes into a structured document.",
+      "Make this message shorter without losing meaning.",
+      "Write a strong LinkedIn post from this idea.",
+      "Create a professional apology that does not sound weak.",
+      "Turn this into a powerful story.",
+      "Give me three different writing styles for this.",
+    ],
+  },
+  {
+    label: "Learn",
+    icon: BookOpen,
+    prompts: [
+      "Teach me this like I am starting from zero.",
+      "Explain this with a simple real-world example.",
+      "Break this topic into a practical learning path.",
+      "Quiz me on this topic and correct my answers.",
+      "Explain the difference between these two concepts.",
+      "Teach me the important 20% I need first.",
+      "Give me a step-by-step lesson with examples.",
+      "Explain this technical concept without jargon.",
+      "Test my understanding with five questions.",
+      "Show me how this works under the hood.",
+      "Give me a project I can build to learn this.",
+      "Teach me this like a demanding expert mentor.",
+    ],
+  },
+  {
+    label: "Code",
+    icon: Code2,
+    prompts: [
+      "Build this feature with production-quality code.",
+      "Find the bug in this code and fix the root cause.",
+      "Review this code for correctness and edge cases.",
+      "Refactor this code without changing its behavior.",
+      "Design the architecture for this feature.",
+      "Make this code faster and explain the bottleneck.",
+      "Make this UI responsive and accessible.",
+      "Write tests for this feature and cover edge cases.",
+      "Turn this requirement into an implementation plan.",
+      "Debug this error from the logs and propose the exact fix.",
+      "Explain this code and tell me what could break.",
+      "Build the smallest clean version of this from scratch.",
+    ],
+  },
+  {
+    label: "Life stuff",
+    icon: Coffee,
+    prompts: [
+      "Help me think through a difficult decision clearly.",
+      "Turn this messy situation into a simple action plan.",
+      "Help me prepare for an important conversation.",
+      "Give me a practical plan for getting unstuck.",
+      "Help me organize my priorities for this week.",
+      "Help me compare these options using clear criteria.",
+      "Turn my goals into a realistic daily routine.",
+      "Help me plan the next 30 days.",
+      "Help me identify the assumptions I may be missing.",
+      "Make a calm step-by-step plan for this problem.",
+      "Help me prepare questions before I make this decision.",
+      "Turn this situation into what I can control and what I cannot.",
+    ],
+  },
+  {
+    label: "MIRADGE's choice",
+    icon: Lightbulb,
+    prompts: [
+      "Look at my request and choose the smartest way to solve it.",
+      "Figure out what I actually need and take the best approach.",
+      "Turn my goal into the clearest path from start to finish.",
+      "Challenge my idea and improve it before executing.",
+      "Research what is necessary, then give me the useful answer.",
+      "Break this goal into actions and start with the highest-impact step.",
+      "Find the simplest solution that can actually work.",
+      "Think like an operator: identify the bottleneck and solve it.",
+      "Look for risks, missing information, and better alternatives.",
+      "Decide whether this needs research, code, execution, or a direct answer.",
+      "Take ownership of this task and return a finished result.",
+      "Ask only the questions that are truly necessary, then move.",
+    ],
+  },
 ];
 
 const OPENERS = [
@@ -1060,24 +1145,22 @@ export function Chat({
               </Link>
             </div>
           )}
-          <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="flex shrink-0 items-center rounded-xl border border-border bg-background/70 p-0.5 backdrop-blur-xl">
-              <button type="button" onClick={() => setChatMode("chat")} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={chatMode === "chat"}>Chat</button>
-              <button type="button" onClick={() => setChatMode("cowork")} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={chatMode === "cowork"}>Cowork</button>
-            </div>
-            <div className="flex shrink-0 items-center rounded-xl border border-border bg-background/70 p-0.5 backdrop-blur-xl">
-              {(["medium", "smart", "low"] as EffortLevel[]).map((level) => (
-                <button key={level} type="button" onClick={() => setEffort(level)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition ${effort === level ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={effort === level}>{level}</button>
+          {messages.length === 0 && !streaming && (
+            <div className="mb-2 hidden items-center gap-2 overflow-x-auto pb-0.5 md:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {QUICK_STARTERS.map(({ label, icon: Icon, prompts }) => (
+                <QuickStarter
+                  key={label}
+                  label={label}
+                  icon={Icon}
+                  prompts={prompts}
+                  onSelect={(prompt) => {
+                    setInput(prompt);
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                  }}
+                />
               ))}
             </div>
-            <div className="flex min-w-max items-center gap-1">
-              {QUICK_STARTERS.map(({ label, icon: Icon, prompt }) => (
-                <button key={label} type="button" onClick={() => setInput(prompt)} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-foreground backdrop-blur transition hover:bg-secondary">
-                  <Icon className="h-3.5 w-3.5" /><span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
           <div className="miradge-composer-glass flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
             <input
               ref={fileInputRef}
@@ -1161,6 +1244,56 @@ export function Chat({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function QuickStarter({
+  label,
+  icon: Icon,
+  prompts,
+  onSelect,
+}: {
+  label: string;
+  icon: typeof PenLine;
+  prompts: string[];
+  onSelect: (prompt: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-foreground backdrop-blur transition hover:bg-secondary"
+        aria-expanded={open}
+      >
+        <Icon className="h-3.5 w-3.5" />
+        <span>{label}</span>
+      </button>
+      {open && (
+        <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(420px,calc(100vw-2rem))] rounded-2xl border border-border bg-background/95 p-2 shadow-2xl backdrop-blur-xl">
+          <div className="mb-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Choose a prompt
+          </div>
+          <div className="grid max-h-80 gap-1 overflow-y-auto">
+            {prompts.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => {
+                  onSelect(prompt);
+                  setOpen(false);
+                }}
+                className="rounded-xl px-3 py-2.5 text-left text-xs leading-5 text-foreground transition hover:bg-secondary"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
