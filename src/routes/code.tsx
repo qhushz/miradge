@@ -77,6 +77,18 @@ function CodeWorkspace() {
     };
   }, [taskId]);
 
+  async function approve() {
+    if (!taskId || taskStatus !== "awaiting_user_approval") return;
+    const res = await apiFetch("/api/agent/tasks", {
+      method: "PATCH",
+      body: JSON.stringify({ taskId, status: "pending" }),
+    });
+    if (res.ok) {
+      setTaskStatus("pending");
+      setResult("Approved. Waiting for MIRADGE Local Agent to execute the task.");
+    }
+  }
+
   async function copyResult() {
     if (!result) return;
     await navigator.clipboard.writeText(result);
@@ -124,6 +136,15 @@ function CodeWorkspace() {
                 <ArrowUp className="h-3.5 w-3.5" />
                 {working ? "Working…" : "Run"}
               </button>
+              {taskStatus === "awaiting_user_approval" && (
+                <button
+                  type="button"
+                  onClick={() => void approve()}
+                  className="mt-3 w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                >
+                  Approve execution
+                </button>
+              )}
             </div>
           </section>
 
@@ -146,7 +167,9 @@ function CodeWorkspace() {
                   {taskStatus && <div>→ Status: {taskStatus}</div>}
                 </div>
               ) : result ? (
+
                 <div className="miradge-prose text-sm"><Markdown text={result} /></div>
+              
               ) : (
                 <div className="flex h-72 flex-col items-center justify-center text-center text-xs text-muted-foreground">
                   <Code2 className="mb-3 h-8 w-8 opacity-40" />
