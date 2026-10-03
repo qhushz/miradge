@@ -832,6 +832,35 @@ export function Chat({
     }
   }, [messages, navigate, persistent]);
 
+  const saveArtifact = useCallback(async (m: Message) => {
+    if (!persistent) {
+      setQuotaNotice("Sign in to save artifacts to your workspace.");
+      setMoreMenuId(null);
+      return;
+    }
+    try {
+      const clean = m.content.replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim();
+      const title = clean.replace(/\s+/g, " ").slice(0, 90) || "MIRADGE Artifact";
+      const res = await apiFetch("/api/workspace", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_artifact",
+          title,
+          kind: "document",
+          content: m.content,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Could not save artifact.");
+      setQuotaNotice("Saved to MIRADGE Artifacts.");
+      setMoreMenuId(null);
+    } catch (error) {
+      console.error("[MIRADGE artifact]", error);
+      setQuotaNotice(error instanceof Error ? error.message : "Could not save artifact.");
+      setMoreMenuId(null);
+    }
+  }, [persistent]);
+
   const extractSources = useCallback((text: string) => {
     const found = new Set<string>();
     const markdown = /\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g;
@@ -983,6 +1012,9 @@ export function Chat({
                               <ExternalLink className="h-3.5 w-3.5" /> View sources
                             </button>
                           )}
+                          <button type="button" onClick={() => void saveArtifact(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
+                            <Wand2 className="h-3.5 w-3.5" /> Save to Artifacts
+                          </button>
                           <button type="button" onClick={() => branchFrom(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
                             <GitBranch className="h-3.5 w-3.5" /> Branch in new chat
                           </button>
