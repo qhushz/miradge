@@ -136,9 +136,12 @@ export const Route = createFileRoute("/api/agent/plan")({
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
-        const status = requiresAgentApproval(planned.instructions)
-          ? "awaiting_user_approval"
-          : "pending";
+        const isCodeTask = planned.kind === "code";
+        const status = isCodeTask
+          ? "pending"
+          : requiresAgentApproval(planned.instructions)
+            ? "awaiting_user_approval"
+            : "pending";
 
         const { data, error } = await supabaseAdmin
           .from("agent_tasks")
@@ -146,7 +149,9 @@ export const Route = createFileRoute("/api/agent/plan")({
             user_id: uid,
             kind: planned.kind,
             title: planned.title,
-            instructions: { ...planned.instructions, goal },
+            instructions: isCodeTask
+              ? { goal, actions: [] }
+              : { ...planned.instructions, goal },
             status,
           })
           .select("id,kind,status,title,instructions,created_at")
