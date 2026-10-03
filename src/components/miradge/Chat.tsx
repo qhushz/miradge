@@ -453,6 +453,35 @@ export function Chat({
     },
     [appendAssistant],
   );
+  const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        const res = await apiFetch("/api/agent/tasks?status=executing");
+        if (!res.ok) continue;
+        const body = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
+        const task = body.tasks?.find((item) => item.id === taskId);
+        if (!task) continue;
+        if (task.status === "completed") {
+          const summary = task.result?.summary ? "\n\n" + task.result.summary : "";
+          await appendAssistant("Cowork finished: " + title + summary);
+          return;
+        }
+        if (task.status === "failed") {
+          await appendAssistant("Cowork could not finish: " + (task.error ?? "execution failed"));
+          return;
+        }
+        if (task.status === "awaiting_user_approval") {
+          await appendAssistant("Cowork is waiting for your approval before the next consequential action.");
+          return;
+        }
+      } catch {
+        // Keep polling while the local agent works or is temporarily offline.
+      }
+    }
+    await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
+  }, [appendAssistant]);
+
   const streamText = useCallback(
     async (
       text: string,
@@ -473,6 +502,24 @@ export function Chat({
 
       let acc = "";
       try {
+        if (chatMode === "cowork" && imageUrls.length === 0) {
+          const taskRes = await apiFetch("/api/agent/plan", {
+            method: "POST",
+            body: JSON.stringify({ goal: text }),
+          });
+          const taskBody = await taskRes.json().catch(() => ({})) as { task?: { id?: string; title?: string; status?: string }; error?: string };
+          if (taskRes.status === 401) {
+            await appendAssistant("Sign in to use MIRADGE Cowork.");
+          } else if (!taskRes.ok || !taskBody.task?.id) {
+            await appendAssistant(taskBody.error ?? "MIRADGE Cowork could not create the task.");
+          } else {
+            const title = taskBody.task.title ?? text.slice(0, 100);
+            await appendAssistant("Cowork task started: " + title + "\n\nStatus: " + (taskBody.task.status ?? "queued") + ".");
+            await pollCoworkTask(taskBody.task.id, title);
+          }
+          return;
+        }
+
         const res = await apiFetch("/api/chat", {
           method: "POST",
           body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode }),
@@ -502,7 +549,7 @@ export function Chat({
       if (acc) await appendAssistant(acc);
       setPending("");
     },
-    [appendAssistant, chatMode, thinking, messages, persistent, threadId],
+    [appendAssistant, chatMode, pollCoworkTask, thinking, messages, persistent, threadId],
   );
 
   const toggleListening = useCallback(() => {
