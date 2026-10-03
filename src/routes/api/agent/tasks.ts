@@ -140,6 +140,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           status: body.status,
           updated_at: new Date().toISOString(),
         };
+
         if (body.status === "executing") update.started_at = new Date().toISOString();
         if (["completed", "failed", "cancelled"].includes(body.status)) {
           update.completed_at = new Date().toISOString();
@@ -155,11 +156,18 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         if (body.status === "executing") {
           query = query.in("status", ["pending", "planning"]);
+        } else if (body.status === "pending") {
+          // Only the signed-in user may approve a task that was waiting for approval.
+          // The local agent can never manufacture approval by rewriting task state.
+          if (auth.device) {
+            return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
+          }
+          query = query.eq("status", "awaiting_user_approval");
+        } else if (auth.device) {
+          query = query.in("status", ["executing"]);
+        } else if (["completed", "failed"].includes(body.status)) {
+          return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
         }
-
-        const { data, error } = await query
-          .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
-          .single();
 
         if (error) {
           return Response.json(
