@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 const REALTIME_MODEL = "gpt-realtime";
 
@@ -38,9 +39,8 @@ export const Route = createFileRoute("/api/realtime")({
           type: "realtime",
           model: REALTIME_MODEL,
           instructions:
-            "You are MIRADGE LIVE. Speak naturally, briefly, directly, and confidently. " +
-            "You are the voice interface for MIRADGE. Never claim an action happened unless a tool confirms it. " +
-            "For website-opening requests, use the MIRADGE command tool. If a tool is unavailable, say so.",
+            MIRADGE_SYSTEM_PROMPT +
+            "\n\nVOICE MODE: Speak naturally, briefly, directly, and confidently. Keep the Architect relationship and MIRADGE personality, but do not force jokes into serious conversations. Never claim an action happened unless a tool confirms it. For website-opening requests, use the MIRADGE command tool. If a tool is unavailable, say so.",
           audio: {
             input: {
               noise_reduction: { type: "near_field" },
