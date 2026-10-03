@@ -254,7 +254,7 @@ function recordFail(name: string) {
   if (s.fails >= 2) s.cooldownUntil = Date.now() + COOLDOWN_MS;
 }
 
-function rank(providers: Provider[]): Provider[] {
+function rank(providers: Provider[], effort: EffortLevel = "medium"): Provider[] {
   const now = Date.now();
   const visionPriority = (name: string) => {
     if (name.startsWith("gemini")) return 0;
@@ -269,6 +269,15 @@ function rank(providers: Provider[]): Provider[] {
     const ca = sa.cooldownUntil > now ? 1 : 0;
     const cb = sb.cooldownUntil > now ? 1 : 0;
     if (ca !== cb) return ca - cb;
+    if (effort === "smart") {
+      const smartPriority = (name: string) =>
+        name.startsWith("deepseek") ? 0 :
+        name.startsWith("openai") ? 1 :
+        name.startsWith("gemini") ? 2 : 3;
+      const pa = smartPriority(a.name);
+      const pb = smartPriority(b.name);
+      if (pa !== pb) return pa - pb;
+    }
     if (a.vision && b.vision) {
       const pa = visionPriority(a.name);
       const pb = visionPriority(b.name);
@@ -410,6 +419,7 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
   const needsVision = hasVision(messages);
   const usable = rank(
     PROVIDERS.filter((p) => process.env[p.keyEnv] && (!needsVision || p.vision)),
+    effort,
   );
 
   if (usable.length === 0) {
@@ -421,8 +431,12 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
   }
 
   // Race only the top few so we don't burn every key on every message.
-  const racers = usable.slice(0, 3);
-  const rest = usable.slice(3);
+  const smartDeepSeek = effort === "smart"
+    ? usable.filter((p) => p.name.startsWith("deepseek"))
+    : [];
+  const racers = smartDeepSeek.length > 0 ? smartDeepSeek.slice(0, 3) : usable.slice(0, 3);
+  const raced = new Set(racers.map((p) => p.name));
+  const rest = usable.filter((p) => !raced.has(p.name));
 
   const attempts = racers.map((p) => tryProvider(p, messages, effort));
 
