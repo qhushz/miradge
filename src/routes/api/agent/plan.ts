@@ -146,7 +146,7 @@ export const Route = createFileRoute("/api/agent/plan")({
             user_id: uid,
             kind: planned.kind,
             title: planned.title,
-            instructions: planned.instructions,
+            instructions: { ...planned.instructions, goal },
             status,
           })
           .select("id,kind,status,title,instructions,created_at")
