@@ -457,7 +457,7 @@ export function Chat({
     for (let attempt = 0; attempt < 30; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       try {
-        const res = await apiFetch("/api/agent/tasks?status=executing");
+        const res = await apiFetch("/api/agent/tasks");
         if (!res.ok) continue;
         const body = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
         const task = body.tasks?.find((item) => item.id === taskId);
