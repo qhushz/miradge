@@ -124,14 +124,32 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
-        const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
+        const suppliedGoal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
         const observations = Array.isArray(body.observations)
           ? body.observations.slice(-12).map((item) => String(item).slice(0, 8000))
           : [];
 
-        if (!taskId || !goal) {
+        if (!taskId || !suppliedGoal) {
           return Response.json({ error: "taskId and goal required" }, { status: 400 });
         }
+
+        const { data: task, error: taskError } = await supabaseAdmin
+          .from("agent_tasks")
+          .select("id,kind,status,title,instructions")
+          .eq("id", taskId)
+          .eq("user_id", auth.userId)
+          .maybeSingle();
+
+        if (taskError || !task || task.kind !== "code") {
+          return Response.json({ error: "Coding task not found." }, { status: 404 });
+        }
+
+        const taskGoal =
+          task.instructions &&
+          typeof task.instructions === "object" &&
+          typeof (task.instructions as { goal?: unknown }).goal === "string"
+            ? String((task.instructions as { goal: string }).goal).slice(0, LIMITS.messageChars)
+            : task.title;
 
         const context = observations.length
           ? `OBSERVATIONS FROM THE REAL WORKSPACE:\n${observations.join("\n\n---\n\n")}`
@@ -139,7 +157,7 @@ export const Route = createFileRoute("/api/agent/step")({
 
         const messages: ChatMsg[] = [
           { role: "system", content: CODE_AGENT_PROMPT },
-          { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${goal}\n\n${context}` },
+          { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${taskGoal}\n\n${context}` },
         ];
 
         const { stream } = await streamMiradge(messages);
