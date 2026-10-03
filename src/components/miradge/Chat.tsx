@@ -13,6 +13,8 @@ import {
   RefreshCw,
   Mic,
   MicOff,
+  Phone,
+  PhoneOff,
   ThumbsUp,
   ThumbsDown,
   Share2,
@@ -173,6 +175,8 @@ export function Chat({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [listening, setListening] = useState(false);
+  const [liveVoice, setLiveVoice] = useState(false);
+  const [liveVoiceStatus, setLiveVoiceStatus] = useState<string | null>(null);
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
@@ -189,6 +193,10 @@ export function Chat({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);\n  const voiceTranscriptRef = useRef("");\n  const sendRef = useRef<(() => Promise<void>) | null>(null);
+  const livePeerRef = useRef<RTCPeerConnection | null>(null);
+  const liveStreamRef = useRef<MediaStream | null>(null);
+  const liveChannelRef = useRef<RTCDataChannel | null>(null);
+  const liveAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     setPending("");
@@ -510,6 +518,9 @@ export function Chat({
     return () => {
       recognitionRef.current?.stop();
       recognitionRef.current = null;
+      liveChannelRef.current?.close();
+      liveStreamRef.current?.getTracks().forEach((track) => track.stop());
+      livePeerRef.current?.close();
     };
   }, []);
 
@@ -572,7 +583,114 @@ export function Chat({
       textareaRef.current?.focus();
     }
   }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, openUrl, runAgentCommand, streamText, streaming]);
-  useEffect(() => {\n    sendRef.current = send;\n  }, [send]);\n\n  function stop() {
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
+  const stopLiveVoice = useCallback(() => {
+    liveChannelRef.current?.close();
+    liveChannelRef.current = null;
+    liveStreamRef.current?.getTracks().forEach((track) => track.stop());
+    liveStreamRef.current = null;
+    livePeerRef.current?.close();
+    livePeerRef.current = null;
+    if (liveAudioRef.current) {
+      liveAudioRef.current.pause();
+      liveAudioRef.current.srcObject = null;
+    }
+    setLiveVoice(false);
+    setLiveVoiceStatus(null);
+  }, []);
+
+  const startLiveVoice = useCallback(async () => {
+    if (liveVoice) {
+      stopLiveVoice();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      setQuotaNotice("Live voice needs microphone and WebRTC support.");
+      return;
+    }
+    try {
+      setLiveVoiceStatus("Connecting…");
+      recognitionRef.current?.stop();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const peer = new RTCPeerConnection();
+      const channel = peer.createDataChannel("oai-events");
+      const audio = new Audio();
+      audio.autoplay = true;
+      peer.ontrack = (event) => {
+        audio.srcObject = event.streams[0];
+        void audio.play().catch(() => {});
+      };
+      channel.onopen = () => setLiveVoiceStatus("Listening");
+      channel.onmessage = async (event) => {
+        try {
+          const message = JSON.parse(event.data) as {
+            type?: string;
+            transcript?: string;
+            name?: string;
+            call_id?: string;
+            arguments?: string;
+          };
+          if (message.type === "conversation.item.input_audio_transcription.completed" && message.transcript) {
+            const transcript = cleanVoiceTranscript(message.transcript);
+            if (transcript) await appendUser(transcript, "");
+          }
+          if (message.type === "response.output_audio_transcript.done" && message.transcript) {
+            await appendAssistant(message.transcript);
+          }
+          if (message.type === "response.function_call_arguments.done" && message.name === "run_miradge_command") {
+            let command = "";
+            try { command = JSON.parse(message.arguments ?? "{}").command ?? ""; } catch {}
+            if (command) {
+              const result = await apiFetch("/api/agent/command", {
+                method: "POST",
+                body: JSON.stringify({ command }),
+              });
+              const payload = await result.json().catch(() => ({}));
+              channel.send(JSON.stringify({
+                type: "conversation.item.create",
+                item: {
+                  type: "function_call_output",
+                  call_id: message.call_id,
+                  output: JSON.stringify(result.ok
+                    ? { handled: true, message: "MIRADGE Agent accepted the command." }
+                    : { handled: false, error: payload.error ?? "Command could not be queued." }),
+                },
+              }));
+              channel.send(JSON.stringify({ type: "response.create" }));
+            }
+          }
+          if (message.type === "error") setLiveVoiceStatus("Voice error — try again");
+        } catch {}
+      };
+      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const response = await apiFetch("/api/realtime", {
+        method: "POST",
+        body: JSON.stringify({ sdp: offer.sdp }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error ?? "Realtime voice is not configured.");
+      }
+      const answer = await response.text();
+      await peer.setRemoteDescription({ type: "answer", sdp: answer });
+      livePeerRef.current = peer;
+      liveStreamRef.current = stream;
+      liveChannelRef.current = channel;
+      liveAudioRef.current = audio;
+      setLiveVoice(true);
+      setLiveVoiceStatus("Listening");
+    } catch (error) {
+      stopLiveVoice();
+      setQuotaNotice(error instanceof Error ? error.message : "Could not start live voice.");
+    }
+  }, [appendAssistant, appendUser, liveVoice, stopLiveVoice]);
+
+
+  function stop() {
     abortRef.current?.abort();
   }
 
@@ -927,12 +1045,12 @@ export function Chat({
                   </span>
                 )}
                 <button
-                  onClick={toggleListening}
+                  onClick={startLiveVoice}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
-                  aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  aria-label={liveVoice ? "End MIRADGE Live" : "Start MIRADGE Live"}
                   type="button"
                 >
-                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {liveVoice ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
                 </button>
               </div>
             )}
