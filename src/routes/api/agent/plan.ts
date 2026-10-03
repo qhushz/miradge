@@ -1,0 +1,163 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
+import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+
+type Kind = "browser" | "desktop" | "code";
+
+type Body = { goal?: unknown };
+
+type PlannedTask = {
+  kind: Kind;
+  title: string;
+  instructions: { actions: Array<Record<string, unknown>> };
+};
+
+function bearer(request: Request): string | null {
+  const value = request.headers.get("authorization") ?? "";
+  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+}
+
+async function userId(request: Request): Promise<string | null> {
+  const token = bearer(request);
+  if (!token) return null;
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  const client = createClient<Database>(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  try {
+    const { data } = await client.auth.getUser();
+    return data.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function extractJson(text: string): PlannedTask | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1)) as PlannedTask;
+    if (!["browser", "desktop", "code"].includes(parsed.kind)) return null;
+    if (!parsed.title || typeof parsed.title !== "string") return null;
+    if (!parsed.instructions || !Array.isArray(parsed.instructions.actions)) return null;
+    if (parsed.instructions.actions.length > 40) return null;
+    return {
+      kind: parsed.kind,
+      title: parsed.title.slice(0, 200),
+      instructions: { actions: parsed.instructions.actions.map((action) => action).filter((action) => action && typeof action === "object") },
+    };
+  } catch {
+    return null;
+  }
+}
+
+const PLAN_PROMPT = `You are MIRADGE's unified task planner. Convert the user's goal into one executable task for a local agent.
+
+Return ONLY JSON:
+{"kind":"browser|desktop|code","title":"short title","instructions":{"actions":[...]}}
+
+Allowed browser actions:
+{"action":"open","url":"https://..."}
+{"action":"back"}
+{"action":"reload"}
+{"action":"click","selector":"..."}
+{"action":"type","selector":"...","text":"..."}
+{"action":"press","key":"..."}
+{"action":"scroll","amount":500}
+{"action":"inspect"}
+{"action":"screenshot"}
+
+Allowed desktop actions:
+{"action":"open_app","app":"chrome|notepad|calculator|explorer"}
+{"action":"type","text":"..."}
+{"action":"press","key":"ENTER"}
+{"action":"click","x":100,"y":100}
+{"action":"screenshot"}
+
+Allowed code actions:
+{"action":"tgpt","prompt":"..."}
+{"action":"shell","command":"...","cwd":"..."}
+
+Rules:
+- Never claim an action already happened.
+- Use the smallest number of actions.
+- For a coding goal, prefer inspection/tests first and make actual changes only when explicitly requested.
+- Shell commands, file edits, deletes, installs, payments, messages, submissions, credentials and other consequential actions require user approval.
+- Do not invent credentials, paths, URLs, selectors, or coordinates.
+- If the goal cannot be safely represented with the allowed actions, return {"kind":"code","title":"Needs clarification","instructions":{"actions":[{"action":"tgpt","prompt":"Explain what information is missing and propose a safe plan."}]}}.`;
+
+export const Route = createFileRoute("/api/agent/plan")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const uid = await userId(request);
+        if (!uid) return Response.json({ error: "Sign in to use MIRADGE Agent." }, { status: 401 });
+
+        let body: Body;
+        try {
+          body = await readJson<Body>(request);
+        } catch (err) {
+          return badRequest(err);
+        }
+
+        const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
+        if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
+
+        const messages: ChatMsg[] = [
+          { role: "system", content: PLAN_PROMPT },
+          { role: "user", content: goal },
+        ];
+
+        const { stream } = await streamMiradge(messages);
+        const reader = stream.getReader();
+        const decoder = new TextDecoder();
+        let output = "";
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            output += decoder.decode(value, { stream: true });
+            if (output.length > 30000) break;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        const planned = extractJson(output);
+        if (!planned) {
+          return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
+        }
+
+        const status = requiresAgentApproval(planned.instructions)
+          ? "awaiting_user_approval"
+          : "pending";
+
+        const { data, error } = await supabaseAdmin
+          .from("agent_tasks")
+          .insert({
+            user_id: uid,
+            kind: planned.kind,
+            title: planned.title,
+            instructions: planned.instructions,
+            status,
+          })
+          .select("id,kind,status,title,instructions,created_at")
+          .single();
+
+        if (error || !data) {
+          return Response.json({ error: "Could not create agent task." }, { status: 500 });
+        }
+
+        return Response.json({ task: data });
+      },
+    },
+  },
+});
