@@ -6,6 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 type Body = {
   taskId?: unknown;
@@ -192,6 +193,7 @@ export const Route = createFileRoute("/api/agent/step")({
           : "No workspace observations yet. Start by inspecting the repository.";
 
         const messages: ChatMsg[] = [
+          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: CODE_AGENT_PROMPT },
           { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${taskGoal}\n\n${context}` },
         ];
