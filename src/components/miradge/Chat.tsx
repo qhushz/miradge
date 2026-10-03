@@ -47,96 +47,11 @@ import {
 type ChatMode = "chat" | "cowork";
 
 const QUICK_STARTERS = [
-  {
-    label: "Write",
-    icon: PenLine,
-    prompts: [
-      "Write a sharp professional email for me.",
-      "Turn my rough idea into a polished post.",
-      "Rewrite this to sound confident and natural.",
-      "Write a compelling product description.",
-      "Create a clear one-page proposal.",
-      "Write a persuasive landing page headline and copy.",
-      "Turn these notes into a structured document.",
-      "Make this message shorter without losing meaning.",
-      "Write a strong LinkedIn post from this idea.",
-      "Create a professional apology that does not sound weak.",
-      "Turn this into a powerful story.",
-      "Give me three different writing styles for this.",
-    ],
-  },
-  {
-    label: "Learn",
-    icon: BookOpen,
-    prompts: [
-      "Teach me this like I am starting from zero.",
-      "Explain this with a simple real-world example.",
-      "Break this topic into a practical learning path.",
-      "Quiz me on this topic and correct my answers.",
-      "Explain the difference between these two concepts.",
-      "Teach me the important 20% I need first.",
-      "Give me a step-by-step lesson with examples.",
-      "Explain this technical concept without jargon.",
-      "Test my understanding with five questions.",
-      "Show me how this works under the hood.",
-      "Give me a project I can build to learn this.",
-      "Teach me this like a demanding expert mentor.",
-    ],
-  },
-  {
-    label: "Code",
-    icon: Code2,
-    prompts: [
-      "Build this feature with production-quality code.",
-      "Find the bug in this code and fix the root cause.",
-      "Review this code for correctness and edge cases.",
-      "Refactor this code without changing its behavior.",
-      "Design the architecture for this feature.",
-      "Make this code faster and explain the bottleneck.",
-      "Make this UI responsive and accessible.",
-      "Write tests for this feature and cover edge cases.",
-      "Turn this requirement into an implementation plan.",
-      "Debug this error from the logs and propose the exact fix.",
-      "Explain this code and tell me what could break.",
-      "Build the smallest clean version of this from scratch.",
-    ],
-  },
-  {
-    label: "Life stuff",
-    icon: Coffee,
-    prompts: [
-      "Help me think through a difficult decision clearly.",
-      "Turn this messy situation into a simple action plan.",
-      "Help me prepare for an important conversation.",
-      "Give me a practical plan for getting unstuck.",
-      "Help me organize my priorities for this week.",
-      "Help me compare these options using clear criteria.",
-      "Turn my goals into a realistic daily routine.",
-      "Help me plan the next 30 days.",
-      "Help me identify the assumptions I may be missing.",
-      "Make a calm step-by-step plan for this problem.",
-      "Help me prepare questions before I make this decision.",
-      "Turn this situation into what I can control and what I cannot.",
-    ],
-  },
-  {
-    label: "MIRADGE's choice",
-    icon: Lightbulb,
-    prompts: [
-      "Look at my request and choose the smartest way to solve it.",
-      "Figure out what I actually need and take the best approach.",
-      "Turn my goal into the clearest path from start to finish.",
-      "Challenge my idea and improve it before executing.",
-      "Research what is necessary, then give me the useful answer.",
-      "Break this goal into actions and start with the highest-impact step.",
-      "Find the simplest solution that can actually work.",
-      "Think like an operator: identify the bottleneck and solve it.",
-      "Look for risks, missing information, and better alternatives.",
-      "Decide whether this needs research, code, execution, or a direct answer.",
-      "Take ownership of this task and return a finished result.",
-      "Ask only the questions that are truly necessary, then move.",
-    ],
-  },
+  { label: "Write", icon: PenLine, prompts: makePrompts(["Draft a high-stakes professional email from my notes. Make the request unmistakable, preserve every important fact, and give me a subject line plus a version ready to send.","Turn these rough thoughts into a persuasive business proposal. Structure the problem, solution, value, scope, timeline, and next step without inventing evidence.","Rewrite this message so it sounds confident, warm, and intelligent rather than corporate or robotic. Keep my meaning and personality while removing weak wording.","Write a complete landing page for this product. Build the headline, promise, benefits, proof, objections, CTA, and supporting copy around the actual customer problem.","Turn these messy notes into an executive brief. Separate facts, decisions, open questions, risks, and next actions so a busy reader can understand it quickly.","Write a product description that makes the value obvious without hype. Explain the audience, problem, benefits, differentiator, and important limitations.","Turn this idea into a thoughtful LinkedIn post. Give it a strong opening, a specific insight, a useful takeaway, and a natural ending without engagement bait.","Write three versions of this announcement: direct and professional, bold and energetic, and calm and premium. Keep the facts identical across all versions.","Improve this email without making it longer. Clarify the request, remove filler, preserve deadlines, and make the tone respectful but decisive.","Write a sincere apology for this situation. Take responsibility for what is actually mine, avoid excessive self-blame, explain the correction, and give a concrete next step.","Turn this technical explanation into plain language for a customer. Preserve accuracy, define necessary terms, and use an example that makes the idea easy to understand.","Create a one-page memo from this information. Include the executive summary, key facts, implications, options, and unresolved questions while clearly marking uncertainty.","Rewrite this copy for a premium brand voice: precise, restrained, confident, and memorable. Avoid empty luxury language, clichés, and exaggerated claims.","Write a founder announcement for this launch. Explain why it exists, what changed, who benefits, and what happens next without sounding like generic startup copy.","Turn this conversation into a professional follow-up email. Capture decisions, owners, open items, deadlines, and the next checkpoint so nothing important gets lost.","Write a customer-support response that is empathetic and efficient. Acknowledge the issue, explain what can be done now, set honest expectations, and avoid promises we cannot keep.","Create a case-study narrative from these notes. Focus on the original problem, intervention, observable results, lessons, and evidence rather than marketing fluff.","Rewrite this text for clarity at about a ninth-grade reading level. Keep all important facts, preserve necessary technical terms, and remove needless complexity.","Write a detailed FAQ for this product. Anticipate skeptical questions about value, setup, limitations, privacy, cost, support, and what happens when things go wrong.","Turn this long document into a decision-ready executive summary. Keep the important numbers, caveats, decisions, dependencies, and unresolved issues."], ["Keep the final result polished and immediately usable, and clearly mark anything that still needs my input.","Use strong structure and natural language; do not pad the answer with generic advice or invented details.","Give me the finished draft first, followed by a short note explaining the key choices and any uncertainty."]) },
+  { label: "Learn", icon: BookOpen, prompts: makePrompts(["Teach me this topic from zero to practical competence. Build the mental model first, define essential vocabulary, use concrete examples, and finish with a short exercise.","Explain this concept as if I am intelligent but completely new to it. Give me intuition first, then the precise definition, examples, edge cases, and a self-check.","Create a four-week learning path for this skill. Prioritize fundamentals, deliberate practice, useful projects, and checkpoints instead of overwhelming me with resources.","Teach me the most valuable 20 percent of this subject first. Explain why each idea matters, how the ideas connect, and what I can safely postpone.","Quiz me on this topic one question at a time. Adapt difficulty to my answers, explain mistakes clearly, and make me reason before revealing the solution.","Compare these two concepts deeply. Explain overlap, differences, use cases, trade-offs, misconceptions, and a real situation where choosing the wrong one matters.","Teach me this technical subject without unnecessary jargon. Define unavoidable technical terms in plain language and connect them to something familiar.","Show me how this works under the hood. Start with a simple model, then reveal the actual mechanism, data flow, assumptions, and important failure modes.","Give me a beginner explanation and then an expert explanation of the same idea. Keep the facts consistent while increasing the depth and precision.","Design a hands-on project that will teach me this skill. Include the goal, prerequisites, milestones, common mistakes, verification, and what competence should look like.","Teach me through three increasingly difficult real-world examples. After each example, explain the reasoning and point out what a beginner would probably miss.","Build a mental map of this subject. Organize the major concepts, dependencies, relationships, and branches so I can see how the whole field fits together.","Explain why this works rather than only telling me that it works. Show the causal chain, assumptions, and a counterexample that would break the explanation.","Teach me how experts approach this problem. Show the questions they ask first, signals they inspect, shortcuts they avoid, and how they validate conclusions.","Turn these notes or source materials into a study guide. Extract core ideas, definitions, examples, confusion points, practice questions, and a final recall checklist.","Teach this concept through an analogy, then explain exactly where the analogy stops being accurate so I do not learn a misleading simplification.","Diagnose my current knowledge of this topic with a short assessment. Identify gaps and build a targeted study plan around the gaps rather than reteaching everything.","Explain this formula or rule from first principles. Define every part, explain why it has that structure, and show how changing inputs changes the result.","Teach me how to interpret this chart, metric, or dataset. Explain legitimate conclusions, invalid conclusions, uncertainty, and common analytical mistakes.","Walk me through a realistic problem as a mentor. Let me attempt major steps before showing your reasoning, then critique how an expert would improve my approach."], ["Do not overwhelm me with trivia; prioritize understanding, application, and a clear way to test whether I learned it.","Use concrete examples and explain the reasoning behind the answer rather than asking me to memorize conclusions.","Adapt the depth to my current level and explicitly call out the misconception or gap most worth fixing."]) },
+  { label: "Code", icon: Code2, prompts: makePrompts(["Build this feature as production-quality code. Infer the requirements from what I provide, fit the existing architecture, handle edge cases, and include a focused verification step.","Debug this issue from the symptoms and code. Trace the likely root cause, distinguish evidence from guesses, make the smallest robust fix, and add a regression test where useful.","Review this code like a senior engineer preparing it for production. Check correctness, security, performance, maintainability, edge cases, and failure handling, then give concrete changes.","Refactor this module without changing intended behavior. Reduce duplication, clarify responsibilities, preserve public interfaces where possible, and explain compatibility-sensitive changes.","Design the architecture for this feature before implementation. Define components, data flow, boundaries, failure modes, and testing strategy, then build the smallest coherent version.","Find the real performance bottleneck in this workflow. Use evidence, avoid premature optimization, and propose changes that improve measurable work rather than just code style.","Make this interface responsive and accessible. Preserve the visual intent while handling keyboard navigation, screen readers, small screens, focus behavior, and robust states.","Write a meaningful test suite for this feature. Cover happy paths, important edge cases, failures, regressions, and security-sensitive behavior without brittle implementation coupling.","Turn this requirement into an implementation plan another engineer could execute. Include dependencies, data changes, UI/API work, tests, rollout concerns, and acceptance criteria.","Debug this build or runtime error from the logs. Identify the failing layer and root cause, give the smallest safe fix, and state the exact command or test that verifies it.","Explain this codebase area as if I am taking ownership of it. Map important files, responsibilities, data flow, extension points, and likely regression risks.","Build the smallest clean version of this from scratch. Keep it understandable, validate inputs, handle errors, avoid speculative features, and leave a clean extension path.","Review this API for security and correctness. Check authentication, authorization, validation, rate limits, error handling, data exposure, and abuse cases with implementation-level fixes.","Design a database schema for this feature. Cover entities, relationships, indexes, constraints, migration strategy, ownership, and the queries the design needs to support.","Redesign this unreliable workflow for resilience. Identify timeouts, retries, race conditions, idempotency, caching opportunities, and recovery behavior without hiding failures.","Turn this UI screenshot or description into a clean component implementation. Match hierarchy and interaction while keeping the result responsive, accessible, and consistent with the existing system.","Audit this authentication flow for real-world failures. Check redirects, sessions, token handling, account linking, expiry, unauthorized access, and user-facing errors.","Build a reliable file-upload flow for this requirement. Include validation, size limits, content handling, progress, failure states, security, and cleanup of partial uploads.","Design predictable state management for this feature. Separate server state from UI state, identify synchronization risks, and choose the simplest approach that remains reliable.","Improve this error handling without swallowing useful failures. Define expected errors, user messaging, logging, recovery behavior, and the boundaries where errors should propagate."], ["Prefer the smallest robust change that fits the current architecture, and include verification rather than claiming the code works by inspection.","Do not rewrite unrelated working code; preserve existing conventions and call out any assumption that affects the implementation.","Give exact implementation details, not vague recommendations, and distinguish verified behavior from anything that still needs testing."]) },
+  { label: "Life stuff", icon: Coffee, prompts: makePrompts(["Help me think through this difficult decision without deciding for me. Separate facts, values, assumptions, risks, reversibility, and the next step that would create useful information.","Turn this messy situation into a practical seven-day action plan. Identify what matters most, what can wait, dependencies, and the first useful action I can take today.","Help me prepare for an important conversation. Clarify what I need to communicate, the outcome I want, what the other person may care about, and language that is direct without being hostile.","I feel stuck on this goal. Diagnose whether the bottleneck is clarity, skill, time, fear, resources, or competing priorities, then create a realistic path back to momentum.","Help me organize my priorities for this week. Separate urgent from important, expose hidden commitments, estimate effort, and create a short plan I can actually follow.","Compare these life options using explicit criteria rather than telling me what to choose. Show trade-offs, uncertainty, opportunity cost, and what information would change the decision.","Turn my goals into a sustainable daily routine. Account for energy, fixed commitments, recovery, and realistic attention limits rather than designing an ideal schedule.","Build a 30-day plan around this goal. Give me weekly outcomes, recurring actions, checkpoints, and a way to tell whether the plan is actually working.","Challenge the assumptions behind my current plan. Identify what I may be taking for granted, what evidence supports it, and the cheapest way to test risky assumptions.","Separate what I can control from what I cannot in this situation. For the controllable part, create concrete actions; for the rest, help me reduce unnecessary mental load.","Help me make a decision with incomplete information. Identify which unknowns are decision-critical, which are noise, and whether waiting for more information is worth the cost.","Turn this overwhelming list into a calm execution plan. Reduce it to the highest-leverage actions and give me a clear stopping point for today.","Help me prepare for a negotiation. Identify interests, constraints, alternatives, boundaries, and possible trade-offs, then help me communicate them clearly.","Analyze this recurring problem as a system. Look for triggers, feedback loops, incentives, habits, and environmental factors rather than treating every occurrence as isolated.","Help me build a useful weekly review. Give me questions that reveal progress, neglected priorities, recurring problems, and the one or two adjustments worth making.","Turn this long-term ambition into milestones. Define what must be true before each stage, what evidence shows progress, and where I should avoid premature optimization.","Help me decide what to say in this difficult message. Give me a direct version, a warmer version, and a concise version while preserving the real boundary or request.","Help me recover after a setback. Separate what happened from the story I am telling myself, identify lessons, and create the smallest useful next action.","Build a personal decision framework around my values and constraints. Do not choose for me; make the trade-offs visible so I can make the call consciously.","Help me stop overcomplicating this problem. Identify unnecessary branches, the real constraint, and the simplest experiment that could move me forward."], ["Keep the plan realistic and specific, and do not turn the answer into motivational filler.","Separate observation from interpretation and give me actions I can control rather than pretending to control other people.","Be direct but balanced: surface trade-offs and uncertainty while keeping the next step obvious."]) },
+  { label: "MIRADGE's choice", icon: Lightbulb, prompts: makePrompts(["Take my goal and choose the right work mode yourself: direct answer, research, coding, file analysis, browser execution, or a combination. Then do the useful work instead of making me route it.","Look at everything I provide and infer the actual outcome I am trying to achieve. Identify the critical path, remove unnecessary work, and move toward a finished result.","Act like an operator receiving an outcome rather than a list of instructions. Decide what needs to happen, sequence the work, verify important steps, and return the result with evidence.","Challenge my initial approach before executing it. Keep what is sound, identify the bottleneck or hidden assumption, propose a better path, and carry out the improved approach.","Research only what is necessary to answer this accurately. Prefer authoritative sources, distinguish current facts from general knowledge, and give me a decision-ready result.","Turn this ambiguous goal into a concrete plan and execute as much of it as the available tools allow. Ask only for information that genuinely blocks progress.","Find the simplest solution that can work reliably. Compare it against more complicated alternatives internally, avoid unnecessary features, and give me something usable.","Treat this as a real task with a finish line. Break it into actions, perform what is available, verify the outcome, and clearly report anything genuinely blocked.","Inspect my request for missing constraints before acting. Infer safe defaults when possible and flag only uncertainty that could materially change the result.","Identify the highest-leverage step in this situation and start there. Use the evidence provided, then continue through the next dependency instead of stopping at advice.","Choose between researching first and acting first based on the risk of being wrong. Keep research focused and execute directly when research does not change the decision.","Look for failure modes before committing to a solution. Build safeguards into the workflow, verify critical outputs, and never claim success merely because an action returned.","Turn this goal into a finished deliverable rather than a conversation about how to make it. Choose the right format, produce it, and explain only what is needed to use it.","Analyze this problem from first principles and identify the constraint that actually determines the answer. Ignore distracting details unless they materially affect the outcome.","Take ownership from request to verification. Use available tools, preserve important context, and return a finished result with a concise audit trail.","If this depends on current information, verify it before answering. If stable knowledge is sufficient, do not waste time browsing; choose the faster reliable path.","Decide what can be automated, what needs human judgment, and what requires confirmation. Execute safe work and surface the exact point where my decision is needed.","Turn these scattered requirements into one coherent solution. Resolve harmless ambiguity yourself, preserve important constraints, and expose only consequential conflicts.","Find the likely root cause rather than treating symptoms. Use the evidence available, test the strongest hypothesis, and fix the underlying problem where possible.","Act as a skeptical reviewer before finalizing. Look for factual gaps, edge cases, hidden assumptions, and contradictions, then correct what you can before presenting the result."], ["Optimize for a verified outcome, not maximum explanation, and keep completed work separate from planned work.","Use judgment about sequencing and tools; ask a question only when it genuinely blocks safe progress.","Before finishing, perform a quality pass for correctness, completeness, usability, and obvious edge cases."]) },
 ];
 
 const OPENERS = [
@@ -1165,7 +1080,7 @@ export function Chat({
             </div>
           )}
           {messages.length === 0 && !streaming && (
-            <div className="mb-2 hidden items-center gap-2 overflow-x-auto pb-0.5 md:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="relative z-40 mb-2 hidden items-center gap-2 pb-0.5 md:flex">
               {QUICK_STARTERS.map(({ label, icon: Icon, prompts }) => (
                 <QuickStarter
                   key={label}
@@ -1294,34 +1209,44 @@ function QuickStarter({
   onSelect: (prompt: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
 
   return (
     <div className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-foreground backdrop-blur transition hover:bg-secondary"
+        className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs text-foreground backdrop-blur-xl transition ${open ? "border-foreground/25 bg-foreground/10 shadow-lg" : "border-border/70 bg-background/45 hover:bg-background/70"}`}
         aria-expanded={open}
       >
         <Icon className="h-3.5 w-3.5" />
         <span>{label}</span>
       </button>
+
       {open && (
-        <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(420px,calc(100vw-2rem))] rounded-2xl border border-border bg-background/95 p-2 shadow-2xl backdrop-blur-xl">
-          <div className="mb-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Choose a prompt
+        <div className="absolute bottom-[calc(100%+10px)] left-0 z-[80] w-[min(560px,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-foreground/15 bg-background/60 p-2 shadow-[0_24px_80px_rgba(0,0,0,0.30)] backdrop-blur-2xl">
+          <div className="flex items-center justify-between px-3 py-2">
+            <div>
+              <div className="text-xs font-semibold text-foreground">Choose a prompt</div>
+              <div className="mt-0.5 text-[10px] text-muted-foreground">Select one, review it in the composer, then press send.</div>
+            </div>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label="Close prompts">
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <div className="grid max-h-80 gap-1 overflow-y-auto">
-            {prompts.map((prompt) => (
+
+          <div className="grid max-h-[min(65vh,560px)] gap-1 overflow-y-auto pr-1">
+            {prompts.map((prompt, index) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => {
+                  setSelected(prompt);
                   onSelect(prompt);
-                  setOpen(false);
                 }}
-                className="rounded-xl px-3 py-2.5 text-left text-xs leading-5 text-foreground transition hover:bg-secondary"
+                className={`rounded-2xl border px-3.5 py-3 text-left text-[13px] leading-5 transition ${selected === prompt ? "border-foreground/20 bg-foreground/10 text-foreground shadow-sm" : "border-transparent text-foreground/90 hover:border-foreground/10 hover:bg-foreground/5"}`}
               >
+                <span className="mr-2 text-[10px] font-semibold text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
                 {prompt}
               </button>
             ))}
