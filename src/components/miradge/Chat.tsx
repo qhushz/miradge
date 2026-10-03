@@ -1243,6 +1243,7 @@ function QuickStarter({
                 onClick={() => {
                   setSelected(prompt);
                   onSelect(prompt);
+                  setOpen(false);
                 }}
                 className={`rounded-2xl border px-3.5 py-3 text-left text-[13px] leading-5 transition ${selected === prompt ? "border-foreground/20 bg-foreground/10 text-foreground shadow-sm" : "border-transparent text-foreground/90 hover:border-foreground/10 hover:bg-foreground/5"}`}
               >
