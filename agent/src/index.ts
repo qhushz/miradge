@@ -43,7 +43,8 @@ type Task = {
   kind:"browser"|"desktop"|"code";
   status:string;
   title:string;
-  instructions:{actions?:unknown[]};
+  instructions:{actions?:unknown[];goal?:string};
+  result?:{observations?:string[]}|null;
 };
 let browser: Browser | null = null;
 let page: Page | null = null;
@@ -96,12 +97,61 @@ function desktopKey(key:string):Key {
   throw new Error("Unsupported desktop key: "+key);
 }
 
-async function runCode(actions:unknown[]) {
-  const parsed = actions.map((a) => z.union([ShellAction, TGPTAction, DesktopAction]).parse(a));
-  const results: unknown[] = [];
+const codeObservations = new Map<string, string[]>();
 
-  for (const action of parsed) {
-    if (action.action === "shell") {
+async function runCode(task:Task) {
+  const observations = codeObservations.get(task.id) ?? [...(task.result?.observations ?? [])];
+  codeObservations.set(task.id, observations);
+
+  const goal = task.instructions.goal?.trim() || task.title;
+  const maxSteps = 24;
+
+  for (let stepNumber = 0; stepNumber < maxSteps; stepNumber += 1) {
+    const response = await api("/api/agent/step", {
+      method: "POST",
+      body: JSON.stringify({
+        taskId: task.id,
+        goal,
+        observations: observations.slice(-12),
+      }),
+    });
+
+    const step = response.step as {
+      done?: boolean;
+      summary?: string;
+      requiresApproval?: boolean;
+      actions?: unknown[];
+    };
+
+    if (step.summary) observations.push(`STEP ${stepNumber + 1}: ${step.summary}`);
+
+    const actions = Array.isArray(step.actions) ? step.actions : [];
+
+    if (step.requiresApproval) {
+      observations.push("Waiting for user approval before the next consequential action.");
+      await updateTask(task.id, "awaiting_user_approval", {
+        result: {
+          summary: step.summary ?? "Approval required",
+          observations: observations.slice(-20),
+          pendingActions: actions,
+        },
+      });
+      return;
+    }
+
+    if (actions.length === 0 && step.done) {
+      await updateTask(task.id, "completed", {
+        result: {
+          summary: step.summary ?? "Coding task completed.",
+          observations: observations.slice(-20),
+        },
+      });
+      return;
+    }
+
+    const parsed = actions.map((action) => ShellAction.parse(action));
+
+    for (const action of parsed) {
       const cp = await import("node:child_process");
       const isWindows = process.platform === "win32";
       const command = isWindows ? "cmd.exe" : "bash";
@@ -109,7 +159,7 @@ async function runCode(actions:unknown[]) {
 
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(command, args, {
-          cwd: action.cwd || process.cwd(),
+          cwd: action.cwd || process.env.MIRADGE_CODE_WORKSPACE || process.cwd(),
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
@@ -131,42 +181,13 @@ async function runCode(actions:unknown[]) {
         });
       });
 
-      results.push({ action: "shell", ...result });
-      continue;
-    }
-
-    if (action.action === "tgpt") {
-      const cp = await import("node:child_process");
-      const command = process.platform === "win32" ? "tgpt.exe" : "tgpt";
-      const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
-        const child = cp.spawn(command, ["-q", action.prompt], {
-          cwd: process.cwd(),
-          windowsHide: true,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        let stdout = "";
-        let stderr = "";
-        const timer = setTimeout(() => {
-          child.kill();
-          reject(new Error("tgpt timed out after 60 seconds"));
-        }, 60000);
-        child.stdout.on("data", (chunk) => { stdout += String(chunk); });
-        child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-        child.on("error", (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        child.on("close", (code) => {
-          clearTimeout(timer);
-          resolve({ code, stdout: stdout.slice(0, 30000), stderr: stderr.slice(0, 30000) });
-        });
-      });
-
-      results.push({ action: "tgpt", ...result });
+      observations.push(
+        `COMMAND: ${action.command}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
+      );
     }
   }
 
-  return results;
+  throw new Error(`MIRADGE CODE stopped after ${maxSteps} execution steps without reaching a verified result.`);
 }
 
 async function runDesktop(actions:unknown[]) {
