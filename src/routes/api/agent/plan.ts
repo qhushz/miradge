@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 type Kind = "browser" | "desktop" | "code";
 
@@ -112,6 +113,7 @@ export const Route = createFileRoute("/api/agent/plan")({
         if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
 
         const messages: ChatMsg[] = [
+          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: PLAN_PROMPT },
           { role: "user", content: goal },
         ];
