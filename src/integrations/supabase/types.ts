@@ -14,6 +14,177 @@ export type Database = {
   }
   public: {
     Tables: {
+      project_files: {
+        Row: {
+          id: string
+          user_id: string
+          project_id: string | null
+          name: string
+          mime_type: string
+          size_bytes: number
+          content: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          project_id?: string | null
+          name: string
+          mime_type?: string
+          size_bytes?: number
+          content?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          project_id?: string | null
+          name?: string
+          mime_type?: string
+          size_bytes?: number
+          content?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      artifacts: {
+        Row: {
+          id: string
+          user_id: string
+          project_id: string | null
+          title: string
+          kind: string
+          content: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          project_id?: string | null
+          title: string
+          kind?: string
+          content?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          project_id?: string | null
+          title?: string
+          kind?: string
+          content?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      memories: {
+        Row: {
+          id: string
+          user_id: string
+          project_id: string | null
+          scope: string
+          content: string
+          tags: string[]
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          project_id?: string | null
+          scope?: string
+          content: string
+          tags?: string[]
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          project_id?: string | null
+          scope?: string
+          content?: string
+          tags?: string[]
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      scheduled_agents: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          goal: string
+          schedule_type: string
+          enabled: boolean
+          last_run_at: string | null
+          next_run_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          goal: string
+          schedule_type?: string
+          enabled?: boolean
+          last_run_at?: string | null
+          next_run_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          goal?: string
+          schedule_type?: string
+          enabled?: boolean
+          last_run_at?: string | null
+          next_run_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      activity_log: {
+        Row: {
+          id: string
+          user_id: string
+          category: string
+          action: string
+          summary: string
+          metadata: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          category: string
+          action: string
+          summary: string
+          metadata?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          category?: string
+          action?: string
+          summary?: string
+          metadata?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string
