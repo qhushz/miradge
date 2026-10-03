@@ -24,7 +24,7 @@ async function userIdFromRequest(request: Request): Promise<string | null> {
 }
 
 function secret(): Buffer {
-  const value = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const value = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!value) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
   return createHash("sha256").update(value + ":miradge-google-integration").digest();
 }
@@ -165,6 +165,86 @@ export const Route = createFileRoute("/api/integrations/google")({
         const userId = await userIdFromRequest(request);
         if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
         const db = supabaseAdmin as any;
+
+        const resource = new URL(request.url).searchParams.get("resource");
+        if (resource) {
+          const { data: connection } = await db
+            .from("google_connections")
+            .select("refresh_token_encrypted,scopes,google_email")
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (!connection?.refresh_token_encrypted || connection.revoked_at) {
+            return Response.json({ error: "Google is not connected." }, { status: 404 });
+          }
+
+          const clientId = process.env.GOOGLE_CLIENT_ID;
+          const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+          if (!clientId || !clientSecret) {
+            return Response.json({ error: "Google integration is not configured on the server." }, { status: 503 });
+          }
+
+          const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: clientId,
+              client_secret: clientSecret,
+              refresh_token: openSealed(connection.refresh_token_encrypted),
+              grant_type: "refresh_token",
+            }),
+          });
+          if (!tokenResponse.ok) return Response.json({ error: "Google authorization expired. Reconnect Google." }, { status: 401 });
+          const tokens = await tokenResponse.json() as { access_token?: string };
+          if (!tokens.access_token) return Response.json({ error: "Google did not return an access token." }, { status: 502 });
+
+          const access = tokens.access_token;
+          if (resource === "gmail") {
+            const q = new URL(request.url).searchParams.get("q")?.slice(0, 200) ?? "";
+            const listUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+            listUrl.searchParams.set("maxResults", "8");
+            if (q) listUrl.searchParams.set("q", q);
+            const listResponse = await fetch(listUrl, { headers: { Authorization: "Bearer " + access } });
+            const list = await listResponse.json() as { messages?: Array<{ id: string }> };
+            if (!listResponse.ok) return Response.json({ error: "Could not read Gmail." }, { status: 502 });
+            const messages = [];
+            for (const item of (list.messages ?? []).slice(0, 8)) {
+              const messageResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id) + "?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date", { headers: { Authorization: "Bearer " + access } });
+              if (!messageResponse.ok) continue;
+              const message = await messageResponse.json() as { id?: string; snippet?: string; internalDate?: string; payload?: { headers?: Array<{ name?: string; value?: string }> } };
+              const headers = message.payload?.headers ?? [];
+              const header = (name: string) => headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? "";
+              messages.push({ id: message.id, subject: header("Subject"), from: header("From"), date: header("Date"), snippet: message.snippet ?? "" });
+            }
+            return Response.json({ resource, messages });
+          }
+
+          if (resource === "drive") {
+            const q = new URL(request.url).searchParams.get("q")?.slice(0, 100) ?? "";
+            const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
+            driveUrl.searchParams.set("pageSize", "20");
+            driveUrl.searchParams.set("orderBy", "modifiedTime desc");
+            driveUrl.searchParams.set("fields", "files(id,name,mimeType,modifiedTime,webViewLink,size)");
+            driveUrl.searchParams.set("q", q ? "trashed=false and name contains '" + q.replace(/'/g, "\\'") + "'" : "trashed=false");
+            const response = await fetch(driveUrl, { headers: { Authorization: "Bearer " + access } });
+            const body = await response.json();
+            if (!response.ok) return Response.json({ error: "Could not read Drive." }, { status: 502 });
+            return Response.json({ resource, files: body.files ?? [] });
+          }
+
+          if (resource === "calendar") {
+            const calendarUrl = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+            calendarUrl.searchParams.set("timeMin", new Date().toISOString());
+            calendarUrl.searchParams.set("maxResults", "15");
+            calendarUrl.searchParams.set("singleEvents", "true");
+            calendarUrl.searchParams.set("orderBy", "startTime");
+            const response = await fetch(calendarUrl, { headers: { Authorization: "Bearer " + access } });
+            const body = await response.json();
+            if (!response.ok) return Response.json({ error: "Could not read Calendar." }, { status: 502 });
+            return Response.json({ resource, events: (body.items ?? []).map((event: { id?: string; summary?: string; description?: string; start?: Record<string, string>; end?: Record<string, string>; htmlLink?: string }) => ({ id: event.id, summary: event.summary ?? "(no title)", description: event.description ?? "", start: event.start?.dateTime ?? event.start?.date ?? "", end: event.end?.dateTime ?? event.end?.date ?? "", htmlLink: event.htmlLink ?? "" })) });
+          }
+
+          return Response.json({ error: "Unknown Google resource." }, { status: 400 });
+        }
         const { data } = await db
           .from("google_connections")
           .select("google_email,scopes,updated_at,revoked_at")
