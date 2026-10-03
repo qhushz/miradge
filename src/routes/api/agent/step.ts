@@ -214,6 +214,21 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
+        if (!requiresApproval && step.actions.length > 0) {
+          await supabaseAdmin
+            .from("agent_tasks")
+            .update({
+              result: {
+                summary: step.summary,
+                observations,
+                pendingActions: [],
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", taskId)
+            .eq("user_id", auth.userId)
+            .eq("status", "executing");
+        }
         return Response.json({
           step: {
             ...step,
