@@ -68,12 +68,16 @@ function extractStep(text: string): Step | null {
       return null;
     }
     if (parsed.actions.length > 8) return null;
+    const actions = parsed.actions
+      .filter((action) => action && typeof action === "object")
+      .map((action) => action as Record<string, unknown>);
+    if (actions.some((action) => action.action !== "shell" || typeof action.command !== "string" || action.command.trim().length === 0 || action.command.length > 12000)) {
+      return null;
+    }
     return {
       done: parsed.done,
       summary: parsed.summary.slice(0, 1000),
-      actions: parsed.actions
-        .filter((action) => action && typeof action === "object")
-        .map((action) => action as Record<string, unknown>),
+      actions,
     };
   } catch {
     return null;
