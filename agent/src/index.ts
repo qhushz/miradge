@@ -159,7 +159,7 @@ async function runCode(task:Task) {
 
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(command, args, {
-          cwd: action.cwd || process.env.MIRADGE_CODE_WORKSPACE || process.cwd(),
+          cwd: process.env.MIRADGE_CODE_WORKSPACE || process.cwd(),
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
