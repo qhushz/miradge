@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/chat")({
         }
         if (!convo) return Response.json({ error: "messages required" }, { status: 400 });
 
-        const effort = body.effort === "low" || body.effort === "smart" ? body.effort : "medium";
+        const effort: EffortLevel = body.effort === "low" || body.effort === "smart" ? body.effort : "medium";
         const mode = body.mode === "cowork" ? "cowork" : "chat";
 
         const agentIntent = detectAgentIntent(convo);
@@ -182,7 +182,7 @@ export const Route = createFileRoute("/api/chat")({
           ].join("\n") },
           ...convo,
         ];
-        const { stream, provider } = await streamMiradge(full);
+        const { stream, provider } = await streamMiradge(full, effort);
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
