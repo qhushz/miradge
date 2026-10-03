@@ -24,6 +24,7 @@ import {
   FolderKanban,
   Code2,
   MapPinned,
+  Search,
   Mail,
   HardDrive,
   CalendarDays,
@@ -310,6 +311,15 @@ export function Sidebar({
                 <Code2 className="h-4 w-4 text-primary" />
                 <div className="mt-2 text-sm font-semibold text-foreground">Code</div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">Build & debug</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ to: "/research" })}
+                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
+              >
+                <Search className="h-4 w-4 text-primary" />
+                <div className="mt-2 text-sm font-semibold text-foreground">Research</div>
+                <div className="mt-0.5 text-[10px] text-muted-foreground">Investigate & synthesize</div>
               </button>
               <button
                 type="button"
