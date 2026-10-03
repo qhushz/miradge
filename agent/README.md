@@ -42,7 +42,10 @@ PowerShell:
 ```powershell
 $env:MIRADGE_URL="https://your-miradge-domain"
 $env:MIRADGE_SESSION_TOKEN="your_authenticated_session_token"
+$env:MIRADGE_CODE_WORKSPACE="C:\\path\\to\\your\\repo"
 npm start
 ```
+
+For MIRADGE CODE, set MIRADGE_CODE_WORKSPACE to the local repository directory that the coding agent is allowed to inspect and modify. Code shell commands are executed from that workspace; the agent does not use arbitrary command working directories.
 
 The task API now also accepts the short-lived token returned by the MIRADGE device-pairing endpoint. The manual session-token bridge remains supported while the pairing UI is being finished.
