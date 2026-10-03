@@ -8,7 +8,7 @@ import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-type Body = { messages?: unknown; threadId?: unknown };
+type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown };
 
 function plainText(content: ChatMsg["content"]): string {
   if (typeof content === "string") return content;
@@ -59,6 +59,9 @@ export const Route = createFileRoute("/api/chat")({
           return badRequest(err);
         }
         if (!convo) return Response.json({ error: "messages required" }, { status: 400 });
+
+        const effort = body.effort === "low" || body.effort === "smart" ? body.effort : "medium";
+        const mode = body.mode === "cowork" ? "cowork" : "chat";
 
         const agentIntent = detectAgentIntent(convo);
         if (agentIntent) {
@@ -173,6 +176,10 @@ export const Route = createFileRoute("/api/chat")({
               }]
             : []),
           ...(context ? [{ role: "system" as const, content: context }] : []),
+          { role: "system" as const, content: [
+            `MIRADGE RESPONSE MODE: ${mode === "cowork" ? "COWORK — treat the request as delegated work: plan, execute available tools, verify, and return the finished result." : "CHAT — answer directly and conversationally unless the request clearly requires research or execution."}`,
+            `MIRADGE EFFORT: ${effort.toUpperCase()} — calibrate reasoning depth and response thoroughness accordingly.`,
+          ].join("\n") },
           ...convo,
         ];
         const { stream, provider } = await streamMiradge(full);
@@ -189,3 +196,4 @@ export const Route = createFileRoute("/api/chat")({
     },
   },
 });
+
