@@ -243,12 +243,24 @@ function recordFail(name: string) {
 
 function rank(providers: Provider[]): Provider[] {
   const now = Date.now();
+  const visionPriority = (name: string) => {
+    if (name.startsWith("gemini")) return 0;
+    if (name.startsWith("openai")) return 1;
+    if (name.startsWith("openrouter")) return 2;
+    if (name === "fallback") return 3;
+    return 9;
+  };
   return [...providers].sort((a, b) => {
     const sa = score(a.name);
     const sb = score(b.name);
     const ca = sa.cooldownUntil > now ? 1 : 0;
     const cb = sb.cooldownUntil > now ? 1 : 0;
     if (ca !== cb) return ca - cb;
+    if (a.vision && b.vision) {
+      const pa = visionPriority(a.name);
+      const pb = visionPriority(b.name);
+      if (pa !== pb) return pa - pb;
+    }
     return sa.avgMs - sb.avgMs;
   });
 }
