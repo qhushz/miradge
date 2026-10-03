@@ -1,8 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Check, Zap, Infinity as InfinityIcon } from "lucide-react";
+import { Check } from "lucide-react";
 import { BrandMark } from "@/components/miradge/BrandMark";
-import { fetchUsage, type QuotaInfo } from "@/lib/miradge/api";
 
 const PRO_MONTHLY_URL = "https://rzp.io/rzp/s2yRgdw";
 const PRO_YEARLY_URL = "https://rzp.io/rzp/pZYE4fs";
@@ -28,12 +26,6 @@ export const Route = createFileRoute("/pricing")({
 });
 
 function Pricing() {
-  const [usage, setUsage] = useState<QuotaInfo | null>(null);
-
-  useEffect(() => {
-    fetchUsage().then(setUsage);
-  }, []);
-
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-5xl px-6 py-14">
@@ -46,21 +38,6 @@ function Pricing() {
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
           Start free, buy a temporary access pass, or use a monthly plan when recurring access is configured.
         </p>
-
-        {usage && !usage.unlimited && (
-          <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-border bg-secondary/50 px-4 py-1.5 text-xs text-muted-foreground">
-            <Zap className="h-3 w-3 text-primary" />
-            {usage.lockedUntil
-              ? `Locked until ${new Date(usage.lockedUntil).toLocaleTimeString()}`
-              : `${usage.used} / ${usage.limit} free messages used`}
-          </div>
-        )}
-
-        {usage?.unlimited && (
-          <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 py-1.5 text-xs text-primary">
-            <InfinityIcon className="h-3 w-3" /> Unlimited active
-          </div>
-        )}
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Plan
