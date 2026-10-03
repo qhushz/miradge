@@ -192,7 +192,9 @@ export function Chat({
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const recognitionRef = useRef<any>(null);\n  const voiceTranscriptRef = useRef("");\n  const sendRef = useRef<(() => Promise<void>) | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const voiceTranscriptRef = useRef("");
+  const sendRef = useRef<(() => Promise<void>) | null>(null);
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveChannelRef = useRef<RTCDataChannel | null>(null);
