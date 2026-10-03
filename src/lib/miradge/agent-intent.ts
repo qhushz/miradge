@@ -63,6 +63,6 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
   return actions.some((raw) => {
     if (!raw || typeof raw !== "object") return true;
     const action = String((raw as { action?: unknown }).action ?? "");
-    return ["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form"].includes(action);
+    return ["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form", "shell"].includes(action);
   });
 }
