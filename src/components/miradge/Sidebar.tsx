@@ -323,6 +323,15 @@ export function Sidebar({
               </button>
               <button
                 type="button"
+                onClick={() => { if (requireAuth("MIRADGE Workspace")) openWorkspace("overview"); }}
+                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
+              >
+                <FolderKanban className="h-4 w-4 text-primary" />
+                <div className="mt-2 text-sm font-semibold text-foreground">Workspace</div>
+                <div className="mt-0.5 text-[10px] text-muted-foreground">Projects & tools</div>
+              </button>
+              <button
+                type="button"
                 onClick={() => navigate({ to: "/maps" })}
                 className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
               >
