@@ -125,13 +125,30 @@ export const Route = createFileRoute("/api/chat")({
 
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
+        const imageRequest = Boolean(
+          lastUser &&
+            Array.isArray(lastUser.content) &&
+            lastUser.content.some((part) => part.type === "image_url"),
+        );
         let context: string | null = null;
         if (query && needsSearch(query)) {
           try { context = await webContext(query); } catch { context = null; }
         }
 
+        const visualInstructions = imageRequest
+          ? [
+              "VISION MODE IS ACTIVE.",
+              "Inspect the attached image directly before answering.",
+              "Separate what is visibly certain from what is inferred.",
+              "Do not invent an exact model, brand, text, location, damage, price, or other detail that is not supported by the image.",
+              "If the user asks for current facts such as price, availability, specifications, news, or location, use live search when the text query calls for it.",
+              "If the image is unclear, say what additional visual detail is needed instead of hallucinating.",
+            ].join("\\n")
+          : null;
+
         const full: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
+          ...(visualInstructions ? [{ role: "system" as const, content: visualInstructions }] : []),
           ...(projectContext ? [{ role: "system" as const, content: projectContext }] : []),
           ...(context ? [{ role: "system" as const, content: context }] : []),
           ...convo,
