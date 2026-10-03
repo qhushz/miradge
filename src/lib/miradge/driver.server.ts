@@ -293,7 +293,13 @@ export async function streamMiradge(messages: ChatMsg[]): Promise<{
     PROVIDERS.filter((p) => process.env[p.keyEnv] && (!needsVision || p.vision)),
   );
 
-  if (usable.length === 0) return trafficStream();
+  if (usable.length === 0) {
+    return visionFailureStream(
+      needsVision
+        ? "MIRADGE could not find a configured vision-capable model for this image."
+        : "MIRADGE could not reach a configured AI model right now.",
+    );
+  }
 
   // Race only the top few so we don't burn every key on every message.
   const racers = usable.slice(0, 3);
@@ -330,10 +336,27 @@ export async function streamMiradge(messages: ChatMsg[]): Promise<{
         continue;
       }
     }
-    return trafficStream();
+    return visionFailureStream(
+      needsVision
+        ? "MIRADGE's vision models could not process this image right now. Please retry in a moment."
+        : "MIRADGE could not reach a configured AI model right now. Please retry in a moment.",
+    );
   }
 }
 
+function visionFailureStream(message: string): {
+  stream: ReadableStream<Uint8Array>;
+  provider: string;
+} {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(encoder.encode(message));
+      ctrl.close();
+    },
+  });
+  return { stream, provider: "unavailable" };
+}
 
 function trafficStream(): { stream: ReadableStream<Uint8Array>; provider: string } {
   const encoder = new TextEncoder();
