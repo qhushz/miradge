@@ -40,7 +40,7 @@ async function duckduckgo(query: string, signal: AbortSignal): Promise<SearchHit
   const html = await res.text();
 
   const titleMatches = [
-    ...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\\/a>/g),
+    ...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g),
   ];
   const titles = titleMatches.map((m) => stripTags(m[2]));
   const urls = titleMatches.map((m) => {
@@ -54,7 +54,7 @@ async function duckduckgo(query: string, signal: AbortSignal): Promise<SearchHit
   });
 
   const snippets = [
-    ...html.matchAll(/class="result__snippet"[^>]*>([\s\S]*?)<\\/a>/g),
+    ...html.matchAll(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g),
   ].map((m) => stripTags(m[1]));
 
   const hits: SearchHit[] = [];
