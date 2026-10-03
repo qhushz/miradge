@@ -10,27 +10,26 @@ type GoogleMap = {
   setZoom(zoom: number): void;
 };
 type GoogleMarker = { setMap(map: GoogleMap | null): void };
-type GooglePlaceResult = {
-  name?: string;
-  formatted_address?: string;
-  vicinity?: string;
-  place_id?: string;
-  geometry?: { location?: GoogleLocation };
+type GooglePlace = {
+  id?: string;
+  displayName?: string;
+  formattedAddress?: string;
+  location?: GoogleLocation;
 };
-type GooglePlacesService = {
-  textSearch(
-    request: { query: string },
-    callback: (results: GooglePlaceResult[] | null, status: string) => void,
-  ): void;
+type GooglePlacesLibrary = {
+  Place: {
+    searchByText(request: {
+      textQuery: string;
+      fields: string[];
+      maxResultCount?: number;
+    }): Promise<{ places?: GooglePlace[] }>;
+  };
 };
 type GoogleMapsApi = {
   maps: {
     Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMap;
     Marker: new (options: { map: GoogleMap; position: { lat: number; lng: number }; title?: string }) => GoogleMarker;
-    places: {
-      PlacesService: new (map: GoogleMap) => GooglePlacesService;
-      PlacesServiceStatus: { OK: string };
-    };
+    importLibrary(library: "places"): Promise<GooglePlacesLibrary>;
   };
 };
 
@@ -99,7 +98,7 @@ function MapsWorkspace() {
   const mapElement = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMap | null>(null);
   const markerRef = useRef<GoogleMarker | null>(null);
-  const placesServiceRef = useRef<GooglePlacesService | null>(null);
+  const placesSearchRef = useRef<GooglePlacesLibrary["Place"] | null>(null);
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
@@ -124,7 +123,9 @@ function MapsWorkspace() {
           clickableIcons: true,
         });
         mapRef.current = map;
-        placesServiceRef.current = new g.maps.places.PlacesService(map);
+        const placesLibrary = await g.maps.importLibrary("places");
+        if (cancelled) return;
+        placesSearchRef.current = placesLibrary.Place;
         setLoadingMap(false);
       })
       .catch((err) => {
@@ -164,39 +165,50 @@ function MapsWorkspace() {
     });
   }
 
-  function searchPlaces() {
+  async function searchPlaces() {
     const value = query.trim();
-    const service = placesServiceRef.current;
-    if (!value || !service || searching) return;
+    const search = placesSearchRef.current;
+    if (!value || !search || searching) return;
 
     setSearching(true);
     setError("");
 
-    service.textSearch({ query: value }, (results, status) => {
-      setSearching(false);
+    try {
+      const response = await search.searchByText({
+        textQuery: value,
+        fields: ["displayName", "formattedAddress", "location", "id"],
+        maxResultCount: 8,
+      });
 
-      if (status !== window.google?.maps.places.PlacesServiceStatus.OK || !results?.length) {
+      const next: Place[] = (response.places ?? []).flatMap((result) => {
+        const location = result.location;
+        if (!location) return [];
+        return [{
+          name: result.displayName ?? "Unnamed place",
+          address: result.formattedAddress ?? "",
+          lat: location.lat(),
+          lng: location.lng(),
+          placeId: result.id,
+        }];
+      });
+
+      if (!next.length) {
         setPlaces([]);
         setSelected(null);
         setError("No places found. Try a more specific search.");
         return;
       }
 
-      const next: Place[] = results.slice(0, 8).flatMap((result) => {
-        const location = result.geometry?.location;
-        if (!location) return [];
-        return [{
-          name: result.name ?? "Unnamed place",
-          address: result.formatted_address ?? result.vicinity ?? "",
-          lat: location.lat(),
-          lng: location.lng(),
-          placeId: result.place_id,
-        }];
-      });
-
       setPlaces(next);
-      if (next[0]) selectPlace(next[0]);
-    });
+      selectPlace(next[0]);
+    } catch (err) {
+      console.error("MIRADGE MAPS place search failed:", err);
+      setPlaces([]);
+      setSelected(null);
+      setError("Google Places search failed. Check that Places API (New) is enabled for this API key.");
+    } finally {
+      setSearching(false);
+    }
   }
 
   const directionsUrl = origin.trim() && destination.trim()
