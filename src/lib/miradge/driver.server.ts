@@ -319,6 +319,7 @@ export async function analyzeImageForSearch(
     const key = process.env[provider.keyEnv];
     if (!key) continue;
     const controller = new AbortController();
+    const started = Date.now();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
       const res = await fetch(provider.url, {
@@ -345,7 +346,7 @@ export async function analyzeImageForSearch(
         ? content.map((part) => part.text ?? "").join(" ")
         : content ?? "";
       if (text.trim()) {
-        recordWin(provider.name, Date.now());
+        recordWin(provider.name, Date.now() - started);
         return text.trim().slice(0, 5000);
       }
     } catch {
