@@ -54,13 +54,7 @@ async function authContext(request: Request): Promise<{
 
   if (!device || device.revoked_at) return null;
 
-  const serviceClient = createClient<Database>(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_PUBLISHABLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
-
-  return { userId: device.user_id, client: serviceClient, device: true };
+  return { userId: device.user_id, client: supabaseAdmin, device: true };
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
