@@ -22,6 +22,11 @@ import {
   MoreHorizontal,
   GitBranch,
   ExternalLink,
+  BookOpen,
+  Code2,
+  Coffee,
+  Lightbulb,
+  PenLine,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
@@ -37,6 +42,17 @@ import {
   touchThread,
   type Message,
 } from "@/lib/miradge/db";
+
+type EffortLevel = "low" | "medium" | "smart";
+type ChatMode = "chat" | "cowork";
+
+const QUICK_STARTERS = [
+  { label: "Write", icon: PenLine, prompt: "Help me write something polished." },
+  { label: "Learn", icon: BookOpen, prompt: "Teach me this step by step." },
+  { label: "Code", icon: Code2, prompt: "Help me build this and explain the implementation." },
+  { label: "Life stuff", icon: Coffee, prompt: "Help me think through a practical life decision." },
+  { label: "MIRADGE's choice", icon: Lightbulb, prompt: "" },
+];
 
 const OPENERS = [
   "Shape ideas",
@@ -199,6 +215,15 @@ export function Chat({
   const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
   const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
   const [sourcesId, setSourcesId] = useState<string | null>(null);
+  const [effort, setEffort] = useState<EffortLevel>(() => {
+    if (typeof window === "undefined") return "medium";
+    const saved = window.localStorage.getItem("miradge-effort");
+    return saved === "low" || saved === "smart" ? saved : "medium";
+  });
+  const [chatMode, setChatMode] = useState<ChatMode>(() => {
+    if (typeof window === "undefined") return "chat";
+    return window.localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat";
+  });
   const navigate = useNavigate();
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -234,6 +259,14 @@ export function Chat({
   useEffect(() => {
     refreshUsage();
   }, [refreshUsage, messages.length]);
+
+  useEffect(() => {
+    window.localStorage.setItem("miradge-effort", effort);
+  }, [effort]);
+
+  useEffect(() => {
+    window.localStorage.setItem("miradge-mode", chatMode);
+  }, [chatMode]);
 
   useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
@@ -433,7 +466,7 @@ export function Chat({
       try {
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort, mode: chatMode }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
@@ -460,7 +493,7 @@ export function Chat({
       if (acc) await appendAssistant(acc);
       setPending("");
     },
-    [appendAssistant, messages],
+    [appendAssistant, chatMode, effort, messages, persistent, threadId],
   );
 
   const toggleListening = useCallback(() => {
@@ -820,6 +853,8 @@ export function Chat({
               content: x.role === "user" ? multimodalContent(x.content) : x.content,
             })),
             threadId: persistent ? threadId : null,
+            effort,
+            mode: chatMode,
           }),
           signal: ctrl.signal,
         });
@@ -849,7 +884,7 @@ export function Chat({
         abortRef.current = null;
       }
     },
-    [appendAssistant, messages, persistent, streaming, threadId],
+    [appendAssistant, chatMode, effort, messages, persistent, streaming, threadId],
   );
 
   const empty = messages.length === 0 && !pending && !status;
@@ -1025,6 +1060,24 @@ export function Chat({
               </Link>
             </div>
           )}
+          <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex shrink-0 items-center rounded-xl border border-border bg-background/70 p-0.5 backdrop-blur-xl">
+              <button type="button" onClick={() => setChatMode("chat")} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={chatMode === "chat"}>Chat</button>
+              <button type="button" onClick={() => setChatMode("cowork")} className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={chatMode === "cowork"}>Cowork</button>
+            </div>
+            <div className="flex shrink-0 items-center rounded-xl border border-border bg-background/70 p-0.5 backdrop-blur-xl">
+              {(["low", "medium", "smart"] as EffortLevel[]).map((level) => (
+                <button key={level} type="button" onClick={() => setEffort(level)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition ${effort === level ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`} aria-pressed={effort === level}>{level}</button>
+              ))}
+            </div>
+            <div className="flex min-w-max items-center gap-1">
+              {QUICK_STARTERS.map(({ label, icon: Icon, prompt }) => (
+                <button key={label} type="button" onClick={() => setInput(prompt)} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-foreground backdrop-blur transition hover:bg-secondary">
+                  <Icon className="h-3.5 w-3.5" /><span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="miradge-composer-glass flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
             <input
               ref={fileInputRef}
