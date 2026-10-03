@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUp, Code2, Copy, Check, ExternalLink, GitBranch, TerminalSquare } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { apiFetch } from "@/lib/miradge/api";
@@ -16,6 +16,9 @@ function CodeWorkspace() {
   const [result, setResult] = useState("");
   const [working, setWorking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [taskId, setTaskId] = useState("");
+  const [taskStatus, setTaskStatus] = useState("");
+  const [taskResult, setTaskResult] = useState("");
 
   async function run() {
     const value = task.trim();
@@ -23,18 +26,56 @@ function CodeWorkspace() {
     setWorking(true);
     setResult("");
     try {
-      const res = await apiFetch("/api/code", {
+      const res = await apiFetch("/api/agent/plan", {
         method: "POST",
-        body: JSON.stringify({ task: value }),
+        body: JSON.stringify({ goal: value }),
       });
-      const text = await res.text();
-      setResult(text || "No result returned.");
+      if (!res.ok) {
+        setResult((await res.text()) || "MIRADGE Agent could not create the task.");
+        return;
+      }
+      const data = await res.json() as { task?: { id: string; status: string; title: string } };
+      if (!data.task?.id) throw new Error("No task returned");
+      setTaskId(data.task.id);
+      setTaskStatus(data.task.status);
+      setResult(`Task created: ${data.task.title}\n\nStatus: ${data.task.status}`);
     } catch {
       setResult("MIRADGE CODE could not reach the coding engine. Try again.");
     } finally {
       setWorking(false);
     }
   }
+
+  useEffect(() => {
+    if (!taskId) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await apiFetch("/api/agent/tasks");
+        if (!res.ok) return;
+        const data = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { actions?: unknown[] } | null; error?: string | null }> };
+        const current = data.tasks?.find((item) => item.id === taskId);
+        if (!current || !active) return;
+        setTaskStatus(current.status);
+        if (current.status === "completed") {
+          setTaskResult(JSON.stringify(current.result ?? {}, null, 2));
+          setResult(`Task completed.\n\n${JSON.stringify(current.result ?? {}, null, 2)}`);
+        } else if (current.status === "failed") {
+          setResult(`Task failed.\n\n${current.error ?? "Unknown agent error"}`);
+        } else if (current.status === "awaiting_user_approval") {
+          setResult("Task is waiting for your approval before MIRADGE can execute a consequential action.");
+        }
+      } catch {
+        // Keep the current task state; the local agent may be offline.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [taskId]);
 
   async function copyResult() {
     if (!result) return;
@@ -100,7 +141,9 @@ function CodeWorkspace() {
                 <div className="space-y-3 text-xs text-muted-foreground">
                   <div>→ Understanding task</div>
                   <div>→ Planning implementation</div>
-                  <div>→ Producing code changes</div>
+                  <div>→ Creating unified agent task</div>
+                  <div>→ Waiting for MIRADGE Local Agent</div>
+                  {taskStatus && <div>→ Status: {taskStatus}</div>}
                 </div>
               ) : result ? (
                 <div className="miradge-prose text-sm"><Markdown text={result} /></div>
@@ -108,7 +151,7 @@ function CodeWorkspace() {
                 <div className="flex h-72 flex-col items-center justify-center text-center text-xs text-muted-foreground">
                   <Code2 className="mb-3 h-8 w-8 opacity-40" />
                   <div>Code work will appear here.</div>
-                  <div className="mt-1 max-w-xs">The next execution layer will connect this workspace to a real repository, terminal, tests, and diffs.</div>
+                  <div className="mt-1 max-w-xs">One agent engine now handles planning and execution. Connect MIRADGE Local Agent to run repository, terminal, browser, and desktop actions.</div>
                 </div>
               )}
             </div>
