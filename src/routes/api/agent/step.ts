@@ -135,13 +135,45 @@ export const Route = createFileRoute("/api/agent/step")({
 
         const { data: task, error: taskError } = await supabaseAdmin
           .from("agent_tasks")
-          .select("id,kind,status,title,instructions")
+          .select("id,kind,status,title,instructions,result")
           .eq("id", taskId)
           .eq("user_id", auth.userId)
           .maybeSingle();
 
         if (taskError || !task || task.kind !== "code") {
           return Response.json({ error: "Coding task not found." }, { status: 404 });
+        }
+
+        const taskResult = task.result && typeof task.result === "object"
+          ? task.result as { pendingActions?: unknown[] }
+          : null;
+        const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
+        if (task.status === "pending" && approvedActions.length > 0) {
+          const { data: claimed } = await supabaseAdmin
+            .from("agent_tasks")
+            .update({
+              result: {
+                ...(taskResult ?? {}),
+                pendingActions: [],
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", taskId)
+            .eq("user_id", auth.userId)
+            .eq("status", "pending")
+            .select("id")
+            .maybeSingle();
+
+          if (claimed) {
+            return Response.json({
+              step: {
+                done: false,
+                summary: "Executing the exact action you approved. I will verify its result next.",
+                actions: approvedActions.filter((action) => action && typeof action === "object"),
+                requiresApproval: false,
+              },
+            });
+          }
         }
 
         const taskGoal =
