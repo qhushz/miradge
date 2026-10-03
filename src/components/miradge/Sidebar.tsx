@@ -24,6 +24,11 @@ import {
   FolderKanban,
   Code2,
   MapPinned,
+  Mail,
+  HardDrive,
+  CalendarDays,
+  CheckCircle2,
+  Unplug,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -55,6 +60,9 @@ export function Sidebar({
   const [showInstall, setShowInstall] = useState(false);
   const [showAuthGate, setShowAuthGate] = useState(false);
   const [authFeature, setAuthFeature] = useState("this feature");
+  const [googleConnected, setGoogleConnected] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
@@ -72,6 +80,68 @@ export function Sidebar({
     if (!user) return;
     listThreads(projectId).then(setThreads).catch(console.error);
   }, [refreshKey, activeId, projectId, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setGoogleConnected(false);
+      setGoogleEmail(null);
+      return;
+    }
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const response = await fetch("/api/integrations/google", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const status = await response.json() as { connected?: boolean; email?: string | null };
+        setGoogleConnected(Boolean(status.connected));
+        setGoogleEmail(status.email ?? null);
+      } catch {
+        // Keep the sidebar usable if the integration status endpoint is unavailable.
+      }
+    })();
+  }, [refreshKey, user]);
+
+  async function connectGoogle() {
+    if (!requireAuth("Google apps")) return;
+    setGoogleLoading(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Your session expired. Sign in again.");
+      const response = await fetch("/api/integrations/google", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await response.json().catch(() => ({})) as { url?: string; error?: string };
+      if (!response.ok || !body.url) throw new Error(body.error ?? "Could not start Google connection.");
+      window.location.assign(body.url);
+    } catch (err) {
+      console.error(err);
+      setGoogleLoading(false);
+    }
+  }
+
+  async function disconnectGoogle() {
+    if (!user) return;
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    setGoogleLoading(true);
+    try {
+      await fetch("/api/integrations/google", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setGoogleConnected(false);
+      setGoogleEmail(null);
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
 
   function requireAuth(feature: string) {
     if (user) return true;
@@ -248,6 +318,65 @@ export function Sidebar({
                 <div className="mt-2 text-sm font-semibold text-foreground">Maps</div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">Places & routes</div>
               </button>
+            </div>
+          </section>
+
+          <section className="mb-5">
+            <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Connected apps
+            </div>
+            <button
+              type="button"
+              onClick={googleConnected ? undefined : connectGoogle}
+              disabled={googleLoading}
+              className="w-full rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60 disabled:opacity-60"
+            >
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+                    <path fill="#4285F4" d="M21.35 12.23c0-.73-.07-1.43-.2-2.1H12v3.98h5.24a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.91-4.18 2.91-7.27Z" />
+                    <path fill="#34A853" d="M12 21.75c2.63 0 4.84-.87 6.45-2.35l-3.14-2.45c-.87.58-1.98.92-3.31.92-2.54 0-4.69-1.72-5.46-4.03H3.3v2.53A9.75 9.75 0 0 0 12 21.75Z" />
+                    <path fill="#FBBC05" d="M6.54 13.84A5.86 5.86 0 0 1 6.24 12c0-.64.11-1.26.3-1.84V7.63H3.3A9.75 9.75 0 0 0 2.25 12c0 1.57.38 3.05 1.05 4.37l3.24-2.53Z" />
+                    <path fill="#EA4335" d="M12 6.13c1.43 0 2.72.49 3.73 1.46l2.8-2.8C16.84 3.13 14.63 2.25 12 2.25a9.75 9.75 0 0 0-8.7 5.38l3.24 2.53C7.31 7.85 9.46 6.13 12 6.13Z" />
+                  </svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-foreground">Google</div>
+                  <div className="truncate text-[10px] text-muted-foreground">
+                    {googleConnected ? (googleEmail ?? "Connected") : "Gmail · Drive · Calendar"}
+                  </div>
+                </div>
+                {googleConnected ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                ) : (
+                  <span className="text-[9px] uppercase tracking-wider text-primary">Connect</span>
+                )}
+              </div>
+            </button>
+            {googleConnected && (
+              <button
+                type="button"
+                onClick={disconnectGoogle}
+                disabled={googleLoading}
+                className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-[10px] text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-60"
+              >
+                <Unplug className="h-3 w-3" />
+                Disconnect Google
+              </button>
+            )}
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
+              <div className="rounded-lg border border-border/70 px-2 py-2 text-center">
+                <Mail className="mx-auto h-3.5 w-3.5 text-muted-foreground" />
+                <div className="mt-1 text-[9px] text-muted-foreground">Gmail</div>
+              </div>
+              <div className="rounded-lg border border-border/70 px-2 py-2 text-center">
+                <HardDrive className="mx-auto h-3.5 w-3.5 text-muted-foreground" />
+                <div className="mt-1 text-[9px] text-muted-foreground">Drive</div>
+              </div>
+              <div className="rounded-lg border border-border/70 px-2 py-2 text-center">
+                <CalendarDays className="mx-auto h-3.5 w-3.5 text-muted-foreground" />
+                <div className="mt-1 text-[9px] text-muted-foreground">Calendar</div>
+              </div>
             </div>
           </section>
 
