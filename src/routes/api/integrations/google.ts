@@ -170,7 +170,7 @@ export const Route = createFileRoute("/api/integrations/google")({
         if (resource) {
           const { data: connection } = await db
             .from("google_connections")
-            .select("refresh_token_encrypted,scopes,google_email")
+            .select("refresh_token_encrypted,scopes,google_email,revoked_at")
             .eq("user_id", userId)
             .maybeSingle();
           if (!connection?.refresh_token_encrypted || connection.revoked_at) {
