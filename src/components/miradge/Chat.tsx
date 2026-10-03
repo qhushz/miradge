@@ -113,6 +113,19 @@ function extractPrompt(text: string): string {
     .trim() || text;
 }
 
+function multimodalContent(content: string): string | { type: "text" | "image_url"; text?: string; image_url?: { url: string } }[] {
+  const imageMatches = [...content.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpe?g|webp|gif);base64,[^)]+)\)/gi)];
+  if (imageMatches.length === 0) return content;
+  const text = content.replace(/!\[[^\]]*\]\(data:image\/[^)]+\)\s*/gi, "").trim();
+  return [
+    { type: "text", text: text || "Analyze this image and answer the user's request." },
+    ...imageMatches.slice(0, 4).map((match) => ({
+      type: "image_url" as const,
+      image_url: { url: match[1] },
+    })),
+  ];
+}
+
 function cleanVoiceTranscript(value: string): string {
   let text = value.replace(/\s+/g, " ").trim();
   text = text.replace(/\b(\w+)(?:\s+\1)+\b/gi, "$1");
@@ -440,7 +453,8 @@ export function Chat({
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          acc = acc || "Traffic is high right now — please retry.";
+          console.error("[MIRADGE chat stream]", err);
+          acc = acc || "MIRADGE couldn't complete that response. Please retry.";
         }
       }
       if (acc) await appendAssistant(acc);
@@ -801,7 +815,11 @@ export function Chat({
         const res = await apiFetch("/api/chat", {
           method: "POST",
           body: JSON.stringify({
-            messages: base.map((x) => ({ role: x.role, content: x.content })),
+            messages: base.map((x) => ({
+              role: x.role,
+              content: x.role === "user" ? multimodalContent(x.content) : x.content,
+            })),
+            threadId: persistent ? threadId : null,
           }),
           signal: ctrl.signal,
         });
@@ -821,7 +839,8 @@ export function Chat({
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          acc = acc || "Traffic is high right now — please retry.";
+          console.error("[MIRADGE regenerate]", err);
+          acc = acc || "MIRADGE couldn't regenerate that response. Please retry.";
         }
       } finally {
         setPending("");
