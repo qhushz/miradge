@@ -111,6 +111,19 @@ function extractPrompt(text: string): string {
     .trim() || text;
 }
 
+function cleanVoiceTranscript(value: string): string {
+  let text = value.replace(/\\s+/g, " ").trim();
+  text = text.replace(/\\b(\\w+)(?:\\s+\\1)+\\b/gi, "$1");
+  const words = text.split(" ");
+  if (words.length >= 4 && words.length % 2 === 0) {
+    const half = words.length / 2;
+    const left = words.slice(0, half).join(" ").toLowerCase();
+    const right = words.slice(half).join(" ").toLowerCase();
+    if (left === right) text = words.slice(0, half).join(" ");
+  }
+  return text;
+}
+
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -175,7 +188,7 @@ export function Chat({
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<any>(null);\n  const voiceTranscriptRef = useRef("");\n  const sendRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     setPending("");
@@ -444,29 +457,44 @@ export function Chat({
     const recognition = new Recognition();
     recognition.continuous = false;
     recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
     recognition.lang = navigator.language || "en-IN";
+    voiceTranscriptRef.current = "";
+    setInput("");
 
     setListening(true);
     recognition.onstart = () => setListening(true);
     recognition.onend = () => {
       setListening(false);
       recognitionRef.current = null;
+      const finalText = cleanVoiceTranscript(voiceTranscriptRef.current);
+      if (finalText) {
+        setInput(finalText);
+        window.setTimeout(() => {
+          if (sendRef.current) void sendRef.current();
+        }, 0);
+      }
     };
     recognition.onerror = () => {
       setListening(false);
       recognitionRef.current = null;
+      voiceTranscriptRef.current = "";
     };
     recognition.onresult = (event: any) => {
-      let transcript = "";
+      let finalText = voiceTranscriptRef.current;
+      let interimText = "";
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        transcript += event.results[i][0].transcript;
+        const part = String(event.results[i]?.[0]?.transcript ?? "").trim();
+        if (!part) continue;
+        if (event.results[i].isFinal) {
+          finalText = cleanVoiceTranscript(`${finalText} ${part}`);
+        } else {
+          interimText += ` ${part}`;
+        }
       }
-      if (transcript.trim()) {
-        setInput((previous) => {
-          const spacer = previous && !previous.endsWith(" ") ? " " : "";
-          return previous + spacer + transcript.trim();
-        });
-      }
+      voiceTranscriptRef.current = finalText;
+      const display = cleanVoiceTranscript(`${finalText} ${interimText}`);
+      if (display) setInput(display);
     };
 
     recognitionRef.current = recognition;
@@ -544,7 +572,7 @@ export function Chat({
       textareaRef.current?.focus();
     }
   }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, openUrl, runAgentCommand, streamText, streaming]);
-  function stop() {
+  useEffect(() => {\n    sendRef.current = send;\n  }, [send]);\n\n  function stop() {
     abortRef.current?.abort();
   }
 
