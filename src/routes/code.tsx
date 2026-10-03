@@ -19,6 +19,7 @@ function CodeWorkspace() {
   const [taskId, setTaskId] = useState("");
   const [taskStatus, setTaskStatus] = useState("");
   const [taskResult, setTaskResult] = useState("");
+  const [observations, setObservations] = useState<string[]>([]);
 
   async function run() {
     const value = task.trim();
@@ -59,10 +60,12 @@ function CodeWorkspace() {
         setTaskStatus(current.status);
         if (current.status === "completed") {
           setTaskResult(JSON.stringify(current.result ?? {}, null, 2));
+          setObservations(current.result?.observations ?? []);
           setResult(`Task completed.\n\n${JSON.stringify(current.result ?? {}, null, 2)}`);
         } else if (current.status === "failed") {
           setResult(`Task failed.\n\n${current.error ?? "Unknown agent error"}`);
         } else if (current.status === "executing") {
+          setObservations(current.result?.observations ?? []);
           setResult(
             current.result?.summary
               ? `MIRADGE CODE is working.\\n\\n${current.result.summary}`
@@ -179,7 +182,15 @@ function CodeWorkspace() {
                 </div>
               ) : result ? (
 
-                <div className="miradge-prose text-sm"><Markdown text={result} /></div>
+                <div className="space-y-4">
+                  <div className="miradge-prose text-sm"><Markdown text={result} /></div>
+                  {observations.length > 0 && (
+                    <details className="rounded-xl border border-border bg-background/50 p-3">
+                      <summary className="cursor-pointer text-xs font-semibold text-foreground">Live agent evidence</summary>
+                      <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap text-[11px] leading-5 text-muted-foreground">{observations.slice(-8).join("\n\n---\n\n")}</pre>
+                    </details>
+                  )}
+                </div>
               
               ) : (
                 <div className="flex h-72 flex-col items-center justify-center text-center text-xs text-muted-foreground">
