@@ -1146,6 +1146,41 @@ export function Chat({
             </div>
           )}
           {messages.length === 0 && !streaming && (
+            <div className="mb-2 hidden items-center justify-between gap-2 md:flex">
+              <div className="flex items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur">
+                <button
+                  type="button"
+                  onClick={() => setChatMode("chat")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  aria-pressed={chatMode === "chat"}
+                >
+                  Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChatMode("cowork")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  aria-pressed={chatMode === "cowork"}
+                >
+                  Cowork
+                </button>
+              </div>
+              <label className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur">
+                <span>Effort</span>
+                <select
+                  value={effort}
+                  onChange={(event) => setEffort(event.target.value as EffortLevel)}
+                  className="bg-transparent font-medium text-foreground outline-none"
+                  aria-label="Response effort"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="smart">Smart</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {messages.length === 0 && !streaming && (
             <div className="mb-2 hidden items-center gap-2 overflow-x-auto pb-0.5 md:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {QUICK_STARTERS.map(({ label, icon: Icon, prompts }) => (
                 <QuickStarter
