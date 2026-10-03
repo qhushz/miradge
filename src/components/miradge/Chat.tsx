@@ -27,6 +27,7 @@ import {
   Coffee,
   Lightbulb,
   PenLine,
+  Brain,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
@@ -43,7 +44,6 @@ import {
   type Message,
 } from "@/lib/miradge/db";
 
-type EffortLevel = "low" | "medium" | "smart";
 type ChatMode = "chat" | "cowork";
 
 const QUICK_STARTERS = [
@@ -300,10 +300,9 @@ export function Chat({
   const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
   const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
   const [sourcesId, setSourcesId] = useState<string | null>(null);
-  const [effort, setEffort] = useState<EffortLevel>(() => {
-    if (typeof window === "undefined") return "medium";
-    const saved = window.localStorage.getItem("miradge-effort");
-    return saved === "low" || saved === "smart" ? saved : "medium";
+  const [thinking, setThinking] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("miradge-thinking") === "true";
   });
   const [chatMode, setChatMode] = useState<ChatMode>(() => {
     if (typeof window === "undefined") return "chat";
@@ -346,8 +345,8 @@ export function Chat({
   }, [refreshUsage, messages.length]);
 
   useEffect(() => {
-    window.localStorage.setItem("miradge-effort", effort);
-  }, [effort]);
+    window.localStorage.setItem("miradge-thinking", String(thinking));
+  }, [thinking]);
 
   useEffect(() => {
     window.localStorage.setItem("miradge-mode", chatMode);
@@ -551,7 +550,7 @@ export function Chat({
       try {
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort, mode: chatMode }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
@@ -578,7 +577,7 @@ export function Chat({
       if (acc) await appendAssistant(acc);
       setPending("");
     },
-    [appendAssistant, chatMode, effort, messages, persistent, threadId],
+    [appendAssistant, chatMode, thinking, messages, persistent, threadId],
   );
 
   const toggleListening = useCallback(() => {
@@ -938,7 +937,7 @@ export function Chat({
               content: x.role === "user" ? multimodalContent(x.content) : x.content,
             })),
             threadId: persistent ? threadId : null,
-            effort,
+            effort: thinking ? "smart" : "medium",
             mode: chatMode,
           }),
           signal: ctrl.signal,
@@ -969,7 +968,7 @@ export function Chat({
         abortRef.current = null;
       }
     },
-    [appendAssistant, chatMode, effort, messages, persistent, streaming, threadId],
+    [appendAssistant, chatMode, thinking, messages, persistent, streaming, threadId],
   );
 
   const empty = messages.length === 0 && !pending && !status;
@@ -1146,38 +1145,23 @@ export function Chat({
             </div>
           )}
           {messages.length === 0 && !streaming && (
-            <div className="mb-2 hidden items-center justify-between gap-2 md:flex">
-              <div className="flex items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur">
-                <button
-                  type="button"
-                  onClick={() => setChatMode("chat")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                  aria-pressed={chatMode === "chat"}
-                >
-                  Chat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChatMode("cowork")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                  aria-pressed={chatMode === "cowork"}
-                >
-                  Cowork
-                </button>
-              </div>
-              <label className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur">
-                <span>Effort</span>
-                <select
-                  value={effort}
-                  onChange={(event) => setEffort(event.target.value as EffortLevel)}
-                  className="bg-transparent font-medium text-foreground outline-none"
-                  aria-label="Response effort"
-                >
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="smart">Smart</option>
-                </select>
-              </label>
+            <div className="mb-2 hidden items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur md:flex">
+              <button
+                type="button"
+                onClick={() => setChatMode("chat")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                aria-pressed={chatMode === "chat"}
+              >
+                Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setChatMode("cowork")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                aria-pressed={chatMode === "cowork"}
+              >
+                Cowork
+              </button>
             </div>
           )}
           {messages.length === 0 && !streaming && (
@@ -1226,6 +1210,21 @@ export function Chat({
               className="miradge-composer-textarea min-h-10 min-w-0 flex-1 basis-0 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "280px" }}
             />
+            <button
+              type="button"
+              onClick={() => setThinking((value) => !value)}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition ${
+                thinking
+                  ? "bg-foreground text-background shadow-sm"
+                  : "text-muted-foreground hover:bg-background/50 hover:text-foreground"
+              }`}
+              aria-pressed={thinking}
+              aria-label={thinking ? "Think mode on" : "Think mode off"}
+              title={thinking ? "Think mode on" : "Think mode off"}
+            >
+              <Brain className="h-4 w-4" />
+              <span>Think</span>
+            </button>
             {!streaming && (
               <div className="flex items-center gap-1">
                 {listening && (
