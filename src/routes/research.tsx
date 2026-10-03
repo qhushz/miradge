@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ArrowLeft, Search, Loader2, ExternalLink } from "lucide-react";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark } from "@/components/miradge/BrandMark";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/research")({
   component: ResearchPage,
@@ -18,6 +19,7 @@ function ResearchPage() {
   const [sources, setSources] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   async function research() {
     const value = query.trim();
@@ -48,6 +50,28 @@ function ResearchPage() {
     } finally {
       setRunning(false);
     }
+  }
+
+  async function saveAsArtifact() {
+    if (!report.trim()) return;
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setStatus("Sign in to save this research as an artifact.");
+      return;
+    }
+    const response = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save_artifact", title: "Research · " + (query.trim().slice(0, 90) || "MIRADGE Research"), kind: "report", content: report }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setStatus(body.error ?? "Could not save research.");
+      return;
+    }
+    setSaved(true);
+    setStatus("Saved to MIRADGE Artifacts.");
   }
 
   return (
@@ -97,6 +121,11 @@ function ResearchPage() {
 
         {report && (
           <section className="mt-10 rounded-2xl border border-border bg-card p-6 sm:p-8">
+            <div className="mb-5 flex justify-end">
+              <button type="button" onClick={() => void saveAsArtifact()} className="rounded-full border border-border bg-background/60 px-4 py-2 text-xs font-semibold text-foreground hover:bg-secondary">
+                {saved ? "Saved to Artifacts" : "Save to Artifacts"}
+              </button>
+            </div>
             <Markdown text={report} />
             {sources.length > 0 && (
               <div className="mt-8 border-t border-border pt-5">
