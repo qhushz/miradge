@@ -1,0 +1,235 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/miradge/auth";
+import { BrandMark } from "@/components/miradge/BrandMark";
+import { Markdown } from "@/lib/miradge/markdown";
+
+type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "schedules" | "activity";
+type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
+type FileRow = { id: string; project_id: string | null; name: string; mime_type: string; size_bytes: number; content: string; updated_at: string };
+type Artifact = { id: string; project_id: string | null; title: string; kind: string; content: string; updated_at: string };
+type Memory = { id: string; project_id: string | null; scope: string; content: string; tags: string[]; updated_at: string };
+type Schedule = { id: string; name: string; goal: string; schedule_type: string; enabled: boolean; next_run_at: string };
+type Task = { id: string; kind: string; status: string; title: string; error?: string | null; updated_at: string };
+type ActivityRow = { id: string; category: string; action: string; summary: string; created_at: string };
+
+const TABS: Array<{ id: Tab; label: string; icon: typeof Sparkles }> = [
+  { id: "overview", label: "Overview", icon: Sparkles },
+  { id: "projects", label: "Projects", icon: FolderKanban },
+  { id: "research", label: "Deep Research", icon: Search },
+  { id: "files", label: "Files", icon: FileText },
+  { id: "data", label: "Data Analysis", icon: Database },
+  { id: "artifacts", label: "Artifacts", icon: Wand2 },
+  { id: "agent", label: "Computer Agent", icon: Bot },
+  { id: "apps", label: "Connected Apps", icon: Mail },
+  { id: "memory", label: "Memory", icon: Brain },
+  { id: "schedules", label: "Scheduled Agents", icon: CalendarClock },
+  { id: "activity", label: "Activity", icon: Activity },
+];
+
+export const Route = createFileRoute("/workspace")({ component: WorkspacePage });
+
+function WorkspacePage() {
+  const { user } = useAuth();
+  const [tab, setTab] = useState<Tab>(() => {
+    if (typeof window === "undefined") return "overview";
+    const value = localStorage.getItem("miradge-workspace-tab") as Tab | null;
+    return TABS.some((item) => item.id === value) ? value! : "overview";
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [files, setFiles] = useState<FileRow[]>([]);
+  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [activity, setActivity] = useState<ActivityRow[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [projectName, setProjectName] = useState("");
+  const [researchQuery, setResearchQuery] = useState("");
+  const [research, setResearch] = useState("");
+  const [researching, setResearching] = useState(false);
+  const [dataLanguage, setDataLanguage] = useState("python");
+  const [dataCode, setDataCode] = useState("print('MIRADGE Data Analysis is ready')");
+  const [dataOutput, setDataOutput] = useState("");
+  const [runningData, setRunningData] = useState(false);
+  const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [memoryText, setMemoryText] = useState("");
+  const [scheduleName, setScheduleName] = useState("");
+  const [scheduleGoal, setScheduleGoal] = useState("");
+  const [scheduleType, setScheduleType] = useState("daily");
+  const [agentGoal, setAgentGoal] = useState("");
+  const [agentStatus, setAgentStatus] = useState("");
+  const [google, setGoogle] = useState<{ connected: boolean; email?: string | null }>({ connected: false });
+
+  const token = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? "";
+  }, []);
+
+  const loadTab = useCallback(async (nextTab: Tab) => {
+    if (!user || nextTab === "overview" || nextTab === "research" || nextTab === "data" || nextTab === "agent" || nextTab === "apps") return;
+    setLoading(true); setError(null);
+    try {
+      const t = await token();
+      const res = await fetch("/api/workspace?tab=" + encodeURIComponent(nextTab), { headers: { Authorization: "Bearer " + t } });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Workspace request failed");
+      if (nextTab === "projects") setProjects(body.projects ?? []);
+      if (nextTab === "files") setFiles(body.files ?? []);
+      if (nextTab === "artifacts") setArtifacts(body.artifacts ?? []);
+      if (nextTab === "memory") setMemories(body.memories ?? []);
+      if (nextTab === "schedules") setSchedules(body.schedules ?? []);
+      if (nextTab === "activity") setActivity(body.activity ?? []);
+    } catch (e) { setError(e instanceof Error ? e.message : "Workspace request failed"); }
+    finally { setLoading(false); }
+  }, [token, user]);
+
+  useEffect(() => { localStorage.setItem("miradge-workspace-tab", tab); void loadTab(tab); }, [loadTab, tab]);
+
+  async function createProject() {
+    if (!projectName.trim()) return;
+    try {
+      const t = await token();
+      const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "create_project", name: projectName }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Could not create project");
+      setProjects((prev) => [body.project, ...prev]); setProjectName("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not create project"); }
+  }
+
+  async function runResearch() {
+    if (!researchQuery.trim() || researching) return;
+    setResearching(true); setResearch(""); setError(null);
+    try {
+      const res = await fetch("/api/research", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: researchQuery.trim() }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Research failed");
+      setResearch(body.report ?? "");
+    } catch (e) { setError(e instanceof Error ? e.message : "Research failed"); }
+    finally { setResearching(false); }
+  }
+
+  async function runData() {
+    if (!dataCode.trim() || runningData) return;
+    setRunningData(true); setDataOutput(""); setError(null);
+    try {
+      const res = await fetch("/api/run-code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: dataLanguage, code: dataCode }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Data run failed");
+      setDataOutput([body.output, body.error].filter(Boolean).join("\n"));
+    } catch (e) { setError(e instanceof Error ? e.message : "Data run failed"); }
+    finally { setRunningData(false); }
+  }
+
+  async function uploadFile(file: File) {
+    const allowed = /\.(txt|md|markdown|csv|json|xml|html|css|js|ts|tsx|jsx|py|sql)$/i.test(file.name) || file.type.startsWith("text/");
+    if (!allowed) throw new Error("This knowledge store currently accepts text-readable files. PDFs/images can still be analyzed from chat.");
+    const content = await file.text();
+    if (content.length > 1200000) throw new Error("File is too large for the knowledge store.");
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "upload_file", name: file.name, mimeType: file.type || "text/plain", content }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Could not save file");
+    setFiles((prev) => [body.file, ...prev]);
+  }
+
+  async function saveArtifact() {
+    if (!artifact) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", id: artifact.id, title: artifact.title, kind: artifact.kind, content: artifact.content, projectId: artifact.project_id }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Could not save artifact");
+    setArtifact(body.artifact); setArtifacts((prev) => prev.map((a) => a.id === body.artifact.id ? body.artifact : a));
+  }
+
+  async function createArtifact() {
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", title: "Untitled artifact", kind: "document", content: "Start building here." }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Could not create artifact");
+    setArtifacts((prev) => [body.artifact, ...prev]); setArtifact(body.artifact);
+  }
+
+  async function addMemory() {
+    if (!memoryText.trim()) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "remember", content: memoryText }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Could not save memory");
+    setMemories((prev) => [body.memory, ...prev]); setMemoryText("");
+  }
+
+  async function remove(kind: string, id: string) {
+    const t = await token();
+    await fetch("/api/workspace?action=" + encodeURIComponent(kind) + "&id=" + encodeURIComponent(id), { method: "DELETE", headers: { Authorization: "Bearer " + t } });
+    if (kind === "memory") setMemories((p) => p.filter((x) => x.id !== id));
+    if (kind === "artifact") setArtifacts((p) => p.filter((x) => x.id !== id));
+    if (kind === "file") setFiles((p) => p.filter((x) => x.id !== id));
+    if (kind === "schedule") setSchedules((p) => p.filter((x) => x.id !== id));
+  }
+
+  async function createSchedule() {
+    if (!scheduleName.trim() || !scheduleGoal.trim()) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "schedule", name: scheduleName, goal: scheduleGoal, scheduleType }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Could not schedule agent");
+    setSchedules((prev) => [body.schedule, ...prev]); setScheduleName(""); setScheduleGoal("");
+  }
+
+  async function toggleSchedule(id: string) {
+    const t = await token();
+    const res = await fetch("/api/workspace", { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle_schedule", id }) });
+    const body = await res.json(); if (!res.ok) throw new Error(body.error ?? "Could not update schedule");
+    setSchedules((prev) => prev.map((s) => s.id === id ? body.schedule : s));
+  }
+
+  async function loadAgent() { const t = await token(); const res = await fetch("/api/agent/tasks", { headers: { Authorization: "Bearer " + t } }); const body = await res.json(); if (res.ok) setTasks(body.tasks ?? []); }
+  async function planAgent() {
+    if (!agentGoal.trim()) return;
+    const t = await token(); setAgentStatus("Planning…");
+    const res = await fetch("/api/agent/plan", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ goal: agentGoal }) });
+    const body = await res.json(); if (!res.ok) throw new Error(body.error ?? "Agent planning failed");
+    setAgentStatus("Task created: " + (body.task?.title ?? "ready")); setAgentGoal(""); await loadAgent();
+  }
+
+  async function loadGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { headers: { Authorization: "Bearer " + t } }); if (res.ok) setGoogle(await res.json()); }
+  async function connectGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { method: "POST", headers: { Authorization: "Bearer " + t } }); const body = await res.json(); if (body.url) window.location.assign(body.url); else setError(body.error ?? "Google connection unavailable"); }
+  async function disconnectGoogle() { const t = await token(); await fetch("/api/integrations/google", { method: "DELETE", headers: { Authorization: "Bearer " + t } }); setGoogle({ connected: false }); }
+  useEffect(() => { if (user && tab === "agent") void loadAgent(); if (user && tab === "apps") void loadGoogle(); }, [tab, user]);
+
+  const header = useMemo(() => TABS.find((x) => x.id === tab) ?? TABS[0], [tab]);
+
+  if (!user) return <div className="min-h-dvh bg-background text-foreground"><header className="border-b border-border/70 bg-background/70 px-5 py-4 backdrop-blur-xl"><Link to="/" className="flex items-center gap-2 text-sm font-semibold"><BrandMark size={30} tile />MIRADGE</Link></header><main className="mx-auto max-w-5xl px-5 py-12"><div className="rounded-3xl border border-border bg-card/60 p-8 shadow-2xl backdrop-blur-xl"><div className="flex items-center gap-3"><BrandMark size={40} tile /><div><div className="text-xs uppercase tracking-[0.2em] text-primary">MIRADGE Workspace</div><h1 className="mt-1 text-2xl font-semibold">One operating layer for your work.</h1></div></div><p className="mt-4 max-w-2xl text-sm text-muted-foreground">Sign in to persist projects, files, artifacts, memory, connected apps and scheduled agents. Guest chat remains available.</p><Link to="/auth" className="mt-6 inline-flex rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Sign in to open Workspace</Link></div></main></div>;
+
+  return (
+    <div className="min-h-dvh bg-background text-foreground">
+      <header className="border-b border-border/70 bg-background/70 backdrop-blur-xl"><div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4"><Link to="/" className="flex items-center gap-2 text-sm font-semibold"><BrandMark size={30} tile />MIRADGE</Link><div className="flex items-center gap-2"><Link to="/code" className="hidden rounded-full border border-border px-3 py-1.5 text-xs sm:inline">Code</Link><Link to="/research" className="hidden rounded-full border border-border px-3 py-1.5 text-xs sm:inline">Research</Link><Link to="/maps" className="rounded-full border border-border px-3 py-1.5 text-xs"><MapPinned className="mr-1 inline h-3.5 w-3.5" />Maps</Link><Link to="/" className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Chat</Link></div></div></header>
+      <div className="mx-auto flex max-w-7xl gap-5 px-4 py-5 sm:px-6">
+        <aside className="hidden w-56 shrink-0 md:block"><div className="sticky top-5 rounded-3xl border border-border bg-card/55 p-2 shadow-xl backdrop-blur-xl">{TABS.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setTab(id)} className={"mb-1 flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-xs font-medium transition " + (tab === id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}><Icon className="h-4 w-4" />{label}</button>)}</div></aside>
+        <main className="min-w-0 flex-1">
+          <div className="mb-4 overflow-x-auto md:hidden"><div className="flex min-w-max gap-2">{TABS.map(({ id, label }) => <button key={id} type="button" onClick={() => setTab(id)} className={"rounded-full border px-3 py-2 text-xs " + (tab === id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground")}>{label}</button>)}</div></div>
+          <div className="mb-6 flex items-end justify-between gap-4"><div><div className="text-xs uppercase tracking-[0.2em] text-primary">MIRADGE Workspace</div><h1 className="mt-1 text-3xl font-semibold tracking-tight">{header.label}</h1></div>{loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}</div>
+          {error && <div className="mb-4 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">{error}</div>}
+          {tab === "overview" && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{TABS.filter((x) => x.id !== "overview" && x.id !== "activity").map(({ id, label, icon: Icon }) => <button key={id} onClick={() => setTab(id)} className="rounded-3xl border border-border bg-card/55 p-5 text-left transition hover:bg-secondary/50"><Icon className="h-5 w-5 text-primary" /><div className="mt-4 font-semibold">{label}</div><div className="mt-1 text-xs leading-5 text-muted-foreground">Open the MIRADGE system for {label.toLowerCase()}.</div></button>)}</div>}
+          {tab === "projects" && <Section title="Projects" description="Persistent context for chats, files, artifacts and long-running work."><div className="flex gap-2"><input value={projectName} onChange={(e) => setProjectName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void createProject(); }} placeholder="New project name" className="min-w-0 flex-1 rounded-2xl border border-border bg-background/55 px-4 py-3 text-sm outline-none" /><button onClick={() => void createProject()} className="rounded-2xl bg-primary px-4 text-primary-foreground"><Plus className="h-4 w-4" /></button></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{projects.map((p) => <div key={p.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="font-semibold">{p.name}</div><div className="mt-1 text-xs text-muted-foreground">{p.description || "Add project instructions later."}</div></div>)}</div>{projects.length === 0 && <Empty text="Create your first project." />}</Section>}
+          {tab === "research" && <Section title="Deep Research" description="Multi-pass live research and source synthesis."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={researchQuery} onChange={(e) => setResearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void runResearch(); }} placeholder="What should MIRADGE investigate?" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void runResearch()} disabled={researching} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{researching ? "Researching…" : "Research"}</button></div>{research && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-5"><Markdown text={research} /></div>}</Section>}
+          {tab === "files" && <Section title="File Intelligence" description="Persistent readable knowledge attached to your workspace."><label className="flex cursor-pointer items-center justify-center rounded-3xl border border-dashed border-border bg-card/45 p-10 text-sm text-muted-foreground hover:bg-secondary/50"><input type="file" className="hidden" multiple onChange={async (e) => { for (const f of Array.from(e.target.files ?? [])) { try { await uploadFile(f); } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); } } e.currentTarget.value = ""; }} /><FileText className="mr-2 h-4 w-4" />Import readable files</label><div className="mt-4 space-y-2">{files.map((f) => <div key={f.id} className="flex items-center gap-3 rounded-2xl border border-border bg-card/55 p-4"><FileText className="h-4 w-4 text-primary" /><div className="min-w-0 flex-1"><div className="truncate text-sm">{f.name}</div><div className="text-[11px] text-muted-foreground">{f.mime_type} · {Math.round(f.size_bytes / 1024)} KB</div></div><button onClick={() => void remove("file", f.id)} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{files.length === 0 && <Empty text="Import notes, CSV, JSON, code or other readable text." />}</Section>}
+          {tab === "data" && <Section title="Data Analysis" description="Run controlled code and inspect real output."><div className="flex gap-2"><select value={dataLanguage} onChange={(e) => setDataLanguage(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option>python</option><option>javascript</option><option>typescript</option></select><button onClick={() => void runData()} disabled={runningData} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{runningData ? "Running…" : "Run"}</button></div><textarea value={dataCode} onChange={(e) => setDataCode(e.target.value)} className="mt-3 min-h-72 w-full rounded-3xl border border-border bg-[#090909] p-4 font-mono text-sm text-white outline-none" spellCheck={false} />{dataOutput && <pre className="mt-3 overflow-auto rounded-3xl border border-border bg-card p-4 text-xs leading-6">{dataOutput}</pre>}</Section>}
+          {tab === "artifacts" && <Section title="Artifacts" description="Durable editable work products independent of chat."><button onClick={() => void createArtifact()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"><Plus className="mr-1 inline h-3.5 w-3.5" />New artifact</button>{artifact && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-4"><input value={artifact.title} onChange={(e) => setArtifact({ ...artifact, title: e.target.value })} className="w-full bg-transparent text-xl font-semibold outline-none" /><textarea value={artifact.content} onChange={(e) => setArtifact({ ...artifact, content: e.target.value })} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" /><button onClick={() => void saveArtifact()} className="mt-3 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save</button></div>}<div className="mt-4 grid gap-3 sm:grid-cols-2">{artifacts.map((a) => <div key={a.id} className="rounded-2xl border border-border bg-card/55 p-4"><button type="button" onClick={() => setArtifact(a)} className="w-full text-left"><div className="font-semibold">{a.title}</div><div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{a.kind}</div><div className="mt-2 line-clamp-3 text-xs text-muted-foreground">{a.content}</div></button><button onClick={() => void remove("artifact", a.id)} className="mt-2 rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div></Section>}
+          {tab === "agent" && <Section title="Computer Agent" description="Delegate executable goals to the paired MIRADGE Local Agent."><div className="rounded-3xl border border-border bg-card/55 p-4"><textarea value={agentGoal} onChange={(e) => setAgentGoal(e.target.value)} placeholder="Example: Open YouTube and search for the latest AI news." className="min-h-28 w-full resize-none bg-transparent text-sm outline-none" /><div className="mt-3 flex items-center justify-between gap-3"><button onClick={() => void planAgent()} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Plan & delegate</button><span className="text-xs text-muted-foreground">{agentStatus}</span></div></div><div className="mt-4 space-y-2">{tasks.map((t) => <div key={t.id} className="flex items-center gap-3 rounded-2xl border border-border bg-card/55 p-4"><Bot className="h-4 w-4 text-primary" /><div className="min-w-0 flex-1"><div className="text-sm">{t.title}</div><div className="text-[11px] text-muted-foreground">{t.kind} · {t.status}{t.error ? " · " + t.error : ""}</div></div></div>)}</div></Section>}
+          {tab === "apps" && <Section title="Connected Apps" description="Secure Google connection for Gmail, Drive and Calendar."><div className="rounded-3xl border border-border bg-card/55 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10"><Mail className="h-5 w-5 text-primary" /></div><div className="min-w-0 flex-1"><div className="font-semibold">Google Workspace</div><div className="text-xs text-muted-foreground">{google.connected ? google.email ?? "Connected" : "Gmail · Drive · Calendar"}</div></div>{google.connected ? <button onClick={() => void disconnectGoogle()} className="rounded-full border border-border px-4 py-2 text-xs">Disconnect</button> : <button onClick={() => void connectGoogle()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Connect Google</button>}</div><div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-2xl border border-border p-4 text-center"><Mail className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Gmail</div></div><div className="rounded-2xl border border-border p-4 text-center"><HardDrive className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Drive</div></div><div className="rounded-2xl border border-border p-4 text-center"><CalendarClock className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Calendar</div></div></div></div></Section>}
+          {tab === "memory" && <Section title="Memory" description="Explicit long-term context that you control."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={memoryText} onChange={(e) => setMemoryText(e.target.value)} placeholder="Remember that I prefer..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void addMemory()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Remember</button></div><div className="mt-4 space-y-2">{memories.map((m) => <div key={m.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><Brain className="mt-1 h-4 w-4 text-primary" /><div className="min-w-0 flex-1 text-sm leading-6">{m.content}</div><button onClick={() => void remove("memory", m.id)} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{memories.length === 0 && <Empty text="No explicit memories yet." />}</Section>}
+          {tab === "schedules" && <Section title="Scheduled Agents" description="Recurring AI jobs stored in MIRADGE."><div className="grid gap-2 sm:grid-cols-4"><input value={scheduleName} onChange={(e) => setScheduleName(e.target.value)} placeholder="Name" className="rounded-2xl border border-border bg-background/55 px-3 py-3 text-sm outline-none" /><select value={scheduleType} onChange={(e) => setScheduleType(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-3 text-sm"><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select><input value={scheduleGoal} onChange={(e) => setScheduleGoal(e.target.value)} placeholder="Goal" className="rounded-2xl border border-border bg-background/55 px-3 py-3 text-sm outline-none" /><button onClick={() => void createSchedule()} className="rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">Schedule</button></div><div className="mt-4 space-y-2">{schedules.map((s) => <div key={s.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><CalendarClock className="mt-1 h-4 w-4 text-primary" /><div className="min-w-0 flex-1"><div className="font-medium">{s.name}</div><div className="mt-1 text-xs text-muted-foreground">{s.goal}</div><div className="mt-2 text-[10px] uppercase tracking-wider text-muted-foreground">{s.schedule_type} · next {new Date(s.next_run_at).toLocaleString()}</div></div><button onClick={() => void toggleSchedule(s.id)} className={"rounded-full px-3 py-1 text-[10px] " + (s.enabled ? "bg-primary text-primary-foreground" : "border border-border")}>{s.enabled ? "On" : "Off"}</button><button onClick={() => void remove("schedule", s.id)} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div></Section>}
+          {tab === "activity" && <Section title="Activity Log" description="A visible audit trail for major MIRADGE workspace actions."><div className="space-y-2">{activity.map((a) => <div key={a.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-primary"><span>{a.category} · {a.action}</span><span className="text-muted-foreground">{new Date(a.created_at).toLocaleString()}</span></div><div className="mt-2 text-sm">{a.summary}</div></div>)}</div>{activity.length === 0 && <Empty text="Workspace activity will appear here." />}</Section>}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) { return <section className="rounded-[2rem] border border-border/70 bg-card/35 p-5 shadow-xl backdrop-blur-xl sm:p-7"><h2 className="text-lg font-semibold">{title}</h2><p className="mt-1 text-sm text-muted-foreground">{description}</p><div className="mt-5">{children}</div></section>; }
+function Empty({ text }: { text: string }) { return <div className="rounded-3xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{text}</div>; }
