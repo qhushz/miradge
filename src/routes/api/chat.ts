@@ -10,6 +10,39 @@ import type { Database } from "@/integrations/supabase/types";
 
 type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown };
 
+function miradgeBehaviorDirective(query: string, mode: "chat" | "cowork", imageRequest: boolean): string {
+  const text = query.toLowerCase();
+  const execution =
+    /\b(open|launch|go to|visit|navigate|click|type|search|send|book|buy|purchase|post|publish|delete|edit|run|execute|download|upload|schedule|automate|build|fix|implement|deploy)\b/.test(text);
+  const research =
+    /\b(latest|today|current|recent|news|price|pricing|availability|compare|comparison|review|reviews|research|sources?|evidence|statistics|data)\b/.test(text);
+  const decision =
+    /\b(should i|what should i|which should|choose|decision|decide|worth it|pros and cons|trade-?off|recommend)\b/.test(text);
+
+  const lines = [
+    "PERSONA BEHAVIOR: Respond as MIRADGE, the sharp operator beside the Architect — not as a generic support chatbot.",
+    "Use natural, concise language. Do not use canned corporate openings, motivational filler, or repeated catchphrases.",
+    "Lead with the useful answer or action. Do not make the user manage your internal workflow.",
+    execution
+      ? "This request is action-oriented. Think in terms of a finish line: choose the right available execution path, perform safe work when tools support it, verify the result, and clearly separate completed work from planned work."
+      : "This request is not obviously an execution task. Stay conversational and useful; only introduce a plan when it materially improves the outcome.",
+    research
+      ? "Current-information signal detected. Treat freshness as important: use live research when available, distinguish sourced facts from inference, and state uncertainty rather than inventing details."
+      : "",
+    decision
+      ? "Decision-support signal detected. Make the trade-offs explicit and improve the user's reasoning, but do not make the personal decision for them."
+      : "",
+    mode === "cowork"
+      ? "COWORK voice: the user delegated an outcome. Be operational, action-focused, and report the next concrete state rather than narrating every internal step."
+      : "",
+    imageRequest
+      ? "Vision signal detected: inspect the image first, separate observation from inference, and never fabricate exact visual details."
+      : "",
+  ].filter(Boolean);
+
+  return lines.join("\n");
+}
+
 function plainText(content: ChatMsg["content"]): string {
   if (typeof content === "string") return content;
   return content.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ");
@@ -256,6 +289,7 @@ export const Route = createFileRoute("/api/chat")({
               }]
             : []),
           ...(context ? [{ role: "system" as const, content: context }] : []),
+          { role: "system" as const, content: miradgeBehaviorDirective(query, mode, imageRequest) },
           { role: "system" as const, content: [
             `MIRADGE RESPONSE MODE: ${mode === "cowork" ? "COWORK — treat the request as delegated work: plan, execute available tools, verify, and return the finished result." : "CHAT — answer directly and conversationally unless the request clearly requires research or execution."}`,
             `MIRADGE EFFORT: ${effort.toUpperCase()} — calibrate reasoning depth and response thoroughness accordingly.`,
