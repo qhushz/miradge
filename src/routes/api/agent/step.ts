@@ -1,0 +1,176 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
+import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+
+type Body = {
+  taskId?: unknown;
+  goal?: unknown;
+  observations?: unknown;
+};
+
+type Step = {
+  done: boolean;
+  summary: string;
+  actions: Array<Record<string, unknown>>;
+};
+
+function bearer(request: Request): string | null {
+  const value = request.headers.get("authorization") ?? "";
+  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+}
+
+function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function authenticated(request: Request): Promise<{ userId: string; device: boolean } | null> {
+  const token = bearer(request);
+  if (!token) return null;
+
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (url && key) {
+    const client = createClient<Database>(url, key, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    try {
+      const { data } = await client.auth.getUser();
+      if (data.user?.id) return { userId: data.user.id, device: false };
+    } catch {
+      // Fall through to device authentication.
+    }
+  }
+
+  const { data: device } = await supabaseAdmin
+    .from("agent_devices")
+    .select("user_id,revoked_at")
+    .eq("token_hash", hash(token))
+    .maybeSingle();
+
+  if (!device || device.revoked_at) return null;
+  return { userId: device.user_id, device: true };
+}
+
+function extractStep(text: string): Step | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1)) as Partial<Step>;
+    if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) {
+      return null;
+    }
+    if (parsed.actions.length > 8) return null;
+    return {
+      done: parsed.done,
+      summary: parsed.summary.slice(0, 1000),
+      actions: parsed.actions
+        .filter((action) => action && typeof action === "object")
+        .map((action) => action as Record<string, unknown>),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const CODE_AGENT_PROMPT = `You are MIRADGE CODE, an iterative software-engineering agent.
+
+You operate against a real repository workspace through a local execution agent. You MUST reason from observed command output instead of guessing repository contents.
+
+Return ONLY JSON:
+{"done":false,"summary":"what you learned / why this step is next","actions":[{"action":"shell","command":"..."}]}
+
+When finished:
+{"done":true,"summary":"what was completed and verified","actions":[]}
+
+Available action:
+{"action":"shell","command":"..."}
+
+Rules:
+- Inspect before editing.
+- Use real shell commands to inspect files, git status, package scripts, tests, and build output.
+- For requested fixes, make real file changes in the workspace.
+- Prefer small targeted edits.
+- After edits, run the most relevant tests/typecheck/build.
+- If a command fails, diagnose from its actual output and choose the next command.
+- Never claim success without command evidence.
+- Never use destructive git commands such as reset --hard, clean, force push, or history rewriting.
+- Do not commit, push, merge, publish, deploy, delete the repository, or expose secrets unless the user explicitly asks and the action has been approved.
+- Keep commands bounded and understandable.
+- If no further action is needed, set done=true.
+- The local executor will apply an approval gate to mutating shell commands.`;
+
+export const Route = createFileRoute("/api/agent/step")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const auth = await authenticated(request);
+        if (!auth || !auth.device) {
+          return Response.json({ error: "Only a paired MIRADGE Local Agent may request execution steps." }, { status: 401 });
+        }
+
+        let body: Body;
+        try {
+          body = await readJson<Body>(request);
+        } catch (err) {
+          return badRequest(err);
+        }
+
+        const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+        const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
+        const observations = Array.isArray(body.observations)
+          ? body.observations.slice(-12).map((item) => String(item).slice(0, 8000))
+          : [];
+
+        if (!taskId || !goal) {
+          return Response.json({ error: "taskId and goal required" }, { status: 400 });
+        }
+
+        const context = observations.length
+          ? `OBSERVATIONS FROM THE REAL WORKSPACE:\n${observations.join("\n\n---\n\n")}`
+          : "No workspace observations yet. Start by inspecting the repository.";
+
+        const messages: ChatMsg[] = [
+          { role: "system", content: CODE_AGENT_PROMPT },
+          { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${goal}\n\n${context}` },
+        ];
+
+        const { stream } = await streamMiradge(messages);
+        const reader = stream.getReader();
+        const decoder = new TextDecoder();
+        let output = "";
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            output += decoder.decode(value, { stream: true });
+            if (output.length > 30000) break;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        const step = extractStep(output);
+        if (!step) {
+          return Response.json({ error: "MIRADGE CODE returned an invalid execution step." }, { status: 422 });
+        }
+
+        const requiresApproval = requiresAgentApproval({ actions: step.actions });
+        return Response.json({
+          step: {
+            ...step,
+            requiresApproval,
+          },
+        });
+      },
+    },
+  },
+});
