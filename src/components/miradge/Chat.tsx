@@ -112,8 +112,8 @@ function extractPrompt(text: string): string {
 }
 
 function cleanVoiceTranscript(value: string): string {
-  let text = value.replace(/\\s+/g, " ").trim();
-  text = text.replace(/\\b(\\w+)(?:\\s+\\1)+\\b/gi, "$1");
+  let text = value.replace(/\s+/g, " ").trim();
+  text = text.replace(/\b(\w+)(?:\s+\1)+\b/gi, "$1");
   const words = text.split(" ");
   if (words.length >= 4 && words.length % 2 === 0) {
     const half = words.length / 2;
