@@ -116,8 +116,32 @@ export const Route = createFileRoute("/api/chat")({
                   .eq("id", thread.project_id)
                   .maybeSingle();
                 if (project) {
+                  const [{ data: files }, { data: memories }] = await Promise.all([
+                    projectClient
+                      .from("project_files")
+                      .select("name,mime_type,content,updated_at")
+                      .eq("project_id", thread.project_id)
+                      .order("updated_at", { ascending: false })
+                      .limit(12),
+                    projectClient
+                      .from("memories")
+                      .select("scope,content,tags,updated_at")
+                      .or(`scope.eq.global,project_id.eq.${thread.project_id}`)
+                      .order("updated_at", { ascending: false })
+                      .limit(30),
+                  ]);
+
+                  const fileContext = (files ?? [])
+                    .map((file) => `FILE: ${file.name} [${file.mime_type}]\n${String(file.content).slice(0, 12000)}`)
+                    .join("\n\n---\n\n");
+                  const memoryContext = (memories ?? [])
+                    .map((memory) => `MEMORY: ${memory.content}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
+                    .join("\n");
+
                   projectContext =
-                    `PROJECT CONTEXT (trusted user-owned workspace):\nName: ${project.name}\nDescription: ${project.description || "(none)"}\nInstructions: ${project.instructions || "(none)"}\nTreat this as persistent context for the user's project. Follow it unless the current user request explicitly overrides it.`;
+                    `PROJECT CONTEXT (trusted user-owned workspace):\nName: ${project.name}\nDescription: ${project.description || "(none)"}\nInstructions: ${project.instructions || "(none)"}\nTreat this as persistent context for the user's project. Follow it unless the current user request explicitly overrides it.` +
+                    (fileContext ? `\n\nPROJECT KNOWLEDGE FILES:\n${fileContext}` : "") +
+                    (memoryContext ? `\n\nPROJECT / USER MEMORY:\n${memoryContext}` : "");
                 }
               }
             } catch {
