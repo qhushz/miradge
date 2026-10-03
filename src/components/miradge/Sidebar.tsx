@@ -302,7 +302,9 @@ export function Sidebar({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => navigate({ to: "/code" })}
+                onClick={() => {
+                  if (requireAuth("MIRADGE CODE")) navigate({ to: "/code" });
+                }}
                 className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
               >
                 <Code2 className="h-4 w-4 text-primary" />
