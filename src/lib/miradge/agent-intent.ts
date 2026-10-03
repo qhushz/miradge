@@ -58,11 +58,21 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
   };
 }
 
+function isReadOnlyShell(command: string): boolean {
+  const normalized = command.trim().replace(/\s+/g, " ");
+  if (!normalized || /[;&|<>]/.test(normalized)) return false;
+  return /^(pwd|cd|ls|dir|find|rg|grep|cat|type|git (status|diff|log|branch|show|ls-files|rev-parse)|npm (test|run (test|lint|build|typecheck))|pnpm (test|lint|build|typecheck)|yarn (test|lint|build|typecheck)|bun (test|lint|build|typecheck))(\s|$)/i.test(normalized);
+}
+
 export function requiresAgentApproval(instructions: { actions?: unknown[] }): boolean {
   const actions = Array.isArray(instructions.actions) ? instructions.actions : [];
   return actions.some((raw) => {
     if (!raw || typeof raw !== "object") return true;
     const action = String((raw as { action?: unknown }).action ?? "");
-    return ["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form", "shell"].includes(action);
+    if (action === "shell") {
+      const command = String((raw as { command?: unknown }).command ?? "");
+      return !isReadOnlyShell(command);
+    }
+    return ["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form"].includes(action);
   });
 }
