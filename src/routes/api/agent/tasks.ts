@@ -53,7 +53,6 @@ async function authContext(request: Request): Promise<{
     .maybeSingle();
 
   if (!device || device.revoked_at) return null;
-
   return { userId: device.user_id, client: supabaseAdmin, device: true };
 }
 
@@ -157,8 +156,6 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (body.status === "executing") {
           query = query.in("status", ["pending", "planning"]);
         } else if (body.status === "pending") {
-          // Only the signed-in user may approve a task that was waiting for approval.
-          // The local agent can never manufacture approval by rewriting task state.
           if (auth.device) {
             return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
           }
@@ -169,10 +166,19 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
         }
 
+        const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
+
         if (error) {
           return Response.json(
             { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Could not update task" },
             { status: body.status === "executing" ? 409 : 500 },
+          );
+        }
+
+        if (!data) {
+          return Response.json(
+            { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Task state did not match the requested transition" },
+            { status: body.status === "executing" ? 409 : 409 },
           );
         }
 
