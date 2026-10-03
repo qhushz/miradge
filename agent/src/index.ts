@@ -27,7 +27,24 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot") }),
 ]);
 
-type Task = { id:string; kind:"browser"|"desktop"; status:string; title:string; instructions:{actions?:unknown[]} };
+const ShellAction = z.object({
+  action: z.literal("shell"),
+  command: z.string().min(1).max(12000),
+  cwd: z.string().max(1000).optional(),
+});
+
+const TGPTAction = z.object({
+  action: z.literal("tgpt"),
+  prompt: z.string().min(1).max(20000),
+});
+
+type Task = {
+  id:string;
+  kind:"browser"|"desktop"|"code";
+  status:string;
+  title:string;
+  instructions:{actions?:unknown[]};
+};
 let browser: Browser | null = null;
 let page: Page | null = null;
 
@@ -79,6 +96,79 @@ function desktopKey(key:string):Key {
   throw new Error("Unsupported desktop key: "+key);
 }
 
+async function runCode(actions:unknown[]) {
+  const parsed = actions.map((a) => z.union([ShellAction, TGPTAction, DesktopAction]).parse(a));
+  const results: unknown[] = [];
+
+  for (const action of parsed) {
+    if (action.action === "shell") {
+      const cp = await import("node:child_process");
+      const isWindows = process.platform === "win32";
+      const command = isWindows ? "cmd.exe" : "bash";
+      const args = isWindows ? ["/d", "/s", "/c", action.command] : ["-lc", action.command];
+
+      const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
+        const child = cp.spawn(command, args, {
+          cwd: action.cwd || process.cwd(),
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let stdout = "";
+        let stderr = "";
+        const timer = setTimeout(() => {
+          child.kill();
+          reject(new Error("shell command timed out after 60 seconds"));
+        }, 60000);
+        child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+        child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+        child.on("error", (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+        child.on("close", (code) => {
+          clearTimeout(timer);
+          resolve({ code, stdout: stdout.slice(0, 30000), stderr: stderr.slice(0, 30000) });
+        });
+      });
+
+      results.push({ action: "shell", ...result });
+      continue;
+    }
+
+    if (action.action === "tgpt") {
+      const cp = await import("node:child_process");
+      const command = process.platform === "win32" ? "tgpt.exe" : "tgpt";
+      const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
+        const child = cp.spawn(command, ["-q", action.prompt], {
+          cwd: process.cwd(),
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let stdout = "";
+        let stderr = "";
+        const timer = setTimeout(() => {
+          child.kill();
+          reject(new Error("tgpt timed out after 60 seconds"));
+        }, 60000);
+        child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+        child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+        child.on("error", (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+        child.on("close", (code) => {
+          clearTimeout(timer);
+          resolve({ code, stdout: stdout.slice(0, 30000), stderr: stderr.slice(0, 30000) });
+        });
+      });
+
+      results.push({ action: "tgpt", ...result });
+    }
+  }
+
+  return results;
+}
+
 async function runDesktop(actions:unknown[]) {
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
@@ -111,7 +201,11 @@ async function execute(task:Task) {
   await updateTask(task.id,"executing");
   try {
     const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions:[];
-    const result=task.kind==="browser"?await runBrowser(actions):await runDesktop(actions);
+    const result=task.kind==="browser"
+      ?await runBrowser(actions)
+      :task.kind==="code"
+        ?await runCode(actions)
+        :await runDesktop(actions);
     await updateTask(task.id,"completed",{result:{actions:result}});
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
