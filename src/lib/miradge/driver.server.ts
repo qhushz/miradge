@@ -10,6 +10,8 @@ export type ChatMsg = {
   content: string | ContentPart[];
 };
 
+export type EffortLevel = "low" | "medium" | "smart";
+
 type Provider = {
   name: string;
   url: string;
@@ -77,20 +79,23 @@ const PROVIDERS: Provider[] = [
   {
     name: "deepseek",
     url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY",
+    vision: true,
   },
   {
     name: "deepseek-2",
     url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_2",
+    vision: true,
   },
   {
     name: "deepseek-3",
     url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_3",
+    vision: true,
   },
 
   {
@@ -185,6 +190,7 @@ async function callProvider(
   apiKey: string,
   messages: ChatMsg[],
   signal: AbortSignal,
+  effort: EffortLevel,
 ): Promise<Response> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -199,7 +205,14 @@ async function callProvider(
       model: provider.model,
       messages,
       stream: true,
-      ...(provider.name.startsWith("gemini") ? {} : { temperature: 0.85 }),
+      ...(provider.name.startsWith("deepseek")
+        ? {
+            reasoning_effort: effort === "low" ? "none" : effort === "smart" ? "max" : "high",
+            thinking: { type: effort === "low" ? "disabled" : "enabled" },
+          }
+        : {
+            temperature: effort === "low" ? 0.85 : effort === "smart" ? 0.25 : 0.65,
+          }),
     }),
   });
 }
@@ -359,14 +372,14 @@ export async function analyzeImageForSearch(
   return null;
 }
 
-async function tryProvider(p: Provider, messages: ChatMsg[]): Promise<Attempt> {
+async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel): Promise<Attempt> {
   const key = process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
   const controller = new AbortController();
   const started = Date.now();
   const timer = setTimeout(() => controller.abort(), FIRST_TOKEN_TIMEOUT_MS);
   try {
-    const res = await callProvider(p, key, messages, controller.signal);
+    const res = await callProvider(p, key, messages, controller.signal, effort);
     if (!res.ok || !res.body) {
       controller.abort();
       throw new Error(`${p.name}:${res.status}`);
@@ -390,7 +403,7 @@ async function tryProvider(p: Provider, messages: ChatMsg[]): Promise<Attempt> {
  * Race the currently-fastest providers in parallel; first byte wins.
  * Losers get aborted. If all fail, cascade the rest sequentially.
  */
-export async function streamMiradge(messages: ChatMsg[]): Promise<{
+export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "medium"): Promise<{
   stream: ReadableStream<Uint8Array>;
   provider: string;
 }> {
@@ -411,7 +424,7 @@ export async function streamMiradge(messages: ChatMsg[]): Promise<{
   const racers = usable.slice(0, 3);
   const rest = usable.slice(3);
 
-  const attempts = racers.map((p) => tryProvider(p, messages));
+  const attempts = racers.map((p) => tryProvider(p, messages, effort));
 
   try {
     const winner = await Promise.any(attempts);
@@ -436,7 +449,7 @@ export async function streamMiradge(messages: ChatMsg[]): Promise<{
     // All racers failed. Try the rest sequentially.
     for (const p of rest) {
       try {
-        const att = await tryProvider(p, messages);
+        const att = await tryProvider(p, messages, effort);
         return { stream: parseSSE(att.stream), provider: att.provider };
       } catch {
         continue;
