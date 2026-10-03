@@ -6,11 +6,18 @@ This is the first real execution layer for MIRADGE.
 - The local agent polls the task queue.
 - Browser tasks execute in a real Chromium window through Playwright.
 - Desktop tasks use a small allowlisted native-action bridge.
+- Code tasks can run approved shell commands and use `tgpt` as a replaceable local AI adapter.
 - The agent never contains MIRADGE provider API keys.
 
 ## Browser actions
 
 `open`, `back`, `reload`, `click`, `type`, `press`, `scroll`, `inspect`, `screenshot`.
+
+## Code actions
+
+`shell` runs an approved command with a 60-second timeout. `tgpt` invokes the locally installed `tgpt` CLI and returns its output without executing that output.
+
+Install `tgpt` separately if you want the local adapter. The official project documents Windows installation and package-manager options: https://github.com/aandrew-me/tgpt.
 
 ## Desktop actions
 
@@ -25,6 +32,9 @@ From the `agent` directory:
 ```bash
 npm install
 npx playwright install chromium
+
+# Optional local AI adapter (Windows PowerShell)
+irm https://raw.githubusercontent.com/aandrew-me/tgpt/main/install-win.ps1 | iex
 ```
 
 PowerShell:
@@ -35,4 +45,4 @@ $env:MIRADGE_SESSION_TOKEN="your_authenticated_session_token"
 npm start
 ```
 
-The manual session-token bridge is temporary. The next agent milestone should replace it with a short-lived device-pairing flow.
+The task API now also accepts the short-lived token returned by the MIRADGE device-pairing endpoint. The manual session-token bridge remains supported while the pairing UI is being finished.
