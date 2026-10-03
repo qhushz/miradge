@@ -92,6 +92,7 @@ export const Route = createFileRoute("/api/chat")({
         if (!quota.allowed) return quotaResponse(quota);
 
         let projectContext: string | null = null;
+        let memoryContext: string | null = null;
         const threadId = typeof body.threadId === "string" ? body.threadId : "";
         const authHeader = request.headers.get("authorization") ?? "";
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
@@ -150,6 +151,32 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
+        if (bearer) {
+          const supabaseUrl = process.env.SUPABASE_URL;
+          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          if (supabaseUrl && supabaseKey) {
+            try {
+              const memoryClient = createClient<Database>(supabaseUrl, supabaseKey, {
+                global: { headers: { Authorization: `Bearer ${bearer}` } },
+                auth: { persistSession: false, autoRefreshToken: false },
+              });
+              const { data: memories } = await memoryClient
+                .from("memories")
+                .select("content,tags")
+                .is("project_id", null)
+                .order("updated_at", { ascending: false })
+                .limit(20);
+              if (memories?.length) {
+                memoryContext = memories
+                  .map((memory) => `MEMORY: ${memory.content}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
+                  .join("\n");
+              }
+            } catch {
+              memoryContext = null;
+            }
+          }
+        }
+
         const lastUser = [...convo].reverse().find((m) => m.role === "user");
         const query = lastUser ? plainText(lastUser.content).trim() : "";
         const imageRequest = Boolean(
@@ -193,6 +220,7 @@ export const Route = createFileRoute("/api/chat")({
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           ...(visualInstructions ? [{ role: "system" as const, content: visualInstructions }] : []),
           ...(projectContext ? [{ role: "system" as const, content: projectContext }] : []),
+          ...(memoryContext ? [{ role: "system" as const, content: `USER MEMORY (explicitly saved by the user):\n${memoryContext}` }] : []),
           ...(visualBrief
             ? [{
                 role: "system" as const,
