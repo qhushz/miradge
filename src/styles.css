@@ -294,13 +294,35 @@
   .miradge-composer-glass {
     position: relative;
     isolation: isolate;
-    background: color-mix(in srgb, var(--background) 54%, transparent);
-    border-color: color-mix(in srgb, var(--foreground) 17%, transparent);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--background) 34%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
     box-shadow:
-      0 20px 60px color-mix(in srgb, #000 24%, transparent),
-      inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
-    -webkit-backdrop-filter: blur(30px) saturate(165%);
-    backdrop-filter: blur(30px) saturate(165%);
+      0 24px 70px color-mix(in srgb, #000 28%, transparent),
+      0 0 0 1px color-mix(in srgb, #fff 4%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 13%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, #000 10%, transparent);
+    -webkit-backdrop-filter: blur(34px) saturate(175%) contrast(105%);
+    backdrop-filter: blur(34px) saturate(175%) contrast(105%);
+  }
+  .miradge-composer-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, #fff 8%, transparent),
+        transparent 42%,
+        color-mix(in srgb, #000 7%, transparent)
+      );
+    opacity: 0.7;
+  }
+  .miradge-composer-glass > * {
+    position: relative;
+    z-index: 1;
   }
   .miradge-composer-textarea {
     display: block;
@@ -316,11 +338,13 @@
     height: 0;
   }
   .light .miradge-composer-glass {
-    background: color-mix(in srgb, #ffffff 72%, transparent);
-    border-color: color-mix(in srgb, #000000 16%, transparent);
+    background: color-mix(in srgb, #ffffff 42%, transparent);
+    border-color: color-mix(in srgb, #000000 13%, transparent);
     box-shadow:
-      0 20px 60px color-mix(in srgb, #000 12%, transparent),
-      inset 0 1px 0 color-mix(in srgb, #ffffff 94%, transparent);
+      0 24px 70px color-mix(in srgb, #000 14%, transparent),
+      0 0 0 1px color-mix(in srgb, #fff 35%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 82%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent);
   }
 
   .light .miradge-listening-mark {
