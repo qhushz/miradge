@@ -265,6 +265,99 @@ function rank(providers: Provider[]): Provider[] {
   });
 }
 
+function visionProviders(): Provider[] {
+  const visionPriority = (name: string) => {
+    if (name.startsWith("gemini")) return 0;
+    if (name.startsWith("openai")) return 1;
+    if (name.startsWith("openrouter")) return 2;
+    if (name === "fallback") return 3;
+    return 9;
+  };
+  return PROVIDERS
+    .filter((p) => p.vision && process.env[p.keyEnv])
+    .sort((a, b) => {
+      const priority = visionPriority(a.name) - visionPriority(b.name);
+      if (priority !== 0) return priority;
+      return score(a.name).avgMs - score(b.name).avgMs;
+    });
+}
+
+export async function analyzeImageForSearch(
+  imageMessages: ChatMsg[],
+  userQuestion: string,
+): Promise<string | null> {
+  const imageContent = imageMessages
+    .filter((message) => message.role === "user" && Array.isArray(message.content))
+    .flatMap((message) => message.content)
+    .filter((part) => part.type === "image_url")
+    .slice(0, 4);
+
+  if (imageContent.length === 0) return null;
+
+  const prompt = [
+    "Analyze the attached image for downstream web research.",
+    "Return a compact factual visual brief, not a conversational answer.",
+    "Identify visible objects, likely brand/product/category, readable text, model clues, location clues, and distinctive visual attributes.",
+    "Separate high-confidence observations from uncertain identification.",
+    "Never invent details that are not visible.",
+    userQuestion ? `User question: ${userQuestion.slice(0, 1200)}` : "User did not provide a detailed question.",
+    "Output plain text in 3-8 short lines. No markdown table.",
+  ].join("\n");
+
+  const messages: ChatMsg[] = [
+    { role: "system", content: "You are MIRADGE's visual research analyst. Inspect images carefully and extract only evidence useful for accurate web research." },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: prompt },
+        ...(imageContent as ContentPart[]),
+      ],
+    },
+  ];
+
+  for (const provider of visionProviders()) {
+    const key = process.env[provider.keyEnv];
+    if (!key) continue;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    try {
+      const res = await fetch(provider.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          ...(provider.extraHeaders?.(key) ?? {}),
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          messages,
+          stream: false,
+          ...(provider.name.startsWith("gemini") ? {} : { temperature: 0.1 }),
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+      };
+      const content = json.choices?.[0]?.message?.content;
+      const text = Array.isArray(content)
+        ? content.map((part) => part.text ?? "").join(" ")
+        : content ?? "";
+      if (text.trim()) {
+        recordWin(provider.name, Date.now());
+        return text.trim().slice(0, 5000);
+      }
+    } catch {
+      recordFail(provider.name);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
 async function tryProvider(p: Provider, messages: ChatMsg[]): Promise<Attempt> {
   const key = process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
