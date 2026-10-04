@@ -61,7 +61,7 @@ async function geminiGroundedContext(topic: string): Promise<{ context: string; 
           content?: Array<{
             type?: string;
             text?: string;
-            annotations?: Array<{ type?: string; url?: string; title?: string }>;
+            annotations?: Array<{ type?: string; uri?: string; url?: string; title?: string }>;
           }>;
         }>;
       };
@@ -81,12 +81,16 @@ async function geminiGroundedContext(topic: string): Promise<{ context: string; 
       const citations = modelTexts
         .flatMap((part) => part.annotations ?? [])
         .filter(
-          (annotation): annotation is { type: "url_citation"; url: string; title?: string } =>
-            annotation.type === "url_citation" && typeof annotation.url === "string" && /^https?:\/\//i.test(annotation.url),
+          (annotation): annotation is { type: "url_citation"; uri: string; title?: string } =>
+            annotation.type === "url_citation" &&
+            typeof (annotation.uri ?? annotation.url) === "string" &&
+            /^https?:\/\//i.test(annotation.uri ?? annotation.url ?? ""),
         );
 
       const uniqueSources = Array.from(
-        new Map(citations.map((citation) => [citation.url, citation])).values(),
+        new Map(
+          citations.map((citation) => [citation.uri, citation]),
+        ).values(),
       ).slice(0, 20);
 
       if (!evidence || uniqueSources.length === 0) continue;
@@ -105,7 +109,7 @@ async function geminiGroundedContext(topic: string): Promise<{ context: string; 
           "",
           "Grounded sources:",
           uniqueSources
-            .map((source, index) => String(index + 1) + ". " + (source.title ? source.title + " — " : "") + source.url)
+            .map((source, index) => String(index + 1) + ". " + (source.title ? source.title + " — " : "") + source.uri)
             .join("\n"),
         ].filter(Boolean).join("\n"),
         sources: uniqueSources.length,
