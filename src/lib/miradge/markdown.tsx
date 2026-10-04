@@ -35,6 +35,75 @@ async function downloadUrl(url: string, filename: string) {
   }
 }
 
+function splitTableRow(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|")) row = row.slice(0, -1);
+  return row.split("|").map((cell) => cell.trim());
+}
+
+function isTableRow(line: string): boolean {
+  const value = line.trim();
+  return value.includes("|") && value.replaceAll("|", "").trim().length > 0;
+}
+
+function isTableSeparator(line: string): boolean {
+  const cells = splitTableRow(line);
+  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function isHorizontalRule(line: string): boolean {
+  return /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line);
+}
+
+function researchSectionHeading(line: string): string | null {
+  const normalized = line.trim().replace(/:$/, "").toLowerCase();
+  const headings: Record<string, string> = {
+    "quick snapshot": "Quick snapshot",
+    "executive summary": "Executive summary",
+    "key findings": "Key findings",
+    "evidence and sources": "Evidence and Sources",
+    "evidence & sources": "Evidence & Sources",
+    "counterpoints / limitations": "Counterpoints / Limitations",
+    "counterpoints and limitations": "Counterpoints / Limitations",
+    "what to watch next": "What to watch next",
+    sources: "Sources",
+  };
+  return headings[normalized] ?? null;
+}
+
+function renderTable(headerLine: string, bodyLines: string[], key: number): ReactNode {
+  const headers = splitTableRow(headerLine);
+  const rows = bodyLines.map(splitTableRow);
+
+  return (
+    <div key={key} className="my-5 w-full overflow-x-auto rounded-xl border border-border">
+      <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+        <thead className="bg-secondary/60">
+          <tr>
+            {headers.map((cell, index) => (
+              <th key={index} className="border-b border-border px-4 py-3 font-semibold text-foreground">
+                {renderInline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, rowIndex) => (
+            <tr key={rowIndex} className="align-top even:bg-secondary/20">
+              {headers.map((_, cellIndex) => (
+                <td key={cellIndex} className="border-b border-border/70 px-4 py-3 leading-6 text-foreground/90">
+                  {renderInline(cells[cellIndex] ?? "")}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image" | "video" | "audio" }) {
   const ext = kind === "image" ? "png" : kind === "video" ? "mp4" : "mp3";
   const name = `miradge-${kind}-${Date.now()}.${ext}`;
@@ -61,32 +130,34 @@ function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const regex = /!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
+  const regex = /<br\s*\/?>|!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = regex.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
-    if (m[2] !== undefined) {
+    if (m[0].toLowerCase().startsWith("<br")) {
+      nodes.push(<br key={i++} />);
+    } else if (m[2] !== undefined) {
       // Model/user supplied URL: only http(s) or whitelisted media data URLs.
-      const url = safeMediaUrl(m[2]);
+      const url = safeMediaUrl(m[3]);
       if (url) {
         const kind = isAudioUrl(url) ? "audio" : isVideoUrl(url) ? "video" : "image";
         nodes.push(<MediaBlock key={i++} url={url} alt={m[1] || ""} kind={kind} />);
       } else {
-        nodes.push(m[1] || "");
+        nodes.push(m[2] || "");
       }
-    } else if (m[3]) nodes.push(<strong key={i++}>{m[3]}</strong>);
-    else if (m[4]) nodes.push(<code key={i++}>{m[4]}</code>);
-    else if (m[5]) {
-      const href = safeLinkUrl(m[6]);
+    } else if (m[4]) nodes.push(<strong key={i++}>{m[4]}</strong>);
+    else if (m[5]) nodes.push(<code key={i++}>{m[5]}</code>);
+    else if (m[6]) {
+      const href = safeLinkUrl(m[7]);
       nodes.push(
         href ? (
           <a key={i++} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
-            {m[5]}
+            {m[6]}
           </a>
         ) : (
-          <Fragment key={i++}>{m[5]}</Fragment>
+          <Fragment key={i++}>{m[6]}</Fragment>
         ),
       );
     }
@@ -120,6 +191,31 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
 
+
+    if (isHorizontalRule(line)) {
+      blocks.push(<hr key={key++} className="my-6 border-0 border-t border-border" />);
+      i++;
+      continue;
+    }
+
+    if (isTableRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const body: string[] = [];
+      const header = line;
+      i += 2;
+      while (i < lines.length && isTableRow(lines[i]) && !isTableSeparator(lines[i])) {
+        body.push(lines[i]);
+        i++;
+      }
+      blocks.push(renderTable(header, body, key++));
+      continue;
+    }
+
+    const sectionHeading = researchSectionHeading(line);
+    if (sectionHeading) {
+      blocks.push(<h2 key={key++}>{renderInline(sectionHeading)}</h2>);
+      i++;
+      continue;
+    }
 
     if (line.startsWith(">")) {
       const buf: string[] = [];
@@ -193,6 +289,9 @@ export function Markdown({ text }: { text: string }) {
       lines[i].trim() !== "" &&
       !lines[i].startsWith(">") &&
       !lines[i].startsWith("```") &&
+      !isHorizontalRule(lines[i]) &&
+      !(isTableRow(lines[i]) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) &&
+      !researchSectionHeading(lines[i]) &&
       !/^[-*]\s+/.test(lines[i]) &&
       !/^\d+\.\s+/.test(lines[i]) &&
       !/^#{1,3}\s+/.test(lines[i])
