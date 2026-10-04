@@ -48,11 +48,11 @@ export const Route = createFileRoute("/api/cron")({
         const now = new Date();
         const { data: schedules, error } = await supabaseAdmin
           .from("scheduled_agents")
-          .select("id,user_id,name,goal,schedule_type")
+          .select("id,user_id,name,goal,schedule_type,next_run_at")
           .eq("enabled", true)
           .lte("next_run_at", now.toISOString())
           .order("next_run_at", { ascending: true })
-          .limit(10);
+          .limit(25);
 
         if (error) return Response.json({ error: "Could not load scheduled agents" }, { status: 500 });
 
