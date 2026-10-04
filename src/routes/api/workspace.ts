@@ -55,6 +55,19 @@ function scheduleNext(type: "hourly" | "daily" | "weekly", from = new Date()): s
   return next.toISOString();
 }
 
+async function ownedProjectId(uid: string, rawProjectId: unknown): Promise<string | null | "invalid"> {
+  const projectId = text(rawProjectId, 80);
+  if (!projectId) return null;
+  const { data, error } = await supabaseAdmin
+    .from("projects")
+    .select("id")
+    .eq("id", projectId)
+    .eq("user_id", uid)
+    .maybeSingle();
+  if (error || !data) return "invalid";
+  return data.id;
+}
+
 export const Route = createFileRoute("/api/workspace")({
   server: {
     handlers: {
@@ -96,7 +109,7 @@ export const Route = createFileRoute("/api/workspace")({
           return Response.json({ artifacts: data ?? [] });
         }
 
-        if (tab === "memories") {
+        if (tab === "memory" || tab === "memories") {
           const q = new URL(request.url).searchParams.get("q")?.trim();
           let query = supabaseAdmin
             .from("memories")
@@ -176,7 +189,8 @@ export const Route = createFileRoute("/api/workspace")({
           const content = text(body.content, 1200000);
           if (!name || !content) return Response.json({ error: "File name and readable content required" }, { status: 400 });
           const mimeType = text(body.mimeType, 120);
-          const projectId = text(body.projectId, 80) || null;
+          const projectId = await ownedProjectId(uid, body.projectId);
+          if (projectId === "invalid") return Response.json({ error: "Project not found" }, { status: 404 });
           const { data, error } = await supabaseAdmin.from("project_files").insert({
             user_id: uid,
             project_id: projectId,
@@ -196,13 +210,15 @@ export const Route = createFileRoute("/api/workspace")({
           const kind = ["document","report","note","data","code"].includes(text(body.kind, 30)) ? text(body.kind, 30) : "document";
           if (!title) return Response.json({ error: "Artifact title required" }, { status: 400 });
           const id = text(body.id, 80);
+          const projectId = await ownedProjectId(uid, body.projectId);
+          if (projectId === "invalid") return Response.json({ error: "Project not found" }, { status: 404 });
           let result;
           if (id) {
             result = await supabaseAdmin.from("artifacts").update({
               title,
               kind,
               content,
-              project_id: text(body.projectId, 80) || null,
+              project_id: projectId,
               updated_at: new Date().toISOString(),
             }).eq("id", id).eq("user_id", uid).select("id,project_id,title,kind,content,created_at,updated_at").maybeSingle();
           } else {
@@ -224,7 +240,8 @@ export const Route = createFileRoute("/api/workspace")({
           if (!content) return Response.json({ error: "Memory content required" }, { status: 400 });
           const tags = Array.isArray(body.tags) ? body.tags.map((tag) => text(tag, 40)).filter(Boolean).slice(0, 12) : [];
           const scope = body.scope === "project" ? "project" : "global";
-          const projectId = text(body.projectId, 80) || null;
+          const projectId = await ownedProjectId(uid, body.projectId);
+          if (projectId === "invalid") return Response.json({ error: "Project not found" }, { status: 404 });
           const { data, error } = await supabaseAdmin.from("memories").insert({
             user_id: uid, project_id: projectId, scope, content, tags,
           }).select("id,project_id,scope,content,tags,created_at,updated_at").single();
@@ -265,11 +282,11 @@ export const Route = createFileRoute("/api/workspace")({
         const action = text(body.action, 40);
 
         if (action === "toggle_schedule" && id) {
-          const { data, error } = await supabaseAdmin.from("scheduled_agents").select("enabled").eq("id", id).eq("user_id", uid).single();
+          const { data, error } = await supabaseAdmin.from("scheduled_agents").select("enabled,schedule_type").eq("id", id).eq("user_id", uid).single();
           if (error || !data) return Response.json({ error: "Schedule not found" }, { status: 404 });
           const next = !data.enabled;
           const { data: updated, error: updateError } = await supabaseAdmin.from("scheduled_agents")
-            .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: next ? scheduleNext("daily") : new Date().toISOString() })
+            .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: next ? scheduleNext(data.schedule_type as "hourly" | "daily" | "weekly") : new Date().toISOString() })
             .eq("id", id).eq("user_id", uid)
             .select("id,name,goal,schedule_type,enabled,last_run_at,next_run_at,created_at,updated_at").single();
           if (updateError || !updated) return Response.json({ error: "Could not update schedule" }, { status: 500 });

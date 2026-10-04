@@ -9,13 +9,14 @@ window.addEventListener("message", async event => {
   if (!ORIGINS.has(window.location.origin)) return;
   const message = event.data;
   if (!message || message.source !== "miradge-web" || !message.requestId) return;
-  if (message.command !== "open_url") return;
+  if (!["open_url", "new_tab", "inspect_tab", "focus_tab"].includes(message.command)) return;
 
   try {
     const response = await chrome.runtime.sendMessage({
-      type: "open_url",
+      type: message.command,
       url: message.url,
-      active: message.active
+      active: message.active,
+      tabId: message.tabId
     });
     window.postMessage({
       source: "miradge-agent-extension",

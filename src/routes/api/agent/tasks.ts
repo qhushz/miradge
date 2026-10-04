@@ -10,7 +10,8 @@ type TaskKind = "browser" | "desktop" | "code";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
-  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+  const authorization = /^Bearer\s+(.+)$/i.exec(value.trim())?.[1];
+  return authorization ?? request.headers.get("X-MIRADGE-AGENT-TOKEN")?.trim() ?? null;
 }
 
 function hash(value: string) {
