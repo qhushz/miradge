@@ -435,33 +435,6 @@ export function Sidebar({
               ))}
             </div>
           </section>
-          <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              MIRADGE capabilities
-            </div>
-            <div className="space-y-1">
-              {[
-                ["Deep Research", "Search, investigate, synthesize"],
-                ["File Intelligence", "Ask questions about your files"],
-                ["Artifacts", "Build editable documents and outputs"],
-                ["Data Analysis", "Analyze data and run code"],
-                ["Computer Agent", "Let MIRADGE operate your computer"],
-                ["Connected Apps", "Work with your external tools"],
-                ["Memory", "Keep useful context across chats"],
-                ["Scheduled Agents", "Run work on a schedule"],
-              ].map(([name, description]) => (
-                <button
-                  key={name}
-                  onClick={() => requireAuth(name)}
-                  className="w-full rounded-lg px-3 py-2 text-left transition hover:bg-secondary/60"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-foreground">{name}</span>
-                    {!user && <span className="text-[9px] uppercase tracking-wider text-primary">Sign in</span>}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{description}</div>
-                </button>
-              ))}
-            </div>
           </section>
 
           <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
