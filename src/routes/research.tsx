@@ -24,27 +24,87 @@ function ResearchPage() {
   async function research() {
     const value = query.trim();
     if (!value || running) return;
+
     setRunning(true);
     setReport("");
     setSources([]);
-    setStatus("Planning research passes…");
+    setSaved(false);
+    setStatus("MIRADGE is planning the investigation…");
 
     try {
-      const response = await fetch("/api/research", {
+      const startResponse = await fetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: value }),
+        body: JSON.stringify({ action: "start", query: value }),
       });
-      const body = await response.json().catch(() => ({})) as {
+
+      const startBody = await startResponse.json().catch(() => ({})) as {
+        status?: string;
+        interactionId?: string;
         report?: string;
-        queries?: string[];
         sourcesFound?: number;
         error?: string;
       };
-      if (!response.ok || !body.report) throw new Error(body.error ?? "Research failed.");
-      setReport(body.report);
-      setSources(extractUrls(body.report));
-      setStatus(`${body.sourcesFound ?? 0} research passes completed`);
+
+      if (!startResponse.ok) {
+        throw new Error(startBody.error ?? "Research failed.");
+      }
+
+      // Backwards-compatible path for a synchronous fallback response.
+      if (startBody.report) {
+        setReport(startBody.report);
+        setSources(extractUrls(startBody.report));
+        setStatus(`${startBody.sourcesFound ?? 0} live sources synthesized`);
+        return;
+      }
+
+      const interactionId = startBody.interactionId;
+      if (!interactionId) throw new Error("Research could not be started.");
+
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+
+        if (attempt < 2) {
+          setStatus("Searching live sources…");
+        } else if (attempt < 8) {
+          setStatus("Cross-checking evidence across the web…");
+        } else {
+          setStatus("Synthesizing the research report…");
+        }
+
+        const response = await fetch("/api/research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "status",
+            interactionId,
+          }),
+        });
+
+        const body = await response.json().catch(() => ({})) as {
+          status?: string;
+          report?: string;
+          sourcesFound?: number;
+          error?: string;
+        };
+
+        if (!response.ok) {
+          throw new Error(body.error ?? "Research status could not be retrieved.");
+        }
+
+        if (body.status === "completed" && body.report) {
+          setReport(body.report);
+          setSources(extractUrls(body.report));
+          setStatus(`${body.sourcesFound ?? extractUrls(body.report).length} live sources synthesized`);
+          return;
+        }
+
+        if (body.status === "failed" || body.status === "cancelled" || body.status === "incomplete") {
+          throw new Error("MIRADGE could not complete the live research task. Please try again.");
+        }
+      }
+
+      throw new Error("Deep Research is taking longer than expected. Please retry.");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Research failed.");
     } finally {
@@ -113,7 +173,7 @@ function ResearchPage() {
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-40"
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-            {running ? "Researching" : "Research"}
+            {running ? "Researching…" : "Research"}
           </button>
         </form>
 
