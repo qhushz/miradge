@@ -435,7 +435,6 @@ export function Sidebar({
               ))}
             </div>
           </section>
-          </section>
 
           <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {user ? (projectId ? "Project chats" : "History") : "Guest mode"}
