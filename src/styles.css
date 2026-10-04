@@ -360,4 +360,54 @@
   .light .miradge-prose pre {
     color: var(--foreground);
   }
+  /* Mobile composer: keep the classic MIRADGE two-row shape instead of squeezing
+     the textarea and every action into one narrow row. */
+  @media (max-width: 767px) {
+    .miradge-composer {
+      display: grid !important;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "input input input"
+        "attach tools send";
+      align-items: end;
+      gap: 0.25rem;
+      padding: 0.5rem;
+      border-radius: 1.5rem;
+    }
+
+    .miradge-composer-textarea {
+      grid-area: input;
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      max-height: 180px;
+      padding: 0.45rem 0.6rem 0.2rem;
+      line-height: 1.45;
+    }
+
+    .miradge-composer-attach {
+      grid-area: attach;
+    }
+
+    .miradge-composer-tools {
+      grid-area: tools;
+      justify-content: flex-end;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .miradge-composer-send {
+      grid-area: send;
+    }
+
+    .miradge-composer .miradge-listening-mark {
+      flex: 0 0 auto;
+    }
+
+    .miradge-composer > button,
+    .miradge-composer-tools > button {
+      flex: 0 0 auto;
+    }
+  }
+
 }
