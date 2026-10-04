@@ -18,6 +18,9 @@ function stripTags(html: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
+    .replace(/&#8211;/g, "–")
+    .replace(/&#8212;/g, "—")
+    .replace(/&#39;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -110,6 +113,39 @@ async function duckduckgoLite(query: string, signal: AbortSignal): Promise<Searc
   return hits;
 }
 
+async function bingRss(query: string, signal: AbortSignal): Promise<SearchHit[]> {
+  const res = await fetch(
+    `https://www.bing.com/search?format=rss&q=${encodeURIComponent(query)}`,
+    {
+      signal,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122 Safari/537.36",
+        Accept: "application/rss+xml, application/xml, text/xml",
+      },
+    },
+  );
+
+  if (!res.ok) throw new Error(`bing-rss:${res.status}`);
+  const xml = await res.text();
+
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 6);
+  return items
+    .map((match) => {
+      const item = match[1];
+      const title = item.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+      const url = item.match(/<link>([\s\S]*?)<\/link>/i)?.[1] ?? "";
+      const description =
+        item.match(/<description>([\s\S]*?)<\/description>/i)?.[1] ?? "";
+      return {
+        title: stripTags(title),
+        snippet: stripTags(description),
+        url: stripTags(url) || undefined,
+      };
+    })
+    .filter((hit) => hit.title || hit.snippet);
+}
+
 async function ddgInstant(query: string, signal: AbortSignal): Promise<SearchHit[]> {
   const res = await fetch(
     `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`,
@@ -145,6 +181,7 @@ async function withTimeout<T>(
 
 export async function webContext(query: string): Promise<string | null> {
   const providers: Array<(signal: AbortSignal) => Promise<SearchHit[]>> = [
+    (signal) => bingRss(query, signal),
     (signal) => duckduckgo(query, signal),
     (signal) => duckduckgoLite(query, signal),
     (signal) => ddgInstant(query, signal),
