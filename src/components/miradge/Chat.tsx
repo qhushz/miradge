@@ -262,7 +262,7 @@ export function Chat({
     const textarea = textareaRef.current;
     if (!textarea) return;
 
-    const maxHeight = 280;
+    const maxHeight = 220;
     textarea.style.height = "auto";
     const nextHeight = Math.min(Math.max(textarea.scrollHeight, 40), maxHeight);
     textarea.style.height = String(nextHeight) + "px";
@@ -1180,7 +1180,7 @@ export function Chat({
               placeholder="Ask MIRADGE…"
               rows={1}
               className="miradge-composer-textarea min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
-              style={{ maxHeight: "280px" }}
+              style={{ maxHeight: "220px" }}
             />
 
             {!streaming && (
