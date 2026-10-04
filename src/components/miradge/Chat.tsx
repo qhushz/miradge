@@ -1150,7 +1150,7 @@ export function Chat({
               ))}
             </div>
           )}
-          <div className="miradge-composer-glass flex flex-col gap-1.5 rounded-[26px] border px-3 py-2 transition-colors focus-within:border-primary/50">
+          <div className="miradge-composer-glass flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -1163,6 +1163,15 @@ export function Chat({
               }}
             />
 
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
+              aria-label="Attach image"
+              type="button"
+            >
+              <Paperclip className="h-4 w-4" />
+            </button>
+
             <textarea
               ref={textareaRef}
               value={input}
@@ -1170,89 +1179,74 @@ export function Chat({
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
-              className="miradge-composer-textarea min-h-10 w-full resize-none overflow-y-hidden bg-transparent px-1 py-1 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="miradge-composer-textarea min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "280px" }}
             />
 
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
-                  aria-label="Attach image"
-                  type="button"
-                >
-                  <Paperclip className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setThinking((value) => !value)}
-                  className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${
-                    thinking
-                      ? "bg-foreground text-background shadow-sm"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground"
-                  }`}
-                  aria-pressed={thinking}
-                  aria-label={thinking ? "Think mode on" : "Think mode off"}
-                  title={thinking ? "Think mode on" : "Think mode off"}
-                >
-                  <Brain className="h-4 w-4" />
-                  <span>Think</span>
-                </button>
-              </div>
-
+            {!streaming && (
               <div className="flex shrink-0 items-center gap-1">
-                {!streaming && (
-                  <>
-                    {listening && (
-                      <span
-                        className="miradge-listening-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-                        aria-hidden="true"
-                      >
-                        <BrandMark size={27} motion="listening" />
-                      </span>
-                    )}
-                    <button
-                      onClick={startLiveVoice}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
-                      aria-label={liveVoice ? "End MIRADGE Live" : "Start MIRADGE Live"}
-                      type="button"
-                    >
-                      {liveVoice ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
-                    </button>
-                    <button
-                      onClick={toggleListening}
-                      disabled={liveVoice}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground disabled:opacity-30"
-                      aria-label={listening ? "Stop voice input" : "Start voice input"}
-                      type="button"
-                    >
-                      {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                    </button>
-                  </>
+                <div className="hidden items-center md:flex">
+                  <button
+                    type="button"
+                    onClick={() => setThinking((value) => !value)}
+                    className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition sm:px-3 ${thinking ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:bg-background/50 hover:text-foreground"}`}
+                    aria-pressed={thinking}
+                    aria-label={thinking ? "Think mode on" : "Think mode off"}
+                    title={thinking ? "Think mode on" : "Think mode off"}
+                  >
+                    <Brain className="h-4 w-4" />
+                    <span>Think</span>
+                  </button>
+                </div>
+
+                {listening && (
+                  <span
+                    className="miradge-listening-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                    aria-hidden="true"
+                  >
+                    <BrandMark size={27} motion="listening" />
+                  </span>
                 )}
 
-                {streaming ? (
-                  <button
-                    onClick={stop}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90"
-                    aria-label="Stop"
-                  >
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={send}
-                    disabled={!input.trim() && attachments.length === 0}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
-                    aria-label="Send"
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                )}
+                <button
+                  onClick={startLiveVoice}
+                  className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground md:flex"
+                  aria-label={liveVoice ? "End MIRADGE Live" : "Start MIRADGE Live"}
+                  type="button"
+                >
+                  {liveVoice ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
+                </button>
+
+                <button
+                  onClick={toggleListening}
+                  disabled={liveVoice}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground disabled:opacity-30"
+                  aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  type="button"
+                >
+                  {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
               </div>
-            </div>
+            )}
+
+            {streaming ? (
+              <button
+                onClick={stop}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90"
+                aria-label="Stop"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                onClick={send}
+                disabled={!input.trim() && attachments.length === 0}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
+                aria-label="Send"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+            )}
           </div>
           <div className="mt-2 text-center text-[11px] text-muted-foreground">
             MIRADGE can make mistakes, so double-check it
