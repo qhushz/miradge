@@ -1150,7 +1150,7 @@ export function Chat({
               ))}
             </div>
           )}
-          <div className="miradge-composer-glass flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
+          <div className="miradge-composer-glass miradge-composer flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -1165,7 +1165,7 @@ export function Chat({
 
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
+              className="miradge-composer-attach flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
               aria-label="Attach image"
               type="button"
             >
@@ -1184,7 +1184,7 @@ export function Chat({
             />
 
             {!streaming && (
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="miradge-composer-tools flex shrink-0 items-center gap-1">
                 <div className="hidden items-center md:flex">
                   <button
                     type="button"
@@ -1241,7 +1241,7 @@ export function Chat({
               <button
                 onClick={send}
                 disabled={!input.trim() && attachments.length === 0}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
+                className="miradge-composer-send flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label="Send"
               >
                 <ArrowUp className="h-4 w-4" />
