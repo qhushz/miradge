@@ -92,7 +92,8 @@ async function geminiGroundedContext(topic: string): Promise<{ context: string; 
         new Map(citations.map((citation) => [citation.url, citation])).values(),
       ).slice(0, 20);
 
-      if (!evidence || uniqueSources.length === 0) continue;
+      const searched = steps.some((step) => step.type === "google_search_call");
+      if (!evidence || !searched) continue;
 
       const searchQueries = steps
         .filter((step) => step.type === "google_search_call")
