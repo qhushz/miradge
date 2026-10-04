@@ -151,7 +151,12 @@ export function Sidebar({
     return false;
   }
 
-  function openWorkspace(tab: string) {\n    if (typeof window !== "undefined") localStorage.setItem("miradge-workspace-tab", tab);\n    navigate({ to: "/workspace" });\n  }\n\n  function selectProject(id: string | null) {
+  function openWorkspace(tab: string) {
+    if (typeof window !== "undefined") localStorage.setItem("miradge-workspace-tab", tab);
+    navigate({ to: "/workspace" });
+  }
+
+  function selectProject(id: string | null) {
     if (!requireAuth("Projects")) return;
     setProjectId(id);
     if (typeof window !== "undefined") {
