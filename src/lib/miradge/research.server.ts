@@ -253,6 +253,173 @@ async function geminiGroundedContext(topic: string): Promise<GroundedContext | n
   return null;
 }
 
+
+const DEEP_RESEARCH_AGENT = "deep-research-preview-04-2026";
+
+function geminiKeys(): string[] {
+  return [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+  ].filter((value): value is string => Boolean(value));
+}
+
+export type DeepResearchJobStatus =
+  | "queued"
+  | "in_progress"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "incomplete";
+
+export async function startDeepResearchAgent(
+  topic: string,
+): Promise<{ interactionId: string } | null> {
+  const keys = geminiKeys();
+  if (keys.length === 0) return null;
+
+  const input = [
+    "Perform deep research on the topic below.",
+    "Search the public web extensively, prioritize primary and official sources, cross-check important claims, include recent developments, counterpoints, and practical implications.",
+    "Produce a detailed cited report with clear uncertainty where evidence conflicts or is weak.",
+    "Do not invent sources, citations, URLs, quotes, statistics, or facts.",
+    "",
+    "TOPIC:",
+    topic.trim(),
+  ].join("\n");
+
+  for (const key of keys) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            agent: DEEP_RESEARCH_AGENT,
+            input,
+            background: true,
+            tools: [{ type: "google_search" }],
+          }),
+        },
+      );
+
+      if (!response.ok) continue;
+
+      const body = (await response.json()) as { id?: string };
+      if (typeof body.id === "string" && body.id) {
+        return { interactionId: body.id };
+      }
+    } catch {
+      // Try the next configured Gemini key.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
+function extractDeepResearchReport(body: {
+  output_text?: string;
+  outputText?: string;
+  steps?: Array<{
+    type?: string;
+    content?: Array<{ type?: string; text?: string }>;
+  }>;
+}): string {
+  if (typeof body.output_text === "string" && body.output_text.trim()) {
+    return body.output_text.trim();
+  }
+
+  if (typeof body.outputText === "string" && body.outputText.trim()) {
+    return body.outputText.trim();
+  }
+
+  return (body.steps ?? [])
+    .filter((step) => step.type === "model_output")
+    .flatMap((step) => step.content ?? [])
+    .filter((part) => typeof part.text === "string")
+    .map((part) => part.text!.trim())
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
+}
+
+export async function getDeepResearchAgent(
+  interactionId: string,
+): Promise<
+  | { status: DeepResearchJobStatus; report?: string; sourcesFound?: number }
+  | null
+> {
+  if (!interactionId) return null;
+
+  for (const key of geminiKeys()) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/interactions/" +
+          encodeURIComponent(interactionId),
+        {
+          method: "GET",
+          headers: { "x-goog-api-key": key },
+          signal: controller.signal,
+        },
+      );
+
+      if (!response.ok) continue;
+
+      const body = (await response.json()) as {
+        status?: string;
+        output_text?: string;
+        outputText?: string;
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; text?: string }>;
+        }>;
+      };
+
+      const allowedStatuses: DeepResearchJobStatus[] = [
+        "queued",
+        "in_progress",
+        "completed",
+        "failed",
+        "cancelled",
+        "incomplete",
+      ];
+      const status = allowedStatuses.includes(body.status as DeepResearchJobStatus)
+        ? (body.status as DeepResearchJobStatus)
+        : "in_progress";
+
+      if (status !== "completed") {
+        return { status };
+      }
+
+      const report = extractDeepResearchReport(body);
+      if (!report) return { status: "incomplete" };
+
+      return {
+        status: "completed",
+        report,
+        sourcesFound: [...new Set(report.match(/https?:\/\/[^\\s)]+/g) ?? [])].length,
+      };
+    } catch {
+      // Try the next configured Gemini key.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
 function buildQueries(topic: string): string[] {
   const clean = topic.trim();
   return [
