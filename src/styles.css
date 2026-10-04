@@ -365,13 +365,15 @@
   @media (max-width: 767px) {
     .miradge-composer {
       display: grid !important;
+      width: 100%;
       grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
       grid-template-areas:
         "input input input"
         "attach tools send";
       align-items: end;
       gap: 0.25rem;
-      padding: 0.5rem;
+      padding: 0.5rem 0.5rem 0.45rem;
       border-radius: 1.5rem;
     }
 
