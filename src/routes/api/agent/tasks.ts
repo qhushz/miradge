@@ -157,7 +157,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
             : {};
         const coworkCharged = billing.coworkCharged === true;
 
-        if (body.status === "executing" && !coworkCharged) {
+        if (
+          body.status === "executing" &&
+          !coworkCharged &&
+          (currentTask?.status === "pending" || currentTask?.status === "planning")
+        ) {
           const cowork = await consumeCredit(request, "cowork");
           if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
         }
