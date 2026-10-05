@@ -24,14 +24,35 @@ export type CreditSnapshot = {
 
 async function resolve(request: Request) {
   const auth = request.headers.get("authorization") || "";
-  const token = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1] || null;
+  const token =
+    /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1] ||
+    request.headers.get("X-MIRADGE-AGENT-TOKEN")?.trim() ||
+    null;
+
   if (token) {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.auth.getUser(token);
       if (data.user) return { subject: "user:" + data.user.id, userId: data.user.id };
     } catch {
-      // Guest fallback.
+      // Try paired-agent authentication below.
+    }
+
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { createHash } = await import("node:crypto");
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      const db = supabaseAdmin as any;
+      const { data: device } = await db
+        .from("agent_devices")
+        .select("user_id,revoked_at,expires_at")
+        .eq("token_hash", tokenHash)
+        .maybeSingle();
+      if (device && !device.revoked_at && (!device.expires_at || new Date(device.expires_at) > new Date())) {
+        return { subject: "user:" + device.user_id, userId: device.user_id };
+      }
+    } catch {
+      // Fall through to anonymous device identity.
     }
   }
 

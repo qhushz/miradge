@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
@@ -66,8 +68,14 @@ export const Route = createFileRoute("/api/agent/command")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+
         const userId = await getUserId(request);
-        if (!userId) return Response.json({ error: "Sign in to use the MIRADGE local agent." }, { status: 401 });
+        if (!userId) {
+          await refundCredit(request, "requests");
+          return Response.json({ error: "Sign in to use the MIRADGE local agent." }, { status: 401 });
+        }
 
         let body: { command?: unknown };
         try {
@@ -81,7 +89,10 @@ export const Route = createFileRoute("/api/agent/command")({
         }
 
         const task = normalizeCommand(body.command);
-        if (!task) return Response.json({ handled: false });
+        if (!task) {
+          await refundCredit(request, "requests");
+          return Response.json({ handled: false });
+        }
 
         const { data, error } = await supabaseAdmin
           .from("agent_tasks")
@@ -89,7 +100,10 @@ export const Route = createFileRoute("/api/agent/command")({
           .select("id,kind,status,title,created_at")
           .single();
 
-        if (error) return Response.json({ error: "Could not queue agent task" }, { status: 500 });
+        if (error) {
+          await refundCredit(request, "requests");
+          return Response.json({ error: "Could not queue agent task" }, { status: 500 });
+        }
         return Response.json({ handled: true, task: data }, { status: 201 });
       },
 
