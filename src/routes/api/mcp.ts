@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
@@ -10,32 +11,49 @@ function bearer(request: Request): string | null {
   return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
 }
 
-async function userId(request: Request): Promise<string | null> {
+function hashToken(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function actor(request: Request): Promise<{ userId: string; device: boolean } | null> {
   const access = bearer(request);
   if (!access) return null;
+
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return null;
+  if (url && key) {
+    const client = createClient<Database>(url, key, {
+      global: { headers: { Authorization: "Bearer " + access } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    try {
+      const { data } = await client.auth.getUser();
+      if (data.user?.id) return { userId: data.user.id, device: false };
+    } catch {
+      // Fall through to paired-agent authentication.
+    }
+  }
 
-  const client = createClient<Database>(url, key, {
-    global: { headers: { Authorization: "Bearer " + access } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const db = supabaseAdmin as any;
+  const { data: device } = await db
+    .from("agent_devices")
+    .select("user_id,revoked_at,expires_at")
+    .eq("token_hash", hashToken(access))
+    .maybeSingle();
 
-  try {
-    const { data } = await client.auth.getUser();
-    return data.user?.id ?? null;
-  } catch {
+  if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) {
     return null;
   }
+  return { userId: device.user_id, device: true };
 }
 
 export const Route = createFileRoute("/api/mcp")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        const auth = await actor(request);
+        if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        const uid = auth.userId;
 
         const db = supabaseAdmin as any;
         const { data, error } = await db
@@ -54,8 +72,9 @@ export const Route = createFileRoute("/api/mcp")({
       },
 
       POST: async ({ request }) => {
-        const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        const auth = await actor(request);
+        if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        const uid = auth.userId;
 
         let body: {
           action?: unknown;
