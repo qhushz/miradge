@@ -45,11 +45,13 @@ export const Route = createFileRoute("/api/realtime")({
           body = (await request.json()) as typeof body;
         } catch {
           await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
+          await refundCredit(request, "requests");
           return Response.json({ error: "Invalid JSON." }, { status: 400 });
         }
 
         if (typeof body.sdp !== "string" || !body.sdp.trim()) {
           await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
+          await refundCredit(request, "requests");
           return Response.json({ error: "SDP offer required." }, { status: 400 });
         }
 
