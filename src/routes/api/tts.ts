@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import {
   LIMITS,
   badRequest,
@@ -107,18 +108,22 @@ export const Route = createFileRoute("/api/tts")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+        let audioUnits = 1;
 
         let clipped: string;
         let voice: string;
         try {
           const body = await readJson<Body>(request);
           clipped = requireString(body.text, LIMITS.ttsText, "text");
+          audioUnits = Math.max(1, Math.ceil(clipped.length / 900));
           voice = optionalString(body.voice, 32);
         } catch (err) {
           return badRequest(err);
         }
         // Voice is an allow-list key only — never passed through to a provider raw.
         const picked = VOICES[voice] ?? VOICES.aria;
+        const credit = await consumeCredit(request, "audio_minutes", audioUnits);
+        if (!credit.allowed) return quotaResponse({ ...credit, resource: "audio_minutes" });
 
 
         for (const attempt of [
@@ -137,6 +142,7 @@ export const Route = createFileRoute("/api/tts")({
             continue;
           }
         }
+        await refundCredit(request, "audio_minutes", audioUnits);
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },
