@@ -21,7 +21,7 @@ export const Route = createFileRoute("/terms")({
 
 function Terms() {
   return (
-    <LegalShell title="Terms & Conditions" updated="Last updated: January 2026">
+    <LegalShell title="Terms & Conditions" updated="Last updated: October 2026">
       <Section title="1. Accepting these terms">
         <p>
           By creating an account or using MIRADGE you agree to these terms and to our Privacy
@@ -30,7 +30,7 @@ function Terms() {
       </Section>
       <Section title="2. Your account">
         <p>
-          You must be at least 13 years old. Keep your credentials safe — you are responsible for
+          You must be at least 18 years old. Keep your credentials safe — you are responsible for
           everything that happens under your account. You may chat as a guest, but guest history is
           not saved.
         </p>
@@ -46,16 +46,17 @@ function Terms() {
       </Section>
       <Section title="4. Free tier and limits">
         <p>
-          Free accounts get 20 messages, after which access pauses for 2 hours. All accounts are
-          capped at 20 requests per minute to keep MIRADGE fast for everyone. Limits may change as
-          the service evolves.
+          MIRADGE uses explicit monthly resource allowances. The current free tier and paid-plan
+          allowances are shown on the Pricing page. Requests are also subject to server-side burst
+          protection. Limits may change as the service evolves.
         </p>
       </Section>
       <Section title="5. Subscription">
         <p>
-          MIRADGE Unlimited costs $2 per month, billed through PayPal, and removes the free-tier
-          lock. It renews automatically until you cancel from your PayPal account. Cancelling stops
-          future charges; the current period is not refunded.
+          Paid plans are billed according to the plan and checkout method shown on the Pricing page.
+          Paid access is subject to the plan's stated monthly allowances and renews according to the
+          checkout terms. Cancelling stops future charges according to the payment provider's rules;
+          completed billing periods are not automatically refunded.
         </p>
       </Section>
       <Section title="6. AI output">
