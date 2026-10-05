@@ -4,7 +4,7 @@ import {
   startDeepResearchAgent,
   runDeepResearch,
 } from "@/lib/miradge/research.server";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeQuota, consumeResource, refundResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 
 type Body = {
@@ -52,6 +52,8 @@ export const Route = createFileRoute("/api/research")({
 
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+        const credit = await consumeResource(request, "research", 1, { endpoint: "research" });
+        if (!credit.allowed) return quotaResponse(credit);
 
         try {
           const job = await startDeepResearchAgent(query);
@@ -74,6 +76,7 @@ export const Route = createFileRoute("/api/research")({
             limit: quota.unlimited ? null : quota.limit,
           });
         } catch (error) {
+          await refundResource(request, "research", 1, { endpoint: "research", reason: "research-failure" });
           console.error("[MIRADGE research]", error);
           return Response.json(
             { error: "Live research is temporarily unavailable. Please try again in a moment." },
