@@ -166,10 +166,6 @@ export const Route = createFileRoute("/api/agent/tasks")({
           if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
         }
 
-        if (["failed", "cancelled"].includes(body.status) && coworkCharged) {
-          await refundCredit(request, "cowork");
-        }
-
         const update: Record<string, unknown> = {
           status: body.status,
           updated_at: new Date().toISOString(),
@@ -215,6 +211,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
 
         if (error) {
+          if (body.status === "executing" && !coworkCharged) {
+            await refundCredit(request, "cowork");
+          }
           return Response.json(
             { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Could not update task" },
             { status: body.status === "executing" ? 409 : 500 },
@@ -222,10 +221,17 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
 
         if (!data) {
+          if (body.status === "executing" && !coworkCharged) {
+            await refundCredit(request, "cowork");
+          }
           return Response.json(
             { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Task state did not match the requested transition" },
-            { status: body.status === "executing" ? 409 : 409 },
+            { status: 409 },
           );
+        }
+
+        if (["failed", "cancelled"].includes(body.status) && coworkCharged) {
+          await refundCredit(request, "cowork");
         }
 
         return Response.json({ task: data });
