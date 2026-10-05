@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { consumeQuota, consumeResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
@@ -111,6 +112,11 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
         if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
+
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+        const coworkCredit = await consumeResource(request, "cowork", 1, { endpoint: "agent-plan" });
+        if (!coworkCredit.allowed) return quotaResponse(coworkCredit);
 
         const messages: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
