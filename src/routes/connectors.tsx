@@ -300,7 +300,7 @@ function Connectors() {
                 type="password"
                 value={secret}
                 onChange={(event) => setSecret(event.target.value)}
-                placeholder="Bearer token"
+                placeholder={auth === "header" ? "API key / token" : "Bearer token"}
                 autoComplete="off"
                 className="rounded-xl border border-border bg-background px-3 py-3 text-sm outline-none"
               />
