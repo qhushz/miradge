@@ -28,6 +28,62 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<string> {
   }
 }
 
+async function consumeScheduledCredits(
+  userId: string,
+  resource: "cowork" | "research",
+): Promise<{ allowed: boolean; requestUsed: boolean; resourceUsed: boolean; message?: string }> {
+  try {
+    const subject = "user:" + userId;
+    const requestResult = await (supabaseAdmin as any).rpc("miradge_consume_credit", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: "requests",
+      _units: 1,
+    });
+    if (requestResult.error || !requestResult.data?.allowed) {
+      return { allowed: false, requestUsed: false, resourceUsed: false, message: "Request allowance exhausted." };
+    }
+
+    const resourceResult = await (supabaseAdmin as any).rpc("miradge_consume_credit", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: resource,
+      _units: 1,
+    });
+    if (resourceResult.error || !resourceResult.data?.allowed) {
+      await (supabaseAdmin as any).rpc("miradge_refund_credit", {
+        _subject: subject,
+        _user_id: userId,
+        _resource: "requests",
+        _units: 1,
+      });
+      return { allowed: false, requestUsed: false, resourceUsed: false, message: resourceResult.data?.reason === "credit_exhausted" ? resource + " allowance exhausted." : "Usage accounting unavailable." };
+    }
+
+    return { allowed: true, requestUsed: true, resourceUsed: true };
+  } catch {
+    return { allowed: false, requestUsed: false, resourceUsed: false, message: "Usage accounting unavailable." };
+  }
+}
+
+async function refundScheduledCredits(userId: string, resource: "cowork" | "research") {
+  const subject = "user:" + userId;
+  await Promise.allSettled([
+    (supabaseAdmin as any).rpc("miradge_refund_credit", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: "requests",
+      _units: 1,
+    }),
+    (supabaseAdmin as any).rpc("miradge_refund_credit", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: resource,
+      _units: 1,
+    }),
+  ]);
+}
+
 async function runGeneral(goal: string): Promise<string> {
   const messages: ChatMsg[] = [
     { role: "system", content: "You are MIRADGE Scheduled Agent. Complete the user's recurring goal using only the context and live capabilities available in this server job. Do not pretend you performed browser, desktop, email, calendar, or file actions that are not available. Produce a useful finished report or draft." },
@@ -61,6 +117,27 @@ export const Route = createFileRoute("/api/cron")({
           try {
             const lower = schedule.goal.toLowerCase();
             const isResearch = /\b(research|investigate|latest|news|compare|market|report|sources?)\b/i.test(lower);
+            const resource = isResearch ? "research" : "cowork";
+            const credit = await consumeScheduledCredits(schedule.user_id, resource);
+            if (!credit.allowed) {
+              await supabaseAdmin.from("scheduled_agents")
+                .update({
+                  last_run_at: now.toISOString(),
+                  next_run_at: scheduleNext(schedule.schedule_type, now),
+                  updated_at: now.toISOString(),
+                })
+                .eq("id", schedule.id)
+                .eq("user_id", schedule.user_id);
+              await supabaseAdmin.from("activity_log").insert({
+                user_id: schedule.user_id,
+                category: "schedule",
+                action: "skipped",
+                summary: "Scheduled agent skipped: " + schedule.name,
+                metadata: { scheduleId: schedule.id, reason: credit.message ?? "credits unavailable" },
+              });
+              continue;
+            }
+
             const result = isResearch
               ? await runDeepResearch(schedule.goal)
               : { report: await runGeneral(schedule.goal) };
@@ -87,6 +164,13 @@ export const Route = createFileRoute("/api/cron")({
             });
             completed += 1;
           } catch (error) {
+            try {
+              const lower = schedule.goal.toLowerCase();
+              const isResearch = /\b(research|investigate|latest|news|compare|market|report|sources?)\b/i.test(lower);
+              await refundScheduledCredits(schedule.user_id, isResearch ? "research" : "cowork");
+            } catch {
+              // Keep scheduled-job failure handling independent from best-effort refunds.
+            }
             await supabaseAdmin.from("scheduled_agents")
               .update({
                 last_run_at: now.toISOString(),
