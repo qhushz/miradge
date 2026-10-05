@@ -96,6 +96,9 @@ export const Route = createFileRoute("/api/chat")({
         const effort: EffortLevel = body.effort === "smart" ? "smart" : "medium";
         const mode = body.mode === "cowork" ? "cowork" : "chat";
 
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+
         const agentIntent = detectAgentIntent(convo);
         if (agentIntent) {
           const auth = request.headers.get("authorization") ?? "";
@@ -121,8 +124,6 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
 
-        const quota = await consumeQuota(request);
-        if (!quota.allowed) return quotaResponse(quota);
 
         if (mode === "cowork") {
           const coworkCredit = await consumeResource(request, "cowork", 1, { endpoint: "chat", mode: "cowork" });
