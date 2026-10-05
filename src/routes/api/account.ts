@@ -22,12 +22,13 @@ export const Route = createFileRoute("/api/account")({
         const session = await currentUser(request);
         if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });
         const { admin, user } = session;
-        const [profile, threads, messages, subscription, usage] = await Promise.all([
+        const [profile, threads, messages, subscription, usage, credits] = await Promise.all([
           admin.from("profiles").select("id, email, terms_accepted_at, created_at, updated_at").eq("id", user.id).maybeSingle(),
           admin.from("threads").select("id, title, created_at, updated_at").eq("user_id", user.id).order("created_at"),
           admin.from("messages").select("id, thread_id, role, content, created_at").eq("user_id", user.id).order("created_at"),
           admin.from("subscriptions").select("user_id, status, plan, current_period_end, updated_at").eq("user_id", user.id).maybeSingle(),
           admin.from("usage_counters").select("subject, minute_start, minute_count, window_count, locked_until, updated_at").eq("subject", `user:${user.id}`).maybeSingle(),
+          admin.rpc("miradge_peek_credits", { _subject: `user:${user.id}`, _user_id: user.id }),
         ]);
         if ([profile, threads, messages, subscription, usage].some((result) => result.error)) {
           console.error("Account export query failed", { userId: user.id, errors: [profile.error, threads.error, messages.error, subscription.error, usage.error] });
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/api/account")({
           messages: messages.data ?? [],
           subscription: subscription.data,
           usage: usage.data,
+          credits: credits.error ? null : credits.data,
         };
         return new Response(JSON.stringify(payload, null, 2), {
           headers: {
