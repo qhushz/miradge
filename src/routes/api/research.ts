@@ -4,7 +4,7 @@ import {
   startDeepResearchAgent,
   runDeepResearch,
 } from "@/lib/miradge/research.server";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeQuota, consumeResource, refundResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 
 type Body = {
@@ -52,6 +52,9 @@ export const Route = createFileRoute("/api/research")({
 
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+
+        const researchCredit = await consumeResource(request, "research", 1, { endpoint: "research" });
+        if (!researchCredit.allowed) return quotaResponse(researchCredit);
 
         try {
           const job = await startDeepResearchAgent(query);
