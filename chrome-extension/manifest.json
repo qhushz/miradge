@@ -1,16 +1,17 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.2.0",
-  "description": "MIRADGE's Chrome execution layer.",
+  "version": "0.4.0",
+  "description": "MIRADGE's visible browser execution layer.",
   "permissions": [
     "storage",
     "alarms",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
-    "https://miradge-n2zt.vercel.app/*",
-    "http://localhost:3000/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "service-worker.js",
