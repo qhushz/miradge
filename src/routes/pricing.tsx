@@ -36,16 +36,27 @@ function Pricing() {
 
         <h1 className="text-4xl font-semibold tracking-tight">Choose your access.</h1>
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
-          Start free, buy a temporary access pass, or use a monthly plan when recurring access is configured.
+          Your plan controls both capability access and monthly usage credits so MIRADGE stays reliable and sustainable.
         </p>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+
+          <Plan
+            name="FREE"
+            price="₹0"
+            detail="every month"
+            description="A safe starting allowance for trying the core MIRADGE workspace."
+            items={["100 AI requests", "5 image generations", "1 video generation", "30 audio minutes", "3 Deep Research runs", "5 Cowork tasks", "Projects, memory & files"]}
+            cta="Start free"
+          />
+
+
           <Plan
             name="PRO"
             price="₹189"
             detail="per month"
             description="Monthly access with automatic renewal."
-            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "Cancel anytime"]}
+            items={["2,500 AI requests / month", "100 image generations", "20 video generations", "300 audio minutes", "50 Deep Research runs", "100 Cowork tasks", "Priority provider routing", "Cancel anytime"]}
             href={PRO_MONTHLY_URL}
             cta="Choose PRO monthly"
           />
@@ -55,7 +66,7 @@ function Pricing() {
             price="₹1,814.40"
             detail="per year · 20% off"
             description="Annual PRO access with automatic renewal."
-            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "20% annual saving"]}
+            items={["2,500 AI requests / month", "100 image generations", "20 video generations", "300 audio minutes", "50 Deep Research runs", "100 Cowork tasks", "Priority provider routing", "20% annual saving"]}
             href={PRO_YEARLY_URL}
             cta="Choose PRO yearly"
           />
@@ -65,7 +76,7 @@ function Pricing() {
             price="₹699"
             detail="per month"
             description="Maximum access with automatic renewal."
-            items={["Maximum access tier", "Priority routing", "Auto-Pay", "Cancel anytime"]}
+            items={["10,000 AI requests / month", "500 image generations", "100 video generations", "1,500 audio minutes", "200 Deep Research runs", "500 Cowork tasks", "Priority provider routing", "Cancel anytime"]}
             href={MAX_MONTHLY_URL}
             cta="Choose MAX monthly"
           />
@@ -75,7 +86,7 @@ function Pricing() {
             price="₹6,710.40"
             detail="per year · 20% off"
             description="Annual MAX access with automatic renewal."
-            items={["Maximum access tier", "Priority routing", "Auto-Pay", "20% annual saving"]}
+            items={["10,000 AI requests / month", "500 image generations", "100 video generations", "1,500 audio minutes", "200 Deep Research runs", "500 Cowork tasks", "Priority provider routing", "20% annual saving"]}
             href={MAX_YEARLY_URL}
             cta="Choose MAX yearly"
           />
