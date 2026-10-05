@@ -145,7 +145,7 @@ function requestHeaders(auth: McpAuth, sessionId?: string, version?: string) {
   if (auth.type === "bearer" && auth.secret) {
     headers.set("Authorization", "Bearer " + auth.secret);
   } else if (auth.type === "header" && auth.secret && auth.headerName) {
-    if (!/^[A-Za-z0-9-]{1,80}$/.test(auth.headerName)) {
+    if (!/^(?:x-[A-Za-z0-9-]{1,77}|api-key)$/i.test(auth.headerName)) {
       throw new Error("Invalid MCP authentication header.");
     }
     headers.set(auth.headerName, auth.secret);
