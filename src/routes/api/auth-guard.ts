@@ -40,7 +40,7 @@ export const Route = createFileRoute("/api/auth-guard")({
           });
 
           // A counter hiccup must not lock people out of their own account.
-          if (error || !data) return Response.json({ allowed: true });
+          if (error || !data) return Response.json({ allowed: false, message: "Security checks are temporarily unavailable. Please retry shortly." }, { status: 503 });
 
           const r = data as Record<string, unknown>;
           if (r.allowed) return Response.json({ allowed: true });
