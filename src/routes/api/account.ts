@@ -67,22 +67,28 @@ export const Route = createFileRoute("/api/account")({
         const { admin, user } = session;
         const db = admin as any;
         try {
-          await admin.from("messages").delete().eq("user_id", user.id);
-          await admin.from("threads").delete().eq("user_id", user.id);
-          await admin.from("profiles").delete().eq("id", user.id);
-          await admin.from("subscriptions").delete().eq("user_id", user.id);
-          await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
-          await db.from("miradge_credit_usage").delete().eq("subject", `user:${user.id}`);
-          await db.from("mcp_connections").delete().eq("user_id", user.id);
-          await admin.from("google_connections").delete().eq("user_id", user.id);
-          await admin.from("scheduled_agents").delete().eq("user_id", user.id);
-          await admin.from("memories").delete().eq("user_id", user.id);
-          await admin.from("artifacts").delete().eq("user_id", user.id);
-          await admin.from("project_files").delete().eq("user_id", user.id);
-          await admin.from("activity_log").delete().eq("user_id", user.id);
-          await admin.from("agent_tasks").delete().eq("user_id", user.id);
-          await db.from("agent_devices").delete().eq("user_id", user.id);
-          await db.from("projects").delete().eq("user_id", user.id);
+          const results = await Promise.all([
+            admin.from("messages").delete().eq("user_id", user.id),
+            admin.from("threads").delete().eq("user_id", user.id),
+            admin.from("profiles").delete().eq("id", user.id),
+            admin.from("subscriptions").delete().eq("user_id", user.id),
+            admin.from("usage_counters").delete().eq("subject", `user:${user.id}`),
+            db.from("miradge_credit_usage").delete().eq("subject", `user:${user.id}`),
+            db.from("mcp_connections").delete().eq("user_id", user.id),
+            admin.from("google_connections").delete().eq("user_id", user.id),
+            admin.from("scheduled_agents").delete().eq("user_id", user.id),
+            admin.from("memories").delete().eq("user_id", user.id),
+            admin.from("artifacts").delete().eq("user_id", user.id),
+            admin.from("project_files").delete().eq("user_id", user.id),
+            admin.from("activity_log").delete().eq("user_id", user.id),
+            admin.from("agent_tasks").delete().eq("user_id", user.id),
+            db.from("agent_devices").delete().eq("user_id", user.id),
+            db.from("projects").delete().eq("user_id", user.id),
+          ]);
+
+          const failedDelete = results.find((result: { error?: unknown }) => result.error);
+          if (failedDelete?.error) throw failedDelete.error;
+
           const { error } = await admin.auth.admin.deleteUser(user.id);
           if (error) throw error;
           return Response.json({ ok: true });
