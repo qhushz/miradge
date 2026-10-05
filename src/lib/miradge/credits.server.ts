@@ -55,3 +55,19 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
     return null;
   }
 }
+
+
+export async function refundCredit(request: Request, resource: CreditResource, units = 1) {
+  const id = await resolve(request);
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await (supabaseAdmin as any).rpc("miradge_refund_credit", {
+      _subject: id.subject,
+      _user_id: id.userId,
+      _resource: resource,
+      _units: Math.max(1, Math.ceil(units)),
+    });
+  } catch {
+    // Refund is best-effort; failure is logged server-side by the deployment.
+  }
+}
