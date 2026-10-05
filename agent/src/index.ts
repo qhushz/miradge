@@ -1,4 +1,5 @@
 import { chromium, type Browser, type Page } from "playwright";
+import path from "node:path";
 import { keyboard, mouse, screen, Button, Key } from "@nut-tree/nut-js";
 import { z } from "zod";
 
@@ -31,11 +32,6 @@ const ShellAction = z.object({
   action: z.literal("shell"),
   command: z.string().min(1).max(12000),
   cwd: z.string().max(1000).optional(),
-});
-
-const TGPTAction = z.object({
-  action: z.literal("tgpt"),
-  prompt: z.string().min(1).max(20000),
 });
 
 type Task = {
@@ -95,6 +91,17 @@ function desktopKey(key:string):Key {
   const single=(Key as unknown as Record<string,Key>)[key.toUpperCase()];
   if(single) return single;
   throw new Error("Unsupported desktop key: "+key);
+}
+
+const CODE_WORKSPACE = path.resolve(process.env.MIRADGE_CODE_WORKSPACE || process.cwd());
+
+function safeCodeCwd(requested?: string): string {
+  const candidate = path.resolve(CODE_WORKSPACE, requested || ".");
+  const root = CODE_WORKSPACE.endsWith(path.sep) ? CODE_WORKSPACE : CODE_WORKSPACE + path.sep;
+  if (candidate !== CODE_WORKSPACE && !candidate.startsWith(root)) {
+    throw new Error("Code task cwd must remain inside MIRADGE_CODE_WORKSPACE.");
+  }
+  return candidate;
 }
 
 const codeObservations = new Map<string, string[]>();
@@ -159,7 +166,7 @@ async function runCode(task:Task) {
 
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(command, args, {
-          cwd: process.env.MIRADGE_CODE_WORKSPACE || process.cwd(),
+          cwd: safeCodeCwd(action.cwd),
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
