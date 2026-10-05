@@ -8,7 +8,11 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
-  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+  return (
+    /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ??
+    request.headers.get("X-MIRADGE-AGENT-TOKEN")?.trim() ??
+    null
+  );
 }
 
 function hashToken(value: string): string {
