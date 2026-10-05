@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 const REALTIME_MODEL = "gpt-realtime";
@@ -10,6 +11,8 @@ export const Route = createFileRoute("/api/realtime")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+        const credit = await consumeCredit(request, "audio_minutes");
+        if (!credit.allowed) return quotaResponse({ ...credit, resource: "audio_minutes" });
 
         const keys = [
           process.env["OPENAI_API_KEY"],

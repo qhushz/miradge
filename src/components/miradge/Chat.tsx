@@ -1131,6 +1131,12 @@ export function Chat({
               ))}
             </div>
           )}
+          {usage?.credits && (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background/60 px-3 py-2 text-[10px] uppercase tracking-wider text-muted-foreground backdrop-blur">
+              <span>{(usage.plan ?? "free").toUpperCase()} · REQUESTS {usage.credits.requests.remaining}/{usage.credits.requests.limit}</span>
+              <span>IMG {usage.credits.images.remaining} · VIDEO {usage.credits.videos.remaining} · AUDIO {usage.credits.audioMinutes.remaining}m · RESEARCH {usage.credits.research.remaining} · COWORK {usage.credits.cowork.remaining}</span>
+            </div>
+          )}
           {quotaNotice && (
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">
               <span>{quotaNotice}</span>
