@@ -80,7 +80,6 @@ export const Route = createFileRoute("/api/account")({
           await admin.from("activity_log").delete().eq("user_id", user.id);
           await admin.from("agent_tasks").delete().eq("user_id", user.id);
           await db.from("agent_devices").delete().eq("user_id", user.id);
-          await db.from("mcp_connections").delete().eq("user_id", user.id);
           await db.from("projects").delete().eq("user_id", user.id);
           const { error } = await admin.auth.admin.deleteUser(user.id);
           if (error) throw error;
