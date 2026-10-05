@@ -74,7 +74,8 @@ async function creditRpc(
   const { subject, userId } = await resolveSubject(request);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("consume_credits", {
+    const db = supabaseAdmin as any;
+    const { data, error } = await db.rpc("consume_credits", {
       _subject: subject,
       _user_id: userId,
       _resource: resource,
@@ -138,7 +139,8 @@ export async function refundResource(
   const { subject, userId } = await resolveSubject(request);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await supabaseAdmin.rpc("refund_credits", {
+    const db = supabaseAdmin as any;
+    await db.rpc("refund_credits", {
       _subject: subject,
       _user_id: userId,
       _resource: resource,
@@ -160,7 +162,8 @@ export async function consumeQuota(request: Request): Promise<QuotaResult> {
 
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("consume_quota", {
+    const db = supabaseAdmin as any;
+    const { data, error } = await db.rpc("consume_quota", {
       _subject: subject,
       _per_minute: PER_MINUTE,
       _free_limit: 1000000,
@@ -212,7 +215,8 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
   const { subject, userId } = await resolveSubject(request);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("peek_credits", {
+    const db = supabaseAdmin as any;
+    const { data, error } = await db.rpc("peek_credits", {
       _subject: subject,
       _user_id: userId,
     });
