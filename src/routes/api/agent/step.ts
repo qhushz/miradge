@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
+
+type Kind = "browser" | "desktop" | "code";
 
 type Body = {
   taskId?: unknown;
@@ -38,7 +40,7 @@ async function authenticated(request: Request): Promise<{ userId: string; device
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   if (url && key) {
     const client = createClient<Database>(url, key, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
+      global: { headers: { Authorization: \`Bearer \${token}\` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     try {
@@ -59,23 +61,56 @@ async function authenticated(request: Request): Promise<{ userId: string; device
   return { userId: device.user_id, device: true };
 }
 
-function extractStep(text: string): Step | null {
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function validAction(kind: Kind, action: Record<string, unknown>): boolean {
+  const name = String(action.action ?? "");
+  if (kind === "browser") {
+    if (name === "open") return typeof action.url === "string" && /^https?:\/\//i.test(action.url) && action.url.length <= 2000;
+    if (["back", "reload", "inspect", "screenshot"].includes(name)) return true;
+    if (name === "scroll") return typeof action.amount === "number" && Number.isFinite(action.amount) && action.amount >= -3000 && action.amount <= 3000;
+    if (name === "click") return typeof action.selector === "string" && action.selector.length > 0 && action.selector.length <= 500;
+    if (name === "type") return typeof action.selector === "string" && typeof action.text === "string" && action.selector.length <= 500 && action.text.length <= 10000;
+    if (name === "press") return typeof action.key === "string" && action.key.length <= 50;
+    return false;
+  }
+
+  if (kind === "desktop") {
+    if (name === "open_app") return ["chrome", "notepad", "calculator", "explorer"].includes(String(action.app));
+    if (name === "type") return typeof action.text === "string" && action.text.length <= 10000;
+    if (name === "press") return typeof action.key === "string" && action.key.length <= 50;
+    if (name === "click") return typeof action.x === "number" && typeof action.y === "number" && action.x >= 0 && action.y >= 0 && action.x <= 10000 && action.y <= 10000;
+    if (name === "screenshot") return true;
+    return false;
+  }
+
+  if (name === "shell") {
+    return typeof action.command === "string" && action.command.trim().length > 0 && action.command.length <= 12000;
+  }
+  if (name === "tgpt") {
+    return typeof action.prompt === "string" && action.prompt.trim().length > 0 && action.prompt.length <= 20000;
+  }
+  return false;
+}
+
+function extractStep(text: string, kind: Kind): Step | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
 
   try {
     const parsed = JSON.parse(text.slice(start, end + 1)) as Partial<Step>;
-    if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) {
-      return null;
-    }
+    if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) return null;
     if (parsed.actions.length > 8) return null;
+
     const actions = parsed.actions
-      .filter((action) => action && typeof action === "object")
+      .filter(isObject)
       .map((action) => action as Record<string, unknown>);
-    if (actions.some((action) => action.action !== "shell" || typeof action.command !== "string" || action.command.trim().length === 0 || action.command.length > 12000)) {
-      return null;
-    }
+
+    if (actions.some((action) => !validAction(kind, action))) return null;
+
     return {
       done: parsed.done,
       summary: parsed.summary.slice(0, 1000),
@@ -86,32 +121,48 @@ function extractStep(text: string): Step | null {
   }
 }
 
-const CODE_AGENT_PROMPT = `You are MIRADGE CODE, an iterative software-engineering agent.
-
-You operate against a real repository workspace through a local execution agent. You MUST reason from observed command output instead of guessing repository contents.
+const UNIFIED_AGENT_PROMPT = \`You are MIRADGE's unified computer agent. You control one real user environment through a local executor.
 
 Return ONLY JSON:
-{"done":false,"summary":"what you learned / why this step is next","actions":[{"action":"shell","command":"..."}]}
+{"done":false,"summary":"what you verified and why the next step is needed","actions":[...]}
 
-When finished:
-{"done":true,"summary":"what was completed and verified","actions":[]}
+When finished and verified:
+{"done":true,"summary":"what was completed and how you verified it","actions":[]}
 
-Available action:
+Current task kind: {{KIND}}
+
+For browser tasks allowed actions:
+{"action":"open","url":"https://..."}
+{"action":"back"}
+{"action":"reload"}
+{"action":"click","selector":"..."}
+{"action":"type","selector":"...","text":"..."}
+{"action":"press","key":"..."}
+{"action":"scroll","amount":500}
+{"action":"inspect"}
+{"action":"screenshot"}
+
+For desktop tasks allowed actions:
+{"action":"open_app","app":"chrome|notepad|calculator|explorer"}
+{"action":"type","text":"..."}
+{"action":"press","key":"ENTER"}
+{"action":"click","x":100,"y":100}
+{"action":"screenshot"}
+
+For code tasks allowed actions:
 {"action":"shell","command":"..."}
+{"action":"tgpt","prompt":"..."}
 
 Rules:
-- Inspect before editing.
-- Use real shell commands to inspect files, git status, package scripts, tests, and build output.
-- For requested fixes, make real file changes in the workspace.
-- Prefer small targeted edits.
-- After edits, run the most relevant tests/typecheck/build.
-- If a command fails, diagnose from its actual output and choose the next command.
-- Never claim success without command evidence.
-- Never use destructive git commands such as reset --hard, clean, force push, or history rewriting.
-- Do not commit, push, merge, publish, deploy, delete the repository, or expose secrets unless the user explicitly asks and the action has been approved.
-- Keep commands bounded and understandable.
-- If no further action is needed, set done=true.
-- The local executor will apply an approval gate to mutating shell commands.`;
+- Use observations from the real environment. Never invent selectors, coordinates, file paths, URLs, app state, or results.
+- Take the smallest useful next action, then verify its effect.
+- Prefer inspect/screenshot/read-only shell before consequential actions.
+- Browser click/type/press and desktop click/type/press are consequential and require explicit user approval.
+- Shell mutations, deletes, installs, credentials, submissions, messages, payments and other consequential actions require approval.
+- Never claim something happened without subsequent evidence.
+- Never output markdown, commentary, or code fences — JSON only.
+- Do not use destructive git commands such as reset --hard, clean, force push, or history rewriting.
+- Do not commit, push, merge, publish, deploy, or delete repositories unless explicitly requested.\`;
 
 export const Route = createFileRoute("/api/agent/step")({
   server: {
@@ -135,7 +186,7 @@ export const Route = createFileRoute("/api/agent/step")({
         const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
         const suppliedGoal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
         const observations = Array.isArray(body.observations)
-          ? body.observations.slice(-12).map((item) => String(item).slice(0, 8000))
+          ? body.observations.slice(-16).map((item) => String(item).slice(0, 8000))
           : [];
 
         if (!taskId || !suppliedGoal) {
@@ -149,14 +200,19 @@ export const Route = createFileRoute("/api/agent/step")({
           .eq("user_id", auth.userId)
           .maybeSingle();
 
-        if (taskError || !task || task.kind !== "code") {
-          return Response.json({ error: "Coding task not found." }, { status: 404 });
+        if (taskError || !task || !["browser", "desktop", "code"].includes(task.kind)) {
+          return Response.json({ error: "Agent task not found." }, { status: 404 });
         }
 
+        const kind = task.kind as Kind;
         const taskResult = task.result && typeof task.result === "object"
-          ? task.result as { pendingActions?: unknown[] }
+          ? task.result as { pendingActions?: unknown[]; observations?: unknown[] }
           : null;
-        const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
+
+        const approvedActions = Array.isArray(taskResult?.pendingActions)
+          ? taskResult.pendingActions.filter((action) => isObject(action) && validAction(kind, action))
+          : [];
+
         if (task.status === "pending" && approvedActions.length > 0) {
           const { data: claimed } = await supabaseAdmin
             .from("agent_tasks")
@@ -178,7 +234,7 @@ export const Route = createFileRoute("/api/agent/step")({
               step: {
                 done: false,
                 summary: "Executing the exact action you approved. I will verify its result next.",
-                actions: approvedActions.filter((action) => action && typeof action === "object"),
+                actions: approvedActions as Array<Record<string, unknown>>,
                 requiresApproval: false,
               },
             });
@@ -190,19 +246,19 @@ export const Route = createFileRoute("/api/agent/step")({
           typeof task.instructions === "object" &&
           typeof (task.instructions as { goal?: unknown }).goal === "string"
             ? String((task.instructions as { goal: string }).goal).slice(0, LIMITS.messageChars)
-            : task.title;
+            : suppliedGoal;
 
         const context = observations.length
-          ? `OBSERVATIONS FROM THE REAL WORKSPACE:\n${observations.join("\n\n---\n\n")}`
-          : "No workspace observations yet. Start by inspecting the repository.";
+          ? \`OBSERVATIONS FROM THE REAL ENVIRONMENT:\n\${observations.join("\n\n---\n\n")}\`
+          : "No environment observations yet. Start with the safest useful inspection.";
 
         const messages: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
-          { role: "system", content: CODE_AGENT_PROMPT },
-          { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${taskGoal}\n\n${context}` },
+          { role: "system", content: UNIFIED_AGENT_PROMPT.replace("{{KIND}}", kind) },
+          { role: "user", content: \`TASK ID: \${taskId}\nGOAL: \${taskGoal}\n\n\${context}\` },
         ];
 
-        const { stream } = await streamMiradge(messages);
+        const { stream } = await streamMiradge(messages, kind === "code" ? "smart" : "medium");
         const reader = stream.getReader();
         const decoder = new TextDecoder();
         let output = "";
@@ -218,9 +274,9 @@ export const Route = createFileRoute("/api/agent/step")({
           reader.releaseLock();
         }
 
-        const step = extractStep(output);
+        const step = extractStep(output, kind);
         if (!step) {
-          return Response.json({ error: "MIRADGE CODE returned an invalid execution step." }, { status: 422 });
+          return Response.json({ error: "MIRADGE returned an invalid execution step." }, { status: 422 });
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
@@ -239,6 +295,7 @@ export const Route = createFileRoute("/api/agent/step")({
             .eq("user_id", auth.userId)
             .eq("status", "executing");
         }
+
         return Response.json({
           step: {
             ...step,
