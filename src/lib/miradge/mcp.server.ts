@@ -214,6 +214,7 @@ async function rpc(
   } finally {
     clearTimeout(timer);
   }
+}
 
 async function initialize(endpoint: string, auth: McpAuth) {
   let lastError: unknown = null;
