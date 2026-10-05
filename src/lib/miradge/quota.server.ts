@@ -1,9 +1,13 @@
 // Server-side request rate limiting + monthly resource credits.
 // Expensive operations fail closed when the accounting service is unavailable.
 
-import { createHash } from "node:crypto";
-
 export const PER_MINUTE = 20;
+
+async function guestIpHash(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value + ":miradge-guest");
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest)).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export type CreditResource =
   | "requests"
