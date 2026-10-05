@@ -64,6 +64,7 @@ export const Route = createFileRoute("/api/mcp")({
           endpointUrl?: unknown;
           authType?: unknown;
           token?: unknown;
+          headerName?: unknown;
           toolName?: unknown;
           arguments?: unknown;
         };
@@ -82,8 +83,13 @@ export const Route = createFileRoute("/api/mcp")({
             typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
           const endpoint =
             typeof body.endpointUrl === "string" ? body.endpointUrl.trim() : "";
-          const authType = body.authType === "bearer" ? "bearer" : "none";
+          const authType =
+            body.authType === "bearer" || body.authType === "header"
+              ? body.authType
+              : "none";
           const token = typeof body.token === "string" ? body.token.trim() : "";
+          const headerName =
+            typeof body.headerName === "string" ? body.headerName.trim() : "";
 
           if (!name || !endpoint) {
             return Response.json(
@@ -91,14 +97,18 @@ export const Route = createFileRoute("/api/mcp")({
               { status: 400 },
             );
           }
-          if (authType === "bearer" && !token) {
-            return Response.json({ error: "Bearer token required." }, { status: 400 });
+          if (authType !== "none" && !token) {
+            return Response.json({ error: "Authentication secret required." }, { status: 400 });
+          }
+          if (authType === "header" && !/^[A-Za-z0-9-]{1,80}$/.test(headerName)) {
+            return Response.json({ error: "A valid custom header name is required." }, { status: 400 });
           }
 
           try {
             const inspected = await inspectMcp(endpoint, {
               type: authType,
               secret: token || undefined,
+              headerName: headerName || undefined,
             });
             const secret = token ? await encryptMcpSecret(token) : null;
 
@@ -109,6 +119,7 @@ export const Route = createFileRoute("/api/mcp")({
                 name,
                 endpoint_url: endpoint,
                 auth_type: authType,
+                auth_header_name: headerName || null,
                 auth_secret_encrypted: secret,
                 status: "connected",
                 server_info: inspected.serverInfo,
@@ -142,7 +153,7 @@ export const Route = createFileRoute("/api/mcp")({
 
           const { data: connector } = await db
             .from("mcp_connections")
-            .select("id,endpoint_url,auth_type,auth_secret_encrypted")
+            .select("id,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted")
             .eq("id", id)
             .eq("user_id", uid)
             .maybeSingle();
@@ -155,6 +166,7 @@ export const Route = createFileRoute("/api/mcp")({
               secret: connector.auth_secret_encrypted
                 ? await decryptMcpSecret(connector.auth_secret_encrypted)
                 : undefined,
+              headerName: connector.auth_header_name ?? undefined,
             });
 
             await db
@@ -217,7 +229,7 @@ export const Route = createFileRoute("/api/mcp")({
 
           const { data: connector } = await db
             .from("mcp_connections")
-            .select("id,endpoint_url,auth_type,auth_secret_encrypted,tools")
+            .select("id,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools")
             .eq("id", id)
             .eq("user_id", uid)
             .maybeSingle();
@@ -243,6 +255,7 @@ export const Route = createFileRoute("/api/mcp")({
                 secret: connector.auth_secret_encrypted
                   ? await decryptMcpSecret(connector.auth_secret_encrypted)
                   : undefined,
+                headerName: connector.auth_header_name ?? undefined,
               },
               toolName,
               args,
