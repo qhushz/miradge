@@ -118,12 +118,16 @@ export const Route = createFileRoute("/api/tts")({
           audioUnits = Math.max(1, Math.ceil(clipped.length / 900));
           voice = optionalString(body.voice, 32);
         } catch (err) {
+          await refundCredit(request, "requests");
           return badRequest(err);
         }
         // Voice is an allow-list key only — never passed through to a provider raw.
         const picked = VOICES[voice] ?? VOICES.aria;
         const credit = await consumeCredit(request, "audio_minutes", audioUnits);
-        if (!credit.allowed) return quotaResponse({ ...credit, resource: "audio_minutes" });
+        if (!credit.allowed) {
+          await refundCredit(request, "requests");
+          return quotaResponse({ ...credit, resource: "audio_minutes" });
+        }
 
 
         for (const attempt of [
@@ -143,6 +147,7 @@ export const Route = createFileRoute("/api/tts")({
           }
         }
         await refundCredit(request, "audio_minutes", audioUnits);
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },

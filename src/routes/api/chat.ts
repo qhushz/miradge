@@ -4,6 +4,7 @@ import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } 
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -297,6 +298,9 @@ export const Route = createFileRoute("/api/chat")({
           ...convo,
         ];
         const { stream, provider } = await streamMiradge(full, effort);
+        if (provider === "unavailable") {
+          await refundCredit(request, "requests");
+        }
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",

@@ -150,9 +150,18 @@ export const Route = createFileRoute("/api/agent/step")({
           return Response.json({ error: "Coding task not found." }, { status: 404 });
         }
 
-        const taskResult = task.result && typeof task.result === "object"
-          ? task.result as { pendingActions?: unknown[] }
-          : null;
+        const taskResult =
+          task.result && typeof task.result === "object"
+            ? (task.result as { pendingActions?: unknown[]; stepCount?: number })
+            : null;
+
+        const stepCount = Number(taskResult?.stepCount ?? 0);
+        if (stepCount >= 24) {
+          return Response.json(
+            { error: "MIRADGE CODE reached the maximum verified execution steps for this task." },
+            { status: 409 },
+          );
+        }
         const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
         if (task.status === "pending" && approvedActions.length > 0) {
           const { data: claimed } = await supabaseAdmin
@@ -161,6 +170,7 @@ export const Route = createFileRoute("/api/agent/step")({
               result: {
                 ...(taskResult ?? {}),
                 pendingActions: [],
+                stepCount: stepCount + 1,
               },
               updated_at: new Date().toISOString(),
             })
@@ -229,6 +239,7 @@ export const Route = createFileRoute("/api/agent/step")({
                 summary: step.summary,
                 observations,
                 pendingActions: [],
+                stepCount: stepCount + 1,
               },
               updated_at: new Date().toISOString(),
             })

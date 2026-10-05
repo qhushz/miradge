@@ -183,15 +183,20 @@ export const Route = createFileRoute("/api/generate-image")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
-        const credit = await consumeCredit(request, "images");
-        if (!credit.allowed) return quotaResponse({ ...credit, resource: "images" });
 
         let prompt: string;
         try {
           const body = await readJson<Body>(request);
           prompt = requireString(body.prompt, LIMITS.prompt, "prompt");
         } catch (err) {
+          await refundCredit(request, "requests");
           return badRequest(err);
+        }
+
+        const credit = await consumeCredit(request, "images");
+        if (!credit.allowed) {
+          await refundCredit(request, "requests");
+          return quotaResponse({ ...credit, resource: "images" });
         }
 
 
@@ -258,6 +263,7 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
         await refundCredit(request, "images");
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },

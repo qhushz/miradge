@@ -43,6 +43,8 @@ async function logActivity(userId: string, category: string, action: string, sum
   });
 }
 
+const HOURLY_SCHEDULES_ENABLED = process.env.MIRADGE_ALLOW_HOURLY_SCHEDULES === "true";
+
 function text(value: unknown, max = LIMITS.messageChars): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
@@ -253,8 +255,16 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "schedule") {
           const name = text(body.name, 120);
           const goal = text(body.goal, LIMITS.messageChars);
-          const scheduleType = ["hourly","daily","weekly"].includes(text(body.scheduleType, 20)) ? text(body.scheduleType, 20) as "hourly" | "daily" | "weekly" : "daily";
+          const scheduleType = ["hourly","daily","weekly"].includes(text(body.scheduleType, 20))
+            ? text(body.scheduleType, 20) as "hourly" | "daily" | "weekly"
+            : "daily";
           if (!name || !goal) return Response.json({ error: "Schedule name and goal required" }, { status: 400 });
+          if (scheduleType === "hourly" && !HOURLY_SCHEDULES_ENABLED) {
+            return Response.json(
+              { error: "Hourly schedules are disabled on the current hosting plan. Use daily/weekly schedules, or enable MIRADGE_ALLOW_HOURLY_SCHEDULES on a Vercel Pro deployment." },
+              { status: 400 },
+            );
+          }
           const { data, error } = await supabaseAdmin.from("scheduled_agents").insert({
             user_id: uid, name, goal, schedule_type: scheduleType, enabled: true, next_run_at: scheduleNext(scheduleType),
           }).select("id,name,goal,schedule_type,enabled,last_run_at,next_run_at,created_at,updated_at").single();
@@ -284,6 +294,12 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "toggle_schedule" && id) {
           const { data, error } = await supabaseAdmin.from("scheduled_agents").select("enabled,schedule_type").eq("id", id).eq("user_id", uid).single();
           if (error || !data) return Response.json({ error: "Schedule not found" }, { status: 404 });
+          if (data.schedule_type === "hourly" && !HOURLY_SCHEDULES_ENABLED) {
+            return Response.json(
+              { error: "Hourly schedules are disabled on the current hosting plan." },
+              { status: 400 },
+            );
+          }
           const next = !data.enabled;
           const { data: updated, error: updateError } = await supabaseAdmin.from("scheduled_agents")
             .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: next ? scheduleNext(data.schedule_type as "hourly" | "daily" | "weekly") : new Date().toISOString() })

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 import {
   LIMITS,
   badRequest,
@@ -58,12 +59,14 @@ export const Route = createFileRoute("/api/run-code")({
           code = requireString(body.code, LIMITS.code, "code");
           input = optionalString(body.input, LIMITS.stdin);
         } catch (err) {
+          await refundCredit(request, "requests");
           return badRequest(err);
         }
 
         // Allow-list only: the language string never reaches the runner raw.
         const compiler = compilerFor(language);
         if (!compiler) {
+          await refundCredit(request, "requests");
           return Response.json(
             { error: `MIRADGE can't run "${language || "that"}" yet.` },
             { status: 400 },
@@ -73,6 +76,7 @@ export const Route = createFileRoute("/api/run-code")({
 
         const key = process.env["ONLINECOMPILER_API_KEY"];
         if (!key) {
+          await refundCredit(request, "requests");
           return Response.json({ error: "Code runner isn't configured yet." }, { status: 503 });
         }
 
@@ -84,6 +88,7 @@ export const Route = createFileRoute("/api/run-code")({
           });
           const text = await res.text();
           if (!res.ok) {
+            await refundCredit(request, "requests");
             return Response.json(
               { error: "Runner is busy right now — please retry." },
               { status: 503 },
@@ -103,6 +108,7 @@ export const Route = createFileRoute("/api/run-code")({
             exit_code: json.exit_code ?? null,
           });
         } catch {
+          await refundCredit(request, "requests");
           return Response.json(
             { error: "Runner is busy right now — please retry." },
             { status: 503 },

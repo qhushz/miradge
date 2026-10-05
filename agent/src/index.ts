@@ -1,4 +1,5 @@
 import { chromium, type Browser, type Page } from "playwright";
+import path from "node:path";
 import { keyboard, mouse, screen, Button, Key } from "@nut-tree/nut-js";
 import { z } from "zod";
 
@@ -19,6 +20,18 @@ const BrowserAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot") }),
 ]);
 
+const ResearchAction = z.object({
+  action: z.literal("research"),
+  query: z.string().min(1).max(4000),
+});
+
+const McpAction = z.object({
+  action: z.literal("mcp_call"),
+  connectorId: z.string().uuid(),
+  toolName: z.string().min(1).max(200),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+
 const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open_app"), app: z.enum(["chrome", "notepad", "calculator", "explorer"]) }),
   z.object({ action: z.literal("type"), text: z.string().max(10000) }),
@@ -31,11 +44,6 @@ const ShellAction = z.object({
   action: z.literal("shell"),
   command: z.string().min(1).max(12000),
   cwd: z.string().max(1000).optional(),
-});
-
-const TGPTAction = z.object({
-  action: z.literal("tgpt"),
-  prompt: z.string().min(1).max(20000),
 });
 
 type Task = {
@@ -95,6 +103,17 @@ function desktopKey(key:string):Key {
   const single=(Key as unknown as Record<string,Key>)[key.toUpperCase()];
   if(single) return single;
   throw new Error("Unsupported desktop key: "+key);
+}
+
+const CODE_WORKSPACE = path.resolve(process.env.MIRADGE_CODE_WORKSPACE || process.cwd());
+
+function safeCodeCwd(requested?: string): string {
+  const candidate = path.resolve(CODE_WORKSPACE, requested || ".");
+  const root = CODE_WORKSPACE.endsWith(path.sep) ? CODE_WORKSPACE : CODE_WORKSPACE + path.sep;
+  if (candidate !== CODE_WORKSPACE && !candidate.startsWith(root)) {
+    throw new Error("Code task cwd must remain inside MIRADGE_CODE_WORKSPACE.");
+  }
+  return candidate;
 }
 
 const codeObservations = new Map<string, string[]>();
@@ -159,7 +178,7 @@ async function runCode(task:Task) {
 
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(command, args, {
-          cwd: process.env.MIRADGE_CODE_WORKSPACE || process.cwd(),
+          cwd: safeCodeCwd(action.cwd),
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
@@ -188,6 +207,61 @@ async function runCode(task:Task) {
   }
 
   throw new Error(`MIRADGE CODE stopped after ${maxSteps} execution steps without reaching a verified result.`);
+}
+
+async function runResearch(query: string) {
+  const start = await api("/api/research", {
+    method: "POST",
+    body: JSON.stringify({ action: "start", query }),
+  });
+
+  if (start.status === "completed" && start.report) {
+    return {
+      status: "completed",
+      report: String(start.report).slice(0, 30000),
+      sourcesFound: Number(start.sourcesFound ?? 0),
+    };
+  }
+
+  const interactionId = typeof start.interactionId === "string" ? start.interactionId : "";
+  if (!interactionId) throw new Error("Deep Research could not be started.");
+
+  const deadline = Date.now() + 4 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    const status = await api(
+      "/api/research",
+      {
+        method: "POST",
+        body: JSON.stringify({ action: "status", interactionId }),
+      },
+    );
+    if (status.status === "completed" && status.report) {
+      return {
+        status: "completed",
+        report: String(status.report).slice(0, 30000),
+        sourcesFound: Number(status.sourcesFound ?? 0),
+      };
+    }
+    if (status.status === "failed" || status.status === "cancelled" || status.status === "incomplete") {
+      throw new Error("Deep Research did not complete.");
+    }
+  }
+
+  throw new Error("Deep Research timed out.");
+}
+
+async function runMcp(action: z.infer<typeof McpAction>) {
+  const body = await api("/api/mcp", {
+    method: "POST",
+    body: JSON.stringify({
+      action: "call_tool",
+      id: action.connectorId,
+      toolName: action.toolName,
+      arguments: action.arguments,
+    }),
+  });
+  return body;
 }
 
 async function runDesktop(actions:unknown[]) {
@@ -225,11 +299,48 @@ async function execute(task:Task) {
       await runCode(task);
       return;
     }
-    const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions:[];
-    const result=task.kind==="browser"
-      ?await runBrowser(actions)
-      :await runDesktop(actions);
-    await updateTask(task.id,"completed",{result:{actions:result}});
+    const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0, 40):[];
+    const results: unknown[] = [];
+    const browserActions: unknown[] = [];
+    const desktopActions: unknown[] = [];
+
+    for (const raw of actions) {
+      if (raw && typeof raw === "object" && (raw as any).action === "research") {
+        const action = ResearchAction.parse(raw);
+        results.push({
+          action: "research",
+          query: action.query,
+          result: await runResearch(action.query),
+        });
+        continue;
+      }
+
+      if (raw && typeof raw === "object" && (raw as any).action === "mcp_call") {
+        const action = McpAction.parse(raw);
+        results.push({
+          action: "mcp_call",
+          connectorId: action.connectorId,
+          toolName: action.toolName,
+          result: await runMcp(action),
+        });
+        continue;
+      }
+
+      if (task.kind === "browser") browserActions.push(raw);
+      else if (task.kind === "desktop") desktopActions.push(raw);
+    }
+
+    if (task.kind === "browser" && browserActions.length > 0) {
+      results.push(...await runBrowser(browserActions));
+    }
+
+    if (task.kind === "desktop" && desktopActions.length > 0) {
+      results.push(...await runDesktop(desktopActions));
+    }
+
+    await updateTask(task.id, "completed", {
+      result: { actions: results, verified: true },
+    });
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
   }

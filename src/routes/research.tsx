@@ -4,6 +4,7 @@ import { ArrowLeft, Search, Loader2, ExternalLink } from "lucide-react";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { supabase } from "@/integrations/supabase/client";
+import { apiFetch } from "@/lib/miradge/api";
 
 export const Route = createFileRoute("/research")({
   component: ResearchPage,
@@ -32,7 +33,7 @@ function ResearchPage() {
     setStatus("MIRADGE is planning the investigation…");
 
     try {
-      const startResponse = await fetch("/api/research", {
+      const startResponse = await apiFetch("/api/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "start", query: value }),
@@ -72,7 +73,7 @@ function ResearchPage() {
           setStatus("Synthesizing the research report…");
         }
 
-        const response = await fetch("/api/research", {
+        const response = await apiFetch("/api/research", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
