@@ -173,7 +173,7 @@ async function compressImage(file: File, maxDim = 1280, quality = 0.82): Promise
   });
 }
 
-type Attachment = { id: string; dataUrl: string; name: string };
+type Attachment = { id: string; dataUrl?: string; name: string; textContent?: string; kind: "image" | "text" };
 
 export function Chat({
   threadId,
@@ -625,27 +625,29 @@ export function Chat({
     setStatus(null);
     setQuotaNotice(null);
 
-    const imageMarkdown = imgs.map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
-    const userMsg = await appendUser(text, imageMarkdown);
+    const imageMarkdown = imgs.filter((a) => a.kind === "image" && a.dataUrl).map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
+    const fileContext = imgs.filter((a) => a.kind === "text" && a.textContent).map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 180000)}\n\`\`\``).join("\n\n");
+    const composedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
+    const userMsg = await appendUser(composedText, imageMarkdown);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
     try {
-      if (imgs.length === 0 && AGENT_COMMAND_INTENT.test(text)) {
+      if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
         try {
           await runAgentCommand(text);
         } catch {
           await appendAssistant("I couldn’t reach the MIRADGE Agent. Make sure the local agent is paired and running.");
         }
-      } else if (imgs.length === 0 && TTS_INTENT.test(text)) {
+      } else if (imgs.every((a) => a.kind === "image") && TTS_INTENT.test(text)) {
         setVoicePrompt(extractSpeechText(text));
         await appendAssistant("Pick a voice and I'll say it.");
-      } else if (imgs.length === 0 && VIDEO_INTENT.test(text)) {
+      } else if (imgs.every((a) => a.kind === "image") && VIDEO_INTENT.test(text)) {
         await generateVideo(text, ctrl);
-      } else if (imgs.length === 0 && IMAGE_INTENT.test(text)) {
+      } else if (imgs.every((a) => a.kind === "image") && IMAGE_INTENT.test(text)) {
         await generateImage(text, ctrl);
       } else {
-        await streamText(text, userMsg, imgs.map((a) => a.dataUrl), ctrl);
+        await streamText(composedText, userMsg, imgs.filter((a) => a.kind === "image").map((a) => a.dataUrl!).filter(Boolean), ctrl);
       }
     } finally {
       setStreaming(false);
@@ -775,11 +777,37 @@ export function Chat({
   async function onFiles(files: FileList | null) {
     if (!files) return;
     const next: Attachment[] = [];
+    const maxTextBytes = 180_000;
+    const textTypes = new Set(["text/plain","text/markdown","text/csv","application/json","application/xml","text/xml","text/html"]);
+
     for (const file of Array.from(files).slice(0, 4)) {
-      if (!file.type.startsWith("image/")) continue;
-      const dataUrl = await compressImage(file);
-      next.push({ id: crypto.randomUUID(), dataUrl, name: file.name });
+      try {
+        if (file.type.startsWith("image/")) {
+          const dataUrl = await compressImage(file);
+          next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image" });
+          continue;
+        }
+
+        const looksText =
+          textTypes.has(file.type) ||
+          /\.(txt|md|markdown|csv|json|xml|html|css|js|ts|tsx|jsx|py|java|go|rs|c|cpp|h|hpp|sql|yaml|yml|toml|sh)$/i.test(file.name);
+
+        if (!looksText) {
+          setQuotaNotice(`${file.name}: use an image, text, CSV, JSON, markup, or code file here.`);
+          continue;
+        }
+        if (file.size > maxTextBytes) {
+          setQuotaNotice(`${file.name}: text files are limited to 180 KB in chat.`);
+          continue;
+        }
+
+        const textContent = await file.text();
+        next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text" });
+      } catch {
+        setQuotaNotice(`${file.name}: MIRADGE could not read that file.`);
+      }
     }
+
     setAttachments((prev) => [...prev, ...next].slice(0, 4));
   }
 
@@ -1091,7 +1119,7 @@ export function Chat({
             <div className="mb-2 flex flex-wrap gap-2">
               {attachments.map((a) => (
                 <div key={a.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-border">
-                  <img src={a.dataUrl} alt={a.name} className="h-full w-full object-cover" />
+                  {a.kind === "image" && a.dataUrl ? <img src={a.dataUrl} alt={a.name} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center bg-secondary px-1 text-center text-[9px] font-semibold leading-3 text-foreground">{a.name.split(".").pop()?.toUpperCase()}</div>}
                   <button
                     onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
                     className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground"
@@ -1154,7 +1182,7 @@ export function Chat({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,.txt,.md,.markdown,.csv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh"
               multiple
               className="hidden"
               onChange={(e) => {
@@ -1166,7 +1194,7 @@ export function Chat({
             <button
               onClick={() => fileInputRef.current?.click()}
               className="miradge-composer-attach flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
-              aria-label="Attach image"
+              aria-label="Attach files"
               type="button"
             >
               <Paperclip className="h-4 w-4" />
