@@ -25,6 +25,7 @@ type Connector = {
   name: string;
   endpoint_url: string;
   auth_type: string;
+  auth_header_name?: string | null;
   status: string;
   server_info?: { name?: string; version?: string };
   tools?: Tool[];
@@ -99,6 +100,7 @@ function Connectors() {
       setItems((value) => [body.connector!, ...value]);
       setName("");
       setEndpoint("");
+      setHeaderName("");
       setSecret("");
       setStatus(
         (body.connector.tools?.length ?? 0) +
