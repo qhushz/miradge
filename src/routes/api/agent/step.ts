@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
@@ -50,11 +51,11 @@ async function authenticated(request: Request): Promise<{ userId: string; device
 
   const { data: device } = await supabaseAdmin
     .from("agent_devices")
-    .select("user_id,revoked_at")
+    .select("user_id,revoked_at,expires_at")
     .eq("token_hash", hash(token))
     .maybeSingle();
 
-  if (!device || device.revoked_at) return null;
+  if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
   return { userId: device.user_id, device: true };
 }
 
@@ -120,6 +121,9 @@ export const Route = createFileRoute("/api/agent/step")({
         if (!auth || !auth.device) {
           return Response.json({ error: "Only a paired MIRADGE Local Agent may request execution steps." }, { status: 401 });
         }
+
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
 
         let body: Body;
         try {
