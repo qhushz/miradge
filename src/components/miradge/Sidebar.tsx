@@ -30,6 +30,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Unplug,
+  Cable,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -390,6 +391,21 @@ export function Sidebar({
                 Disconnect Google
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => { if (requireAuth("MCP Connectors")) navigate({ to: "/connectors" }); }}
+              className="mt-2 flex w-full items-center gap-2 rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                <Cable className="h-4 w-4 text-primary" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-foreground">MCP Connectors</div>
+                <div className="truncate text-[10px] text-muted-foreground">Bring your own tools</div>
+              </div>
+              <span className="text-[9px] uppercase tracking-wider text-primary">Open</span>
+            </button>
+
             <div className="mt-2 grid grid-cols-3 gap-1.5">
               <div className="rounded-lg border border-border/70 px-2 py-2 text-center">
                 <Mail className="mx-auto h-3.5 w-3.5 text-muted-foreground" />
