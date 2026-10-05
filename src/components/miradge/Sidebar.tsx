@@ -393,7 +393,7 @@ export function Sidebar({
             )}
             <button
               type="button"
-              onClick={() => { if (requireAuth("MCP Connectors")) navigate({ to: "/connectors" }); }}
+              onClick={() => { if (requireAuth("MCP Connectors")) window.location.assign("/connectors"); }}
               className="mt-2 flex w-full items-center gap-2 rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
