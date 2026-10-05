@@ -1,143 +1,183 @@
 const DEFAULT_URL = "https://miradge-n2zt.vercel.app";
 
 async function config() {
-  return chrome.storage.local.get(["miradgeUrl", "agentToken"]);
+  return chrome.storage.local.get(["miradgeUrl", "agentToken", "lastTask"]);
 }
 
-function isSafeNavigation(url) {
+function safeUrl(url) {
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
+    const u = new URL(url);
+    return ["http:", "https:"].includes(u.protocol) ? u.toString() : null;
+  } catch { return null; }
 }
 
-async function claimTask(base, token, task) {
-  const response = await fetch(base + "/api/agent/tasks", {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      "X-MIRADGE-AGENT-TOKEN": token,
-    },
-    body: JSON.stringify({ taskId: task.id, status: "executing" }),
-  });
+async function badge(text, color = "#c5a85a") {
+  try {
+    await chrome.action.setBadgeText({ text });
+    await chrome.action.setBadgeBackgroundColor({ color });
+  } catch {}
+}
 
-  if (response.status === 409) return false;
-  if (!response.ok) throw new Error("Task claim failed");
+async function saveStatus(message, taskId = "") {
+  await chrome.storage.local.set({
+    lastTask: { message, taskId, at: new Date().toISOString() },
+  });
+}
+
+async function patchTask(base, token, taskId, status, extra = {}) {
+  await fetch(base + "/api/agent/tasks", {
+    method: "PATCH",
+    headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
+    body: JSON.stringify({taskId,status,...extra}),
+  });
+}
+
+async function claim(base, token, taskId) {
+  const res = await fetch(base + "/api/agent/tasks", {
+    method: "PATCH",
+    headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
+    body: JSON.stringify({taskId,status:"executing"}),
+  });
+  if (res.status === 409) return false;
+  if (!res.ok) throw new Error("Could not claim agent task.");
   return true;
 }
 
-async function finishTask(base, token, taskId, status, extra = {}) {
-  await fetch(base + "/api/agent/tasks", {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      "X-MIRADGE-AGENT-TOKEN": token,
-    },
-    body: JSON.stringify({ taskId, status, ...extra }),
-  });
+async function executeInPage(tabId, fn, args = []) {
+  const result = await chrome.scripting.executeScript({target:{tabId},func:fn,args});
+  return result?.[0]?.result;
+}
+
+async function currentTab() {
+  const tabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+  const tab = tabs[0];
+  if (!tab?.id || !safeUrl(tab.url || "")) throw new Error("No active web page.");
+  return tab;
+}
+
+async function runAction(action) {
+  if (action.action === "open") {
+    const url = safeUrl(String(action.url || ""));
+    if (!url) throw new Error("Unsafe navigation URL.");
+    const tab = await chrome.tabs.create({url,active:true});
+    return {action:"open",url,tabId:tab.id ?? null};
+  }
+
+  const tab = await currentTab();
+
+  if (action.action === "back") {
+    await chrome.tabs.goBack(tab.id).catch(()=>{});
+    return {action:"back",url:tab.url};
+  }
+  if (action.action === "reload") {
+    await chrome.tabs.reload(tab.id);
+    return {action:"reload",url:tab.url};
+  }
+  if (action.action === "scroll") {
+    return executeInPage(tab.id,(amount)=>{window.scrollBy({top:amount,left:0,behavior:"instant"});return {scrollY:window.scrollY};},[action.amount]);
+  }
+  if (action.action === "inspect") {
+    return executeInPage(tab.id,()=>({
+      url:location.href,title:document.title,
+      text:document.body.innerText.slice(0,24000),
+      links:[...document.querySelectorAll("a")].slice(0,100).map(a=>({text:(a.textContent||"").trim().slice(0,180),href:a.href})),
+      controls:[...document.querySelectorAll("button,input,textarea,select,[role=button]")].slice(0,140).map(e=>({tag:e.tagName,text:(e.textContent||e.getAttribute("aria-label")||e.getAttribute("placeholder")||"").trim().slice(0,180),id:e.id||"",name:e.getAttribute("name")||""}))
+    }));
+  }
+  if (action.action === "screenshot") {
+    return {data:await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"})};
+  }
+  if (action.action === "click") {
+    return executeInPage(tab.id,(selector)=>{
+      const el=document.querySelector(selector);
+      if (!(el instanceof HTMLElement)) throw new Error("Selector not found: "+selector);
+      el.scrollIntoView({block:"center",inline:"center"});
+      el.click();
+      return {tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||"").slice(0,300)};
+    },[action.selector]);
+  }
+  if (action.action === "type") {
+    return executeInPage(tab.id,(selector,value)=>{
+      const el=document.querySelector(selector);
+      if (!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)) throw new Error("Editable element not found.");
+      el.scrollIntoView({block:"center",inline:"center"});
+      el.focus();
+      if (el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement) {
+        const proto=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
+        const setter=Object.getOwnPropertyDescriptor(proto,"value")?.set;
+        setter?.call(el,value);
+        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
+        el.dispatchEvent(new Event("change",{bubbles:true}));
+      } else {
+        document.execCommand("insertText",false,value);
+        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
+      }
+      return {tag:el.tagName,length:value.length};
+    },[action.selector,action.text]);
+  }
+  if (action.action === "press") {
+    return executeInPage(tab.id,(key)=>{
+      const target=document.activeElement instanceof HTMLElement?document.activeElement:document.body;
+      target.dispatchEvent(new KeyboardEvent("keydown",{key,code:key,bubbles:true,cancelable:true}));
+      target.dispatchEvent(new KeyboardEvent("keyup",{key,code:key,bubbles:true}));
+      if(key==="Enter"){
+        if(target instanceof HTMLButtonElement) target.click();
+        if(target instanceof HTMLInputElement) target.form?.requestSubmit();
+      }
+      return {target:target.tagName,key};
+    },[action.key]);
+  }
+  throw new Error("Unsupported browser action.");
 }
 
 async function executeTask(base, token, task) {
-  if (!(await claimTask(base, token, task))) return;
+  if (!(await claim(base,token,task.id))) return;
+  await badge("RUN");
+  await saveStatus("Running: "+task.title,task.id);
 
-  try {
-    const actions = Array.isArray(task.instructions?.actions)
-      ? task.instructions.actions
-      : [];
-
-    const results = [];
-
-    for (const action of actions) {
-      if (action?.action !== "open" || typeof action.url !== "string" || !isSafeNavigation(action.url)) {
-        throw new Error("This Chrome executor only permits safe web navigation.");
-      }
-
-      const tab = await chrome.tabs.create({
-        url: action.url,
-        active: true,
-      });
-
-      results.push({
-        action: "open",
-        url: action.url,
-        tabId: tab.id ?? null,
-      });
+  const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0,40):[];
+  const results=[];
+  try{
+    for(const action of actions){
+      const result=await runAction(action);
+      results.push(result);
+      await patchTask(base,token,task.id,"executing",{result:{executor:"chrome-extension",actions:results,verified:false,updatedAt:new Date().toISOString()}});
+      await saveStatus("Executed "+action.action,task.id);
     }
-
-    await finishTask(base, token, task.id, "completed", {
-      result: { executor: "chrome-extension", actions: results },
-    });
-  } catch (error) {
-    await finishTask(base, token, task.id, "failed", {
-      error: error instanceof Error ? error.message : "Chrome execution failed",
-    });
+    await patchTask(base,token,task.id,"completed",{result:{executor:"chrome-extension",actions:results,verified:true}});
+    await badge("OK","#4ade80");
+    await saveStatus("Completed: "+task.title,task.id);
+  }catch(error){
+    await patchTask(base,token,task.id,"failed",{error:error instanceof Error?error.message:"Execution failed",result:{executor:"chrome-extension",actions:results,verified:false}});
+    await badge("ERR","#ef4444");
+    await saveStatus("Failed: "+task.title,task.id);
   }
 }
 
-async function poll() {
-  const { miradgeUrl, agentToken } = await config();
-  if (!agentToken) return;
-
-  const base = (miradgeUrl || DEFAULT_URL).replace(/\/$/, "");
-
-  try {
-    const response = await fetch(base + "/api/agent/tasks?status=pending", {
-      headers: { "X-MIRADGE-AGENT-TOKEN": agentToken },
-      cache: "no-store",
-    });
-
-    if (!response.ok) return;
-
-    const data = await response.json();
-    const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-
-    for (const task of tasks.slice(0, 3)) {
-      if (task.kind === "browser") {
-        await executeTask(base, agentToken, task);
-      }
-    }
-  } catch (error) {
-    console.debug("[MIRADGE Agent]", error);
-  }
+async function poll(){
+  const value=await config();
+  if(!value.agentToken){await badge("");return;}
+  const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
+  try{
+    const res=await fetch(base+"/api/agent/tasks?status=pending",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
+    if(!res.ok){await badge("!","#ef4444");return;}
+    const data=await res.json();
+    const tasks=Array.isArray(data.tasks)?data.tasks:[];
+    if(!tasks.length){await badge("•","#737373");return;}
+    await badge(String(Math.min(9,tasks.length)));
+    for(const task of tasks.slice(0,3)) if(task.kind==="browser"&&task.status==="pending") await executeTask(base,value.agentToken,task);
+  }catch(error){await badge("!","#ef4444");console.debug("[MIRADGE Agent]",error);}
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "pollNow") {
-    poll()
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: String(error) }));
-    return true;
-  }
-
-  if (message?.type === "openUrl") {
-    const url = String(message.url || "");
-    if (!isSafeNavigation(url)) {
-      sendResponse({ ok: false, error: "Only http/https URLs are allowed." });
-      return;
-    }
-
-    chrome.tabs.create({ url, active: true })
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: String(error) }));
-
+chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
+  if(message?.type==="pollNow"){poll().then(()=>sendResponse({ok:true})).catch(e=>sendResponse({ok:false,error:String(e)}));return true;}
+  if(message?.type==="openUrl"){
+    const url=safeUrl(String(message.url||""));
+    if(!url){sendResponse({ok:false,error:"Only http/https URLs are allowed."});return;}
+    chrome.tabs.create({url,active:true}).then(()=>sendResponse({ok:true})).catch(e=>sendResponse({ok:false,error:String(e)}));
     return true;
   }
 });
-
-chrome.commands.onCommand.addListener((command) => {
-  if (command === "open-youtube") {
-    chrome.tabs.create({ url: "https://www.youtube.com/", active: true });
-  }
-});
-
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create("miradge-poll", { periodInMinutes: 0.5 });
-});
-
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "miradge-poll") poll();
-});
-
-poll();
+chrome.alarms.onAlarm.addListener((alarm)=>{if(alarm.name==="miradge-poll")void poll();});
+chrome.runtime.onInstalled.addListener(()=>{chrome.alarms.create("miradge-poll",{periodInMinutes:0.5});});
+void poll();
