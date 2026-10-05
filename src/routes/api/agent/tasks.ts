@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
@@ -33,7 +33,7 @@ function authenticatedSupabase(request: Request) {
 
 async function authContext(request: Request): Promise<{
   userId: string;
-  client: ReturnType<typeof createClient<Database>>;
+  client: SupabaseClient<Database>;
   device: boolean;
 } | null> {
   const token = bearer(request);
