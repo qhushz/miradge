@@ -54,7 +54,10 @@ export const Route = createFileRoute("/api/research")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
         const credit = await consumeCredit(request, "research");
-        if (!credit.allowed) return quotaResponse({ ...credit, resource: "research" });
+        if (!credit.allowed) {
+          await refundCredit(request, "requests");
+          return quotaResponse({ ...credit, resource: "research" });
+        }
 
         try {
           const job = await startDeepResearchAgent(query);
@@ -78,6 +81,7 @@ export const Route = createFileRoute("/api/research")({
           });
         } catch (error) {
           await refundCredit(request, "research");
+          await refundCredit(request, "requests");
           console.error("[MIRADGE research]", error);
           return Response.json(
             { error: "Live research is temporarily unavailable. Please try again in a moment." },
