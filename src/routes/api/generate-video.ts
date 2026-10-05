@@ -219,6 +219,7 @@ export const Route = createFileRoute("/api/generate-video")({
         }
 
         await refundCredit(request, "videos");
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "all video providers failed" }),
           { status: 502, headers: { "Content-Type": "application/json" } },
