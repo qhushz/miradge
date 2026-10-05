@@ -167,15 +167,20 @@ export const Route = createFileRoute("/api/generate-video")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
-        const credit = await consumeCredit(request, "videos");
-        if (!credit.allowed) return quotaResponse({ ...credit, resource: "videos" });
 
         let prompt: string;
         try {
           const body = await readJson<{ prompt?: unknown }>(request);
           prompt = requireString(body.prompt, LIMITS.prompt, "prompt");
         } catch (err) {
+          await refundCredit(request, "requests");
           return badRequest(err);
+        }
+
+        const credit = await consumeCredit(request, "videos");
+        if (!credit.allowed) {
+          await refundCredit(request, "requests");
+          return quotaResponse({ ...credit, resource: "videos" });
         }
 
 
