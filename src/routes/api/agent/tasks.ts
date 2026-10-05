@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
+import { quotaResponse } from "@/lib/miradge/quota.server";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
 type TaskKind = "browser" | "desktop" | "code";
@@ -137,6 +139,33 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "taskId and status required" }, { status: 400 });
         }
 
+        const currentResultQuery = auth.client
+          .from("agent_tasks")
+          .select("status,result")
+          .eq("id", body.taskId)
+          .eq("user_id", auth.userId)
+          .maybeSingle();
+        const { data: currentTask } = await currentResultQuery;
+
+        const currentResult =
+          currentTask?.result && typeof currentTask.result === "object"
+            ? (currentTask.result as Record<string, unknown>)
+            : {};
+        const billing =
+          currentResult.billing && typeof currentResult.billing === "object"
+            ? (currentResult.billing as Record<string, unknown>)
+            : {};
+        const coworkCharged = billing.coworkCharged === true;
+
+        if (body.status === "executing" && !coworkCharged) {
+          const cowork = await consumeCredit(request, "cowork");
+          if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
+        }
+
+        if (["failed", "cancelled"].includes(body.status) && coworkCharged) {
+          await refundCredit(request, "cowork");
+        }
+
         const update: Record<string, unknown> = {
           status: body.status,
           updated_at: new Date().toISOString(),
@@ -146,7 +175,18 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (["completed", "failed", "cancelled"].includes(body.status)) {
           update.completed_at = new Date().toISOString();
         }
-        if (body.result !== undefined) update.result = body.result;
+        const nextBilling =
+          body.status === "executing" && !coworkCharged
+            ? { ...billing, coworkCharged: true }
+            : billing;
+
+        if (body.result !== undefined && body.result && typeof body.result === "object") {
+          update.result = { ...(body.result as Record<string, unknown>), billing: nextBilling };
+        } else if (body.status === "executing" && !coworkCharged) {
+          update.result = { ...currentResult, billing: nextBilling };
+        } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
+          update.result = { ...currentResult, ...(body.result && typeof body.result === "object" ? (body.result as Record<string, unknown>) : {}), billing };
+        }
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
 
         let query = auth.client
