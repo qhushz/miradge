@@ -263,6 +263,7 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
         await refundCredit(request, "images");
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },
