@@ -77,6 +77,7 @@ export const Route = createFileRoute("/api/research")({
             limit: quota.unlimited ? null : quota.limit,
           });
         } catch (error) {
+          await refundResource(request, "research", 1, { endpoint: "research", reason: "research-failure" });
           console.error("[MIRADGE research]", error);
           return Response.json(
             { error: "Live research is temporarily unavailable. Please try again in a moment." },
