@@ -196,7 +196,8 @@ export const Route = createFileRoute("/api/mcp")({
           const toolName = typeof body.toolName === "string" ? body.toolName.trim() : "";
           if (!id || !toolName) return Response.json({ error: "Connector id and toolName required." }, { status: 400 });
 
-          const { data: connector } = await supabaseAdmin
+          const db = supabaseAdmin as any;
+          const { data: connector } = await db
             .from("mcp_connections")
             .select("id,endpoint_url,auth_type,auth_secret_encrypted,tools")
             .eq("id", id)
