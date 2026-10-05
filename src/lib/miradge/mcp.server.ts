@@ -136,12 +136,23 @@ export function validateMcpUrl(raw: string): string {
   return url.toString();
 }
 
-function requestHeaders(auth: McpAuth, sessionId?: string, version?: string) {
+function requestHeaders(
+  auth: McpAuth,
+  sessionId?: string,
+  version?: string,
+  method?: string,
+  name?: string,
+) {
+  const modern = version === "2026-07-28";
   const headers = new Headers({
     Accept: "application/json, text/event-stream",
     "Content-Type": "application/json",
-    "Mcp-Protocol-Version": version ?? PROTOCOL_VERSIONS[0],
+    ...(version ? { "MCP-Protocol-Version": version } : {}),
   });
+
+  if (modern && method) headers.set("Mcp-Method", method);
+  if (modern && name) headers.set("Mcp-Name", name);
+
   if (auth.type === "bearer" && auth.secret) {
     headers.set("Authorization", "Bearer " + auth.secret);
   } else if (auth.type === "header" && auth.secret && auth.headerName) {
@@ -150,8 +161,30 @@ function requestHeaders(auth: McpAuth, sessionId?: string, version?: string) {
     }
     headers.set(auth.headerName, auth.secret);
   }
-  if (sessionId) headers.set("Mcp-Session-Id", sessionId);
+
+  if (!modern && sessionId) headers.set("Mcp-Session-Id", sessionId);
   return headers;
+}
+
+function modernRequestBody(body: Record<string, unknown>): Record<string, unknown> {
+  const params =
+    body.params && typeof body.params === "object" && !Array.isArray(body.params)
+      ? (body.params as Record<string, unknown>)
+      : {};
+
+  return {
+    ...body,
+    params: {
+      ...params,
+      _meta: {
+        ...(params._meta && typeof params._meta === "object" && !Array.isArray(params._meta)
+          ? (params._meta as Record<string, unknown>)
+          : {}),
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+      },
+    },
+  };
 }
 
 async function parseRpcResponse(response: Response): Promise<any> {
@@ -179,13 +212,27 @@ async function rpc(
   sessionId?: string,
   version?: string,
 ): Promise<RpcResponse> {
+  const modern = version === "2026-07-28";
+  const method = typeof requestBody.method === "string" ? requestBody.method : undefined;
+  const params =
+    requestBody.params &&
+    typeof requestBody.params === "object" &&
+    !Array.isArray(requestBody.params)
+      ? (requestBody.params as Record<string, unknown>)
+      : {};
+  const name =
+    method && typeof params.name === "string"
+      ? params.name
+      : undefined;
+
+  const body = modern ? modernRequestBody(requestBody) : requestBody;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: requestHeaders(auth, sessionId, version),
-      body: JSON.stringify(requestBody),
+      headers: requestHeaders(auth, sessionId, version, method, name),
+      body: JSON.stringify(body),
       redirect: "manual",
       cache: "no-store",
       signal: controller.signal,
@@ -216,10 +263,80 @@ async function rpc(
   }
 }
 
-async function initialize(endpoint: string, auth: McpAuth) {
-  let lastError: unknown = null;
+async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
+  version: "2026-07-28";
+  serverInfo: Record<string, unknown>;
+}> {
+  const body = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "server/discover",
+    params: {
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+      },
+    },
+  };
 
-  for (const version of PROTOCOL_VERSIONS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: requestHeaders(auth, undefined, "2026-07-28", "server/discover"),
+      body: JSON.stringify(body),
+      redirect: "manual",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("MCP redirects are not accepted.");
+    }
+    if (!response.ok) throw new Error("Not a modern MCP endpoint.");
+
+    const payload = await parseRpcResponse(response);
+    if (payload?.error) throw new Error("Not a modern MCP endpoint.");
+
+    const supportedVersions = Array.isArray(payload?.result?.supportedVersions)
+      ? payload.result.supportedVersions.filter((value: unknown): value is string => typeof value === "string")
+      : [];
+
+    if (!supportedVersions.includes("2026-07-28")) {
+      throw new Error("Modern MCP protocol is not supported.");
+    }
+
+    const meta =
+      payload?.result?._meta &&
+      typeof payload.result._meta === "object" &&
+      !Array.isArray(payload.result._meta)
+        ? payload.result._meta
+        : {};
+
+    return {
+      version: "2026-07-28",
+      serverInfo:
+        meta["io.modelcontextprotocol/serverInfo"] &&
+        typeof meta["io.modelcontextprotocol/serverInfo"] === "object"
+          ? meta["io.modelcontextprotocol/serverInfo"]
+          : {},
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function initialize(endpoint: string, auth: McpAuth) {
+  try {
+    return await discoverModern(endpoint, auth);
+  } catch {
+    // Legacy handshake fallback for 2025-era MCP servers.
+  }
+
+  let lastError: unknown = null;
+  for (const version of ["2025-11-25", "2025-06-18", "2025-03-26"] as const) {
     try {
       const initialized = await rpc(
         endpoint,
