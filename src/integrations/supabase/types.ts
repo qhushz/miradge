@@ -363,7 +363,6 @@ export type Database = {
         }
         Relationships: []
       }
-    }
       agent_tasks: {
         Row: {
           id: string
