@@ -147,6 +147,7 @@ export const Route = createFileRoute("/api/tts")({
           }
         }
         await refundCredit(request, "audio_minutes", audioUnits);
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },
