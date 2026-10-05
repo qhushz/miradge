@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { isIP } from "node:net";
 
 type McpAuth = { type: "none" | "bearer"; secret?: string | null };
 
@@ -51,7 +50,8 @@ export function validateMcpUrl(value: string): string {
 
   const host = url.hostname.toLowerCase();
   const ipHost = host.replace(/^\[|\]$/g, "");
-  const ipVersion = isIP(ipHost);
+  const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ipHost);
+  const ipv6 = ipHost.includes(":");
   const blocked = new Set([
     "localhost",
     "localhost.localdomain",
@@ -61,7 +61,7 @@ export function validateMcpUrl(value: string): string {
   ]);
   if (blocked.has(host)) throw new Error("This MCP endpoint is not allowed.");
 
-  if (ipVersion === 4) {
+  if (ipv4) {
     const o = ipHost.split(".").map(Number);
     if (
       o[0] === 0 || o[0] === 10 || o[0] === 127 ||
@@ -73,7 +73,7 @@ export function validateMcpUrl(value: string): string {
     }
   }
 
-  if (ipVersion === 6 && (
+  if (ipv6 && (
     ipHost === "::1" ||
     /^f[cd]/i.test(ipHost) ||
     /^fe80:/i.test(ipHost)
