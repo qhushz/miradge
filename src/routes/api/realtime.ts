@@ -36,6 +36,7 @@ export const Route = createFileRoute("/api/realtime")({
         const contentType = request.headers.get("content-type") ?? "";
         if (!contentType.includes("application/json")) {
           await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
+          await refundCredit(request, "requests");
           return Response.json({ error: "Expected JSON body." }, { status: 400 });
         }
 
