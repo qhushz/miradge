@@ -213,6 +213,7 @@ export const Route = createFileRoute("/api/generate-video")({
           }
         }
 
+        await refundResource(request, "videos", 1, { endpoint: "generate-video", reason: "provider-failure" });
         return new Response(
           JSON.stringify({ error: "all video providers failed" }),
           { status: 502, headers: { "Content-Type": "application/json" } },
