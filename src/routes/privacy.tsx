@@ -76,7 +76,7 @@ function Privacy() {
         </p>
       </Section>
       <Section title="7. Children">
-        <p>MIRADGE is not intended for anyone under 13.</p>
+        <p>MIRADGE is currently available only to users 18 and older.</p>
       </Section>
       <Section title="8. Your rights">
         <p>
