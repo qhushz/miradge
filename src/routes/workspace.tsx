@@ -178,7 +178,9 @@ function WorkspacePage() {
 
   async function remove(kind: string, id: string) {
     const t = await token();
-    await fetch("/api/workspace?action=" + encodeURIComponent(kind) + "&id=" + encodeURIComponent(id), { method: "DELETE", headers: { Authorization: "Bearer " + t } });
+    const res = await fetch("/api/workspace?action=" + encodeURIComponent(kind) + "&id=" + encodeURIComponent(id), { method: "DELETE", headers: { Authorization: "Bearer " + t } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Could not delete workspace item.");
     if (kind === "memory") setMemories((p) => p.filter((x) => x.id !== id));
     if (kind === "artifact") setArtifacts((p) => p.filter((x) => x.id !== id));
     if (kind === "file") setFiles((p) => p.filter((x) => x.id !== id));
