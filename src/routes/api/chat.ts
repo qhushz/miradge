@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeQuota, consumeResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
@@ -123,6 +123,11 @@ export const Route = createFileRoute("/api/chat")({
 
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+
+        if (mode === "cowork") {
+          const coworkCredit = await consumeResource(request, "cowork", 1, { endpoint: "chat", mode: "cowork" });
+          if (!coworkCredit.allowed) return quotaResponse(coworkCredit);
+        }
 
         let projectContext: string | null = null;
         let memoryContext: string | null = null;
