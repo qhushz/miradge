@@ -63,12 +63,18 @@ export const Route = createFileRoute("/api/account")({
         if (!confirmed) return Response.json({ error: "Confirmation required." }, { status: 400 });
 
         const { admin, user } = session;
+        const db = admin as any;
         try {
           await admin.from("messages").delete().eq("user_id", user.id);
           await admin.from("threads").delete().eq("user_id", user.id);
           await admin.from("profiles").delete().eq("id", user.id);
           await admin.from("subscriptions").delete().eq("user_id", user.id);
           await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
+          await db.from("credit_usage").delete().eq("subject", `user:${user.id}`);
+          await db.from("credit_events").delete().eq("subject", `user:${user.id}`);
+          await db.from("agent_devices").delete().eq("user_id", user.id);
+          await db.from("mcp_connections").delete().eq("user_id", user.id);
+          await db.from("projects").delete().eq("user_id", user.id);
           const { error } = await admin.auth.admin.deleteUser(user.id);
           if (error) throw error;
           return Response.json({ ok: true });
