@@ -163,7 +163,20 @@ export const Route = createFileRoute("/api/agent/step")({
           );
         }
         const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
-        if (task.status === "pending" && approvedActions.length > 0) {
+        const canExecuteApproved = task.status === "pending" && approvedActions.length > 0;
+        if (task.status !== "executing" && !canExecuteApproved) {
+          return Response.json(
+            {
+              error:
+                task.status === "awaiting_user_approval"
+                  ? "This coding task is waiting for user approval."
+                  : "This coding task is not currently executable.",
+            },
+            { status: 409 },
+          );
+        }
+
+        if (canExecuteApproved) {
           const { data: claimed } = await supabaseAdmin
             .from("agent_tasks")
             .update({
