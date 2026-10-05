@@ -1,4 +1,8 @@
-type McpAuth = { type: "none" | "bearer"; secret?: string | null };
+type McpAuth = {
+  type: "none" | "bearer" | "header";
+  secret?: string | null;
+  headerName?: string | null;
+};
 
 export type McpTool = {
   name: string;
@@ -140,6 +144,11 @@ function requestHeaders(auth: McpAuth, sessionId?: string, version?: string) {
   });
   if (auth.type === "bearer" && auth.secret) {
     headers.set("Authorization", "Bearer " + auth.secret);
+  } else if (auth.type === "header" && auth.secret && auth.headerName) {
+    if (!/^[A-Za-z0-9-]{1,80}$/.test(auth.headerName)) {
+      throw new Error("Invalid MCP authentication header.");
+    }
+    headers.set(auth.headerName, auth.secret);
   }
   if (sessionId) headers.set("Mcp-Session-Id", sessionId);
   return headers;
