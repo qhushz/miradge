@@ -11,10 +11,15 @@ export const Route = createFileRoute("/api/realtime")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const key = process.env["OPENAI_API_KEY"];
-        if (!key) {
+        const keys = [
+          process.env["OPENAI_API_KEY"],
+          process.env["OPENAI_API_KEY_2"],
+          process.env["OPENAI_API_KEY_3"],
+        ].filter((value): value is string => Boolean(value));
+
+        if (keys.length === 0) {
           return Response.json(
-            { error: "Realtime voice is not configured. Add OPENAI_API_KEY on the server." },
+            { error: "Realtime voice is not configured." },
             { status: 503 },
           );
         }
@@ -80,19 +85,36 @@ export const Route = createFileRoute("/api/realtime")({
         form.append("sdp", body.sdp);
         form.append("session", new Blob([JSON.stringify(session)], { type: "application/json" }), "session.json");
 
-        const response = await fetch("https://api.openai.com/v1/realtime/calls", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}` },
-          body: form,
-        });
+        let lastStatus = 503;
+        let lastAnswer = "";
 
-        const answer = await response.text();
-        return new Response(answer, {
-          status: response.status,
-          headers: {
-            "Content-Type": response.headers.get("content-type") ?? "application/sdp",
-          },
-        });
+        for (const key of keys) {
+          try {
+            const response = await fetch("https://api.openai.com/v1/realtime/calls", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${key}` },
+              body: form,
+            });
+            lastStatus = response.status;
+            lastAnswer = await response.text();
+            if (response.ok) {
+              return new Response(lastAnswer, {
+                status: response.status,
+                headers: {
+                  "Content-Type": response.headers.get("content-type") ?? "application/sdp",
+                  "Cache-Control": "no-store",
+                },
+              });
+            }
+          } catch {
+            // Rotate to the next configured OpenAI key.
+          }
+        }
+
+        return new Response(
+          JSON.stringify({ error: "Live voice is temporarily unavailable." }),
+          { status: lastStatus >= 500 ? 503 : lastStatus, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
+        );
       },
     },
   },
