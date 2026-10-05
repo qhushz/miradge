@@ -7,7 +7,7 @@ import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
-import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 
 type Kind = "browser" | "desktop" | "code";
 
@@ -204,12 +204,6 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const isCodeTask = planned.kind === "code";
-
-        const coworkCredit = await consumeCredit(request, "cowork");
-        if (!coworkCredit.allowed) {
-          await refundCredit(request, "requests");
-          return quotaResponse({ ...coworkCredit, resource: "cowork" });
-        }
         const status = isCodeTask
           ? "pending"
           : requiresAgentApproval(planned.instructions)
@@ -232,7 +226,6 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         if (error || !data) {
           await refundCredit(request, "requests");
-          await refundCredit(request, "cowork");
           return Response.json({ error: "Could not create agent task." }, { status: 500 });
         }
 
