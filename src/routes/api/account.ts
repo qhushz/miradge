@@ -70,8 +70,15 @@ export const Route = createFileRoute("/api/account")({
           await admin.from("profiles").delete().eq("id", user.id);
           await admin.from("subscriptions").delete().eq("user_id", user.id);
           await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
-          await db.from("credit_usage").delete().eq("subject", `user:${user.id}`);
-          await db.from("credit_events").delete().eq("subject", `user:${user.id}`);
+          await db.from("miradge_credit_usage").delete().eq("subject", `user:${user.id}`);
+          await db.from("mcp_connections").delete().eq("user_id", user.id);
+          await admin.from("google_connections").delete().eq("user_id", user.id);
+          await admin.from("scheduled_agents").delete().eq("user_id", user.id);
+          await admin.from("memories").delete().eq("user_id", user.id);
+          await admin.from("artifacts").delete().eq("user_id", user.id);
+          await admin.from("project_files").delete().eq("user_id", user.id);
+          await admin.from("activity_log").delete().eq("user_id", user.id);
+          await admin.from("agent_tasks").delete().eq("user_id", user.id);
           await db.from("agent_devices").delete().eq("user_id", user.id);
           await db.from("mcp_connections").delete().eq("user_id", user.id);
           await db.from("projects").delete().eq("user_id", user.id);
