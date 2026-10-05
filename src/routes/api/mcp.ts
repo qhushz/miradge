@@ -41,7 +41,8 @@ export const Route = createFileRoute("/api/mcp")({
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-        const { data, error } = await supabaseAdmin
+        const db = supabaseAdmin as any;
+        const { data, error } = await db
           .from("mcp_connections")
           .select("id,name,endpoint_url,auth_type,status,server_info,tools,last_error,last_checked_at,created_at,updated_at")
           .eq("user_id", uid)
@@ -111,7 +112,8 @@ export const Route = createFileRoute("/api/mcp")({
               secret: token || undefined,
             });
 
-            const { data, error } = await supabaseAdmin
+            const db = supabaseAdmin as any;
+            const { data, error } = await db
               .from("mcp_connections")
               .insert({
                 user_id: uid,
@@ -141,7 +143,8 @@ export const Route = createFileRoute("/api/mcp")({
           const id = typeof body.id === "string" ? body.id : "";
           if (!id) return Response.json({ error: "Connector id required." }, { status: 400 });
 
-          const { data: connector } = await supabaseAdmin
+          const db = supabaseAdmin as any;
+          const { data: connector } = await db
             .from("mcp_connections")
             .select("id,endpoint_url,auth_type,auth_secret_encrypted")
             .eq("id", id)
@@ -172,7 +175,8 @@ export const Route = createFileRoute("/api/mcp")({
             if (error) return Response.json({ error: "Could not update connector." }, { status: 500 });
             return Response.json({ ok: true, tools: inspected.tools, serverInfo: inspected.serverInfo });
           } catch {
-            await supabaseAdmin
+            const db = supabaseAdmin as any;
+            await db
               .from("mcp_connections")
               .update({
                 status: "error",
@@ -239,7 +243,8 @@ export const Route = createFileRoute("/api/mcp")({
         const id = url.searchParams.get("id") ?? "";
         if (!id) return Response.json({ error: "Connector id required." }, { status: 400 });
 
-        const { error } = await supabaseAdmin
+        const db = supabaseAdmin as any;
+        const { error } = await db
           .from("mcp_connections")
           .delete()
           .eq("id", id)
