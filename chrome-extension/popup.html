@@ -15,7 +15,8 @@
 </head>
 <body>
   <h1>MIRADGE Agent</h1>
-  <p>Connect this Chrome to MIRADGE. Ordinary navigation does not require approval.</p>
+  <p>Connect this Chrome to MIRADGE. The extension shows live execution status and runs approved browser tasks.</p>
+  <div id="connection" style="margin:10px 0;padding:9px;border:1px solid #2b2b2b;border-radius:8px;background:#111">Status: not connected</div>
 
   <label>MIRADGE URL</label>
   <input id="url" value="https://miradge-n2zt.vercel.app">
@@ -25,6 +26,8 @@
 
   <button id="save">Connect</button>
   <button id="youtube" class="secondary">Open YouTube now</button>
+  <button id="poll" class="secondary">Run MIRADGE task check</button>
+  <div id="last" style="margin-top:10px;color:#777;font-size:11px;line-height:1.45"></div>
 
   <div id="status"></div>
   <script src="popup.js"></script>
