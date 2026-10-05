@@ -1,28 +1,50 @@
-// Server-side rate limiting + free-tier quota for MIRADGE.
-// 20 requests / minute, 20 free messages then a 2-hour lock.
-// Paid subscribers ($2/mo) bypass the free-tier lock entirely.
+// Server-side request rate limiting + metered credits for MIRADGE.
 
 export const PER_MINUTE = 20;
-export const FREE_LIMIT = 20;
-export const LOCK_SECONDS = 2 * 60 * 60;
+
+export type CreditResource =
+  | "requests"
+  | "images"
+  | "videos"
+  | "audio_minutes"
+  | "research"
+  | "cowork";
+
+export type CreditBucket = {
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
+export type CreditSnapshot = {
+  plan: "free" | "pro" | "max";
+  periodStart: string;
+  requests: CreditBucket;
+  images: CreditBucket;
+  videos: CreditBucket;
+  audio_minutes: CreditBucket;
+  research: CreditBucket;
+  cowork: CreditBucket;
+};
 
 export type QuotaResult = {
   allowed: boolean;
-  reason?: "locked" | "rate" | null;
+  reason?: "locked" | "rate" | "credit_exhausted" | "service_unavailable" | null;
   used: number;
   limit: number;
   lockedUntil?: string | null;
   retryAfter?: number;
   unlimited?: boolean;
+  resource?: CreditResource;
+  remaining?: number;
 };
 
 function bearer(request: Request): string | null {
   const h = request.headers.get("authorization") ?? "";
-  const m = /^Bearer\s+(.+)$/i.exec(h.trim());
+  const m = /^Bearer\\s+(.+)$/i.exec(h.trim());
   return m ? m[1] : null;
 }
 
-/** Resolve who is making this request: signed-in user id, else device id. */
 export async function resolveSubject(
   request: Request,
 ): Promise<{ subject: string; userId: string | null }> {
@@ -31,104 +53,223 @@ export async function resolveSubject(
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.auth.getUser(token);
-      if (data.user) return { subject: `user:${data.user.id}`, userId: data.user.id };
+      if (data.user) return { subject: \`user:\${data.user.id}\`, userId: data.user.id };
     } catch {
-      /* fall through to device */
+      // Fall through to device identity.
     }
   }
+
   const device = (request.headers.get("x-miradge-device") ?? "").slice(0, 64);
-  return { subject: `device:${device || "unknown"}`, userId: null };
+  return { subject: \`device:\${device || "unknown"}\`, userId: null };
 }
 
-async function isSubscribed(userId: string | null): Promise<boolean> {
-  if (!userId) return false;
+async function creditRpc(
+  request: Request,
+  resource: CreditResource,
+  units: number,
+  metadata: Record<string, unknown> = {},
+): Promise<QuotaResult> {
+  const { subject, userId } = await resolveSubject(request);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin
-      .from("subscriptions")
-      .select("status, current_period_end")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (!data) return false;
-    if (data.status !== "active" && data.status !== "trialing") return false;
-    if (data.current_period_end && new Date(data.current_period_end) < new Date()) return false;
-    return true;
-  } catch {
-    return false;
+    const { data, error } = await supabaseAdmin.rpc("consume_credits", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: resource,
+      _units: units,
+      _metadata: metadata,
+    });
+
+    if (error || !data) {
+      console.error("[MIRADGE credits] consume failed", {
+        resource,
+        userId,
+        error: error?.message,
+      });
+      return {
+        allowed: false,
+        reason: "service_unavailable",
+        used: 0,
+        limit: 0,
+        resource,
+        remaining: 0,
+      };
+    }
+
+    const r = data as Record<string, unknown>;
+    return {
+      allowed: Boolean(r.allowed),
+      reason: (r.reason as QuotaResult["reason"]) ?? null,
+      used: Number(r.used ?? 0),
+      limit: Number(r.limit ?? 0),
+      remaining: Number(r.remaining ?? 0),
+      resource,
+    };
+  } catch (error) {
+    console.error("[MIRADGE credits] consume exception", { resource, userId, error });
+    return {
+      allowed: false,
+      reason: "service_unavailable",
+      used: 0,
+      limit: 0,
+      resource,
+      remaining: 0,
+    };
   }
 }
 
-/** Count one request against the caller's limits. */
-export async function consumeQuota(request: Request): Promise<QuotaResult> {
-  const { subject, userId } = await resolveSubject(request);
+export async function consumeResource(
+  request: Request,
+  resource: CreditResource,
+  units = 1,
+  metadata: Record<string, unknown> = {},
+): Promise<QuotaResult> {
+  return creditRpc(request, resource, Math.max(1, Math.ceil(units)), metadata);
+}
 
-  if (await isSubscribed(userId)) {
-    return { allowed: true, used: 0, limit: FREE_LIMIT, unlimited: true };
+export async function refundResource(
+  request: Request,
+  resource: CreditResource,
+  units = 1,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  const { subject, userId } = await resolveSubject(request);
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.rpc("refund_credits", {
+      _subject: subject,
+      _user_id: userId,
+      _resource: resource,
+      _units: Math.max(1, Math.ceil(units)),
+      _metadata: metadata,
+    });
+  } catch (error) {
+    console.error("[MIRADGE credits] refund failed", { resource, userId, error });
   }
+}
+
+export async function consumeQuota(request: Request): Promise<QuotaResult> {
+  const credit = await consumeResource(request, "requests", 1, { endpoint: "request" });
+  if (!credit.allowed) return credit;
+
+  // Keep a fast per-minute limiter in the existing counter table. Its monthly
+  // allowance is no longer the billing boundary; credits above are authoritative.
+  const { subject } = await resolveSubject(request);
 
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.rpc("consume_quota", {
       _subject: subject,
       _per_minute: PER_MINUTE,
-      _free_limit: FREE_LIMIT,
-      _lock_seconds: LOCK_SECONDS,
+      _free_limit: 1000000,
+      _lock_seconds: 60,
     });
-    if (error || !data) return { allowed: true, used: 0, limit: FREE_LIMIT };
+
+    if (error || !data) {
+      await refundResource(request, "requests", 1, { reason: "rate-limit-service-failure" });
+      return {
+        allowed: false,
+        reason: "service_unavailable",
+        used: credit.used,
+        limit: credit.limit,
+        resource: "requests",
+        remaining: credit.remaining,
+      };
+    }
+
     const r = data as Record<string, unknown>;
+    if (!Boolean(r.allowed)) {
+      await refundResource(request, "requests", 1, { reason: "rate-limited" });
+      return {
+        allowed: false,
+        reason: "rate",
+        used: Number(r.used ?? 0),
+        limit: credit.limit,
+        retryAfter: Number(r.retry_after ?? 1),
+        resource: "requests",
+        remaining: credit.remaining,
+      };
+    }
+
+    return credit;
+  } catch (error) {
+    console.error("[MIRADGE quota] rate limiter failed", { error });
+    await refundResource(request, "requests", 1, { reason: "rate-limit-exception" });
     return {
-      allowed: Boolean(r.allowed),
-      reason: (r.reason as QuotaResult["reason"]) ?? null,
-      used: Number(r.used ?? 0),
-      limit: Number(r.limit ?? FREE_LIMIT),
-      lockedUntil: (r.locked_until as string | null) ?? null,
-      retryAfter: r.retry_after ? Number(r.retry_after) : undefined,
+      allowed: false,
+      reason: "service_unavailable",
+      used: credit.used,
+      limit: credit.limit,
+      resource: "requests",
+      remaining: credit.remaining,
     };
-  } catch {
-    // Never block the user because the counter had a hiccup.
-    return { allowed: true, used: 0, limit: FREE_LIMIT };
   }
 }
 
-/** Read current usage without counting a request. */
-export async function peekQuota(request: Request): Promise<QuotaResult> {
+export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const { subject, userId } = await resolveSubject(request);
-  if (await isSubscribed(userId)) {
-    return { allowed: true, used: 0, limit: FREE_LIMIT, unlimited: true };
-  }
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin.rpc("peek_quota", {
+    const { data, error } = await supabaseAdmin.rpc("peek_credits", {
       _subject: subject,
-      _free_limit: FREE_LIMIT,
+      _user_id: userId,
     });
-    const r = (data ?? {}) as Record<string, unknown>;
-    const lockedUntil = (r.locked_until as string | null) ?? null;
-    return {
-      allowed: !lockedUntil,
-      used: Number(r.used ?? 0),
-      limit: Number(r.limit ?? FREE_LIMIT),
-      lockedUntil,
-    };
+    if (error || !data) return null;
+    return data as CreditSnapshot;
   } catch {
-    return { allowed: true, used: 0, limit: FREE_LIMIT };
+    return null;
   }
 }
 
-/** Standard 429 body for a blocked request. */
+export async function peekQuota(request: Request): Promise<QuotaResult> {
+  const credits = await peekCredits(request);
+  if (!credits) {
+    return {
+      allowed: false,
+      reason: "service_unavailable",
+      used: 0,
+      limit: 0,
+      lockedUntil: null,
+      unlimited: false,
+    };
+  }
+  return {
+    allowed: credits.requests.remaining > 0,
+    used: credits.requests.used,
+    limit: credits.requests.limit,
+    lockedUntil: null,
+    unlimited: false,
+    resource: "requests",
+    remaining: credits.requests.remaining,
+  };
+}
+
 export function quotaResponse(q: QuotaResult): Response {
+  const status = q.reason === "service_unavailable" ? 503 : 429;
+  const message =
+    q.reason === "rate"
+      ? "MIRADGE is rate-limiting this session. Try again in a moment."
+      : q.reason === "credit_exhausted"
+        ? \`Your \${q.resource ?? "request"} credits are exhausted for this plan period.\`
+        : "MIRADGE could not verify your usage allowance. Please retry shortly.";
+
   return new Response(
     JSON.stringify({
-      error: q.reason === "rate" ? "rate_limited" : "quota_locked",
+      error: q.reason ?? "quota_blocked",
+      message,
       used: q.used,
       limit: q.limit,
+      remaining: q.remaining ?? Math.max(0, q.limit - q.used),
       lockedUntil: q.lockedUntil ?? null,
       retryAfter: q.retryAfter ?? null,
-      message:
-        q.reason === "rate"
-          ? "Whoa, slow down bro — 20 messages a minute is the cap. Give it a sec."
-          : "You've used your 20 free messages. Unlock unlimited for $2/month, or come back in 2 hours.",
+      resource: q.resource ?? "requests",
     }),
-    { status: 429, headers: { "Content-Type": "application/json" } },
+    {
+      status,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      },
+    },
   );
 }
