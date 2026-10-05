@@ -36,14 +36,35 @@ function bearer(request: Request): string | null {
 export async function resolveSubject(
   request: Request,
 ): Promise<{ subject: string; userId: string | null }> {
-  const token = bearer(request);
+  const token =
+    bearer(request) ??
+    request.headers.get("X-MIRADGE-AGENT-TOKEN")?.trim() ??
+    null;
+
   if (token) {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.auth.getUser(token);
       if (data.user) return { subject: "user:" + data.user.id, userId: data.user.id };
     } catch {
-      // Treat a bad/stale bearer as a guest request rather than leaking auth state.
+      // Try paired-agent authentication below.
+    }
+
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { createHash } = await import("node:crypto");
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      const db = supabaseAdmin as any;
+      const { data: device } = await db
+        .from("agent_devices")
+        .select("user_id,revoked_at,expires_at")
+        .eq("token_hash", tokenHash)
+        .maybeSingle();
+      if (device && !device.revoked_at && (!device.expires_at || new Date(device.expires_at) > new Date())) {
+        return { subject: "user:" + device.user_id, userId: device.user_id };
+      }
+    } catch {
+      // Fall through to anonymous device identity.
     }
   }
 
