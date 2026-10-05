@@ -49,11 +49,11 @@ async function authContext(request: Request): Promise<{
 
   const { data: device } = await supabaseAdmin
     .from("agent_devices")
-    .select("id,user_id,revoked_at")
+    .select("id,user_id,revoked_at,expires_at")
     .eq("token_hash", hash(token))
     .maybeSingle();
 
-  if (!device || device.revoked_at) return null;
+  if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
   return { userId: device.user_id, client: supabaseAdmin, device: true };
 }
 
