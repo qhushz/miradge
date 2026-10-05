@@ -1,5 +1,7 @@
 // Server-side request rate limiting + metered credits for MIRADGE.
 
+import { createHash } from "node:crypto";
+
 export const PER_MINUTE = 20;
 
 export type CreditResource =
