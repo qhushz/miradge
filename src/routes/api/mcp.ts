@@ -97,6 +97,10 @@ export const Route = createFileRoute("/api/mcp")({
         const action = typeof body.action === "string" ? body.action : "connect";
         const db = supabaseAdmin as any;
 
+        if (auth.device && action !== "call_tool") {
+          return Response.json({ error: "Only the account owner can manage MCP connectors." }, { status: 403 });
+        }
+
         if (action === "connect") {
           const name =
             typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
@@ -299,8 +303,10 @@ export const Route = createFileRoute("/api/mcp")({
       },
 
       DELETE: async ({ request }) => {
-        const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        const auth = await actor(request);
+        if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (auth.device) return Response.json({ error: "Only the account owner can remove MCP connectors." }, { status: 403 });
+        const uid = auth.userId;
 
         const id = new URL(request.url).searchParams.get("id") ?? "";
         if (!id) return Response.json({ error: "Connector id required." }, { status: 400 });
