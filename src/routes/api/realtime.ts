@@ -4,6 +4,7 @@ import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 const REALTIME_MODEL = "gpt-realtime";
+const AUDIO_RESERVATION_MINUTES = 5;
 
 export const Route = createFileRoute("/api/realtime")({
   server: {
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/api/realtime")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
-        const credit = await consumeCredit(request, "audio_minutes");
+        const credit = await consumeCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
         if (!credit.allowed) return quotaResponse({ ...credit, resource: "audio_minutes" });
 
         const keys = [
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/api/realtime")({
         ].filter((value): value is string => Boolean(value));
 
         if (keys.length === 0) {
+          await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
           return Response.json(
             { error: "Realtime voice is not configured." },
             { status: 503 },
@@ -29,6 +31,7 @@ export const Route = createFileRoute("/api/realtime")({
 
         const contentType = request.headers.get("content-type") ?? "";
         if (!contentType.includes("application/json")) {
+          await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
           return Response.json({ error: "Expected JSON body." }, { status: 400 });
         }
 
@@ -36,10 +39,12 @@ export const Route = createFileRoute("/api/realtime")({
         try {
           body = (await request.json()) as typeof body;
         } catch {
+          await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
           return Response.json({ error: "Invalid JSON." }, { status: 400 });
         }
 
         if (typeof body.sdp !== "string" || !body.sdp.trim()) {
+          await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
           return Response.json({ error: "SDP offer required." }, { status: 400 });
         }
 
@@ -114,6 +119,7 @@ export const Route = createFileRoute("/api/realtime")({
           }
         }
 
+        await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
         return new Response(
           JSON.stringify({ error: "Live voice is temporarily unavailable." }),
           { status: lastStatus >= 500 ? 503 : lastStatus, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
