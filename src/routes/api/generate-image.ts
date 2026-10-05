@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeQuota, consumeResource, refundResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
 type Body = { prompt?: unknown };
@@ -182,6 +182,9 @@ export const Route = createFileRoute("/api/generate-image")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+
+        const imageCredit = await consumeResource(request, "images", 1, { endpoint: "generate-image" });
+        if (!imageCredit.allowed) return quotaResponse(imageCredit);
 
         let prompt: string;
         try {
