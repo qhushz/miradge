@@ -49,7 +49,8 @@ function Connectors() {
   const [items, setItems] = useState<Connector[]>([]);
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
-  const [auth, setAuth] = useState<"none" | "bearer">("none");
+  const [auth, setAuth] = useState<"none" | "bearer" | "header">("none");
+  const [headerName, setHeaderName] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -82,7 +83,8 @@ function Connectors() {
           name: name.trim(),
           endpointUrl: endpoint.trim(),
           authType: auth,
-          token: auth === "bearer" ? secret : "",
+          headerName: auth === "header" ? headerName : "",
+          token: auth === "none" ? "" : secret,
         }),
       });
       const body = await response.json().catch(() => ({})) as {
@@ -274,13 +276,24 @@ function Connectors() {
             />
             <select
               value={auth}
-              onChange={(event) => setAuth(event.target.value as "none" | "bearer")}
+              onChange={(event) =>
+                setAuth(event.target.value as "none" | "bearer" | "header")
+              }
               className="rounded-xl border border-border bg-background px-3 py-3 text-sm outline-none"
             >
               <option value="none">No authentication</option>
               <option value="bearer">Bearer token</option>
+              <option value="header">Custom API-key header</option>
             </select>
-            {auth === "bearer" && (
+            {auth === "header" && (
+              <input
+                value={headerName}
+                onChange={(event) => setHeaderName(event.target.value)}
+                placeholder="Header name · x-api-key"
+                className="rounded-xl border border-border bg-background px-3 py-3 text-sm outline-none"
+              />
+            )}
+            {auth !== "none" && (
               <input
                 type="password"
                 value={secret}
