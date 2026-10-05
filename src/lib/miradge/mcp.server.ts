@@ -179,35 +179,41 @@ async function rpc(
   sessionId?: string,
   version?: string,
 ): Promise<RpcResponse> {
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: requestHeaders(auth, sessionId, version),
-    body: JSON.stringify(requestBody),
-    redirect: "manual",
-    cache: "no-store",
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: requestHeaders(auth, sessionId, version),
+      body: JSON.stringify(requestBody),
+      redirect: "manual",
+      cache: "no-store",
+      signal: controller.signal,
+    });
 
-  if (response.status >= 300 && response.status < 400) {
-    throw new Error("MCP redirects are not accepted.");
-  }
-  if (!response.ok) {
-    throw new Error("MCP server returned HTTP " + response.status + ".");
-  }
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("MCP redirects are not accepted.");
+    }
+    if (!response.ok) {
+      throw new Error("MCP server returned HTTP " + response.status + ".");
+    }
 
-  const payload = await parseRpcResponse(response);
-  if (payload?.error) {
-    throw new Error(
-      typeof payload.error.message === "string"
-        ? payload.error.message.slice(0, 500)
-        : "MCP request failed.",
-    );
-  }
+    const payload = await parseRpcResponse(response);
+    if (payload?.error) {
+      throw new Error(
+        typeof payload.error.message === "string"
+          ? payload.error.message.slice(0, 500)
+          : "MCP request failed.",
+      );
+    }
 
-  return {
-    payload,
-    sessionId: response.headers.get("mcp-session-id") ?? sessionId,
-  };
-}
+    return {
+      payload,
+      sessionId: response.headers.get("mcp-session-id") ?? sessionId,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 
 async function initialize(endpoint: string, auth: McpAuth) {
   let lastError: unknown = null;
