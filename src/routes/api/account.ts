@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/account")({
           admin.from("messages").select("id, thread_id, role, content, created_at").eq("user_id", user.id).order("created_at"),
           admin.from("subscriptions").select("user_id, status, plan, current_period_end, updated_at").eq("user_id", user.id).maybeSingle(),
           admin.from("usage_counters").select("subject, minute_start, minute_count, window_count, locked_until, updated_at").eq("subject", `user:${user.id}`).maybeSingle(),
-          admin.rpc("miradge_peek_credits", { _subject: `user:${user.id}`, _user_id: user.id }),
+          (admin as any).rpc("miradge_peek_credits", { _subject: `user:${user.id}`, _user_id: user.id }),
         ]);
         if ([profile, threads, messages, subscription, usage].some((result) => result.error)) {
           console.error("Account export query failed", { userId: user.id, errors: [profile.error, threads.error, messages.error, subscription.error, usage.error] });
