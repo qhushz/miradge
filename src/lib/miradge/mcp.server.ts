@@ -1,6 +1,5 @@
-import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
-import { Client, StreamableHTTPClientTransport, SSEClientTransport } from "@modelcontextprotocol/client";
 
 type McpAuth = { type: "none" | "bearer"; secret?: string | null };
 
@@ -11,16 +10,9 @@ export type McpTool = {
   inputSchema?: unknown;
 };
 
-export type McpConnection = {
-  id: string;
-  name: string;
-  endpointUrl: string;
-  authType: "none" | "bearer";
-  status: "connected" | "disconnected" | "error";
-  serverInfo: Record<string, unknown>;
-  tools: McpTool[];
-  lastError?: string | null;
-  lastCheckedAt?: string | null;
+type RpcEnvelope = {
+  result?: any;
+  error?: { code?: number; message?: string };
 };
 
 function encryptionKey(): Buffer {
@@ -33,11 +25,7 @@ function seal(value: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return [
-    iv.toString("base64url"),
-    cipher.getAuthTag().toString("base64url"),
-    encrypted.toString("base64url"),
-  ].join(".");
+  return [iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
 }
 
 function open(value: string): string {
@@ -45,10 +33,15 @@ function open(value: string): string {
   if (!iv || !tag || !encrypted) throw new Error("invalid connector secret");
   const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64url"));
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(encrypted, "base64url")),
-    decipher.final(),
-  ]).toString("utf8");
+  return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
+}
+
+export function encryptMcpSecret(secret: string): string {
+  return seal(secret);
+}
+
+export function decryptMcpSecret(value: string): string {
+  return open(value);
 }
 
 export function validateMcpUrl(value: string): string {
@@ -57,30 +50,34 @@ export function validateMcpUrl(value: string): string {
   if (url.username || url.password) throw new Error("MCP endpoint must not contain embedded credentials.");
 
   const host = url.hostname.toLowerCase();
-  const normalized = host.replace(/^\[|\]$/g, "");
-  const ipVersion = isIP(normalized);
-  const blockedHostnames = new Set([
+  const ipHost = host.replace(/^\[|\]$/g, "");
+  const ipVersion = isIP(ipHost);
+  const blocked = new Set([
     "localhost",
     "localhost.localdomain",
     "metadata.google.internal",
     "instance-data.ec2.internal",
     "host.docker.internal",
   ]);
-  if (blockedHostnames.has(host)) throw new Error("This MCP endpoint is not allowed.");
+  if (blocked.has(host)) throw new Error("This MCP endpoint is not allowed.");
 
   if (ipVersion === 4) {
-    const octets = normalized.split(".").map(Number);
-    const privateIp =
-      octets[0] === 10 ||
-      (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
-      (octets[0] === 192 && octets[1] === 168) ||
-      (octets[0] === 169 && octets[1] === 254) ||
-      octets[0] === 127 ||
-      octets[0] === 0;
-    if (privateIp) throw new Error("Private or link-local MCP endpoints are blocked.");
+    const o = ipHost.split(".").map(Number);
+    if (
+      o[0] === 0 || o[0] === 10 || o[0] === 127 ||
+      (o[0] === 172 && o[1] >= 16 && o[1] <= 31) ||
+      (o[0] === 192 && o[1] === 168) ||
+      (o[0] === 169 && o[1] === 254)
+    ) {
+      throw new Error("Private or link-local MCP endpoints are blocked.");
+    }
   }
 
-  if (ipVersion === 6 && (normalized === "::1" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80:"))) {
+  if (ipVersion === 6 && (
+    ipHost === "::1" ||
+    /^f[cd]/i.test(ipHost) ||
+    /^fe80:/i.test(ipHost)
+  )) {
     throw new Error("Private or link-local MCP endpoints are blocked.");
   }
 
@@ -92,56 +89,129 @@ export function validateMcpUrl(value: string): string {
   return url.toString();
 }
 
-export async function connectMcp(endpointUrl: string, auth: McpAuth) {
-  const url = new URL(validateMcpUrl(endpointUrl));
-  const headers: Record<string, string> = {};
-  if (auth.type === "bearer" && auth.secret) {
-    headers.Authorization = "Bearer " + auth.secret;
+function rpcHeaders(auth: McpAuth, sessionId?: string, protocolVersion?: string): Headers {
+  const headers = new Headers();
+  headers.set("Content-Type", "application/json");
+  headers.set("Accept", "application/json, text/event-stream");
+  if (auth.type === "bearer" && auth.secret) headers.set("Authorization", "Bearer " + auth.secret);
+  if (sessionId) headers.set("Mcp-Session-Id", sessionId);
+  if (protocolVersion) headers.set("Mcp-Protocol-Version", protocolVersion);
+  return headers;
+}
+
+async function parseRpcResponse(response: Response): Promise<RpcEnvelope> {
+  const contentType = response.headers.get("content-type") ?? "";
+  const text = await response.text();
+  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status);
+
+  if (contentType.includes("text/event-stream")) {
+    const dataLines = text
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim())
+      .filter(Boolean);
+    const last = dataLines[dataLines.length - 1];
+    if (!last) throw new Error("MCP server returned an empty event stream.");
+    return JSON.parse(last) as RpcEnvelope;
   }
 
-  const makeClient = async (legacy = false) => {
-    const client = new Client({ name: "MIRADGE", version: "1.0.0" });
-    const transport = legacy
-      ? new SSEClientTransport(url, { requestInit: { headers } })
-      : new StreamableHTTPClientTransport(url, { requestInit: { headers } });
-    await client.connect(transport);
-    return client;
+  return JSON.parse(text) as RpcEnvelope;
+}
+
+async function rpc(
+  url: string,
+  auth: McpAuth,
+  body: Record<string, unknown>,
+  sessionId?: string,
+  protocolVersion?: string,
+): Promise<{ envelope: RpcEnvelope; sessionId?: string }> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: rpcHeaders(auth, sessionId, protocolVersion),
+    body: JSON.stringify(body),
+    redirect: "manual",
+  });
+
+  return {
+    envelope: await parseRpcResponse(response),
+    sessionId: response.headers.get("mcp-session-id") ?? sessionId,
   };
+}
 
-  try {
-    return await makeClient(false);
-  } catch (modernError) {
-    try {
-      return await makeClient(true);
-    } catch {
-      throw modernError;
-    }
-  }
+function throwRpc(envelope: RpcEnvelope) {
+  if (envelope.error) throw new Error(envelope.error.message || "MCP request failed.");
 }
 
 export async function inspectMcp(
   endpointUrl: string,
   auth: McpAuth,
 ): Promise<{ serverInfo: Record<string, unknown>; tools: McpTool[] }> {
-  const client = await connectMcp(endpointUrl, auth);
-  try {
-    const info = (client as any).getServerVersion?.() ?? {};
-    const result = await (client as any).listTools();
-    const tools = Array.isArray(result?.tools)
-      ? result.tools.map((tool: any) => ({
+  const endpoint = validateMcpUrl(endpointUrl);
+  const protocolVersion = "2026-07-28";
+
+  const initialized = await rpc(
+    endpoint,
+    auth,
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion,
+        capabilities: {},
+        clientInfo: { name: "MIRADGE", version: "1.0.0" },
+      },
+    },
+  );
+
+  throwRpc(initialized.envelope);
+  const sessionId = initialized.sessionId;
+  const result = initialized.envelope.result ?? {};
+  const serverInfo =
+    result.serverInfo && typeof result.serverInfo === "object"
+      ? result.serverInfo
+      : {};
+
+  const initializedNotification = {
+    jsonrpc: "2.0",
+    method: "notifications/initialized",
+    params: {},
+  };
+
+  await fetch(endpoint, {
+    method: "POST",
+    headers: rpcHeaders(auth, sessionId, protocolVersion),
+    body: JSON.stringify(initializedNotification),
+  }).catch(() => {});
+
+  const listed = await rpc(
+    endpoint,
+    auth,
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+      params: {},
+    },
+    sessionId,
+    protocolVersion,
+  );
+
+  throwRpc(listed.envelope);
+
+  const tools = Array.isArray(listed.envelope.result?.tools)
+    ? listed.envelope.result.tools
+        .map((tool: any) => ({
           name: String(tool.name ?? ""),
           title: typeof tool.title === "string" ? tool.title : undefined,
           description: typeof tool.description === "string" ? tool.description.slice(0, 4000) : undefined,
           inputSchema: tool.inputSchema,
-        })).filter((tool: McpTool) => Boolean(tool.name)).slice(0, 200)
-      : [];
-    return {
-      serverInfo: info && typeof info === "object" ? info : {},
-      tools,
-    };
-  } finally {
-    await (client as any).close?.();
-  }
+        }))
+        .filter((tool: McpTool) => Boolean(tool.name))
+        .slice(0, 200)
+    : [];
+
+  return { serverInfo: serverInfo as Record<string, unknown>, tools };
 }
 
 export async function callMcpTool(
@@ -150,24 +220,46 @@ export async function callMcpTool(
   toolName: string,
   argumentsValue: Record<string, unknown> = {},
 ) {
+  const endpoint = validateMcpUrl(endpointUrl);
   if (!/^[a-zA-Z0-9._:-]{1,200}$/.test(toolName)) throw new Error("Invalid MCP tool name.");
 
-  const client = await connectMcp(endpointUrl, auth);
-  try {
-    const result = await (client as any).callTool({
-      name: toolName,
-      arguments: argumentsValue,
-    });
-    return result;
-  } finally {
-    await (client as any).close?.();
-  }
-}
+  const protocolVersion = "2026-07-28";
+  const initialized = await rpc(
+    endpoint,
+    auth,
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion,
+        capabilities: {},
+        clientInfo: { name: "MIRADGE", version: "1.0.0" },
+      },
+    },
+  );
+  throwRpc(initialized.envelope);
 
-export function encryptMcpSecret(secret: string): string {
-  return seal(secret);
-}
+  if (!initialized.sessionId) throw new Error("MCP server did not return a session id.");
 
-export function decryptMcpSecret(value: string): string {
-  return open(value);
+  await fetch(endpoint, {
+    method: "POST",
+    headers: rpcHeaders(auth, initialized.sessionId, protocolVersion),
+    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
+  });
+
+  const called = await rpc(
+    endpoint,
+    auth,
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: toolName, arguments: argumentsValue },
+    },
+    initialized.sessionId,
+    protocolVersion,
+  );
+  throwRpc(called.envelope);
+  return called.envelope.result ?? {};
 }
