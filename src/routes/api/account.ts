@@ -69,6 +69,11 @@ export const Route = createFileRoute("/api/account")({
           await admin.from("profiles").delete().eq("id", user.id);
           await admin.from("subscriptions").delete().eq("user_id", user.id);
           await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
+          await admin.from("credit_usage").delete().eq("subject", `user:${user.id}`);
+          await admin.from("credit_events").delete().eq("subject", `user:${user.id}`);
+          await admin.from("agent_devices").delete().eq("user_id", user.id);
+          await admin.from("mcp_connections").delete().eq("user_id", user.id);
+          await admin.from("projects").delete().eq("user_id", user.id);
           const { error } = await admin.auth.admin.deleteUser(user.id);
           if (error) throw error;
           return Response.json({ ok: true });
