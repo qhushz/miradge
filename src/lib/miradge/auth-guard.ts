@@ -9,15 +9,27 @@ export async function guardAuthAttempt(action: "signin" | "signup" | "reset", em
   try {
     const res = await fetch("/api/auth-guard", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-miradge-device": getDeviceId() },
+      headers: {
+        "Content-Type": "application/json",
+        "x-miradge-device": getDeviceId(),
+      },
       body: JSON.stringify({ action, email }),
+      cache: "no-store",
     });
+
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+
     if (res.status === 429) {
-      const body = (await res.json().catch(() => null)) as { message?: string } | null;
       throw new Error(body?.message ?? "Too many attempts. Try again in 2 minutes.");
     }
+
+    if (!res.ok || body?.allowed !== true) {
+      throw new Error(
+        body?.message ?? "Security checks are temporarily unavailable. Please retry shortly.",
+      );
+    }
   } catch (err) {
-    if (err instanceof Error && err.message.toLowerCase().includes("too many")) throw err;
-    // Network hiccup on the throttle check shouldn't block a legit login.
+    if (err instanceof Error) throw err;
+    throw new Error("Security checks are temporarily unavailable. Please retry shortly.");
   }
 }
