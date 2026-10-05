@@ -114,11 +114,18 @@ export const Route = createFileRoute("/api/agent/plan")({
         try {
           body = await readJson<Body>(request);
         } catch (err) {
+          await refundCredit(request, "requests");
           return badRequest(err);
         }
 
-        const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
-        if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
+        const goal =
+          typeof body.goal === "string"
+            ? body.goal.trim().slice(0, LIMITS.messageChars)
+            : "";
+        if (!goal) {
+          await refundCredit(request, "requests");
+          return Response.json({ error: "goal required" }, { status: 400 });
+        }
 
         const messages: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
