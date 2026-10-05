@@ -203,6 +203,8 @@ export const Route = createFileRoute("/api/agent/plan")({
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
+        const isCodeTask = planned.kind === "code";
+
         const coworkCredit = await consumeCredit(request, "cowork");
         if (!coworkCredit.allowed) {
           await refundCredit(request, "requests");
@@ -230,7 +232,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         if (error || !data) {
           await refundCredit(request, "requests");
-          if (!isCodeTask) await refundCredit(request, "cowork");
+          await refundCredit(request, "cowork");
           return Response.json({ error: "Could not create agent task." }, { status: 500 });
         }
 
