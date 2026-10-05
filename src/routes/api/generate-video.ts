@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
 
@@ -166,6 +167,8 @@ export const Route = createFileRoute("/api/generate-video")({
       POST: async ({ request }) => {
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
+        const credit = await consumeCredit(request, "videos");
+        if (!credit.allowed) return quotaResponse({ ...credit, resource: "videos" });
 
         let prompt: string;
         try {
@@ -210,6 +213,7 @@ export const Route = createFileRoute("/api/generate-video")({
           }
         }
 
+        await refundCredit(request, "videos");
         return new Response(
           JSON.stringify({ error: "all video providers failed" }),
           { status: 502, headers: { "Content-Type": "application/json" } },
