@@ -13,7 +13,10 @@ export const Route = createFileRoute("/api/realtime")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
         const credit = await consumeCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
-        if (!credit.allowed) return quotaResponse({ ...credit, resource: "audio_minutes" });
+        if (!credit.allowed) {
+          await refundCredit(request, "requests");
+          return quotaResponse({ ...credit, resource: "audio_minutes" });
+        }
 
         const keys = [
           process.env["OPENAI_API_KEY"],
@@ -23,6 +26,7 @@ export const Route = createFileRoute("/api/realtime")({
 
         if (keys.length === 0) {
           await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
+          await refundCredit(request, "requests");
           return Response.json(
             { error: "Realtime voice is not configured." },
             { status: 503 },
