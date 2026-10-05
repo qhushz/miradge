@@ -47,7 +47,8 @@ async function authContext(request: Request): Promise<{
     }
   }
 
-  const { data: device } = await supabaseAdmin
+  const db = supabaseAdmin as any;
+  const { data: device } = await db
     .from("agent_devices")
     .select("id,user_id,revoked_at,expires_at")
     .eq("token_hash", hash(token))
