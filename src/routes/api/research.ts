@@ -38,13 +38,29 @@ export const Route = createFileRoute("/api/research")({
           const db = (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
           const { data: ownedJob } = await db
             .from("miradge_research_jobs")
-            .select("interaction_id,subject,expires_at")
+            .select("interaction_id,subject,status,expires_at")
             .eq("interaction_id", interactionId)
             .eq("subject", subject)
             .maybeSingle();
 
-          if (!ownedJob || new Date(ownedJob.expires_at) <= new Date()) {
+          if (!ownedJob) {
             return Response.json({ error: "Research job not found." }, { status: 404 });
+          }
+
+          if (new Date(ownedJob.expires_at) <= new Date()) {
+            if (ownedJob.status === "started") {
+              await Promise.allSettled([
+                refundCredit(request, "research"),
+                refundCredit(request, "requests"),
+              ]);
+              await db
+                .from("miradge_research_jobs")
+                .update({ status: "expired" })
+                .eq("interaction_id", interactionId)
+                .eq("subject", subject)
+                .eq("status", "started");
+            }
+            return Response.json({ error: "Research job expired. Please start a new research run." }, { status: 410 });
           }
 
           const job = await getDeepResearchAgent(interactionId);
@@ -55,14 +71,27 @@ export const Route = createFileRoute("/api/research")({
             );
           }
 
-          if (job.status === "completed" || job.status === "failed" || job.status === "cancelled" || job.status === "incomplete") {
+          if (
+            job.status === "completed" ||
+            job.status === "failed" ||
+            job.status === "cancelled" ||
+            job.status === "incomplete"
+          ) {
+            if (ownedJob.status === "started" && job.status !== "completed") {
+              await Promise.allSettled([
+                refundCredit(request, "research"),
+                refundCredit(request, "requests"),
+              ]);
+            }
+
             await db
               .from("miradge_research_jobs")
               .update({
                 status: job.status === "completed" ? "completed" : "failed",
               })
               .eq("interaction_id", interactionId)
-              .eq("subject", subject);
+              .eq("subject", subject)
+              .eq("status", "started");
           }
 
           return Response.json(job);
