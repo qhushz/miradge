@@ -45,7 +45,7 @@ function Pricing() {
             price="₹189"
             detail="per month"
             description="Monthly access with automatic renewal."
-            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "Cancel anytime"]}
+            items={["2,500 requests / month", "100 images · 20 videos", "300 voice minutes · 50 research jobs", "100 Cowork tasks", "Priority provider routing", "Auto-Pay · cancel anytime"]}
             href={PRO_MONTHLY_URL}
             cta="Choose PRO monthly"
           />
@@ -55,7 +55,7 @@ function Pricing() {
             price="₹1,814.40"
             detail="per year · 20% off"
             description="Annual PRO access with automatic renewal."
-            items={["Higher access limits", "Priority provider routing", "Auto-Pay", "20% annual saving"]}
+            items={["2,500 requests / month", "100 images · 20 videos", "300 voice minutes · 50 research jobs", "100 Cowork tasks", "Priority provider routing", "Auto-Pay · 20% annual saving"]}
             href={PRO_YEARLY_URL}
             cta="Choose PRO yearly"
           />
@@ -65,7 +65,7 @@ function Pricing() {
             price="₹699"
             detail="per month"
             description="Maximum access with automatic renewal."
-            items={["Maximum access tier", "Priority routing", "Auto-Pay", "Cancel anytime"]}
+            items={["10,000 requests / month", "500 images · 100 videos", "1,500 voice minutes · 200 research jobs", "500 Cowork tasks", "Priority routing", "Auto-Pay · cancel anytime"]}
             href={MAX_MONTHLY_URL}
             cta="Choose MAX monthly"
           />
@@ -75,7 +75,7 @@ function Pricing() {
             price="₹6,710.40"
             detail="per year · 20% off"
             description="Annual MAX access with automatic renewal."
-            items={["Maximum access tier", "Priority routing", "Auto-Pay", "20% annual saving"]}
+            items={["10,000 requests / month", "500 images · 100 videos", "1,500 voice minutes · 200 research jobs", "500 Cowork tasks", "Priority routing", "Auto-Pay · 20% annual saving"]}
             href={MAX_YEARLY_URL}
             cta="Choose MAX yearly"
           />
