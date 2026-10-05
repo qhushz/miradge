@@ -127,7 +127,7 @@ export const Route = createFileRoute("/api/mcp")({
           if (authType !== "none" && !token) {
             return Response.json({ error: "Authentication secret required." }, { status: 400 });
           }
-          if (authType === "header" && !/^[A-Za-z0-9-]{1,80}$/.test(headerName)) {
+          if (authType === "header" && !/^(?:x-[A-Za-z0-9-]{1,77}|api-key)$/i.test(headerName)) {
             return Response.json({ error: "A valid custom header name is required." }, { status: 400 });
           }
 
