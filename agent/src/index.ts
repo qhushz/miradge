@@ -299,15 +299,22 @@ async function execute(task:Task) {
       await runCode(task);
       return;
     }
-    const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions:[];
+    const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0, 40):[];
     const results: unknown[] = [];
+    const browserActions: unknown[] = [];
+    const desktopActions: unknown[] = [];
 
-    for (const raw of actions.slice(0, 40)) {
+    for (const raw of actions) {
       if (raw && typeof raw === "object" && (raw as any).action === "research") {
         const action = ResearchAction.parse(raw);
-        results.push({ action: "research", query: action.query, result: await runResearch(action.query) });
+        results.push({
+          action: "research",
+          query: action.query,
+          result: await runResearch(action.query),
+        });
         continue;
       }
+
       if (raw && typeof raw === "object" && (raw as any).action === "mcp_call") {
         const action = McpAction.parse(raw);
         results.push({
@@ -318,26 +325,22 @@ async function execute(task:Task) {
         });
         continue;
       }
-      results.push(raw);
+
+      if (task.kind === "browser") browserActions.push(raw);
+      else if (task.kind === "desktop") desktopActions.push(raw);
     }
 
-    const browserActions = results.filter((item: any) => item && typeof item === "object" && ["open","back","reload","click","type","press","scroll","inspect","screenshot"].includes(item.action));
-    if (browserActions.length > 0 && task.kind === "browser") {
-      // Backward-compatible browser execution for plans that contain browser actions.
-      const browserResults = await runBrowser(browserActions);
-      results.splice(0, results.length, ...browserResults);
-    } else if (task.kind === "browser") {
-      const browserResults = await runBrowser(actions);
-      results.splice(0, results.length, ...browserResults);
+    if (task.kind === "browser" && browserActions.length > 0) {
+      results.push(...await runBrowser(browserActions));
     }
 
-    if (task.kind === "desktop") {
-      const desktopActions = actions;
-      const desktopResults = await runDesktop(desktopActions);
-      results.splice(0, results.length, ...desktopResults);
+    if (task.kind === "desktop" && desktopActions.length > 0) {
+      results.push(...await runDesktop(desktopActions));
     }
 
-    await updateTask(task.id,"completed",{result:{actions:results,verified:true}});
+    await updateTask(task.id, "completed", {
+      result: { actions: results, verified: true },
+    });
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
   }
