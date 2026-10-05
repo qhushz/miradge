@@ -240,7 +240,6 @@ export const Route = createFileRoute("/api/agent/step")({
                 observations,
                 pendingActions: [],
                 stepCount: stepCount + 1,
-                stepCount: stepCount + 1,
               },
               updated_at: new Date().toISOString(),
             })
