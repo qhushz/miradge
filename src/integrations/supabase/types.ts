@@ -364,6 +364,249 @@ export type Database = {
         Relationships: []
       }
     }
+      agent_tasks: {
+        Row: {
+          id: string
+          user_id: string
+          kind: string
+          status: string
+          title: string
+          instructions: Json
+          result: Json | null
+          error: string | null
+          created_at: string
+          started_at: string | null
+          completed_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          kind: string
+          status?: string
+          title: string
+          instructions?: Json
+          result?: Json | null
+          error?: string | null
+          created_at?: string
+          started_at?: string | null
+          completed_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          kind?: string
+          status?: string
+          title?: string
+          instructions?: Json
+          result?: Json | null
+          error?: string | null
+          created_at?: string
+          started_at?: string | null
+          completed_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_devices: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          token_hash: string
+          last_seen_at: string | null
+          created_at: string
+          revoked_at: string | null
+          expires_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name?: string
+          token_hash: string
+          last_seen_at?: string | null
+          created_at?: string
+          revoked_at?: string | null
+          expires_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          token_hash?: string
+          last_seen_at?: string | null
+          created_at?: string
+          revoked_at?: string | null
+          expires_at?: string | null
+        }
+        Relationships: []
+      }
+      google_connections: {
+        Row: {
+          id: string
+          user_id: string
+          google_email: string | null
+          scopes: string[]
+          refresh_token_encrypted: string
+          created_at: string
+          updated_at: string
+          revoked_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          google_email?: string | null
+          scopes?: string[]
+          refresh_token_encrypted: string
+          created_at?: string
+          updated_at?: string
+          revoked_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          google_email?: string | null
+          scopes?: string[]
+          refresh_token_encrypted?: string
+          created_at?: string
+          updated_at?: string
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
+      mcp_connections: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          endpoint_url: string
+          auth_type: string
+          auth_header_name: string | null
+          auth_secret_encrypted: string | null
+          status: string
+          server_info: Json
+          tools: Json
+          last_error: string | null
+          last_checked_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          endpoint_url: string
+          auth_type?: string
+          auth_header_name?: string | null
+          auth_secret_encrypted?: string | null
+          status?: string
+          server_info?: Json
+          tools?: Json
+          last_error?: string | null
+          last_checked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          endpoint_url?: string
+          auth_type?: string
+          auth_header_name?: string | null
+          auth_secret_encrypted?: string | null
+          status?: string
+          server_info?: Json
+          tools?: Json
+          last_error?: string | null
+          last_checked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      miradge_credit_plans: {
+        Row: {
+          plan: string
+          request_credits: number
+          image_credits: number
+          video_credits: number
+          audio_minutes: number
+          research_credits: number
+          cowork_credits: number
+          updated_at: string
+        }
+        Insert: {
+          plan: string
+          request_credits: number
+          image_credits: number
+          video_credits: number
+          audio_minutes: number
+          research_credits: number
+          cowork_credits: number
+          updated_at?: string
+        }
+        Update: {
+          plan?: string
+          request_credits?: number
+          image_credits?: number
+          video_credits?: number
+          audio_minutes?: number
+          research_credits?: number
+          cowork_credits?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      miradge_credit_usage: {
+        Row: {
+          subject: string
+          period_start: string
+          resource: string
+          used: number
+        }
+        Insert: {
+          subject: string
+          period_start: string
+          resource: string
+          used?: number
+        }
+        Update: {
+          subject?: string
+          period_start?: string
+          resource?: string
+          used?: number
+        }
+        Relationships: []
+      }
+      miradge_research_jobs: {
+        Row: {
+          id: string
+          interaction_id: string
+          subject: string
+          status: string
+          created_at: string
+          expires_at: string
+        }
+        Insert: {
+          id?: string
+          interaction_id: string
+          subject: string
+          status?: string
+          created_at?: string
+          expires_at?: string
+        }
+        Update: {
+          id?: string
+          interaction_id?: string
+          subject?: string
+          status?: string
+          created_at?: string
+          expires_at?: string
+        }
+        Relationships: []
+      }
     Views: {
       [_ in never]: never
     }
@@ -379,6 +622,26 @@ export type Database = {
       }
       peek_quota: {
         Args: { _free_limit?: number; _subject: string }
+        Returns: Json
+      }
+      miradge_credit_plan: {
+        Args: { _user_id: string }
+        Returns: string
+      }
+      miradge_credit_limit: {
+        Args: { _plan: string; _resource: string }
+        Returns: number
+      }
+      miradge_consume_credit: {
+        Args: { _subject: string; _user_id: string; _resource: string; _units: number }
+        Returns: Json
+      }
+      miradge_peek_credits: {
+        Args: { _subject: string; _user_id: string }
+        Returns: Json
+      }
+      miradge_refund_credit: {
+        Args: { _subject: string; _user_id: string; _resource: string; _units: number }
         Returns: Json
       }
     }
