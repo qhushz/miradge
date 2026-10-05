@@ -18,11 +18,23 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   return fetch(path, { ...init, headers });
 }
 
+export type CreditBucket = { used: number; limit: number; remaining: number };
 export type QuotaInfo = {
+
   used: number;
   limit: number;
   lockedUntil: string | null;
   unlimited: boolean;
+  periodStart?: string;
+  plan?: "free" | "pro" | "max";
+  credits?: {
+    requests: CreditBucket;
+    images: CreditBucket;
+    videos: CreditBucket;
+    audioMinutes: CreditBucket;
+    research: CreditBucket;
+    cowork: CreditBucket;
+  };
 };
 
 export async function fetchUsage(): Promise<QuotaInfo | null> {
