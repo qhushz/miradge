@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
-import { consumeQuota, consumeResource, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeQuota, consumeResource, refundResource, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
@@ -141,6 +141,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         const planned = extractJson(output);
         if (!planned) {
+          await refundResource(request, "cowork", 1, { endpoint: "agent-plan", reason: "invalid-plan" });
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
