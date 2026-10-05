@@ -36,7 +36,7 @@ function Pricing() {
 
         <h1 className="text-4xl font-semibold tracking-tight">Choose your access.</h1>
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
-          Start free, buy a temporary access pass, or use a monthly plan when recurring access is configured.
+          Plans use explicit server-side entitlements and monthly allowances so MIRADGE can scale without exposing users or API spend.
         </p>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
