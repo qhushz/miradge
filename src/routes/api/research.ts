@@ -49,16 +49,21 @@ export const Route = createFileRoute("/api/research")({
 
           if (new Date(ownedJob.expires_at) <= new Date()) {
             if (ownedJob.status === "started") {
-              await Promise.allSettled([
-                refundCredit(request, "research"),
-                refundCredit(request, "requests"),
-              ]);
-              await db
+              const { data: transitioned } = await db
                 .from("miradge_research_jobs")
                 .update({ status: "expired" })
                 .eq("interaction_id", interactionId)
                 .eq("subject", subject)
-                .eq("status", "started");
+                .eq("status", "started")
+                .select("interaction_id")
+                .maybeSingle();
+
+              if (transitioned) {
+                await Promise.allSettled([
+                  refundCredit(request, "research"),
+                  refundCredit(request, "requests"),
+                ]);
+              }
             }
             return Response.json({ error: "Research job expired. Please start a new research run." }, { status: 410 });
           }
