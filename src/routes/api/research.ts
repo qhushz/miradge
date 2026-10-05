@@ -82,21 +82,24 @@ export const Route = createFileRoute("/api/research")({
             job.status === "cancelled" ||
             job.status === "incomplete"
           ) {
-            if (ownedJob.status === "started" && job.status !== "completed") {
-              await Promise.allSettled([
-                refundCredit(request, "research"),
-                refundCredit(request, "requests"),
-              ]);
-            }
+            if (ownedJob.status === "started") {
+              const nextStatus = job.status === "completed" ? "completed" : "failed";
+              const { data: transitioned } = await db
+                .from("miradge_research_jobs")
+                .update({ status: nextStatus })
+                .eq("interaction_id", interactionId)
+                .eq("subject", subject)
+                .eq("status", "started")
+                .select("interaction_id")
+                .maybeSingle();
 
-            await db
-              .from("miradge_research_jobs")
-              .update({
-                status: job.status === "completed" ? "completed" : "failed",
-              })
-              .eq("interaction_id", interactionId)
-              .eq("subject", subject)
-              .eq("status", "started");
+              if (transitioned && nextStatus === "failed") {
+                await Promise.allSettled([
+                  refundCredit(request, "research"),
+                  refundCredit(request, "requests"),
+                ]);
+              }
+            }
           }
 
           return Response.json(job);
