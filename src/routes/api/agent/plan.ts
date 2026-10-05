@@ -6,6 +6,8 @@ import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
+import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 
 type Kind = "browser" | "desktop" | "code";
 
@@ -99,8 +101,14 @@ export const Route = createFileRoute("/api/agent/plan")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const quota = await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
+
         const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Sign in to use MIRADGE Agent." }, { status: 401 });
+        if (!uid) {
+          await refundCredit(request, "requests");
+          return Response.json({ error: "Sign in to use MIRADGE Agent." }, { status: 401 });
+        }
 
         let body: Body;
         try {
@@ -135,10 +143,18 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         const planned = extractJson(output);
         if (!planned) {
+          await refundCredit(request, "requests");
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
         const isCodeTask = planned.kind === "code";
+        if (!isCodeTask) {
+          const coworkCredit = await consumeCredit(request, "cowork");
+          if (!coworkCredit.allowed) {
+            await refundCredit(request, "requests");
+            return quotaResponse({ ...coworkCredit, resource: "cowork" });
+          }
+        }
         const status = isCodeTask
           ? "pending"
           : requiresAgentApproval(planned.instructions)
@@ -160,6 +176,8 @@ export const Route = createFileRoute("/api/agent/plan")({
           .single();
 
         if (error || !data) {
+          await refundCredit(request, "requests");
+          if (!isCodeTask) await refundCredit(request, "cowork");
           return Response.json({ error: "Could not create agent task." }, { status: 500 });
         }
 
