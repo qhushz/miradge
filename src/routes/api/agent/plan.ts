@@ -182,19 +182,25 @@ export const Route = createFileRoute("/api/agent/plan")({
           { role: "user", content: goal },
         ];
 
-        const { stream } = await streamMiradge(messages);
-        const reader = stream.getReader();
-        const decoder = new TextDecoder();
         let output = "";
         try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            output += decoder.decode(value, { stream: true });
-            if (output.length > 30000) break;
+          const { stream } = await streamMiradge(messages);
+          const reader = stream.getReader();
+          const decoder = new TextDecoder();
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              output += decoder.decode(value, { stream: true });
+              if (output.length > 30000) break;
+            }
+          } finally {
+            reader.releaseLock();
           }
-        } finally {
-          reader.releaseLock();
+        } catch (error) {
+          await refundCredit(request, "requests");
+          console.error("[MIRADGE agent plan]", error);
+          return Response.json({ error: "MIRADGE Agent planning is temporarily unavailable." }, { status: 503 });
         }
 
         const planned = extractJson(output);
