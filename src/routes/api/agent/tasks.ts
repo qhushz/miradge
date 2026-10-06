@@ -135,8 +135,17 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
 
-        if (!body.taskId || !body.status) {
-          return Response.json({ error: "taskId and status required" }, { status: 400 });
+        const validStatuses: TaskStatus[] = [
+          "pending",
+          "planning",
+          "awaiting_user_approval",
+          "executing",
+          "completed",
+          "failed",
+          "cancelled",
+        ];
+        if (!body.taskId || !body.status || !validStatuses.includes(body.status)) {
+          return Response.json({ error: "Valid taskId and status required" }, { status: 400 });
         }
 
         const currentResultQuery = auth.client
@@ -156,6 +165,28 @@ export const Route = createFileRoute("/api/agent/tasks")({
             ? (currentResult.billing as Record<string, unknown>)
             : {};
         const coworkCharged = billing.coworkCharged === true;
+        const currentStatus = currentTask?.status as TaskStatus | undefined;
+
+        if (!currentStatus) {
+          return Response.json({ error: "Task not found" }, { status: 404 });
+        }
+
+        const allowedTransitions: Record<TaskStatus, TaskStatus[]> = {
+          pending: ["executing", "cancelled"],
+          planning: ["pending", "executing", "awaiting_user_approval", "failed", "cancelled"],
+          awaiting_user_approval: ["pending", "cancelled"],
+          executing: ["completed", "failed", "cancelled"],
+          completed: [],
+          failed: [],
+          cancelled: [],
+        };
+
+        if (!allowedTransitions[currentStatus].includes(body.status)) {
+          return Response.json(
+            { error: "Invalid task state transition" },
+            { status: 409 },
+          );
+        }
 
         if (
           body.status === "executing" &&
