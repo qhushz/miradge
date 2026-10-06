@@ -58,15 +58,15 @@ function Privacy() {
       </Section>
       <Section title="4. Payments">
         <p>
-          Subscription payments are handled by PayPal. We never see or store your card or bank
-          details — we only record whether your subscription is active.
+          Subscription payments are handled by the payment provider shown at checkout. We do not
+          store your full card or bank details; MIRADGE records subscription status and plan access.
         </p>
       </Section>
       <Section title="5. Retention and deletion">
         <p>
           Your conversations stay until you delete them. Deleting a conversation removes it
-          permanently. To delete your entire account and all associated data, contact us and we will
-          action it.
+          permanently. You can also use the account controls to request full account deletion and
+          associated data removal.
         </p>
       </Section>
       <Section title="6. Security">
@@ -76,7 +76,7 @@ function Privacy() {
         </p>
       </Section>
       <Section title="7. Children">
-        <p>MIRADGE is not intended for anyone under 13.</p>
+        <p>MIRADGE is currently available only to users 18 and older.</p>
       </Section>
       <Section title="8. Your rights">
         <p>

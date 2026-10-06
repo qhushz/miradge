@@ -4,6 +4,7 @@ import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } 
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -98,18 +99,33 @@ export const Route = createFileRoute("/api/chat")({
 
         const agentIntent = detectAgentIntent(convo);
         if (agentIntent) {
+          // Agent task creation is billable too. Without this reservation,
+          // an authenticated client could enqueue unlimited browser tasks
+          // without consuming request credits.
+          const quota = await consumeQuota(request);
+          if (!quota.allowed) return quotaResponse(quota);
+
           const auth = request.headers.get("authorization") ?? "";
           const token = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1];
-          if (!token) return new Response("Connect MIRADGE to your local agent first, then ask me to open websites.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          if (!token) {
+            await refundCredit(request, "requests");
+            return new Response("Connect MIRADGE to your local agent first, then ask me to open websites.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          }
           const supabaseUrl = process.env.SUPABASE_URL;
           const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-          if (!supabaseUrl || !supabaseKey) return new Response("MIRADGE agent backend is not configured yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          if (!supabaseUrl || !supabaseKey) {
+            await refundCredit(request, "requests");
+            return new Response("MIRADGE agent backend is not configured yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          }
           const supabase = createClient<Database>(supabaseUrl, supabaseKey, {
             global: { headers: { Authorization: `Bearer ${token}` } },
             auth: { persistSession: false, autoRefreshToken: false },
           });
           const { data: authData } = await supabase.auth.getUser();
-          if (!authData.user) return new Response("Your MIRADGE session is not authenticated. Sign in before using the local agent.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          if (!authData.user) {
+            await refundCredit(request, "requests");
+            return new Response("Your MIRADGE session is not authenticated. Sign in before using the local agent.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          }
           const { data: task, error } = await supabase.from("agent_tasks").insert({
             user_id: authData.user.id,
             kind: agentIntent.kind,
@@ -117,7 +133,10 @@ export const Route = createFileRoute("/api/chat")({
             instructions: agentIntent.instructions,
             status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
-          if (error || !task) return new Response("I couldn’t hand that to the local agent. Make sure the agent is connected.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          if (error || !task) {
+            await refundCredit(request, "requests");
+            return new Response("I couldn’t hand that to the local agent. Make sure the agent is connected.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+          }
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
 
@@ -297,6 +316,9 @@ export const Route = createFileRoute("/api/chat")({
           ...convo,
         ];
         const { stream, provider } = await streamMiradge(full, effort);
+        if (provider === "unavailable") {
+          await refundCredit(request, "requests");
+        }
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 
 type Body = { task?: unknown };
@@ -36,6 +37,9 @@ export const Route = createFileRoute("/api/code")({
           { role: "user", content: task },
         ];
         const { stream, provider } = await streamMiradge(convo);
+        if (provider === "unavailable") {
+          await refundCredit(request, "requests");
+        }
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",

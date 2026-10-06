@@ -60,8 +60,12 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
 
 function isReadOnlyShell(command: string): boolean {
   const normalized = command.trim().replace(/\s+/g, " ");
-  if (!normalized || /[;&|<>]/.test(normalized)) return false;
-  return /^(pwd|cd|ls|dir|find|rg|grep|cat|type|git (status|diff|log|branch|show|ls-files|rev-parse)|npm (test|run (test|lint|build|typecheck))|pnpm (test|lint|build|typecheck)|yarn (test|lint|build|typecheck)|bun (test|lint|build|typecheck))(\s|$)/i.test(normalized);
+  // Shell metacharacters and command substitution can turn an apparently read-only
+  // command into arbitrary execution, so they always require approval.
+  if (!normalized || /[;&|<>`\n\r]/.test(normalized) || /\$\(|\$\{/.test(normalized)) return false;
+  // Only inspect commands are auto-approvable. Package-manager scripts are
+  // deliberately excluded because they may mutate files or execute arbitrary code.
+  return /^(pwd|cd|ls|dir|find|rg|grep|cat|type|git (status|diff|log|branch|show|ls-files|rev-parse))(\s|$)/i.test(normalized);
 }
 
 export function requiresAgentApproval(instructions: { actions?: unknown[] }): boolean {
@@ -73,7 +77,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       const command = String((raw as { command?: unknown }).command ?? "");
       return !isReadOnlyShell(command);
     }
-    if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form"].includes(action)) return true;
+    if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form", "mcp_call"].includes(action)) return true;
     if (["click", "type", "press"].includes(action)) return true;
     return false;
   });

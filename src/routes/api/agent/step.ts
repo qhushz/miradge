@@ -150,18 +150,46 @@ export const Route = createFileRoute("/api/agent/step")({
           return Response.json({ error: "Coding task not found." }, { status: 404 });
         }
 
-        const taskResult = task.result && typeof task.result === "object"
-          ? task.result as { pendingActions?: unknown[] }
-          : null;
+        const taskResult =
+          task.result && typeof task.result === "object"
+            ? (task.result as { pendingActions?: unknown[]; stepCount?: number })
+            : null;
+
+        const stepCount = Number(taskResult?.stepCount ?? 0);
+        if (stepCount >= 24) {
+          return Response.json(
+            { error: "MIRADGE CODE reached the maximum verified execution steps for this task." },
+            { status: 409 },
+          );
+        }
         const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
-        if (task.status === "pending" && approvedActions.length > 0) {
+        const canExecuteApproved = task.status === "pending" && approvedActions.length > 0;
+        if (task.status !== "executing" && !canExecuteApproved) {
+          return Response.json(
+            {
+              error:
+                task.status === "awaiting_user_approval"
+                  ? "This coding task is waiting for user approval."
+                  : "This coding task is not currently executable.",
+            },
+            { status: 409 },
+          );
+        }
+
+        if (canExecuteApproved) {
+          // Atomically claim the approval and move the task into executing.
+          // Keeping it pending allowed concurrent paired-agent requests to
+          // execute the same approved action twice.
           const { data: claimed } = await supabaseAdmin
             .from("agent_tasks")
             .update({
+              status: "executing",
               result: {
                 ...(taskResult ?? {}),
                 pendingActions: [],
+                stepCount: stepCount + 1,
               },
+              started_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             })
             .eq("id", taskId)
@@ -221,21 +249,31 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
-        if (!requiresApproval && step.actions.length > 0) {
-          await supabaseAdmin
-            .from("agent_tasks")
-            .update({
-              result: {
-                summary: step.summary,
-                observations,
-                pendingActions: [],
-              },
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", taskId)
-            .eq("user_id", auth.userId)
-            .eq("status", "executing");
+        const nextStatus = requiresApproval ? "awaiting_user_approval" : step.done ? "completed" : "executing";
+        const nextResult = {
+          summary: step.summary,
+          observations,
+          pendingActions: requiresApproval ? step.actions : [],
+          stepCount: stepCount + 1,
+        };
+        const { data: persisted, error: persistError } = await supabaseAdmin
+          .from("agent_tasks")
+          .update({
+            status: nextStatus,
+            result: nextResult,
+            updated_at: new Date().toISOString(),
+            ...(step.done ? { completed_at: new Date().toISOString() } : {}),
+          })
+          .eq("id", taskId)
+          .eq("user_id", auth.userId)
+          .eq("status", "executing")
+          .select("id")
+          .maybeSingle();
+
+        if (persistError || !persisted) {
+          return Response.json({ error: "Could not persist the execution step safely." }, { status: 500 });
         }
+
         return Response.json({
           step: {
             ...step,

@@ -22,12 +22,13 @@ export const Route = createFileRoute("/api/account")({
         const session = await currentUser(request);
         if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });
         const { admin, user } = session;
-        const [profile, threads, messages, subscription, usage] = await Promise.all([
+        const [profile, threads, messages, subscription, usage, credits] = await Promise.all([
           admin.from("profiles").select("id, email, terms_accepted_at, created_at, updated_at").eq("id", user.id).maybeSingle(),
           admin.from("threads").select("id, title, created_at, updated_at").eq("user_id", user.id).order("created_at"),
           admin.from("messages").select("id, thread_id, role, content, created_at").eq("user_id", user.id).order("created_at"),
           admin.from("subscriptions").select("user_id, status, plan, current_period_end, updated_at").eq("user_id", user.id).maybeSingle(),
           admin.from("usage_counters").select("subject, minute_start, minute_count, window_count, locked_until, updated_at").eq("subject", `user:${user.id}`).maybeSingle(),
+          (admin as any).rpc("miradge_peek_credits", { _subject: `user:${user.id}`, _user_id: user.id }),
         ]);
         if ([profile, threads, messages, subscription, usage].some((result) => result.error)) {
           console.error("Account export query failed", { userId: user.id, errors: [profile.error, threads.error, messages.error, subscription.error, usage.error] });
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/api/account")({
           messages: messages.data ?? [],
           subscription: subscription.data,
           usage: usage.data,
+          credits: credits.error ? null : credits.data,
         };
         return new Response(JSON.stringify(payload, null, 2), {
           headers: {
@@ -65,16 +67,27 @@ export const Route = createFileRoute("/api/account")({
         const { admin, user } = session;
         const db = admin as any;
         try {
-          await admin.from("messages").delete().eq("user_id", user.id);
-          await admin.from("threads").delete().eq("user_id", user.id);
-          await admin.from("profiles").delete().eq("id", user.id);
-          await admin.from("subscriptions").delete().eq("user_id", user.id);
-          await admin.from("usage_counters").delete().eq("subject", `user:${user.id}`);
-          await db.from("credit_usage").delete().eq("subject", `user:${user.id}`);
-          await db.from("credit_events").delete().eq("subject", `user:${user.id}`);
-          await db.from("agent_devices").delete().eq("user_id", user.id);
-          await db.from("mcp_connections").delete().eq("user_id", user.id);
-          await db.from("projects").delete().eq("user_id", user.id);
+          const results = await Promise.all([
+            admin.from("messages").delete().eq("user_id", user.id),
+            admin.from("threads").delete().eq("user_id", user.id),
+            admin.from("profiles").delete().eq("id", user.id),
+            admin.from("subscriptions").delete().eq("user_id", user.id),
+            admin.from("usage_counters").delete().eq("subject", `user:${user.id}`),
+            db.from("miradge_credit_usage").delete().eq("subject", `user:${user.id}`),
+            db.from("mcp_connections").delete().eq("user_id", user.id),
+            admin.from("google_connections").delete().eq("user_id", user.id),
+            admin.from("scheduled_agents").delete().eq("user_id", user.id),
+            admin.from("memories").delete().eq("user_id", user.id),
+            admin.from("artifacts").delete().eq("user_id", user.id),
+            admin.from("project_files").delete().eq("user_id", user.id),
+            admin.from("activity_log").delete().eq("user_id", user.id),
+            admin.from("agent_tasks").delete().eq("user_id", user.id),
+            db.from("agent_devices").delete().eq("user_id", user.id),
+            db.from("projects").delete().eq("user_id", user.id),
+          ]);
+          const failed = results.find((result) => result.error);
+          if (failed?.error) throw failed.error;
+
           const { error } = await admin.auth.admin.deleteUser(user.id);
           if (error) throw error;
           return Response.json({ ok: true });
