@@ -2,10 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
-const DAILY_URL = "https://rzp.io/rzp/1EbGY30";
-const WEEKLY_URL = "https://rzp.io/rzp/8v1bO8Q";
-const PRO_MONTHLY_URL = "";
-const MAX_MONTHLY_URL = "";
+const DAILY_URL = "";
+const WEEKLY_URL = "";
+const PRO_MONTHLY_URL = "https://rzp.io/rzp/8v1bO8Q";
+const MAX_MONTHLY_URL = "https://rzp.io/rzp/1EbGY30";
 
 export const Route = createFileRoute("/pricing")({
   ssr: false,
@@ -42,12 +42,12 @@ function Pricing() {
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Plan name="DAILY" price="₹19" detail="per day" description="Quick access for short-term use." items={["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={DAILY_URL} cta="Get DAILY" />
           <Plan name="WEEKLY" price="₹119" detail="per week" description="More room to build and execute." items={["1,800 task credits", "8 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={WEEKLY_URL} cta="Get WEEKLY" />
-          <Plan name="PRO" price="₹499" detail="per month" description="Full monthly MIRADGE access for serious work." items={["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={PRO_MONTHLY_URL} cta="PRO checkout coming soon" />
-          <Plan name="MAX" price="₹799" detail="per month" description="Maximum launch access for heavy users." items={["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={MAX_MONTHLY_URL} cta="MAX checkout coming soon" />
+          <Plan name="PRO" price="₹499" detail="per month" description="Full monthly MIRADGE access for serious work." items={["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={PRO_MONTHLY_URL} cta="Get PRO" />
+          <Plan name="MAX" price="₹799" detail="per month" description="Maximum launch access for heavy users." items={["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={MAX_MONTHLY_URL} cta="Get MAX" />
         </div>
 
         <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">
-          Razorpay checkout opens in a new tab. PRO and MAX checkout links will be added when ready.
+          Razorpay checkout opens in a new tab. DAILY and WEEKLY checkout links will be added when ready.
         </p>
 
         <div className="mt-14 flex gap-6 border-t border-border pt-6 text-xs text-muted-foreground">
