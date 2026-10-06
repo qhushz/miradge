@@ -249,22 +249,31 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
-        if (!requiresApproval && step.actions.length > 0) {
-          await supabaseAdmin
-            .from("agent_tasks")
-            .update({
-              result: {
-                summary: step.summary,
-                observations,
-                pendingActions: [],
-                stepCount: stepCount + 1,
-              },
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", taskId)
-            .eq("user_id", auth.userId)
-            .eq("status", "executing");
+        const nextStatus = requiresApproval ? "awaiting_user_approval" : step.done ? "completed" : "executing";
+        const nextResult = {
+          summary: step.summary,
+          observations,
+          pendingActions: requiresApproval ? step.actions : [],
+          stepCount: stepCount + 1,
+        };
+        const { data: persisted, error: persistError } = await supabaseAdmin
+          .from("agent_tasks")
+          .update({
+            status: nextStatus,
+            result: nextResult,
+            updated_at: new Date().toISOString(),
+            ...(step.done ? { completed_at: new Date().toISOString() } : {}),
+          })
+          .eq("id", taskId)
+          .eq("user_id", auth.userId)
+          .eq("status", "executing")
+          .select("id")
+          .maybeSingle();
+
+        if (persistError || !persisted) {
+          return Response.json({ error: "Could not persist the execution step safely." }, { status: 500 });
         }
+
         return Response.json({
           step: {
             ...step,
