@@ -10,6 +10,11 @@ export const Route = createFileRoute("/api/realtime")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const declaredLength = Number(request.headers.get("content-length") ?? "0");
+        if (declaredLength > 512 * 1024) {
+          return Response.json({ error: "Realtime request is too large." }, { status: 413 });
+        }
+
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
         const credit = await consumeCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
@@ -49,7 +54,7 @@ export const Route = createFileRoute("/api/realtime")({
           return Response.json({ error: "Invalid JSON." }, { status: 400 });
         }
 
-        if (typeof body.sdp !== "string" || !body.sdp.trim()) {
+        if (typeof body.sdp !== "string" || !body.sdp.trim() || body.sdp.length > 400_000) {
           await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
           await refundCredit(request, "requests");
           return Response.json({ error: "SDP offer required." }, { status: 400 });
