@@ -81,10 +81,12 @@ export const Route = createFileRoute("/api/agent/command")({
         try {
           body = (await request.json()) as typeof body;
         } catch {
+          await refundCredit(request, "requests");
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
 
         if (typeof body.command !== "string" || !body.command.trim()) {
+          await refundCredit(request, "requests");
           return Response.json({ error: "command required" }, { status: 400 });
         }
 
