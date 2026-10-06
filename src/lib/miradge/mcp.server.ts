@@ -109,6 +109,11 @@ function isPrivateHost(hostname: string): boolean {
 
   const ip = host.replace(/^\[|\]$/g, "");
   if (isPrivateIpv4(ip)) return true;
+
+  // IPv4-mapped IPv6 addresses can otherwise smuggle a private IPv4 target.
+  const mappedIpv4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1];
+  if (mappedIpv4 && isPrivateIpv4(mappedIpv4)) return true;
+
   if (
     ip === "::1" ||
     ip === "::" ||
