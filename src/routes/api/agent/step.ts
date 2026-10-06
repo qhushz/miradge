@@ -177,14 +177,19 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         if (canExecuteApproved) {
+          // Atomically claim the approval and move the task into executing.
+          // Keeping it pending allowed concurrent paired-agent requests to
+          // execute the same approved action twice.
           const { data: claimed } = await supabaseAdmin
             .from("agent_tasks")
             .update({
+              status: "executing",
               result: {
                 ...(taskResult ?? {}),
                 pendingActions: [],
                 stepCount: stepCount + 1,
               },
+              started_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             })
             .eq("id", taskId)
