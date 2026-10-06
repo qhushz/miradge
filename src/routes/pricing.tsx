@@ -2,10 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
-const PRO_MONTHLY_URL = "https://rzp.io/rzp/s2yRgdw";
-const PRO_YEARLY_URL = "https://rzp.io/rzp/pZYE4fs";
-const MAX_MONTHLY_URL = "https://rzp.io/rzp/TDCCy0tr";
-const MAX_YEARLY_URL = "https://rzp.io/rzp/Vr7HCr1o";
+const DAILY_URL = "https://rzp.io/rzp/1EbGY30";
+const WEEKLY_URL = "https://rzp.io/rzp/8v1bO8Q";
+const PRO_MONTHLY_URL = "";
+const MAX_MONTHLY_URL = "";
 
 export const Route = createFileRoute("/pricing")({
   ssr: false,
@@ -40,49 +40,14 @@ function Pricing() {
         </p>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Plan
-            name="PRO"
-            price="₹189"
-            detail="per month"
-            description="Monthly access with automatic renewal."
-            items={["2,500 requests / month", "100 images · 20 videos", "300 voice minutes · 50 research jobs", "100 Cowork tasks", "Priority provider routing", "Auto-Pay · cancel anytime"]}
-            href={PRO_MONTHLY_URL}
-            cta="Choose PRO monthly"
-          />
-
-          <Plan
-            name="PRO"
-            price="₹1,814.40"
-            detail="per year · 20% off"
-            description="Annual PRO access with automatic renewal."
-            items={["2,500 requests / month", "100 images · 20 videos", "300 voice minutes · 50 research jobs", "100 Cowork tasks", "Priority provider routing", "Auto-Pay · 20% annual saving"]}
-            href={PRO_YEARLY_URL}
-            cta="Choose PRO yearly"
-          />
-
-          <Plan
-            name="MAX"
-            price="₹699"
-            detail="per month"
-            description="Maximum access with automatic renewal."
-            items={["10,000 requests / month", "500 images · 100 videos", "1,500 voice minutes · 200 research jobs", "500 Cowork tasks", "Priority routing", "Auto-Pay · cancel anytime"]}
-            href={MAX_MONTHLY_URL}
-            cta="Choose MAX monthly"
-          />
-
-          <Plan
-            name="MAX"
-            price="₹6,710.40"
-            detail="per year · 20% off"
-            description="Annual MAX access with automatic renewal."
-            items={["10,000 requests / month", "500 images · 100 videos", "1,500 voice minutes · 200 research jobs", "500 Cowork tasks", "Priority routing", "Auto-Pay · 20% annual saving"]}
-            href={MAX_YEARLY_URL}
-            cta="Choose MAX yearly"
-          />
+          <Plan name="DAILY" price="₹19" detail="per day" description="Quick access for short-term use." items={["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={DAILY_URL} cta="Get DAILY" />
+          <Plan name="WEEKLY" price="₹119" detail="per week" description="More room to build and execute." items={["1,800 task credits", "8 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={WEEKLY_URL} cta="Get WEEKLY" />
+          <Plan name="PRO" price="₹499" detail="per month" description="Full monthly MIRADGE access for serious work." items={["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={PRO_MONTHLY_URL} cta="PRO checkout coming soon" />
+          <Plan name="MAX" price="₹799" detail="per month" description="Maximum launch access for heavy users." items={["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={MAX_MONTHLY_URL} cta="MAX checkout coming soon" />
         </div>
 
         <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">
-          Annual plans include the 20% discount. Auto-Pay renews the plan; cancellation remains available.
+          Razorpay checkout opens in a new tab. PRO and MAX checkout links will be added when ready.
         </p>
 
         <div className="mt-14 flex gap-6 border-t border-border pt-6 text-xs text-muted-foreground">
