@@ -34,9 +34,7 @@ async function resolve(request: Request) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await supabaseAdmin.auth.getUser(token);
       if (data.user) return { subject: "user:" + data.user.id, userId: data.user.id };
-    } catch {
-      // Try paired-agent authentication below.
-    }
+    } catch {}
 
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -51,13 +49,50 @@ async function resolve(request: Request) {
       if (device && !device.revoked_at && (!device.expires_at || new Date(device.expires_at) > new Date())) {
         return { subject: "user:" + device.user_id, userId: device.user_id };
       }
-    } catch {
-      // Fall through to anonymous device identity.
-    }
+    } catch {}
   }
 
   const device = (request.headers.get("x-miradge-device") || "unknown").slice(0, 64);
   return { subject: "device:" + device, userId: null };
+}
+
+function unavailable(resource: CreditResource): CreditResult {
+  return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0, resource };
+}
+
+async function legacyConsume(request: Request, id: { subject: string }, units: number, resource: CreditResource) {
+  // Keep MIRADGE usable on the existing Lovable-managed Supabase backend while
+  // the newer credit RPCs are absent. This is intentionally fail-closed except
+  // for the legacy request quota that previously powered chat.
+  if (resource !== "requests") return unavailable(resource);
+
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).rpc("consume_quota", {
+      _subject: id.subject,
+      _per_minute: 20,
+      _free_limit: 20,
+      _lock_seconds: 7200,
+    });
+    if (error || !data) return unavailable(resource);
+
+    const result = data as Record<string, unknown>;
+    const used = Number(result.used ?? 0);
+    const limit = Number(result.limit ?? 20);
+    const allowed = Boolean(result.allowed);
+
+    return {
+      allowed,
+      reason: allowed ? null : "credit_exhausted",
+      used,
+      limit,
+      remaining: Math.max(0, limit - used),
+      resource,
+      plan: "free",
+    };
+  } catch {
+    return unavailable(resource);
+  }
 }
 
 export async function consumeCredit(
@@ -75,42 +110,28 @@ export async function consumeCredit(
       _units: Math.max(1, Math.ceil(units)),
     });
 
-    if (error || !data) {
+    if (!error && data) {
+      const result = data as Record<string, unknown>;
+      const rawReason = result.reason;
+      const reason: CreditReason | null =
+        rawReason === "credit_exhausted" || rawReason === "invalid" || rawReason === "service_unavailable"
+          ? rawReason
+          : null;
+
       return {
-        allowed: false,
-        reason: "service_unavailable",
-        used: 0,
-        limit: 0,
-        remaining: 0,
+        allowed: Boolean(result.allowed),
+        reason,
+        used: Number(result.used ?? 0),
+        limit: Number(result.limit ?? 0),
+        remaining: Number(result.remaining ?? 0),
         resource,
+        plan: typeof result.plan === "string" ? result.plan : undefined,
       };
     }
 
-    const result = data as Record<string, unknown>;
-    const rawReason = result.reason;
-    const reason: CreditReason | null =
-      rawReason === "credit_exhausted" || rawReason === "invalid" || rawReason === "service_unavailable"
-        ? rawReason
-        : null;
-
-    return {
-      allowed: Boolean(result.allowed),
-      reason,
-      used: Number(result.used ?? 0),
-      limit: Number(result.limit ?? 0),
-      remaining: Number(result.remaining ?? 0),
-      resource,
-      plan: typeof result.plan === "string" ? result.plan : undefined,
-    };
+    return legacyConsume(request, id, units, resource);
   } catch {
-    return {
-      allowed: false,
-      reason: "service_unavailable",
-      used: 0,
-      limit: 0,
-      remaining: 0,
-      resource,
-    };
+    return legacyConsume(request, id, units, resource);
   }
 }
 
@@ -122,7 +143,32 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
       _subject: id.subject,
       _user_id: id.userId,
     });
-    return error || !data ? null : (data as CreditSnapshot);
+
+    if (!error && data) return data as CreditSnapshot;
+
+    // Legacy Lovable/Supabase quota fallback used by MIRADGE before the
+    // newer multi-wallet credit RPCs were introduced.
+    const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
+      _subject: id.subject,
+      _free_limit: 20,
+    });
+    if (legacy.error || !legacy.data) return null;
+
+    const result = legacy.data as Record<string, unknown>;
+    const used = Number(result.used ?? 0);
+    const limit = Number(result.limit ?? 20);
+    const bucket = { used, limit, remaining: Math.max(0, limit - used) };
+
+    return {
+      plan: "free",
+      periodStart: new Date().toISOString(),
+      requests: bucket,
+      images: { used: 0, limit: 0, remaining: 0 },
+      videos: { used: 0, limit: 0, remaining: 0 },
+      audio_minutes: { used: 0, limit: 0, remaining: 0 },
+      research: { used: 0, limit: 0, remaining: 0 },
+      cowork: { used: 0, limit: 0, remaining: 0 },
+    };
   } catch {
     return null;
   }
@@ -136,13 +182,15 @@ export async function refundCredit(
   const id = await resolve(request);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await (supabaseAdmin as any).rpc("miradge_refund_credit", {
+    const { data, error } = await (supabaseAdmin as any).rpc("miradge_refund_credit", {
       _subject: id.subject,
       _user_id: id.userId,
       _resource: resource,
       _units: Math.max(1, Math.ceil(units)),
     });
-  } catch {
-    // Refund is best-effort; provider failure has already been contained.
-  }
+    if (!error && data) return;
+  } catch {}
+
+  // Legacy quota has no refund RPC. Keep this path best-effort and do not
+  // expose a second database or require a separate server.
 }
