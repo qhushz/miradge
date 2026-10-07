@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { quotaResponse } from "@/lib/miradge/quota.server";
 import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
@@ -181,21 +181,16 @@ export const Route = createFileRoute("/api/generate-image")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const quota = await consumeQuota(request);
-        if (!quota.allowed) return quotaResponse(quota);
-
         let prompt: string;
         try {
           const body = await readJson<Body>(request);
           prompt = requireString(body.prompt, LIMITS.prompt, "prompt");
         } catch (err) {
-          await refundCredit(request, "requests");
           return badRequest(err);
         }
 
         const credit = await consumeCredit(request, "images");
         if (!credit.allowed) {
-          await refundCredit(request, "requests");
           return quotaResponse({ ...credit, resource: "images" });
         }
 
@@ -263,7 +258,6 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
         await refundCredit(request, "images");
-        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Traffic is high right now — please retry." }),
           { status: 503, headers: { "Content-Type": "application/json" } },
