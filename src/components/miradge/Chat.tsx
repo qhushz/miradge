@@ -601,6 +601,7 @@ export function Chat({
     } catch {
       setListening(false);
       recognitionRef.current = null;
+      setQuotaNotice("MIRADGE could not start microphone capture. Check the browser microphone permission and try again.");
     }
   }, [listening]);
 
