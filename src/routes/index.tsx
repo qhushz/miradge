@@ -27,7 +27,7 @@ function Landing() {
         try {
           const pendingDob = localStorage.getItem("miradge-pending-dob");
           if (pendingDob) {
-            const dob = new Date(`${pendingDob}T00:00:00`);
+            const dob = new Date(pendingDob + "T00:00:00");
             const today = new Date();
             let age = today.getFullYear() - dob.getFullYear();
             const month = today.getMonth() - dob.getMonth();
@@ -59,7 +59,7 @@ function Landing() {
         }
       }
       // Anonymous: ephemeral thread id
-      const anonId = `anon-${crypto.randomUUID()}`;
+      const anonId = "anon-" + crypto.randomUUID();
       navigate({ to: "/$threadId", params: { threadId: anonId }, replace: true });
     })();
   }, [navigate]);
