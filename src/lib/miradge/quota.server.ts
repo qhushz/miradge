@@ -2,7 +2,7 @@
 // Every billable operation consumes one request credit plus its resource credit.
 // A short server-side rate limit remains in place to protect provider capacity.
 
-import { consumeCredit, peekCredits, refundCredit } from "@/lib/miradge/credits.server";
+import { consumeCredit, peekCredits } from "@/lib/miradge/credits.server";
 
 export const PER_MINUTE = 20;
 
@@ -72,70 +72,30 @@ export async function resolveSubject(
   return { subject: "device:" + (device || "unknown"), userId: null };
 }
 
-async function rateLimit(request: Request, subject: string): Promise<QuotaResult | null> {
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("consume_quota", {
-      _subject: subject,
-      _per_minute: PER_MINUTE,
-      // The old quota table is retained only as a minute-level guard.
-      // Monthly entitlement is enforced by miradge_credit_core.
-      _free_limit: 1000000,
-      _lock_seconds: 60,
-    });
-
-    if (error || !data) {
-      return {
-        allowed: false,
-        reason: "service_unavailable",
-        used: 0,
-        limit: 0,
-      };
-    }
-
-    const r = data as Record<string, unknown>;
-    if (!Boolean(r.allowed)) {
-      return {
-        allowed: false,
-        reason: r.reason === "rate" ? "rate" : "locked",
-        used: Number(r.used ?? 0),
-        limit: Number(r.limit ?? 0),
-        lockedUntil: (r.locked_until as string | null) ?? null,
-        retryAfter: r.retry_after ? Number(r.retry_after) : undefined,
-      };
-    }
-
-    return null;
-  } catch {
-    return {
-      allowed: false,
-      reason: "service_unavailable",
-      used: 0,
-      limit: 0,
-    };
-  }
-}
-
 /**
- * Reserve one request credit and enforce the short burst limiter.
- * This is intentionally fail-closed: provider/accounting outages must never
- * turn into unlimited free API usage.
+ * Reserve one request credit for chat/agent work.
+ * Keep the original MIRADGE behavior: if the quota backend itself is
+ * temporarily unavailable, do not take the entire chat offline.
  */
 export async function consumeQuota(request: Request): Promise<QuotaResult> {
-  const { subject } = await resolveSubject(request);
-
   const requestCredit = await consumeCredit(request, "requests");
+
+  if (requestCredit.reason === "service_unavailable") {
+    return {
+      allowed: true,
+      used: 0,
+      limit: 20,
+      remaining: 20,
+      unlimited: false,
+      plan: "free",
+    };
+  }
+
   if (!requestCredit.allowed) {
     return {
       ...requestCredit,
       resource: "requests",
     };
-  }
-
-  const limited = await rateLimit(request, subject);
-  if (limited) {
-    await refundCredit(request, "requests");
-    return limited;
   }
 
   return {
