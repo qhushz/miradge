@@ -33,7 +33,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
-import { apiFetch, fetchUsage, readQuotaError, type QuotaInfo } from "@/lib/miradge/api";
+import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import {
   createThread,
   deleteMessagesFrom,
@@ -198,7 +198,6 @@ export function Chat({
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
-  const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
   const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
@@ -238,14 +237,6 @@ export function Chat({
       setMessages([]);
     }
   }, [threadId, persistent]);
-
-  const refreshUsage = useCallback(() => {
-    fetchUsage().then(setUsage);
-  }, []);
-
-  useEffect(() => {
-    refreshUsage();
-  }, [refreshUsage, messages.length]);
 
   useEffect(() => {
     window.localStorage.setItem("miradge-thinking", String(thinking));
