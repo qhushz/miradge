@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/billing")({
       if (error) return Response.json({ error: "Billing status unavailable." }, { status: 503 });
       const active = data?.status === "active" || data?.status === "trialing";
       const rawPlan = active ? String(data?.plan || "free").toLowerCase() : "free";
-      const plan = rawPlan === "max" ? "max" : rawPlan === "pro" ? "pro" : "free";
+      const plan = rawPlan === "max" ? "max" : rawPlan === "pro" ? "pro" : rawPlan === "weekly" ? "weekly" : rawPlan === "daily" ? "daily" : "free";
       return Response.json(
         { plan, subscription: data || null },
         { headers: { "Cache-Control": "no-store" } },
