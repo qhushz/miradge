@@ -101,6 +101,15 @@ export async function consumeCredit(
   units = 1,
 ): Promise<CreditResult> {
   const id = await resolve(request);
+
+  // Chat must stay compatible with the original Lovable-managed Supabase quota.
+  // Prefer the legacy request bucket first; it is the backend that powered the
+  // working MIRADGE chat before the new multi-wallet credit layer.
+  if (resource === "requests") {
+    const legacy = await legacyConsume(request, id, units, resource);
+    if (legacy.reason !== "service_unavailable") return legacy;
+  }
+
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any).rpc("miradge_consume_credit", {
@@ -137,6 +146,31 @@ export async function consumeCredit(
 
 export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const id = await resolve(request);
+
+  // Keep the usage endpoint on the original Lovable/Supabase quota first.
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
+      _subject: id.subject,
+      _free_limit: 20,
+    });
+    if (!legacy.error && legacy.data) {
+      const result = legacy.data as Record<string, unknown>;
+      const used = Number(result.used ?? 0);
+      const limit = Number(result.limit ?? 20);
+      return {
+        plan: "free",
+        periodStart: new Date().toISOString(),
+        requests: { used, limit, remaining: Math.max(0, limit - used) },
+        images: { used: 0, limit: 0, remaining: 0 },
+        videos: { used: 0, limit: 0, remaining: 0 },
+        audio_minutes: { used: 0, limit: 0, remaining: 0 },
+        research: { used: 0, limit: 0, remaining: 0 },
+        cowork: { used: 0, limit: 0, remaining: 0 },
+      };
+    }
+  } catch {}
+
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any).rpc("miradge_peek_credits", {
