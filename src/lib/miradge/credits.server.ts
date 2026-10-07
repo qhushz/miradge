@@ -12,7 +12,7 @@ export type CreditResult = {
 
 export type CreditBucket = { used: number; limit: number; remaining: number };
 export type CreditSnapshot = {
-  plan: "free" | "pro" | "max";
+  plan: "free" | "daily" | "weekly" | "pro" | "max";
   periodStart: string;
   requests: CreditBucket;
   images: CreditBucket;
