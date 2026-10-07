@@ -182,14 +182,14 @@ export const Route = createFileRoute("/api/chat")({
                       .select("scope,content,tags,updated_at")
                       .or(`scope.eq.global,project_id.eq.${thread.project_id}`)
                       .order("updated_at", { ascending: false })
-                      .limit(30),
+                      .limit(8),
                   ]);
 
                   const fileContext = (files ?? [])
                     .map((file) => `FILE: ${file.name} [${file.mime_type}]\n${String(file.content).slice(0, 8000)}`)
                     .join("\n\n---\n\n");
                   const memoryContext = (memories ?? [])
-                    .map((memory) => `MEMORY: ${memory.content}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
+                    .map((memory) => `MEMORY: ${String(memory.content).slice(0, 6000)}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
                     .join("\n");
 
                   projectContext =
@@ -221,7 +221,7 @@ export const Route = createFileRoute("/api/chat")({
                 .limit(8);
               if (memories?.length) {
                 memoryContext = memories
-                  .map((memory) => `MEMORY: ${memory.content}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
+                  .map((memory) => `MEMORY: ${String(memory.content).slice(0, 6000)}${memory.tags?.length ? ` [${memory.tags.join(", ")}]` : ""}`)
                   .join("\n");
               }
             } catch {
