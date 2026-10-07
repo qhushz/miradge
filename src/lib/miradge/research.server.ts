@@ -299,13 +299,19 @@ export async function startDeepResearchAgent(
           headers: {
             "Content-Type": "application/json",
             "x-goog-api-key": key,
+            "Api-Revision": "2026-05-20",
           },
           signal: controller.signal,
           body: JSON.stringify({
             agent: DEEP_RESEARCH_AGENT,
             input,
+            agent_config: {
+              type: "deep-research",
+              thinking_summaries: "auto",
+              visualization: "auto",
+              collaborative_planning: false,
+            },
             background: true,
-            tools: [{ type: "google_search" }],
           }),
         },
       );
@@ -369,7 +375,10 @@ export async function getDeepResearchAgent(
           encodeURIComponent(interactionId),
         {
           method: "GET",
-          headers: { "x-goog-api-key": key },
+          headers: {
+            "x-goog-api-key": key,
+            "Api-Revision": "2026-05-20",
+          },
           signal: controller.signal,
         },
       );
