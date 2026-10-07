@@ -37,6 +37,7 @@ import { useAuth } from "@/lib/miradge/auth";
 import { useInstallPrompt } from "@/lib/miradge/pwa";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { useTheme } from "@/lib/miradge/theme";
+import { fetchUsage, type QuotaInfo } from "@/lib/miradge/api";
 
 export function Sidebar({
   activeId,
@@ -66,6 +67,7 @@ export function Sidebar({
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
 
@@ -82,6 +84,24 @@ export function Sidebar({
     if (!user) return;
     listThreads(projectId).then(setThreads).catch(console.error);
   }, [refreshKey, activeId, projectId, user]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user) {
+      setUsage(null);
+      return;
+    }
+    const loadUsage = async () => {
+      const next = await fetchUsage();
+      if (!cancelled) setUsage(next);
+    };
+    void loadUsage();
+    const interval = window.setInterval(loadUsage, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [user, refreshKey]);
 
   useEffect(() => {
     if (!user) {
@@ -535,6 +555,9 @@ export function Sidebar({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs text-foreground">{user.email}</div>
+                <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">
+                  Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}
+                </div>
               </div>
               <Link
                 to="/security"
