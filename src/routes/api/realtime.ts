@@ -102,7 +102,7 @@ export const Route = createFileRoute("/api/realtime")({
         };
 
         const form = new FormData();
-        form.append("sdp", body.sdp);
+        form.append("sdp", new Blob([body.sdp], { type: "application/sdp" }), "offer.sdp");
         form.append("session", new Blob([JSON.stringify(session)], { type: "application/json" }), "session.json");
 
         let lastStatus = 503;
