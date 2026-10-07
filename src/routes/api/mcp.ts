@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { callMcpTool, decryptMcpSecret, encryptMcpSecret, inspectMcp } from "@/lib/miradge/mcp.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
+import { refundCredit } from "@/lib/miradge/credits.server";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
@@ -235,9 +236,6 @@ export const Route = createFileRoute("/api/mcp")({
         }
 
         if (action === "call_tool") {
-          const quota = await consumeQuota(request);
-          if (!quota.allowed) return quotaResponse(quota);
-
           const id = typeof body.id === "string" ? body.id : "";
           const toolName = typeof body.toolName === "string" ? body.toolName.trim() : "";
           const args =
@@ -274,6 +272,9 @@ export const Route = createFileRoute("/api/mcp")({
             );
           }
 
+          const quota = await consumeQuota(request);
+          if (!quota.allowed) return quotaResponse(quota);
+
           try {
             const result = await callMcpTool(
               connector.endpoint_url,
@@ -295,6 +296,7 @@ export const Route = createFileRoute("/api/mcp")({
               result,
             });
           } catch (error) {
+            await refundCredit(request, "requests");
             console.error("[MIRADGE MCP tool]", error);
             return Response.json(
               { error: "MCP tool execution failed." },
