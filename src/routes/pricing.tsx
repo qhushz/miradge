@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
-const DAILY_URL = "";
-const WEEKLY_URL = "";
+const DAILY_URL = "https://rzp.io/rzp/V4aZ1oA";
+const WEEKLY_URL = "https://rzp.io/rzp/AyVwgBP8";
 const PRO_MONTHLY_URL = "https://rzp.io/rzp/8v1bO8Q";
 const MAX_MONTHLY_URL = "https://rzp.io/rzp/1EbGY30";
 
@@ -47,7 +47,7 @@ function Pricing() {
         </div>
 
         <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">
-          Razorpay checkout opens in a new tab. DAILY and WEEKLY checkout links will be added when ready.
+          Razorpay checkout opens in a new tab. All Razorpay checkout links are active.
         </p>
 
         <div className="mt-14 flex gap-6 border-t border-border pt-6 text-xs text-muted-foreground">
