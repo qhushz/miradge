@@ -20,6 +20,7 @@ import {
   Share2,
   Volume2,
   MoreHorizontal,
+  Wand2,
   GitBranch,
   ExternalLink,
   BookOpen,
@@ -572,10 +573,19 @@ export function Chat({
         }, 0);
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event: any) => {
       setListening(false);
       recognitionRef.current = null;
       voiceTranscriptRef.current = "";
+      const error = String(event?.error ?? "unknown");
+      const messages: Record<string, string> = {
+        "not-allowed": "Microphone access is blocked. Allow microphone access for MIRADGE in your browser settings, then try again.",
+        "audio-capture": "MIRADGE could not access your microphone. Check that a microphone is connected and not being used exclusively by another app.",
+        network: "Speech recognition needs an internet connection. Check your connection and try again.",
+        "service-not-allowed": "This browser did not allow its speech recognition service. Try Chrome or Edge.",
+        "no-speech": "No speech was detected. Tap the mic and speak clearly.",
+      };
+      setQuotaNotice(messages[error] ?? "Voice input failed. Check microphone permissions and try again.");
     };
     recognition.onresult = (event: any) => {
       let finalText = voiceTranscriptRef.current;
@@ -1131,12 +1141,7 @@ export function Chat({
               ))}
             </div>
           )}
-          {usage?.credits && (
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background/60 px-3 py-2 text-[10px] uppercase tracking-wider text-muted-foreground backdrop-blur">
-              <span>{(usage.plan ?? "free").toUpperCase()} · REQUESTS {usage.credits.requests.remaining}/{usage.credits.requests.limit}</span>
-              <span>IMG {usage.credits.images.remaining} · VIDEO {usage.credits.videos.remaining} · AUDIO {usage.credits.audioMinutes.remaining}m · RESEARCH {usage.credits.research.remaining} · COWORK {usage.credits.cowork.remaining}</span>
-            </div>
-          )}
+
           {quotaNotice && (
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">
               <span>{quotaNotice}</span>
@@ -1209,12 +1214,21 @@ export function Chat({
             <textarea
               ref={textareaRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                const el = e.currentTarget;
+                el.style.height = "auto";
+                el.style.height = Math.min(el.scrollHeight, 220) + "px";
+              }}
               onKeyDown={onKey}
               placeholder="Ask MIRADGE…"
               rows={1}
               className="miradge-composer-textarea min-w-0 flex-1 resize-none overflow-y-hidden bg-transparent py-2 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none"
               style={{ maxHeight: "220px" }}
+            onFocus={(e) => {
+              e.currentTarget.style.height = "auto";
+              e.currentTarget.style.height = Math.min(e.currentTarget.scrollHeight, 220) + "px";
+            }}
             />
 
             {!streaming && (
@@ -1244,7 +1258,7 @@ export function Chat({
 
                 <button
                   onClick={startLiveVoice}
-                  className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground md:flex"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
                   aria-label={liveVoice ? "End MIRADGE Live" : "Start MIRADGE Live"}
                   type="button"
                 >
