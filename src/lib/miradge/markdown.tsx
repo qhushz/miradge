@@ -48,7 +48,7 @@ function saveResponseAsPdf(content: string, filename: string) {
   const popup = window.open('', '_blank');
   if (!popup) { window.alert('Allow pop-ups for MIRADGE to create a PDF.'); return; }
   const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const title = filename.replace(/\\.pdf$/i, '') || 'MIRADGE document';
+  const title = filename.replace(/\.pdf$/i, '') || 'MIRADGE document';
   popup.document.open();
   popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#171717;max-width:800px;margin:40px auto;padding:0 28px;line-height:1.55}h1{font-size:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Arial,Helvetica,sans-serif}@media print{body{margin:0 auto;padding:0 12px}}</style></head><body><h1>' + escapeHtml(title) + '</h1><pre>' + escapeHtml(content) + '</pre><script>window.onload=function(){window.focus();window.print()}</script></body></html>');
   popup.document.close();
@@ -193,7 +193,7 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
       }
     } else if (m[4]) nodes.push(<strong key={i++}>{m[4]}</strong>);
     else if (m[5]) {
-      const fileLabel = /^(?:download\\s+pdf\\s*[-:–]\\s*)?(.+?\\.pdf)$/i.exec(m[5].trim());
+      const fileLabel = /^(?:download\s+pdf\s*[-:–]\s*)?(.+?\.pdf)$/i.exec(m[5].trim());
       if (fileLabel) nodes.push(<PdfExportButton key={i++} content={fullContent} filename={fileLabel[1].trim()} />);
       else nodes.push(<code key={i++}>{m[5]}</code>);
     }
