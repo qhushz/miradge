@@ -1,7 +1,7 @@
 // Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos, audio.
 
 import { Fragment, type ReactNode } from "react";
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, FileText } from "lucide-react";
 import { CodeBlock } from "@/components/miradge/CodeBlock";
 import { safeLinkUrl, safeMediaUrl } from "@/lib/miradge/safe-url";
 
@@ -44,6 +44,19 @@ function PdfBlock({ url }: { url: string }) {
   );
 }
 
+function saveResponseAsPdf(content: string, filename: string) {
+  const popup = window.open('', '_blank');
+  if (!popup) { window.alert('Allow pop-ups for MIRADGE to create a PDF.'); return; }
+  const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const title = filename.replace(/\\.pdf$/i, '') || 'MIRADGE document';
+  popup.document.open();
+  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#171717;max-width:800px;margin:40px auto;padding:0 28px;line-height:1.55}h1{font-size:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Arial,Helvetica,sans-serif}@media print{body{margin:0 auto;padding:0 12px}}</style></head><body><h1>' + escapeHtml(title) + '</h1><pre>' + escapeHtml(content) + '</pre><script>window.onload=function(){window.focus();window.print()}</script></body></html>');
+  popup.document.close();
+}
+
+function PdfExportButton({ content, filename }: { content: string; filename: string }) {
+  return <button type="button" onClick={() => saveResponseAsPdf(content, filename)} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary"><FileText className="h-4 w-4" /> Save as PDF</button>;
+}
 async function downloadUrl(url: string, filename: string) {
   try {
     let href = url;
@@ -157,7 +170,7 @@ function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image
   );
 }
 
-function renderInline(text: string): ReactNode[] {
+function renderInline(text: string, fullContent = text): ReactNode[] {
   const nodes: ReactNode[] = [];
   const regex = /data:application\/pdf;base64,[A-Za-z0-9+/=\r\n]+|<br\s*\/?>|!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/gi;
   let last = 0;
@@ -248,7 +261,7 @@ export function Markdown({ text }: { text: string }) {
 
     const sectionHeading = researchSectionHeading(line);
     if (sectionHeading) {
-      blocks.push(<h2 key={key++}>{renderInline(sectionHeading)}</h2>);
+      blocks.push(<h2 key={key++}>{renderInline(sectionHeading, text)}</h2>);
       i++;
       continue;
     }
@@ -263,7 +276,7 @@ export function Markdown({ text }: { text: string }) {
         <blockquote key={key++}>
           {buf.map((l, idx) => (
             <Fragment key={idx}>
-              {renderInline(l)}
+              {renderInline(l, text)}
               {idx < buf.length - 1 && <br />}
             </Fragment>
           ))}
@@ -275,7 +288,7 @@ export function Markdown({ text }: { text: string }) {
     const h = /^(#{1,3})\s+(.*)/.exec(line);
     if (h) {
       const level = h[1].length;
-      const content = renderInline(h[2]);
+      const content = renderInline(h[2], text);
       if (level === 1) blocks.push(<h1 key={key++}>{content}</h1>);
       else if (level === 2) blocks.push(<h2 key={key++}>{content}</h2>);
       else blocks.push(<h3 key={key++}>{content}</h3>);
@@ -292,7 +305,7 @@ export function Markdown({ text }: { text: string }) {
       blocks.push(
         <ul key={key++}>
           {buf.map((l, idx) => (
-            <li key={idx}>{renderInline(l)}</li>
+            <li key={idx}>{renderInline(l, text)}</li>
           ))}
         </ul>,
       );
@@ -308,7 +321,7 @@ export function Markdown({ text }: { text: string }) {
       blocks.push(
         <ol key={key++}>
           {buf.map((l, idx) => (
-            <li key={idx}>{renderInline(l)}</li>
+            <li key={idx}>{renderInline(l, text)}</li>
           ))}
         </ol>,
       );
@@ -340,7 +353,7 @@ export function Markdown({ text }: { text: string }) {
         <p key={key++}>
           {buf.map((l, idx) => (
             <Fragment key={idx}>
-              {renderInline(l)}
+              {renderInline(l, text)}
               {idx < buf.length - 1 && <br />}
             </Fragment>
           ))}
