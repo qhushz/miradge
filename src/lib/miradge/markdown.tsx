@@ -255,7 +255,7 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
       const label = m[5];
       const target = m[6];
       if (isPdfDataUrl(target)) {
-        nodes.push(<PdfBlock key={i++} url={target.replace(/\s/g, "")} />);
+        nodes.push(<PdfBlock key={i++} url={target.replace(/\s/g, "")} fallbackContent={fullContent} />);
       } else {
         const href = safeLinkUrl(target);
         nodes.push(href ? <a key={i++} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">{label}</a> : <Fragment key={i++}>{label}</Fragment>);
