@@ -181,6 +181,11 @@ function renderInline(text: string): ReactNode[] {
     } else if (m[4]) nodes.push(<strong key={i++}>{m[4]}</strong>);
     else if (m[5]) nodes.push(<code key={i++}>{m[5]}</code>);
     else if (m[6]) {
+      if (isPdfDataUrl(m[7])) {
+        nodes.push(<PdfBlock key={i++} url={m[7].replace(/\\s/g, "")} />);
+        last = regex.lastIndex;
+        continue;
+      }
       const href = safeLinkUrl(m[7]);
       nodes.push(
         href ? (
