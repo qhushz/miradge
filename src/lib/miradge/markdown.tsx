@@ -212,8 +212,19 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
+  const addPlainText = (segment: string) => {
+    const pattern = /(?:Download(?:\\s+PDF)?\\s*:\\s*|Download\\s+PDF\\s*[-:–]\\s*)([^\\n\\r]+?\\.pdf)(?=$|[\\s*`\\]])/i;
+    const found = pattern.exec(segment);
+    if (!found || found.index < 0) { if (segment) nodes.push(segment); return; }
+    const filename = found[1].trim().replace(/[\\]`*_]+$/, "");
+    if (!filename) { nodes.push(segment); return; }
+    if (found.index > 0) nodes.push(segment.slice(0, found.index));
+    nodes.push(<PdfExportButton key={i++} content={fullContent} filename={filename} />);
+    const after = segment.slice(found.index + found[0].length);
+    if (after) nodes.push(after);
+  };
   while ((m = regex.exec(text)) !== null) {
-    if (m.index > last) nodes.push(text.slice(last, m.index));
+    if (m.index > last) addPlainText(text.slice(last, m.index));
     if (isPdfDataUrl(m[0])) {
       nodes.push(<PdfBlock key={i++} url={m[0].replace(/\s/g, "")} fallbackContent={fullContent} />);
     } else if (m[0].toLowerCase().startsWith("<br")) {
@@ -227,7 +238,7 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
         nodes.push(m[0]);
       }
     } else if (m[3] !== undefined) {
-      nodes.push(<strong key={i++}>{m[3]}</strong>);
+      nodes.push(<strong key={i++}>{renderInline(m[3], fullContent)}</strong>);
     } else if (m[4] !== undefined) {
       const codeText = m[4].trim();
       if (/\.pdf$/i.test(codeText)) {
@@ -252,7 +263,7 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
     }
     last = regex.lastIndex;
   }
-  if (last < text.length) nodes.push(text.slice(last));
+  if (last < text.length) addPlainText(text.slice(last));
   return nodes;
 }
 
