@@ -193,9 +193,13 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
       }
     } else if (m[4]) nodes.push(<strong key={i++}>{m[4]}</strong>);
     else if (m[5]) {
-      const fileLabel = /^(?:download\s+pdf\s*[-:–]\s*)?(.+?\.pdf)$/i.exec(m[5].trim());
-      if (fileLabel) nodes.push(<PdfExportButton key={i++} content={fullContent} filename={fileLabel[1].trim()} />);
-      else nodes.push(<code key={i++}>{m[5]}</code>);
+      const codeText = m[5].trim();
+      if (/\.pdf$/i.test(codeText)) {
+        const filename = codeText.replace(/^download\s+pdf\s*[-:–]\s*/i, '').trim();
+        nodes.push(<PdfExportButton key={i++} content={fullContent} filename={filename} />);
+      } else {
+        nodes.push(<code key={i++}>{m[5]}</code>);
+      }
     }
     else if (m[6]) {
       if (isPdfDataUrl(m[7])) {
