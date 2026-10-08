@@ -1,7 +1,7 @@
 // Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos, audio.
 
 import { Fragment, type ReactNode } from "react";
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { CodeBlock } from "@/components/miradge/CodeBlock";
 import { safeLinkUrl, safeMediaUrl } from "@/lib/miradge/safe-url";
 
@@ -182,7 +182,7 @@ function renderInline(text: string): ReactNode[] {
     else if (m[5]) nodes.push(<code key={i++}>{m[5]}</code>);
     else if (m[6]) {
       if (isPdfDataUrl(m[7])) {
-        nodes.push(<PdfBlock key={i++} url={m[7].replace(/\\s/g, "")} />);
+        nodes.push(<PdfBlock key={i++} url={m[7].replace(/\s/g, "")} />);
         last = regex.lastIndex;
         continue;
       }
