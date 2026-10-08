@@ -213,10 +213,10 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
   let m: RegExpExecArray | null;
   let i = 0;
   const addPlainText = (segment: string) => {
-    const pattern = /(?:Download(?:\\s+PDF)?\\s*:\\s*|Download\\s+PDF\\s*[-:–]\\s*)([^\\n\\r]+?\\.pdf)(?=$|[\\s*`\\]])/i;
+    const pattern = /(?:Download(?:\s+PDF)?\s*:\s*|Download\s+PDF\s*[-:–]\s*)([^\n\r]+?\.pdf)(?=$|[\s*`\]])/i;
     const found = pattern.exec(segment);
     if (!found || found.index < 0) { if (segment) nodes.push(segment); return; }
-    const filename = found[1].trim().replace(/[\\]`*_]+$/, "");
+    const filename = found[1].trim().replace(/[*_]+$/, "");
     if (!filename) { nodes.push(segment); return; }
     if (found.index > 0) nodes.push(segment.slice(0, found.index));
     nodes.push(<PdfExportButton key={i++} content={fullContent} filename={filename} />);
