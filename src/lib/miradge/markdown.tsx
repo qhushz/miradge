@@ -48,18 +48,50 @@ function PdfBlock({ url, fallbackContent }: { url: string; fallbackContent: stri
     </span>
   );
 }
-function saveResponseAsPdf(content: string, filename: string) {
-  const popup = window.open('', '_blank');
-  if (!popup) { window.alert('Allow pop-ups for MIRADGE to create a PDF.'); return; }
-  const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const title = filename.replace(/\.pdf$/i, '') || 'MIRADGE document';
-  popup.document.open();
-  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#171717;max-width:800px;margin:40px auto;padding:0 28px;line-height:1.55}h1{font-size:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Arial,Helvetica,sans-serif}@media print{body{margin:0 auto;padding:0 12px}}</style></head><body><h1>' + escapeHtml(title) + '</h1><pre>' + escapeHtml(content) + '</pre><script>window.onload=function(){window.focus();window.print()}</script></body></html>');
-  popup.document.close();
+function createPdfBlob(content: string): Blob {
+  const normalized = content.replace(/\r\n?/g, '\n').normalize('NFKD').replace(/[^\x20-\x7E\n\t]/g, '?');
+  const lines: string[] = [];
+  for (const paragraph of normalized.split('\n')) {
+    if (!paragraph) { lines.push(''); continue; }
+    let remaining = paragraph;
+    while (remaining.length > 88) { let split = remaining.lastIndexOf(' ', 88); if (split < 20) split = 88; lines.push(remaining.slice(0, split)); remaining = remaining.slice(split).trimStart(); }
+    lines.push(remaining);
+  }
+  const pages: string[][] = [];
+  for (let i = 0; i < lines.length; i += 48) pages.push(lines.slice(i, i + 48));
+  if (!pages.length) pages.push(['']);
+  const objects: string[] = [];
+  const pageIds = pages.map((_, i) => 5 + i * 2);
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = '<< /Type /Pages /Kids [' + pageIds.map(id => id + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>';
+  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  objects[4] = '<< /Producer (MIRADGE) >>';
+  pages.forEach((page, index) => {
+    const pageId = pageIds[index]; const streamId = pageId + 1;
+    const commands = ['BT', '/F1 10 Tf', '50 790 Td', '14 TL'];
+    page.forEach((line, lineIndex) => { if (lineIndex) commands.push('T*'); const escaped = line.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)'); commands.push('(' + escaped + ') Tj'); });
+    commands.push('ET'); const stream = commands.join('\n');
+    objects[pageId] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + streamId + ' 0 R >>';
+    objects[streamId] = '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream';
+  });
+  let pdf = '%PDF-1.4\n'; const offsets = [0];
+  for (let id = 1; id < objects.length; id++) { offsets[id] = pdf.length; pdf += id + ' 0 obj\n' + objects[id] + '\nendobj\n'; }
+  const xrefOffset = pdf.length; pdf += 'xref\n0 ' + objects.length + '\n0000000000 65535 f \n';
+  for (let id = 1; id < objects.length; id++) pdf += String(offsets[id]).padStart(10, '0') + ' 00000 n \n';
+  pdf += 'trailer\n<< /Size ' + objects.length + ' /Root 1 0 R /Info 4 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF';
+  return new Blob([pdf], { type: 'application/pdf' });
 }
 
+function downloadGeneratedPdf(content: string, filename: string) {
+  const blob = createPdfBlob(content); const href = URL.createObjectURL(blob); const a = document.createElement('a');
+  a.href = href; a.download = filename.toLowerCase().endsWith('.pdf') ? filename : filename + '.pdf';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(href), 60000);
+}
+
+function saveResponseAsPdf(content: string, filename: string) { downloadGeneratedPdf(content, filename); }
+
 function PdfExportButton({ content, filename }: { content: string; filename: string }) {
-  return <button type="button" onClick={() => saveResponseAsPdf(content, filename)} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary"><FileText className="h-4 w-4" /> Save as PDF</button>;
+  return <button type='button' onClick={() => downloadGeneratedPdf(content, filename)} className='inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary'><Download className='h-4 w-4' /> Download {filename}</button>;
 }
 async function downloadUrl(url: string, filename: string) {
   try {
@@ -204,6 +236,10 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
       } else {
         nodes.push(<code key={i++}>{m[4]}</code>);
       }
+    } else if (/^(?:download(?:\s+pdf)?\s*:\s*|download\s+pdf\s*[-:–]\s*)?(.+?\.pdf)\s*$/i.test(m[0].trim())) {
+      const match = /^(?:download(?:\s+pdf)?\s*:\s*|download\s+pdf\s*[-:–]\s*)?(.+?\.pdf)\s*$/i.exec(m[0].trim());
+      const filename = (match?.[1] ? match[1] : match?.[2])?.trim() ?? 'miradge-document.pdf';
+      nodes.push(<PdfExportButton key={i++} content={fullContent} filename={filename} />);
     } else if (m[5] !== undefined && m[6] !== undefined) {
       const label = m[5];
       const target = m[6];
