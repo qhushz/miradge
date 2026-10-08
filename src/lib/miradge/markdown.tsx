@@ -19,31 +19,35 @@ function isPdfDataUrl(url: string) {
   return /^data:application\/pdf;base64,/i.test(url);
 }
 
-function PdfBlock({ url }: { url: string }) {
+function PdfBlock({ url, fallbackContent }: { url: string; fallbackContent: string }) {
+  const getValidPdfUrl = () => {
+    try {
+      const raw = atob(url.slice(url.indexOf(',') + 1).replace(/\s/g, ''));
+      if (!raw.startsWith('%PDF-')) return null;
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    } catch { return null; }
+  };
+  const openPdf = () => {
+    const href = getValidPdfUrl();
+    if (href) { window.open(href, '_blank', 'noopener,noreferrer'); setTimeout(() => URL.revokeObjectURL(href), 60000); }
+    else saveResponseAsPdf(fallbackContent, 'miradge-document.pdf');
+  };
+  const downloadPdf = () => {
+    const href = getValidPdfUrl();
+    if (href) {
+      const a = document.createElement('a'); a.href = href; a.download = 'miradge-document.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } else saveResponseAsPdf(fallbackContent, 'miradge-document.pdf');
+  };
   return (
     <span className="my-3 inline-flex flex-wrap items-center gap-3 rounded-lg border border-border bg-secondary/30 px-4 py-3">
       <span className="text-sm font-medium text-foreground">PDF document</span>
-      <button type="button" onClick={() => downloadUrl(url, "miradge-document.pdf")} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary">
-        <Download className="h-4 w-4" /> Download PDF
-      </button>
-      <button type="button" onClick={() => {
-        try {
-          const raw = atob(url.slice(url.indexOf(",") + 1).replace(/\s/g, ""));
-          const bytes = new Uint8Array(raw.length);
-          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-          const href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-          window.open(href, "_blank", "noopener,noreferrer");
-          setTimeout(() => URL.revokeObjectURL(href), 60000);
-        } catch {
-          void downloadUrl(url, "miradge-document.pdf");
-        }
-      }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary">
-        <ExternalLink className="h-4 w-4" /> Open PDF
-      </button>
+      <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary"><Download className="h-4 w-4" /> Download PDF</button>
+      <button type="button" onClick={openPdf} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary"><ExternalLink className="h-4 w-4" /> Open PDF</button>
     </span>
   );
 }
-
 function saveResponseAsPdf(content: string, filename: string) {
   const popup = window.open('', '_blank');
   if (!popup) { window.alert('Allow pop-ups for MIRADGE to create a PDF.'); return; }
@@ -179,7 +183,7 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
   while ((m = regex.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     if (isPdfDataUrl(m[0])) {
-      nodes.push(<PdfBlock key={i++} url={m[0].replace(/\s/g, "")} />);
+      nodes.push(<PdfBlock key={i++} url={m[0].replace(/\s/g, "")} fallbackContent={fullContent} />);
     } else if (m[0].toLowerCase().startsWith("<br")) {
       nodes.push(<br key={i++} />);
     } else if (m[1] !== undefined && m[2] !== undefined) {
