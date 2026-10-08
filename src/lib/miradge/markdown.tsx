@@ -15,6 +15,35 @@ function isAudioUrl(url: string) {
   return /^data:audio\//i.test(url) || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url);
 }
 
+function isPdfDataUrl(url: string) {
+  return /^data:application\/pdf;base64,/i.test(url);
+}
+
+function PdfBlock({ url }: { url: string }) {
+  return (
+    <span className="my-3 inline-flex flex-wrap items-center gap-3 rounded-lg border border-border bg-secondary/30 px-4 py-3">
+      <span className="text-sm font-medium text-foreground">PDF document</span>
+      <button type="button" onClick={() => downloadUrl(url, "miradge-document.pdf")} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary">
+        <Download className="h-4 w-4" /> Download PDF
+      </button>
+      <button type="button" onClick={() => {
+        try {
+          const raw = atob(url.slice(url.indexOf(",") + 1).replace(/\s/g, ""));
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          const href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          window.open(href, "_blank", "noopener,noreferrer");
+          setTimeout(() => URL.revokeObjectURL(href), 60000);
+        } catch {
+          void downloadUrl(url, "miradge-document.pdf");
+        }
+      }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary">
+        <ExternalLink className="h-4 w-4" /> Open PDF
+      </button>
+    </span>
+  );
+}
+
 async function downloadUrl(url: string, filename: string) {
   try {
     let href = url;
@@ -130,13 +159,15 @@ function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const regex = /<br\s*\/?>|!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
+  const regex = /data:application\/pdf;base64,[A-Za-z0-9+/=\r\n]+|<br\s*\/?>|!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/gi;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = regex.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
-    if (m[0].toLowerCase().startsWith("<br")) {
+    if (isPdfDataUrl(m[0])) {
+      nodes.push(<PdfBlock key={i++} url={m[0].replace(/\s/g, "")} />);
+    } else if (m[0].toLowerCase().startsWith("<br")) {
       nodes.push(<br key={i++} />);
     } else if (m[2] !== undefined) {
       // Model/user supplied URL: only http(s) or whitelisted media data URLs.
