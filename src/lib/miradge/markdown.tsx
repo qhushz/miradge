@@ -207,6 +207,18 @@ function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image
 }
 
 function renderInline(text: string, fullContent = text): ReactNode[] {
+  const pdfLabel = /(?:^|\n)[ \t]*(?:Download(?:[ \t]+PDF)?[ \t]*:[ \t]*|Download[ \t]+PDF[ \t]*[-:–][ \t]*)([^\n\r]*?\.pdf)(?=[ \t]*(?:\n|$))/i.exec(text);
+  if (pdfLabel) {
+    const labelStart = pdfLabel.index + (pdfLabel[0].startsWith('\n') ? 1 : 0);
+    const prefix = text.slice(0, labelStart);
+    const filename = pdfLabel[1].trim().replace(/[*_`\]]+$/, '');
+    const after = text.slice(pdfLabel.index + pdfLabel[0].length);
+    const result: ReactNode[] = [];
+    if (prefix.trim()) result.push(...renderInline(prefix, fullContent));
+    result.push(<PdfExportButton key={'pdf-' + pdfLabel.index} content={fullContent} filename={filename || 'miradge-document.pdf'} />);
+    if (after.trim()) result.push(...renderInline(after, fullContent));
+    return result;
+  }
   const nodes: ReactNode[] = [];
   const regex = /data:application\/pdf;base64,[A-Za-z0-9+/=\r\n]+|<br\s*\/?>|!\[([^\]]*)\]\(([^)]+)\)|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/gi;
   let last = 0;
