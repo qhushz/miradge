@@ -182,49 +182,39 @@ function renderInline(text: string, fullContent = text): ReactNode[] {
       nodes.push(<PdfBlock key={i++} url={m[0].replace(/\s/g, "")} />);
     } else if (m[0].toLowerCase().startsWith("<br")) {
       nodes.push(<br key={i++} />);
-    } else if (m[2] !== undefined) {
-      // Model/user supplied URL: only http(s) or whitelisted media data URLs.
-      const url = safeMediaUrl(m[3]);
+    } else if (m[1] !== undefined && m[2] !== undefined) {
+      const url = safeMediaUrl(m[2]);
       if (url) {
         const kind = isAudioUrl(url) ? "audio" : isVideoUrl(url) ? "video" : "image";
         nodes.push(<MediaBlock key={i++} url={url} alt={m[1] || ""} kind={kind} />);
       } else {
-        nodes.push(m[2] || "");
+        nodes.push(m[0]);
       }
-    } else if (m[4]) nodes.push(<strong key={i++}>{m[4]}</strong>);
-    else if (m[5]) {
-      const codeText = m[5].trim();
+    } else if (m[3] !== undefined) {
+      nodes.push(<strong key={i++}>{m[3]}</strong>);
+    } else if (m[4] !== undefined) {
+      const codeText = m[4].trim();
       if (/\.pdf$/i.test(codeText)) {
-        const filename = codeText.replace(/^download\s+pdf\s*[-:–]\s*/i, '').trim();
+        const filename = codeText.replace(/^download\s+pdf\s*[-:–]\s*/i, "").trim();
         nodes.push(<PdfExportButton key={i++} content={fullContent} filename={filename} />);
       } else {
-        nodes.push(<code key={i++}>{m[5]}</code>);
+        nodes.push(<code key={i++}>{m[4]}</code>);
       }
-    }
-    else if (m[6]) {
-      if (isPdfDataUrl(m[7])) {
-        nodes.push(<PdfBlock key={i++} url={m[7].replace(/\s/g, "")} />);
-        last = regex.lastIndex;
-        continue;
+    } else if (m[5] !== undefined && m[6] !== undefined) {
+      const label = m[5];
+      const target = m[6];
+      if (isPdfDataUrl(target)) {
+        nodes.push(<PdfBlock key={i++} url={target.replace(/\s/g, "")} />);
+      } else {
+        const href = safeLinkUrl(target);
+        nodes.push(href ? <a key={i++} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">{label}</a> : <Fragment key={i++}>{label}</Fragment>);
       }
-      const href = safeLinkUrl(m[7]);
-      nodes.push(
-        href ? (
-          <a key={i++} href={href} target="_blank" rel="noopener noreferrer nofollow ugc">
-            {m[6]}
-          </a>
-        ) : (
-          <Fragment key={i++}>{m[6]}</Fragment>
-        ),
-      );
     }
     last = regex.lastIndex;
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
-
-
 
 export function Markdown({ text }: { text: string }) {
   const lines = text.split("\n");
