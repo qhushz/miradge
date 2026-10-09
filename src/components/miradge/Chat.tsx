@@ -522,7 +522,11 @@ export function Chat({
           acc = acc || "MIRADGE couldn't complete that response. Please retry.";
         }
       }
-      if (acc) await appendAssistant(acc);
+      if (acc) {
+        await appendAssistant(acc);
+      } else if (!ctrl.signal.aborted) {
+        await appendAssistant("I didn't receive a usable response from the AI provider. Please retry — your message is still here.");
+      }
       setPending("");
     },
     [appendAssistant, chatMode, pollCoworkTask, thinking, messages, persistent, threadId],
