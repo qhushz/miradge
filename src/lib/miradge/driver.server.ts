@@ -508,27 +508,69 @@ async function probeStream(
   body: ReadableStream<Uint8Array>,
 ): Promise<ReadableStream<Uint8Array> | null> {
   const reader = body.getReader();
-  const { done, value } = await reader.read();
-  if (done || !value || value.length === 0) {
-    try {
-      reader.releaseLock();
-    } catch {
-      /* ignore */
+  const decoder = new TextDecoder();
+  const chunks: Uint8Array[] = [];
+  let buffer = "";
+  let foundContent = false;
+
+  // A provider's first network chunk may be only an SSE comment, a partial
+  // JSON frame, or metadata. Do not declare it the winner until it emits a
+  // real non-empty assistant-content delta.
+  const hasAssistantDelta = (raw: string): boolean => {
+    for (const line of raw.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const data = trimmed.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        const json = JSON.parse(data);
+        const delta =
+          json.choices?.[0]?.delta?.content ??
+          json.choices?.[0]?.message?.content ??
+          "";
+        if (typeof delta === "string" && delta.length > 0) return true;
+      } catch {
+        // The provider may have split a JSON frame across network chunks.
+      }
     }
+    return false;
+  };
+
+  try {
+    while (!foundContent) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value?.length) continue;
+      chunks.push(value);
+      buffer += decoder.decode(value, { stream: true });
+      foundContent = hasAssistantDelta(buffer);
+    }
+  } catch (err) {
+    try { await reader.cancel(err); } catch { /* ignore */ }
+    try { reader.releaseLock(); } catch { /* ignore */ }
+    throw err;
+  }
+
+  if (!foundContent) {
+    try { reader.releaseLock(); } catch { /* ignore */ }
     return null;
   }
+
   return new ReadableStream<Uint8Array>({
     async start(controller) {
-      controller.enqueue(value);
+      // Replay every byte consumed while probing, then continue the same stream.
+      for (const chunk of chunks) controller.enqueue(chunk);
       try {
         while (true) {
-          const { done: d, value: v } = await reader.read();
-          if (d) break;
-          if (v) controller.enqueue(v);
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value?.length) controller.enqueue(value);
         }
         controller.close();
       } catch (err) {
         controller.error(err);
+      } finally {
+        try { reader.releaseLock(); } catch { /* ignore */ }
       }
     },
   });
