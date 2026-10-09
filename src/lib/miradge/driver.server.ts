@@ -228,7 +228,7 @@ type Attempt = {
 // whatever is currently quickest. Failing keys get cooled off automatically.
 type Score = { avgMs: number; cooldownUntil: number; fails: number };
 const scoreboard = new Map<string, Score>();
-const FIRST_TOKEN_TIMEOUT_MS = 6000;
+const FIRST_TOKEN_TIMEOUT_MS = 15000;
 const COOLDOWN_MS = 3 * 60 * 1000;
 
 function score(name: string): Score {
@@ -402,6 +402,13 @@ async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel
     return { provider: p.name, stream: probed, controller };
   } catch (err) {
     recordFail(p.name);
+    // Keep provider failures diagnosable in server logs without ever logging credentials or prompts.
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn("[MIRADGE provider failure]", {
+      provider: p.name,
+      reason: reason.slice(0, 240),
+      elapsedMs: Date.now() - started,
+    });
     throw err;
   } finally {
     clearTimeout(timer);
@@ -465,7 +472,8 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
       try {
         const att = await tryProvider(p, messages, effort);
         return { stream: parseSSE(att.stream), provider: att.provider };
-      } catch {
+      } catch (err) {
+        // Per-provider detail is logged in tryProvider; continue automatic failover.
         continue;
       }
     }
