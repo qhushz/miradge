@@ -539,6 +539,23 @@ function parseSSE(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> 
   const decoder = new TextDecoder();
   let buffer = "";
 
+  const consumeLine = (raw: string, controller: ReadableStreamDefaultController<Uint8Array>) => {
+    const line = raw.trim();
+    if (!line.startsWith("data:")) return;
+    const data = line.slice(5).trim();
+    if (!data || data === "[DONE]") return;
+    try {
+      const json = JSON.parse(data);
+      const delta =
+        json.choices?.[0]?.delta?.content ??
+        json.choices?.[0]?.message?.content ??
+        "";
+      if (typeof delta === "string" && delta.length) controller.enqueue(encoder.encode(delta));
+    } catch {
+      /* Ignore incomplete or non-JSON SSE frames. */
+    }
+  };
+
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       const reader = body.getReader();
@@ -549,26 +566,15 @@ function parseSSE(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
-          for (const raw of lines) {
-            const line = raw.trim();
-            if (!line.startsWith("data:")) continue;
-            const data = line.slice(5).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const json = JSON.parse(data);
-              const delta =
-                json.choices?.[0]?.delta?.content ??
-                json.choices?.[0]?.message?.content ??
-                "";
-              if (delta) controller.enqueue(encoder.encode(delta));
-            } catch {
-              /* ignore parse noise */
-            }
-          }
+          for (const raw of lines) consumeLine(raw, controller);
         }
+        buffer += decoder.decode();
+        if (buffer.trim()) consumeLine(buffer, controller);
         controller.close();
       } catch (err) {
         controller.error(err);
+      } finally {
+        try { reader.releaseLock(); } catch { /* already released */ }
       }
     },
   });
