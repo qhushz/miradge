@@ -13,8 +13,6 @@ import {
   RefreshCw,
   Mic,
   MicOff,
-  Phone,
-  PhoneOff,
   ThumbsUp,
   ThumbsDown,
   Share2,
@@ -1257,15 +1255,6 @@ export function Chat({
                     <BrandMark size={27} motion="listening" />
                   </span>
                 )}
-
-                <button
-                  onClick={startLiveVoice}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
-                  aria-label={liveVoice ? "End MIRADGE Live" : "Start MIRADGE Live"}
-                  type="button"
-                >
-                  {liveVoice ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
-                </button>
 
                 <button
                   onClick={toggleListening}
