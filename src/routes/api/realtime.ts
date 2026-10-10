@@ -132,6 +132,7 @@ export const Route = createFileRoute("/api/realtime")({
         }
 
         await refundCredit(request, "audio_minutes", AUDIO_RESERVATION_MINUTES);
+        await refundCredit(request, "requests");
         return new Response(
           JSON.stringify({ error: "Live voice is temporarily unavailable." }),
           { status: lastStatus >= 500 ? 503 : lastStatus, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } },
