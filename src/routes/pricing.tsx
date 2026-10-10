@@ -51,7 +51,6 @@ function Pricing() {
 
   function choosePlan(href: string) {
     if (!signedIn) {
-      try { sessionStorage.setItem("miradge-pending-checkout", href); } catch {}
       navigate({ to: "/auth", search: { next: "/pricing", mode: "signup" } as never });
       return;
     }
@@ -72,7 +71,7 @@ function Pricing() {
         </p>
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Plan name="DAILY" price="₹19" detail="per day" description="Quick access for short-term use." items={["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={DAILY_URL} onCheckout={choosePlan} authReady={authReady} signedIn={signedIn} cta={signedIn ? "Get DAILY" : "Sign up to get DAILY"} />
+          <Plan name="DAILY" price="₹19" detail="per day" description="Quick access for short-term use." items={["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={DAILY_URL} onCheckout={choosePlan} authReady={authReady} cta={signedIn ? "Get DAILY" : "Sign up to get DAILY"} />
           <Plan name="WEEKLY" price="₹119" detail="per week" description="More room to build and execute." items={["1,800 task credits", "8 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={WEEKLY_URL} onCheckout={choosePlan} authReady={authReady} signedIn={signedIn} cta={signedIn ? "Get WEEKLY" : "Sign up to get WEEKLY"} />
           <Plan name="PRO" price="₹499" detail="per month" description="Full monthly MIRADGE access for serious work." items={["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={PRO_MONTHLY_URL} onCheckout={choosePlan} authReady={authReady} signedIn={signedIn} cta={signedIn ? "Get PRO" : "Sign up to get PRO"} />
           <Plan name="MAX" price="₹799" detail="per month" description="Maximum launch access for heavy users." items={["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"]} href={MAX_MONTHLY_URL} onCheckout={choosePlan} authReady={authReady} signedIn={signedIn} cta={signedIn ? "Get MAX" : "Sign up to get MAX"} />
@@ -103,7 +102,6 @@ function Plan({
   cta,
   onCheckout,
   authReady,
-  signedIn,
 }: {
   name: string;
   price: string;
@@ -114,7 +112,6 @@ function Plan({
   cta: string;
   onCheckout: (href: string) => void;
   authReady: boolean;
-  signedIn: boolean;
 }) {
   return (
     <div className="flex min-h-[390px] flex-col rounded-2xl border border-border bg-card/40 p-6">
