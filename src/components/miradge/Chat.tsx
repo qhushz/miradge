@@ -693,9 +693,15 @@ export function Chat({
       setLiveVoiceStatus("Connecting…");
       recognitionRef.current?.stop();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Register resources immediately so every failure path can release the mic,
+      // peer connection, data channel, and audio element through stopLiveVoice().
+      liveStreamRef.current = stream;
       const peer = new RTCPeerConnection();
+      livePeerRef.current = peer;
       const channel = peer.createDataChannel("oai-events");
+      liveChannelRef.current = channel;
       const audio = new Audio();
+      liveAudioRef.current = audio;
       audio.autoplay = true;
       peer.ontrack = (event) => {
         audio.srcObject = event.streams[0];
