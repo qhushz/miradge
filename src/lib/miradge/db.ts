@@ -87,11 +87,12 @@ export async function listThreads(projectId?: string | null): Promise<Thread[]> 
 }
 
 export async function getThread(id: string): Promise<Thread | null> {
-  await uid();
+  const user_id = await uid();
   const { data, error } = await supabase
     .from("threads")
     .select("id, title, project_id, created_at, updated_at")
     .eq("id", id)
+    .eq("user_id", user_id)
     .maybeSingle();
   if (error) throw error;
   return (data as Thread | null) ?? null;
@@ -112,28 +113,42 @@ export async function createThread(
 }
 
 export async function renameThread(id: string, title: string) {
-  await supabase
+  const user_id = await uid();
+  const { error } = await supabase
     .from("threads")
     .update({ title, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
 }
 
 export async function touchThread(id: string) {
-  await supabase
+  const user_id = await uid();
+  const { error } = await supabase
     .from("threads")
     .update({ updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
 }
 
 export async function deleteThread(id: string) {
-  await supabase.from("threads").delete().eq("id", id);
+  const user_id = await uid();
+  const { error } = await supabase
+    .from("threads")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
 }
 
 export async function listMessages(threadId: string): Promise<Message[]> {
+  const user_id = await uid();
   const { data, error } = await supabase
     .from("messages")
     .select("id, thread_id, role, content, created_at")
     .eq("thread_id", threadId)
+    .eq("user_id", user_id)
     .order("created_at", { ascending: true });
   if (error) throw error;
   return (data ?? []) as Message[];
@@ -145,6 +160,15 @@ export async function saveMessage(
   content: string,
 ): Promise<Message> {
   const user_id = await uid();
+  const { data: thread, error: threadError } = await supabase
+    .from("threads")
+    .select("id")
+    .eq("id", threadId)
+    .eq("user_id", user_id)
+    .maybeSingle();
+  if (threadError) throw threadError;
+  if (!thread) throw new Error("Conversation not found or access denied.");
+
   const { data, error } = await supabase
     .from("messages")
     .insert({ thread_id: threadId, user_id, role, content })
@@ -155,13 +179,22 @@ export async function saveMessage(
 }
 
 export async function deleteMessage(id: string) {
-  await supabase.from("messages").delete().eq("id", id);
+  const user_id = await uid();
+  const { error } = await supabase
+    .from("messages")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
 }
 
 export async function deleteMessagesFrom(threadId: string, createdAt: string) {
-  await supabase
+  const user_id = await uid();
+  const { error } = await supabase
     .from("messages")
     .delete()
     .eq("thread_id", threadId)
+    .eq("user_id", user_id)
     .gte("created_at", createdAt);
+  if (error) throw error;
 }
