@@ -15,7 +15,7 @@ const inputClass =
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">(() => new URLSearchParams(typeof window !== "undefined" ? window.location.search : "").get("mode") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -67,7 +67,7 @@ function AuthPage() {
         return;
       }
     }
-    navigate({ to: "/" });
+    navigate({ to: "/pricing" });
   }
 
   async function verifyMfa(e: React.FormEvent) {
@@ -86,7 +86,7 @@ function AuthPage() {
         code: mfaCode.trim(),
       });
       if (vErr) throw vErr;
-      navigate({ to: "/" });
+      navigate({ to: "/pricing" });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -176,7 +176,7 @@ function AuthPage() {
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing` },
     });
     if (error) setError(error.message ?? "Google sign-in failed");
   }
