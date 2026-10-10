@@ -9,6 +9,7 @@ export const Route = createFileRoute("/auth/callback")({
 
 function AuthCallback() {
   const navigate = useNavigate();
+  const next = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("next") === "/pricing" ? "/pricing" : "/";
 
   useEffect(() => {
     let cancelled = false;
@@ -19,7 +20,7 @@ function AuthCallback() {
       for (let attempt = 0; attempt < 5 && !cancelled; attempt += 1) {
         const { data } = await supabase.auth.getSession();
         if (data.session) {
-          navigate({ to: "/", replace: true });
+          navigate({ to: next, replace: true } as never);
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 250));
@@ -34,7 +35,7 @@ function AuthCallback() {
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
+  }, [navigate, next]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
