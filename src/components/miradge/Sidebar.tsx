@@ -591,6 +591,9 @@ export function Sidebar({
                   <Link to="/research" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <Search className="h-4 w-4 text-primary" /> Deep Research
                   </Link>
+                  <Link to="/agent" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <Smartphone className="h-4 w-4 text-primary" /> Connect computer agent
+                  </Link>
                   <Link to="/connectors" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <Cable className="h-4 w-4 text-primary" /> Connected tools
                   </Link>
