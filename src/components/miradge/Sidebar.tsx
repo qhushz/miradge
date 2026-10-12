@@ -32,10 +32,8 @@ import {
   Unplug,
   Cable,
   ChevronUp,
-  UserRound,
   Settings2,
   CreditCard,
-  SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
