@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/auth-guard")({
           const subject = `auth:${action}:${await hash(`${email}|${device}`)}`;
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { data, error } = await supabaseAdmin.rpc("consume_quota", {
+          const { data, error } = await supabaseAdmin.rpc("consume_auth_attempt_quota", {
             _subject: subject,
             _per_minute: MAX_ATTEMPTS,
             _free_limit: MAX_ATTEMPTS,
@@ -40,7 +40,12 @@ export const Route = createFileRoute("/api/auth-guard")({
           });
 
           // A counter hiccup must not lock people out of their own account.
-          if (error || !data) return Response.json({ allowed: false, message: "Security checks are temporarily unavailable. Please retry shortly." }, { status: 503 });
+          if (error || !data) {
+            return Response.json(
+              { allowed: false, message: "Security checks are temporarily unavailable. Please retry shortly." },
+              { status: 503 },
+            );
+          }
 
           const r = data as Record<string, unknown>;
           if (r.allowed) return Response.json({ allowed: true });
@@ -48,8 +53,7 @@ export const Route = createFileRoute("/api/auth-guard")({
           return Response.json(
             {
               allowed: false,
-              message:
-                "Too many attempts. Wait 2 minutes before trying again.",
+              message: "Too many attempts. Wait 2 minutes before trying again.",
             },
             { status: 429 },
           );
