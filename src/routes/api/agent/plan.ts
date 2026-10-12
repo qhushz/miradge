@@ -27,9 +27,14 @@ function bearer(request: Request): string | null {
 async function userId(request: Request): Promise<string | null> {
   const token = bearer(request);
   if (!token) return null;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return null;
+  const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+  const url = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL || expectedUrl;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+    process.env.SUPABASE_ANON_KEY_2 ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY;
+  if (!key || url.replace(/\/$/, "") !== expectedUrl) return null;
   const client = createClient<Database>(url, key, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
