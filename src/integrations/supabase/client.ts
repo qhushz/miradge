@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
 
+const EXPECTED_SUPABASE_URL = 'https://nuqiqssnkbyfaefpbufg.supabase.co';
+
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
 }
@@ -24,30 +26,30 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function createSupabaseClient() {
-  // Prefer the newer suffixed variables to avoid accidentally calling the retired project.
+  // Never silently fall back to the retired Lovable project.
   const SUPABASE_URL =
     import.meta.env.VITE_SUPABASE_URL_2 ||
-    process.env.SUPABASE_URL_2 ||
-    import.meta.env.VITE_SUPABASE_URL ||
-    process.env.SUPABASE_URL;
+    process.env.SUPABASE_URL_2;
   const SUPABASE_PUBLISHABLE_KEY =
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY_2 ||
     process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
     import.meta.env.VITE_SUPABASE_ANON_KEY_2 ||
-    process.env.SUPABASE_ANON_KEY_2 ||
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    import.meta.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY;
+    process.env.SUPABASE_ANON_KEY_2;
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
-      ...(!SUPABASE_URL ? ['VITE_SUPABASE_URL_2 / SUPABASE_URL_2 (or legacy equivalents)'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY_2 / SUPABASE_ANON_KEY_2 (or legacy equivalents)'] : []),
+      ...(!SUPABASE_URL ? ['VITE_SUPABASE_URL_2 / SUPABASE_URL_2'] : []),
+      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY_2 / SUPABASE_ANON_KEY_2'] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}.`;
+    const message = `Missing required new-project Supabase environment variable(s): ${missing.join(', ')}.`;
     console.error(`[Supabase] ${message}`);
     throw new Error(message);
+  }
+
+  if (SUPABASE_URL.replace(/\/$/, '') !== EXPECTED_SUPABASE_URL) {
+    throw new Error(
+      `MIRADGE is configured for the wrong Supabase project. Set the *_2 URL to ${EXPECTED_SUPABASE_URL}.`,
+    );
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
