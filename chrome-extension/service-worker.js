@@ -1,4 +1,4 @@
-const DEFAULT_URL = "https://miradge-n2zt.vercel.app";
+const DEFAULT_URL = "https://miradge.in";
 
 async function config() {
   return chrome.storage.local.get(["miradgeUrl", "agentToken", "lastTask"]);
