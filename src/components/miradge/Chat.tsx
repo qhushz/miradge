@@ -245,6 +245,15 @@ export function Chat({
   }, [chatMode]);
 
   useEffect(() => {
+    const handleModeChange = (event: Event) => {
+      const mode = (event as CustomEvent<ChatMode>).detail;
+      if (mode === "chat" || mode === "cowork") setChatMode(mode);
+    };
+    window.addEventListener("miradge-mode-change", handleModeChange);
+    return () => window.removeEventListener("miradge-mode-change", handleModeChange);
+  }, []);
+
+  useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
