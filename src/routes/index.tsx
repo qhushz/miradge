@@ -21,10 +21,27 @@ function Landing() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
+    const openAnonymousConversation = () => {
+      if (!active) return;
+      const anonId = "anon-" + crypto.randomUUID();
+      navigate({ to: "/$threadId", params: { threadId: anonId }, replace: true });
+    };
+
     (async () => {
-      const { data } = await supabase.auth.getUser();
-      if (data.user) {
-        try {
+      try {
+        // Auth storage/network can stall on a misconfigured deployment. Never let
+        // that leave the app permanently on "Opening your conversation…".
+        const authResult = await Promise.race([
+          supabase.auth.getUser(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Supabase auth check timed out")), 7000),
+          ),
+        ]);
+        if (!active) return;
+        const { data } = authResult;
+        if (data.user) {
+          try {
           const pendingDob = localStorage.getItem("miradge-pending-dob");
           if (pendingDob) {
             const dob = new Date(pendingDob + "T00:00:00");
@@ -54,14 +71,20 @@ function Landing() {
           const target = threads[0] ?? (await createThread("New Chat"));
           navigate({ to: "/$threadId", params: { threadId: target.id }, replace: true });
           return;
-        } catch (err) {
-          console.error(err);
+          } catch (err) {
+            console.error("[MIRADGE] Could not open saved conversation; continuing with a fresh chat.", err);
+          }
         }
+      } catch (err) {
+        console.error("[MIRADGE] Startup auth check failed; opening an anonymous conversation.", err);
       }
-      // Anonymous: ephemeral thread id
-      const anonId = "anon-" + crypto.randomUUID();
-      navigate({ to: "/$threadId", params: { threadId: anonId }, replace: true });
+      // Anonymous: ephemeral thread id. Keep the app usable even if auth is offline.
+      openAnonymousConversation();
     })();
+
+    return () => {
+      active = false;
+    };
   }, [navigate]);
 
   return (
