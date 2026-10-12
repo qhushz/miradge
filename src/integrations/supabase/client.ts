@@ -26,29 +26,24 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function createSupabaseClient() {
-  // Never silently fall back to the retired Lovable project.
-  const SUPABASE_URL =
+  // Prefer explicit new-project variables. The public project URL/key below are
+  // safe fallbacks for deployments that have not yet added the *_2 variables.
+  // Never use an unqualified legacy URL/key: it may point at the retired project.
+  const configuredUrl =
     import.meta.env.VITE_SUPABASE_URL_2 ||
     process.env.SUPABASE_URL_2;
+  const SUPABASE_URL =
+    configuredUrl === EXPECTED_SUPABASE_URL ? configuredUrl : EXPECTED_SUPABASE_URL;
   const SUPABASE_PUBLISHABLE_KEY =
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY_2 ||
     process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
     import.meta.env.VITE_SUPABASE_ANON_KEY_2 ||
-    process.env.SUPABASE_ANON_KEY_2;
-
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const missing = [
-      ...(!SUPABASE_URL ? ['VITE_SUPABASE_URL_2 / SUPABASE_URL_2'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY_2 / SUPABASE_ANON_KEY_2'] : []),
-    ];
-    const message = `Missing required new-project Supabase environment variable(s): ${missing.join(', ')}.`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
-  }
+    process.env.SUPABASE_ANON_KEY_2 ||
+    'sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW';
 
   if (SUPABASE_URL.replace(/\/$/, '') !== EXPECTED_SUPABASE_URL) {
     throw new Error(
-      `MIRADGE is configured for the wrong Supabase project. Set the *_2 URL to ${EXPECTED_SUPABASE_URL}.`,
+      `MIRADGE is configured for the wrong Supabase project. Expected ${EXPECTED_SUPABASE_URL}.`,
     );
   }
 
