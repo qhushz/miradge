@@ -27,15 +27,21 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
 function createSupabaseAdminClient() {
   // Never silently send privileged server operations to the retired Lovable project.
-  const SUPABASE_URL = process.env.SUPABASE_URL_2;
+  // Prefer explicitly migrated names, but accept documented deployment names
+  // when they point at the same verified Supabase project.
+  const SUPABASE_URL =
+    process.env.SUPABASE_URL_2 ||
+    process.env.SUPABASE_URL ||
+    EXPECTED_SUPABASE_URL;
   const SUPABASE_ADMIN_KEY =
     process.env.SUPABASE_SECRET_KEY_2 ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY_2;
+    process.env.SUPABASE_SERVICE_ROLE_KEY_2 ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_ADMIN_KEY) {
     const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL_2'] : []),
-      ...(!SUPABASE_ADMIN_KEY ? ['SUPABASE_SECRET_KEY_2 / SUPABASE_SERVICE_ROLE_KEY_2'] : []),
+      ...(!SUPABASE_ADMIN_KEY ? ['SUPABASE_SECRET_KEY_2 / SUPABASE_SERVICE_ROLE_KEY_2 (or SUPABASE_SERVICE_ROLE_KEY)'] : []),
     ];
     const message = `Missing required new-project Supabase environment variable(s): ${missing.join(', ')}.`;
     console.error(`[Supabase] ${message}`);
@@ -44,7 +50,7 @@ function createSupabaseAdminClient() {
 
   if (SUPABASE_URL.replace(/\/$/, '') !== EXPECTED_SUPABASE_URL) {
     throw new Error(
-      `MIRADGE server is configured for the wrong Supabase project. Set SUPABASE_URL_2 to ${EXPECTED_SUPABASE_URL}.`,
+      `MIRADGE server is configured for the wrong Supabase project. Set SUPABASE_URL_2 (or SUPABASE_URL) to ${EXPECTED_SUPABASE_URL}.`,
     );
   }
 
