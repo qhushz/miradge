@@ -31,6 +31,11 @@ import {
   CheckCircle2,
   Unplug,
   Cable,
+  ChevronUp,
+  UserRound,
+  Settings2,
+  CreditCard,
+  SlidersHorizontal,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -68,6 +73,7 @@ export function Sidebar({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
 
@@ -549,29 +555,56 @@ export function Sidebar({
             </button>
           )}
           {user ? (
-            <div className="flex items-center gap-2 rounded-xl px-3 py-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/20 text-[11px] font-bold text-primary">
-                {(user.email ?? "?").slice(0, 1).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs text-foreground">{user.email}</div>
-                <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">
-                  Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}
+            <div className="relative">
+              {profileMenuOpen && (
+                <div className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-2xl border border-border bg-card/95 p-2 shadow-2xl backdrop-blur-xl">
+                  <div className="border-b border-border px-3 py-2">
+                    <div className="text-xs font-semibold text-foreground">Your MIRADGE</div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{user.email}</div>
+                    <div className="mt-1 text-[10px] text-muted-foreground">Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}</div>
+                  </div>
+                  <Link to="/workspace" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <FolderKanban className="h-4 w-4 text-primary" /> Workspace & memory
+                  </Link>
+                  <Link to="/code" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <Code2 className="h-4 w-4 text-primary" /> Code & execution
+                  </Link>
+                  <Link to="/research" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <Search className="h-4 w-4 text-primary" /> Deep Research
+                  </Link>
+                  <Link to="/connectors" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <Cable className="h-4 w-4 text-primary" /> Connected tools
+                  </Link>
+                  <Link to="/security" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <ShieldCheck className="h-4 w-4 text-primary" /> Security & privacy
+                  </Link>
+                  <Link to="/pricing" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
+                    <CreditCard className="h-4 w-4 text-primary" /> Plan & credits
+                  </Link>
+                  <button onClick={() => { toggleTheme(); setProfileMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary">
+                    <Settings2 className="h-4 w-4 text-primary" /> Appearance: {theme === "dark" ? "Dark" : "Light"}
+                  </button>
+                  <div className="my-1 border-t border-border" />
+                  <button onClick={() => { setProfileMenuOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-destructive hover:bg-destructive/10">
+                    <LogOut className="h-4 w-4" /> Sign out
+                  </button>
                 </div>
-              </div>
-              <Link
-                to="/security"
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                aria-label="Security settings"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-              </Link>
+              )}
               <button
-                onClick={signOut}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                aria-label="Sign out"
+                type="button"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+                aria-expanded={profileMenuOpen}
+                aria-label="Open profile and settings"
+                className="flex w-full items-center gap-2 rounded-xl border border-border/70 px-3 py-2 text-left transition hover:bg-secondary/60"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
+                  {(user.email ?? "?").slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-medium text-foreground">{user.email}</div>
+                  <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">Profile · Settings · Personas</div>
+                </div>
+                <ChevronUp className={"h-4 w-4 shrink-0 text-muted-foreground transition-transform " + (profileMenuOpen ? "rotate-180" : "")} />
               </button>
             </div>
           ) : (
