@@ -72,6 +72,9 @@ export function Sidebar({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [preferredMode, setPreferredMode] = useState<"chat" | "cowork">(() =>
+    typeof window !== "undefined" && localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat",
+  );
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
 
@@ -561,6 +564,24 @@ export function Sidebar({
                     <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{user.email}</div>
                     <div className="mt-1 text-[10px] text-muted-foreground">Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}</div>
                   </div>
+                  <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Work mode</div>
+                  <div className="grid grid-cols-2 gap-1 px-1 pb-2">
+                    {(["chat", "cowork"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={preferredMode === mode}
+                        onClick={() => {
+                          setPreferredMode(mode);
+                          localStorage.setItem("miradge-mode", mode);
+                          window.dispatchEvent(new CustomEvent("miradge-mode-change", { detail: mode }));
+                        }}
+                        className={"rounded-xl border px-3 py-2 text-xs font-medium transition " + (preferredMode === mode ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
+                      >
+                        {mode === "chat" ? "Boardroom" : "Execution"}
+                      </button>
+                    ))}
+                  </div>
                   <Link to="/workspace" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <FolderKanban className="h-4 w-4 text-primary" /> Workspace & memory
                   </Link>
@@ -600,7 +621,7 @@ export function Sidebar({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-foreground">{user.email}</div>
-                  <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">Profile · Settings · Personas</div>
+                  <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">Profile · Settings · Work mode</div>
                 </div>
                 <ChevronUp className={"h-4 w-4 shrink-0 text-muted-foreground transition-transform " + (profileMenuOpen ? "rotate-180" : "")} />
               </button>
