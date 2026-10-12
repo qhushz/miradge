@@ -22,11 +22,19 @@ function Landing() {
 
   useEffect(() => {
     let active = true;
+    let fallbackTriggered = false;
     const openAnonymousConversation = () => {
-      if (!active) return;
+      if (!active || fallbackTriggered) return;
+      fallbackTriggered = true;
       const anonId = "anon-" + crypto.randomUUID();
       navigate({ to: "/$threadId", params: { threadId: anonId }, replace: true });
     };
+
+    // A second watchdog covers saved-thread/profile calls too, not just auth.
+    const startupWatchdog = setTimeout(() => {
+      console.error("[MIRADGE] Startup exceeded 12 seconds; opening an anonymous conversation.");
+      openAnonymousConversation();
+    }, 12000);
 
     (async () => {
       try {
@@ -38,7 +46,7 @@ function Landing() {
             setTimeout(() => reject(new Error("Supabase auth check timed out")), 7000),
           ),
         ]);
-        if (!active) return;
+        if (!active || fallbackTriggered) return;
         const { data } = authResult;
         if (data.user) {
           try {
@@ -52,6 +60,7 @@ function Landing() {
             if (age < 18) {
               await supabase.auth.signOut();
               localStorage.removeItem("miradge-pending-dob");
+              clearTimeout(startupWatchdog);
               navigate({ to: "/auth", replace: true });
               return;
             }
@@ -69,6 +78,8 @@ function Landing() {
 
           const threads = await listThreads();
           const target = threads[0] ?? (await createThread("New Chat"));
+          if (!active || fallbackTriggered) return;
+          clearTimeout(startupWatchdog);
           navigate({ to: "/$threadId", params: { threadId: target.id }, replace: true });
           return;
           } catch (err) {
@@ -84,6 +95,7 @@ function Landing() {
 
     return () => {
       active = false;
+      clearTimeout(startupWatchdog);
     };
   }, [navigate]);
 
