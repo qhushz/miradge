@@ -1,5 +1,4 @@
--- Repair the auth guard's rate-limit RPC used before signup/signin/password reset.
--- Resend delivers the email; Supabase Auth still owns credentials and OTP verification.
+-- Dedicated auth rate limiter; do not replace public.consume_quota because other MIRADGE features use it.
 create table if not exists public.miradge_auth_attempt_limits (
   subject text primary key,
   window_started_at timestamptz not null default now(),
@@ -11,11 +10,11 @@ alter table public.miradge_auth_attempt_limits enable row level security;
 revoke all on public.miradge_auth_attempt_limits from public, anon, authenticated;
 grant all on public.miradge_auth_attempt_limits to service_role;
 
-create or replace function public.consume_quota(
+create or replace function public.consume_auth_attempt_quota(
   _subject text,
-  _per_minute integer,
-  _free_limit integer,
-  _lock_seconds integer
+  _per_minute integer default 5,
+  _free_limit integer default 5,
+  _lock_seconds integer default 120
 )
 returns jsonb
 language plpgsql
@@ -25,7 +24,7 @@ as $$
 declare
   v_subject text := left(coalesce(nullif(trim(_subject), ''), 'unknown'), 180);
   v_now timestamptz := now();
-  v_window_seconds integer := greatest(60, least(coalesce(_per_minute, 5) * 24, 3600));
+  v_window_seconds integer := 120;
   v_limit integer := greatest(1, least(coalesce(_free_limit, 5), 20));
   v_lock_seconds integer := greatest(30, least(coalesce(_lock_seconds, 120), 3600));
   v_row public.miradge_auth_attempt_limits%rowtype;
@@ -71,5 +70,5 @@ begin
 end;
 $$;
 
-revoke execute on function public.consume_quota(text, integer, integer, integer) from public, anon, authenticated;
-grant execute on function public.consume_quota(text, integer, integer, integer) to service_role;
+revoke execute on function public.consume_auth_attempt_quota(text, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.consume_auth_attempt_quota(text, integer, integer, integer) to service_role;
