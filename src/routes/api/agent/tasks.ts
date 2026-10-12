@@ -22,9 +22,15 @@ function hash(value: string) {
 
 function authenticatedSupabase(request: Request) {
   const token = bearer(request);
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!token || !url || !key) return null;
+  const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+  const url = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL || expectedUrl;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+    process.env.SUPABASE_ANON_KEY_2 ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY;
+  // Never authenticate a MIRADGE session against the retired Supabase project.
+  if (!token || !key || url.replace(/\/$/, "") !== expectedUrl) return null;
   return createClient<Database>(url, key, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
