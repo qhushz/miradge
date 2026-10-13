@@ -28,7 +28,8 @@ async function userId(request: Request): Promise<string | null> {
   const token = bearer(request);
   if (!token) return null;
   const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
-  const url = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL || expectedUrl;
+  const configuredUrl = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL;
+  const url = configuredUrl?.replace(/\/$/, "") === expectedUrl ? expectedUrl : expectedUrl;
   const key =
     process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
     process.env.SUPABASE_ANON_KEY_2 ||
