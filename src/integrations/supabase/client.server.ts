@@ -29,10 +29,13 @@ function createSupabaseAdminClient() {
   // Never silently send privileged server operations to the retired Lovable project.
   // Prefer explicitly migrated names, but accept documented deployment names
   // when they point at the same verified Supabase project.
+  // An unsuffixed SUPABASE_URL may still point at the retired Lovable
+  // project. Only accept it when it exactly matches the verified active project.
+  const configuredUrl = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL;
   const SUPABASE_URL =
-    process.env.SUPABASE_URL_2 ||
-    process.env.SUPABASE_URL ||
-    EXPECTED_SUPABASE_URL;
+    configuredUrl?.replace(/\/$/, "") === EXPECTED_SUPABASE_URL
+      ? EXPECTED_SUPABASE_URL
+      : EXPECTED_SUPABASE_URL;
   const SUPABASE_ADMIN_KEY =
     process.env.SUPABASE_SECRET_KEY_2 ||
     process.env.SUPABASE_SERVICE_ROLE_KEY_2 ||
