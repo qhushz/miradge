@@ -22,6 +22,13 @@ function AuthCallback() {
     async function finish() {
       try {
         const params = new URLSearchParams(window.location.search);
+        const providerError = params.get("error");
+        const providerErrorCode = params.get("error_code");
+        const providerErrorDescription = params.get("error_description");
+        if (providerError) {
+          const detail = providerErrorDescription || providerErrorCode || providerError;
+          throw new Error(`Google/Supabase rejected sign-in (${providerError}): ${detail}`);
+        }
         const code = params.get("code");
 
         // PKCE OAuth callbacks arrive with a one-time code. Exchange it
