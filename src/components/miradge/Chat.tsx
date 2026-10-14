@@ -296,8 +296,24 @@ export function Chat({
   const appendAssistant = useCallback(
     async (content: string) => {
       let msg: Message;
+      let saved = false;
       if (persistent) {
-        msg = await saveMessage(threadId, "assistant", content);
+        try {
+          msg = await saveMessage(threadId, "assistant", content);
+          saved = true;
+        } catch (error) {
+          // Never discard a completed model response because a history write
+          // failed after generation. Keep it visible and make the limitation clear.
+          console.error("[MIRADGE response persistence]", error);
+          msg = {
+            id: crypto.randomUUID(),
+            thread_id: threadId,
+            role: "assistant",
+            content,
+            created_at: new Date().toISOString(),
+          };
+          setQuotaNotice("MIRADGE generated this answer, but couldn't save it to history. Copy it before refreshing.");
+        }
       } else {
         msg = {
           id: crypto.randomUUID(),
@@ -308,7 +324,7 @@ export function Chat({
         };
       }
       setMessages((prev) => [...prev, msg]);
-      if (persistent) touchThread(threadId).then(onThreadUpdated).catch(() => {});
+      if (persistent && saved) touchThread(threadId).then(onThreadUpdated).catch(() => {});
     },
     [onThreadUpdated, persistent, threadId],
   );
