@@ -3,6 +3,11 @@ export type LocalCodeResult = {
   durationMs: number;
 };
 
+export type LocalCodeFile = {
+  name: string;
+  content: string;
+};
+
 type WorkerReply = {
   id: number;
   ok: boolean;
@@ -87,7 +92,7 @@ function blockNetwork() {
 }
 
 self.onmessage = async (event) => {
-  const { id, language, code } = event.data || {};
+  const { id, language, code, files = [] } = event.data || {};
   const logs = [];
   let restoreNetwork = null;
   const priorConsole = self.console;
@@ -98,6 +103,15 @@ self.onmessage = async (event) => {
       // Fetch any supported packages referenced by the code before blocking
       // network access during execution.
       await pyodide.loadPackagesFromImports(code);
+      // Uploads are virtual files inside the WebAssembly filesystem. Paths are
+      // sanitized in the page and re-sanitized here before writing.
+      pyodide.FS.mkdirTree("/home/pyodide");
+      pyodide.FS.chdir("/home/pyodide");
+      for (const file of files) {
+        const safeName = String(file?.name ?? "").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+        if (!safeName || safeName === "." || safeName === "..") continue;
+        pyodide.FS.writeFile("/home/pyodide/" + safeName, String(file?.content ?? ""));
+      }
       pyodide.setStdout({ batched: (line) => localConsole.log(line) });
       pyodide.setStderr({ batched: (line) => localConsole.error(line) });
       restoreNetwork = blockNetwork();
@@ -118,16 +132,22 @@ self.onmessage = async (event) => {
     } else {
       restoreNetwork = blockNetwork();
       self.console = localConsole;
+      const fileMap = Object.fromEntries(files.map((file) => [
+        String(file?.name ?? ""),
+        String(file?.content ?? ""),
+      ]));
       const fn = new NativeAsyncFunction(
         "console",
         "print",
         "input",
+        "files",
         code,
       );
       const result = await fn(
         localConsole,
         (...values) => localConsole.log(...values),
         () => { throw new Error("Interactive input is not supported by the local runner yet."); },
+        fileMap,
       );
       if (result !== undefined) localConsole.log("=>", result);
     }
@@ -198,13 +218,25 @@ function getWorker(): Worker {
   return worker;
 }
 
-export async function runLocalCode(languageValue: string, source: string): Promise<LocalCodeResult> {
+export async function runLocalCode(
+  languageValue: string,
+  source: string,
+  files: LocalCodeFile[] = [],
+): Promise<LocalCodeResult> {
   const language = languageValue.trim().toLowerCase();
   if (!["python", "javascript", "typescript"].includes(language)) {
     throw new Error("Local execution currently supports Python, JavaScript and TypeScript.");
   }
   if (!source.trim()) throw new Error("Enter code before running it.");
   if (source.length > MAX_CODE_CHARS) throw new Error("Code is too large for the local runner (100,000 characters maximum).");
+  if (files.length > 4) throw new Error("Attach no more than four data files per run.");
+  const totalFileChars = files.reduce((total, file) => total + file.content.length, 0);
+  if (totalFileChars > 1_000_000) throw new Error("Attached data is limited to 1 MB of readable text per run.");
+
+  const safeFiles = files.map((file) => ({
+    name: file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120),
+    content: file.content,
+  })).filter((file) => file.name && file.name !== "." && file.name !== "..");
 
   let code = source;
   if (language === "typescript") {
@@ -237,7 +269,7 @@ export async function runLocalCode(languageValue: string, source: string): Promi
     }, timeoutMs);
     pending.set(id, { resolve, reject, startedAt, timeout });
     try {
-      getWorker().postMessage({ id, language, code });
+      getWorker().postMessage({ id, language, code, files: safeFiles });
     } catch (error) {
       clearTimeout(timeout);
       pending.delete(id);
