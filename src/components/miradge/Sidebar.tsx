@@ -300,54 +300,17 @@ export function Sidebar({
             className="flex w-full items-center gap-2 rounded-md border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
           >
             <Plus className="h-4 w-4" />
-            <span>New conversation</span>
+            <span>New chat</span>
           </button>
         </div>
 
         <div className="miradge-scroll mt-5 flex-1 overflow-y-auto px-2">
-          <section className="mb-5">
-              <div className="flex items-center justify-between px-3 pb-2">
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Projects
-                </div>
-                <FolderKanban className="h-3.5 w-3.5 text-muted-foreground" />
-              </div>
-              <div className="space-y-1">
-                <button
-                  onClick={() => selectProject(null)}
-                  className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (!projectId ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
-                >
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                  <span className="truncate">All conversations</span>
-                </button>
-                {projects.map((project) => (
-                  <button
-                    key={project.id}
-                    onClick={() => selectProject(project.id)}
-                    className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (projectId === project.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
-                  >
-                    <FolderKanban className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{project.name}</span>
-                  </button>
-                ))}
-              </div>
-              <form onSubmit={(e) => { e.preventDefault(); void onCreateProject(); }} className="mt-2 flex gap-1">
-                <input
-                  value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
-                  placeholder="New project"
-                  className="min-w-0 flex-1 rounded-lg border border-border bg-background/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-                <button type="submit" className="rounded-lg border border-border px-3 text-sm text-foreground hover:bg-secondary" aria-label="Create project">
-                  +
-                </button>
-              </form>
-            </section>
+
 
                     <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {user ? (projectId ? "Project chats" : "History") : "Guest mode"}
+            {user ? (projectId ? "Project chats" : "Chats") : "Guest mode"}
           </div>
-          {user && threads.length > 0 && (
+          {user && (
             <div className="px-3 pb-2">
               <div className="flex items-center gap-2 rounded-lg border border-border bg-background/50 px-2.5">
                 <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -411,6 +374,45 @@ export function Sidebar({
               </div>
             )}
           </div>
+
+          <section className="mb-5">
+              <div className="flex items-center justify-between px-3 pb-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Projects
+                </div>
+                <FolderKanban className="h-3.5 w-3.5 text-muted-foreground" />
+              </div>
+              <div className="space-y-1">
+                <button
+                  onClick={() => selectProject(null)}
+                  className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (!projectId ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
+                >
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                  <span className="truncate">All conversations</span>
+                </button>
+                {projects.map((project) => (
+                  <button
+                    key={project.id}
+                    onClick={() => selectProject(project.id)}
+                    className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (projectId === project.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
+                  >
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                    <span className="truncate">{project.name}</span>
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={(e) => { e.preventDefault(); void onCreateProject(); }} className="mt-2 flex gap-1">
+                <input
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="New project"
+                  className="min-w-0 flex-1 rounded-lg border border-border bg-background/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <button type="submit" className="rounded-lg border border-border px-3 text-sm text-foreground hover:bg-secondary" aria-label="Create project">
+                  +
+                </button>
+              </form>
+            </section>
 
           <section className="mb-5">
             <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
