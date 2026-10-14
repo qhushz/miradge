@@ -674,7 +674,7 @@ function parseSSE(
           const { done, value } = next;
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\\n");
+          const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
           for (const raw of lines) consumeLine(raw, controller);
         }
