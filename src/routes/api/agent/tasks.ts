@@ -69,7 +69,18 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
         const url = new URL(request.url);
-        const status = url.searchParams.get("status") as TaskStatus | null;
+        const requestedStatus = url.searchParams.get("status");
+        const allowedStatuses: TaskStatus[] = ["pending", "planning", "awaiting_user_approval", "executing", "completed", "failed", "cancelled"];
+        if (requestedStatus && !allowedStatuses.includes(requestedStatus as TaskStatus)) {
+          return Response.json({ error: "Invalid task status filter" }, { status: 400 });
+        }
+        const status = requestedStatus as TaskStatus | null;
+        const requestedKind = url.searchParams.get("kind");
+        const allowedKinds: TaskKind[] = ["browser", "desktop", "code"];
+        if (requestedKind && !allowedKinds.includes(requestedKind as TaskKind)) {
+          return Response.json({ error: "Invalid task kind filter" }, { status: 400 });
+        }
+        const kind = requestedKind as TaskKind | null;
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
@@ -77,6 +88,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .order("created_at", { ascending: false })
           .limit(20);
         if (status) query = query.eq("status", status);
+        if (kind) query = query.eq("kind", kind);
 
         const { data, error } = await query;
         if (error) return Response.json({ error: "Could not load tasks" }, { status: 500 });
