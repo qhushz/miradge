@@ -5,9 +5,14 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 function scheduleNext(type: string, from = new Date()): string {
   const next = new Date(from);
-  if (type === "hourly") next.setHours(next.getHours() + 1);
-  else if (type === "weekly") next.setDate(next.getDate() + 7);
-  else next.setDate(next.getDate() + 1);
+  if (type === "hourly") {
+    next.setUTCMinutes(0, 0, 0);
+    next.setUTCHours(next.getUTCHours() + 1);
+  } else {
+    // Keep due times on the configured daily cron boundary (00:00 UTC).
+    next.setUTCHours(0, 0, 0, 0);
+    next.setUTCDate(next.getUTCDate() + (type === "weekly" ? 7 : 1));
+  }
   return next.toISOString();
 }
 
