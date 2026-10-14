@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowUp, Code2, Copy, Check, ExternalLink, GitBranch, TerminalSquare } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowUp, Code2, Copy, Check, Download, GitBranch, Save, Square, TerminalSquare } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { apiFetch } from "@/lib/miradge/api";
 import { Markdown } from "@/lib/miradge/markdown";
@@ -16,98 +16,134 @@ function CodeWorkspace() {
   const [result, setResult] = useState("");
   const [working, setWorking] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [taskId, setTaskId] = useState("");
+  const [mode, setMode] = useState("build");
+  const [language, setLanguage] = useState("auto-detect");
   const [taskStatus, setTaskStatus] = useState("");
-  const [taskResult, setTaskResult] = useState("");
-  const [observations, setObservations] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   async function run() {
     const value = task.trim();
     if (!value || working) return;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
     setWorking(true);
     setResult("");
+    setSaved(false);
+    setTaskStatus("Connecting to MIRADGE's coding model…");
+
     try {
-      const res = await apiFetch("/api/agent/plan", {
+      const response = await apiFetch("/api/code", {
         method: "POST",
-        body: JSON.stringify({ goal: value }),
+        body: JSON.stringify({ task: value, mode, language }),
+        signal: controller.signal,
       });
-      if (!res.ok) {
-        setResult((await res.text()) || "MIRADGE Agent could not create the task.");
+
+      if (!response.ok) {
+        const raw = await response.text();
+        let message = raw || "MIRADGE CODE request failed.";
+        try {
+          const parsed = JSON.parse(raw) as { error?: string; message?: string };
+          message = parsed.error ?? parsed.message ?? message;
+        } catch {
+          // The endpoint may return a plain-text quota/provider error.
+        }
+        setTaskStatus("Request failed.");
+        setResult(message);
         return;
       }
-      const data = await res.json() as { task?: { id: string; status: string; title: string } };
-      if (!data.task?.id) throw new Error("No task returned");
-      setTaskId(data.task.id);
-      setTaskStatus(data.task.status);
-      setResult(`Task created: ${data.task.title}\n\nStatus: ${data.task.status}`);
-    } catch {
-      setResult("MIRADGE CODE could not reach the coding engine. Try again.");
+
+      if (!response.body) throw new Error("MIRADGE CODE returned no response stream.");
+      const provider = response.headers.get("X-Miradge-Provider");
+      setTaskStatus("Generating " + (language === "auto-detect" ? "code" : language) + "…");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulated = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          accumulated += decoder.decode(value, { stream: true });
+          if (accumulated) setResult(accumulated);
+        }
+        accumulated += decoder.decode();
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error("The model returned an empty answer. Check the configured model keys and retry.");
+      }
+      setResult(accumulated);
+      setTaskStatus("Completed" + (provider && provider !== "unavailable" ? " · " + provider : "") + ". No repository files were edited and no tests were executed.");
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        setTaskStatus("Stopped.");
+      } else {
+        const message = error instanceof Error ? error.message : "MIRADGE CODE couldn't complete the request.";
+        setTaskStatus("Request failed.");
+        setResult((previous) => previous ? previous + "\n\n" + message : message);
+      }
     } finally {
       setWorking(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!taskId) return;
-    let active = true;
-    const poll = async () => {
-      try {
-        const res = await apiFetch("/api/agent/tasks");
-        if (!res.ok) return;
-        const data = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[] } | null; error?: string | null }> };
-        const current = data.tasks?.find((item) => item.id === taskId);
-        if (!current || !active) return;
-        setTaskStatus(current.status);
-        if (current.status === "completed") {
-          setTaskResult(JSON.stringify(current.result ?? {}, null, 2));
-          setObservations(current.result?.observations ?? []);
-          setResult(`Task completed.\n\n${JSON.stringify(current.result ?? {}, null, 2)}`);
-        } else if (current.status === "failed") {
-          setResult(`Task failed.\n\n${current.error ?? "Unknown agent error"}`);
-        } else if (current.status === "executing") {
-          setObservations(current.result?.observations ?? []);
-          setResult(
-            current.result?.summary
-              ? `MIRADGE CODE is working.\\n\\n${current.result.summary}`
-              : "MIRADGE CODE is inspecting the workspace and executing the next verified step.",
-          );
-        } else if (current.status === "awaiting_user_approval") {
-          const pending = current.result?.pendingActions?.length
-            ? `\\n\\nPending action:\\n${JSON.stringify(current.result.pendingActions, null, 2)}`
-            : "";
-          setResult(
-            `MIRADGE CODE paused for your approval before a consequential workspace action.${pending}`,
-          );
-        }
-      } catch {
-        // Keep the current task state; the local agent may be offline.
-      }
-    };
-    void poll();
-    const timer = window.setInterval(() => void poll(), 2000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [taskId]);
-
-  async function approve() {
-    if (!taskId || taskStatus !== "awaiting_user_approval") return;
-    const res = await apiFetch("/api/agent/tasks", {
-      method: "PATCH",
-      body: JSON.stringify({ taskId, status: "pending" }),
-    });
-    if (res.ok) {
-      setTaskStatus("pending");
-      setResult("Approved. Waiting for MIRADGE Local Agent to execute the task.");
+      abortRef.current = null;
     }
   }
 
   async function copyResult() {
     if (!result) return;
-    await navigator.clipboard.writeText(result);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+    try {
+      await navigator.clipboard.writeText(result);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setTaskStatus("Clipboard access was blocked by the browser. Select the output and copy it manually.");
+    }
+  }
+
+  async function saveAsArtifact() {
+    if (!result.trim()) return;
+    setTaskStatus("Saving to Artifacts…");
+    try {
+      const response = await apiFetch("/api/workspace", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_artifact",
+          title: "Code · " + (task.trim().slice(0, 72) || "MIRADGE CODE result"),
+          kind: "code",
+          content: result,
+        }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "Could not save this code result. Sign in and retry.");
+      setSaved(true);
+      setTaskStatus("Saved to Workspace → Artifacts.");
+    } catch (error) {
+      setTaskStatus(error instanceof Error ? error.message : "Could not save this result.");
+    }
+  }
+
+  function exportMarkdown() {
+    if (!result.trim()) return;
+    const baseName = (task.trim().slice(0, 48) || "miradge-code")
+      .replace(/[^a-z0-9-_]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "miradge-code";
+    const blob = new Blob([result], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = baseName + ".md";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  function stop() {
+    abortRef.current?.abort();
   }
 
   return (
