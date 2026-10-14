@@ -21,6 +21,21 @@ function Landing() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    // Supabase can return provider-exchange failures to Site URL (/) rather
+    // than the app callback. Redirect to auth rather than silently opening chat.
+    const query = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const oauthError = query.get("error") || hash.get("error");
+    if (oauthError) {
+      const errorCode = query.get("error_code") || hash.get("error_code");
+      const description = query.get("error_description") || hash.get("error_description");
+      const pendingMode =
+        localStorage.getItem("miradge-pending-google-mode") === "signup" ? "signup" : "signin";
+      const detail = [errorCode || oauthError, description].filter(Boolean).join(": ").slice(0, 280);
+      window.location.replace(`/auth?mode=${pendingMode}&oauth_error=${encodeURIComponent(detail)}`);
+      return;
+    }
+
     let active = true;
     let fallbackTriggered = false;
     const openAnonymousConversation = () => {
