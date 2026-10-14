@@ -88,9 +88,18 @@ export function Sidebar({
   }, [refreshKey, user]);
 
   useEffect(() => {
-    if (!user) return;
-    listThreads(projectId).then(setThreads).catch(console.error);
-  }, [refreshKey, activeId, projectId, user]);
+    let cancelled = false;
+    if (!user) {
+      setThreads([]);
+      return;
+    }
+    // Do not reload history just because the active chat changed. Also ignore
+    // stale responses if the user switches projects while a query is pending.
+    listThreads(projectId)
+      .then((items) => { if (!cancelled) setThreads(items); })
+      .catch((error) => { if (!cancelled) console.error("[MIRADGE history]", error); });
+    return () => { cancelled = true; };
+  }, [refreshKey, projectId, user]);
 
   useEffect(() => {
     let cancelled = false;
