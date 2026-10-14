@@ -166,19 +166,6 @@ async function ddgInstant(query: string, signal: AbortSignal): Promise<SearchHit
   return hits;
 }
 
-async function withTimeout<T>(
-  work: (signal: AbortSignal) => Promise<T>,
-  timeoutMs: number,
-): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await work(ctrl.signal);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function webContext(query: string): Promise<string | null> {
   const providers: Array<(signal: AbortSignal) => Promise<SearchHit[]>> = [
     (signal) => bingRss(query, signal),
