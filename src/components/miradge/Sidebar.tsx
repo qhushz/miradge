@@ -307,74 +307,6 @@ export function Sidebar({
         <div className="miradge-scroll mt-5 flex-1 overflow-y-auto px-2">
 
 
-                    <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {user ? (projectId ? "Project chats" : "Chats") : "Guest mode"}
-          </div>
-          {user && (
-            <div className="px-3 pb-2">
-              <div className="flex items-center gap-2 rounded-lg border border-border bg-background/50 px-2.5">
-                <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <input
-                  aria-label="Search conversations"
-                  value={threadSearch}
-                  onChange={(event) => setThreadSearch(event.target.value)}
-                  placeholder="Search conversations"
-                  className="min-w-0 flex-1 bg-transparent py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground"
-                />
-                {threadSearch && (
-                  <button type="button" onClick={() => setThreadSearch("")} className="text-[10px] text-muted-foreground hover:text-foreground">
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          {!user && (
-            <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
-              Your history isn't being saved.{" "}
-              <Link to="/auth" className="text-primary hover:underline">
-                Sign in
-              </Link>{" "}
-              to keep every conversation.
-            </div>
-          )}
-          <div className="space-y-1">
-            {visibleThreads.map((t) => {
-              const active = t.id === activeId;
-              return (
-                <div
-                  key={t.id}
-                  className={`group flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
-                    active
-                      ? "bg-primary/15 text-foreground"
-                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                  }`}
-                >
-                  <Link
-                    to="/$threadId"
-                    params={{ threadId: t.id }}
-                    className="flex min-w-0 flex-1 items-center gap-2"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{t.title || "New Chat"}</span>
-                  </Link>
-                  <button
-                    onClick={(e) => onDelete(t.id, e)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-100 transition hover:bg-secondary hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
-                    aria-label={`Delete ${t.title || "conversation"}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              );
-            })}
-            {user && visibleThreads.length === 0 && (
-              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                {threads.length === 0 ? "No conversations yet" : "No matching conversations"}
-              </div>
-            )}
-          </div>
-
           <section className="mb-5">
               <div className="flex items-center justify-between px-3 pb-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -557,7 +489,76 @@ export function Sidebar({
                 </button>
               ))}
             </div>
-          </section>
+          
+
+                              <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {user ? (projectId ? "Project chats" : "Chats") : "Guest mode"}
+                    </div>
+                    {user && (
+                      <div className="px-3 pb-2">
+                        <div className="flex items-center gap-2 rounded-lg border border-border bg-background/50 px-2.5">
+                          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <input
+                            aria-label="Search conversations"
+                            value={threadSearch}
+                            onChange={(event) => setThreadSearch(event.target.value)}
+                            placeholder="Search conversations"
+                            className="min-w-0 flex-1 bg-transparent py-2 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                          />
+                          {threadSearch && (
+                            <button type="button" onClick={() => setThreadSearch("")} className="text-[10px] text-muted-foreground hover:text-foreground">
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {!user && (
+                      <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
+                        Your history isn't being saved.{" "}
+                        <Link to="/auth" className="text-primary hover:underline">
+                          Sign in
+                        </Link>{" "}
+                        to keep every conversation.
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      {visibleThreads.map((t) => {
+                        const active = t.id === activeId;
+                        return (
+                          <div
+                            key={t.id}
+                            className={`group flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition ${
+                              active
+                                ? "bg-primary/15 text-foreground"
+                                : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                            }`}
+                          >
+                            <Link
+                              to="/$threadId"
+                              params={{ threadId: t.id }}
+                              className="flex min-w-0 flex-1 items-center gap-2"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                              <span className="truncate">{t.title || "New Chat"}</span>
+                            </Link>
+                            <button
+                              onClick={(e) => onDelete(t.id, e)}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-100 transition hover:bg-secondary hover:text-destructive"
+                              title="Delete conversation"
+                    aria-label={`Delete ${t.title || "conversation"}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {user && visibleThreads.length === 0 && (
+                        <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                          {threads.length === 0 ? "No conversations yet" : "No matching conversations"}
+                        </div>
+                      )}
+                    </div></section>
 
 
         </div>
