@@ -90,6 +90,11 @@ function downloadGeneratedPdf(content: string, filename: string) {
 
 function saveResponseAsPdf(content: string, filename: string) { downloadGeneratedPdf(content, filename); }
 
+export function downloadContentAsPdf(content: string, filename: string) {
+  const safeName = filename.toLowerCase().endsWith(".pdf") ? filename : filename + ".pdf";
+  downloadGeneratedPdf(content, safeName);
+}
+
 function PdfExportButton({ content, filename }: { content: string; filename: string }) {
   return <button type='button' onClick={() => downloadGeneratedPdf(content, filename)} className='inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-secondary'><Download className='h-4 w-4' /> Download {filename}</button>;
 }
