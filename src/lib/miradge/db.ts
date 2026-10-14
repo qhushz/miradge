@@ -26,9 +26,12 @@ export type Message = {
 };
 
 async function uid(): Promise<string> {
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error("not signed in");
-  return data.user.id;
+  // getSession reads the SDK-managed session without a network round trip on
+  // every chat save/touch. Supabase RLS remains the authorization boundary for
+  // all queries and mutations; this user_id is only a query convenience.
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.user) throw new Error("Your session expired. Sign in again.");
+  return data.session.user.id;
 }
 
 export async function listProjects(): Promise<Project[]> {
