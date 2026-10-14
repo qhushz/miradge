@@ -951,12 +951,15 @@ export function Chat({
   }, [persistent]);
 
   const extractSources = useCallback((text: string) => {
+    // Message content can contain large embedded image/PDF data URLs. Bound the
+    // scan so opening More/Sources cannot freeze the chat on a multimodal reply.
+    const searchable = text.slice(0, 160_000);
     const found = new Set<string>();
     const markdown = /\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g;
     let match: RegExpExecArray | null;
-    while ((match = markdown.exec(text))) found.add(match[1]);
+    while ((match = markdown.exec(searchable)) && found.size < 40) found.add(match[1]);
     const plain = /https?:\/\/[^\s)]+/g;
-    while ((match = plain.exec(text))) found.add(match[0].replace(/[.,!?]+$/, ""));
+    while ((match = plain.exec(searchable)) && found.size < 40) found.add(match[0].replace(/[.,!?]+$/, ""));
     return Array.from(found);
   }, []);
   const regenerate = useCallback(
