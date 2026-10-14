@@ -18,6 +18,7 @@ import {
   Share2,
   Volume2,
   MoreHorizontal,
+  Download,
   Wand2,
   GitBranch,
   ExternalLink,
@@ -29,7 +30,7 @@ import {
   Brain,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Markdown } from "@/lib/miradge/markdown";
+import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
@@ -1220,6 +1221,22 @@ export function Chat({
                               <ExternalLink className="h-3.5 w-3.5" /> View sources
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const plain = m.content
+                                .replace(/!\[([^\]]*)\]\([^)]*\)/g, "[Image omitted from PDF export]")
+                                .replace(/\n{3,}/g, "\n\n")
+                                .slice(0, 100_000);
+                              const heading = plain.split("\n").map((line) => line.replace(/^#+\s*/, "").trim()).find(Boolean) ?? "MIRADGE response";
+                              const filename = heading.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "miradge-response";
+                              downloadContentAsPdf(plain, filename + ".pdf");
+                              setMoreMenuId(null);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary"
+                          >
+                            <Download className="h-3.5 w-3.5" /> Export as PDF
+                          </button>
                           <button type="button" onClick={() => void saveArtifact(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
                             <Wand2 className="h-3.5 w-3.5" /> Save to Artifacts
                           </button>
