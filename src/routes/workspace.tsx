@@ -136,13 +136,13 @@ function WorkspacePage() {
       setError(null);
       if (dataLanguage === "python" && dataCode.trim() === "print('MIRADGE Data Analysis is ready')") {
         if (extension === "csv" || extension === "tsv") {
-          const delimiter = extension === "tsv" ? "\\t" : ",";
+          const delimiter = extension === "tsv" ? "\t" : ",";
           setDataCode(
             "import csv\n\nwith open(" + JSON.stringify(safeName) + ", newline='', encoding='utf-8') as file:\n    rows = list(csv.DictReader(file, delimiter=" + JSON.stringify(delimiter) + "))\n\nprint('Rows:', len(rows))\nprint('Columns:', list(rows[0].keys()) if rows else [])\nprint('First 5 rows:')\nprint(rows[:5])",
           );
         } else if (extension === "json") {
           setDataCode(
-            "import json\n\nwith open(" + JSON.stringify(safeName) + ", encoding='utf-8') as file:\n    data = json.load(file)\n\nprint('Type:', type(data).__name__)\nprint(data if isinstance(data, dict) else data[:10])",
+            "import json\n\nwith open(" + JSON.stringify(safeName) + ", encoding='utf-8') as file:\n    data = json.load(file)\n\nprint('Type:', type(data).__name__)\nif isinstance(data, dict):\n    print('Keys:', list(data.keys())[:20])\n    print(data)\nelif isinstance(data, list):\n    print(data[:10])\nelse:\n    print(data)",
           );
         } else {
           setDataCode(
