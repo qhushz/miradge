@@ -24,7 +24,11 @@ async function userIdFromRequest(request: Request): Promise<string | null> {
 }
 
 function secret(): Buffer {
-  const value = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const value =
+    process.env.SUPABASE_SECRET_KEY_2 ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY_2 ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!value) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
   return createHash("sha256").update(value + ":miradge-google-integration").digest();
 }
