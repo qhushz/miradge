@@ -296,8 +296,24 @@ export function Chat({
   const appendAssistant = useCallback(
     async (content: string) => {
       let msg: Message;
+      let saved = false;
       if (persistent) {
-        msg = await saveMessage(threadId, "assistant", content);
+        try {
+          msg = await saveMessage(threadId, "assistant", content);
+          saved = true;
+        } catch (error) {
+          // Never discard a completed model response because a history write
+          // failed after generation. Keep it visible and make the limitation clear.
+          console.error("[MIRADGE response persistence]", error);
+          msg = {
+            id: crypto.randomUUID(),
+            thread_id: threadId,
+            role: "assistant",
+            content,
+            created_at: new Date().toISOString(),
+          };
+          setQuotaNotice("MIRADGE generated this answer, but couldn't save it to history. Copy it before refreshing.");
+        }
       } else {
         msg = {
           id: crypto.randomUUID(),
@@ -308,7 +324,7 @@ export function Chat({
         };
       }
       setMessages((prev) => [...prev, msg]);
-      if (persistent) touchThread(threadId).then(onThreadUpdated).catch(() => {});
+      if (persistent && saved) touchThread(threadId).then(onThreadUpdated).catch(() => {});
     },
     [onThreadUpdated, persistent, threadId],
   );
@@ -641,7 +657,20 @@ export function Chat({
     const imageMarkdown = imgs.filter((a) => a.kind === "image" && a.dataUrl).map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
     const fileContext = imgs.filter((a) => a.kind === "text" && a.textContent).map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 180000)}\n\`\`\``).join("\n\n");
     const composedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
-    const userMsg = await appendUser(composedText, imageMarkdown);
+    let userMsg: Message;
+    try {
+      userMsg = await appendUser(composedText, imageMarkdown);
+    } catch (error) {
+      // A failed message insert used to leave the composer permanently in its
+      // streaming state. Restore the user's text/files so they can retry safely.
+      console.error("[MIRADGE user message persistence]", error);
+      setInput(text);
+      setAttachments(imgs);
+      setQuotaNotice("Couldn't save your message to this conversation. Your text and attachments were restored; retry after reconnecting.");
+      setStreaming(false);
+      setStatus(null);
+      return;
+    }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
@@ -922,12 +951,15 @@ export function Chat({
   }, [persistent]);
 
   const extractSources = useCallback((text: string) => {
+    // Message content can contain large embedded image/PDF data URLs. Bound the
+    // scan so opening More/Sources cannot freeze the chat on a multimodal reply.
+    const searchable = text.slice(0, 160_000);
     const found = new Set<string>();
     const markdown = /\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g;
     let match: RegExpExecArray | null;
-    while ((match = markdown.exec(text))) found.add(match[1]);
+    while ((match = markdown.exec(searchable)) && found.size < 40) found.add(match[1]);
     const plain = /https?:\/\/[^\s)]+/g;
-    while ((match = plain.exec(text))) found.add(match[0].replace(/[.,!?]+$/, ""));
+    while ((match = plain.exec(searchable)) && found.size < 40) found.add(match[0].replace(/[.,!?]+$/, ""));
     return Array.from(found);
   }, []);
   const regenerate = useCallback(
