@@ -1,3 +1,5 @@
+// Bump this marker when changing worker behavior so the client can detect stale deployments.
+const MIRADGE_WORKER_BUILD = "2026-10-14.2";
 const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/";
 const MAX_OUTPUT_CHARS = 24000;
 let pyodidePromise;
@@ -137,3 +139,6 @@ self.onmessage = async (event) => {
     self.console = priorConsole;
   }
 };
+
+// The main thread listens for this handshake before accepting execution results.
+self.postMessage({ type: "ready", version: MIRADGE_WORKER_BUILD });
