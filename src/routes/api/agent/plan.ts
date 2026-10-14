@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database } from "@/integrations/supabase/types";
+import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
@@ -27,19 +26,7 @@ function bearer(request: Request): string | null {
 async function userId(request: Request): Promise<string | null> {
   const token = bearer(request);
   if (!token) return null;
-  const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
-  const configuredUrl = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL;
-  const url = configuredUrl?.replace(/\/$/, "") === expectedUrl ? expectedUrl : expectedUrl;
-  const key =
-    process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
-    process.env.SUPABASE_ANON_KEY_2 ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_ANON_KEY;
-  if (!key || url.replace(/\/$/, "") !== expectedUrl) return null;
-  const client = createClient<Database>(url, key, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const client = createUserSupabaseClient(token);
   try {
     const { data } = await client.auth.getUser();
     return data.user?.id ?? null;
