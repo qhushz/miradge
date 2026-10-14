@@ -211,7 +211,7 @@ async function callProvider(
             thinking: { type: effort === "low" ? "disabled" : "enabled" },
           }
         : {
-            temperature: effort === "low" ? 0.85 : effort === "smart" ? 0.25 : 0.65,
+            temperature: effort === "low" ? 0.2 : effort === "smart" ? 0.25 : 0.55,
           }),
     }),
   });
@@ -502,7 +502,7 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
         () => {},
       ),
     );
-    return { stream: parseSSE(winner.stream), provider: winner.provider };
+    return { stream: parseSSE(winner.stream, winner.controller), provider: winner.provider };
   } catch {
     // Keep recovery bounded: initial providers race, then only two short
     // fallback attempts. Serially trying every configured key made one slow
@@ -510,7 +510,7 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     for (const p of rest.slice(0, 2)) {
       try {
         const att = await tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS);
-        return { stream: parseSSE(att.stream), provider: att.provider };
+        return { stream: parseSSE(att.stream, att.controller), provider: att.provider };
       } catch {
         // Provider details are logged inside tryProvider.
         continue;
@@ -623,7 +623,12 @@ async function probeStream(
   });
 }
 
-function parseSSE(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+const STREAM_IDLE_TIMEOUT_MS = 45_000;
+
+function parseSSE(
+  body: ReadableStream<Uint8Array>,
+  upstreamController?: AbortController,
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -650,17 +655,38 @@ function parseSSE(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> 
       const reader = body.getReader();
       try {
         while (true) {
-          const { done, value } = await reader.read();
+          let idleTimer: ReturnType<typeof setTimeout> | undefined;
+          let next: ReadableStreamReadResult<Uint8Array>;
+          try {
+            next = await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                idleTimer = setTimeout(
+                  () => reject(new Error("MIRADGE's model stream stalled. Retry the message.")),
+                  STREAM_IDLE_TIMEOUT_MS,
+                );
+              }),
+            ]);
+          } finally {
+            if (idleTimer) clearTimeout(idleTimer);
+          }
+
+          const { done, value } = next;
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
           for (const raw of lines) consumeLine(raw, controller);
         }
+
         buffer += decoder.decode();
         if (buffer.trim()) consumeLine(buffer, controller);
         controller.close();
       } catch (err) {
+        // Once a provider has started streaming, fail explicitly rather than
+        // leaving the chat spinner running forever on a stalled connection.
+        upstreamController?.abort();
+        try { await reader.cancel(err); } catch { /* ignore */ }
         controller.error(err);
       } finally {
         try { reader.releaseLock(); } catch { /* already released */ }

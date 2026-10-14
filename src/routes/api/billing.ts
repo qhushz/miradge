@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database } from "@/integrations/supabase/types";
+import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 
 function bearer(request: Request) {
   const h = request.headers.get("authorization") || "";
@@ -10,16 +9,12 @@ function bearer(request: Request) {
 async function user(request: Request) {
   const token = bearer(request);
   if (!token) return null;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return null;
-  const client = createClient<Database>(url, key, {
-    global: { headers: { Authorization: "Bearer " + token } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   try {
-    const { data } = await client.auth.getUser();
-    return data.user || null;
+    // Use the same project-pinned client as the rest of MIRADGE. The legacy
+    // unsuffixed variables can point at the retired Lovable Supabase project.
+    const client = createUserSupabaseClient(token);
+    const { data, error } = await client.auth.getUser();
+    return error ? null : data.user ?? null;
   } catch {
     return null;
   }

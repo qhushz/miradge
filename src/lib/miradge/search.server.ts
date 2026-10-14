@@ -1,11 +1,17 @@
 // Live web search for MIRADGE — keeps answers accurate on fresh / niche topics.
 
 const FRESH_HINTS =
-  /\b(latest|newest|recent|today|todays|tonight|yesterday|this (week|month|year)|current|currently|right now|news|update[sd]?|release[sd]?|launch(ed|ing)?|price|stock|score|won|winner|schedule|version|202[4-9]|203\d|who is|what happened|trending|live)\b/i;
+  /\b(latest|newest|recent|today|todays|tonight|yesterday|this (week|month|year)|current|currently|right now|news|update[sd]?|release[sd]?|launch(ed|ing)?|price|stock|score|won|winner|schedule|version|202[4-9]|203\d|who is|what happened|trending|live|availability|available now|breaking|as of now)\b/i;
+
+// These intents need evidence even when the user does not use a freshness word.
+// Keep this focused on research/comparison requests so casual conversation does
+// not incur a search round-trip unnecessarily.
+const EXPLICIT_RESEARCH_HINTS =
+  /\b(research|investigate|deep[- ]?dive|compare|comparison|versus|vs\.?|alternative[s]?|fact[- ]?check|verify|source[s]?|citation[s]?|evidence|statistic[s]?|benchmark[s]?|market analysis|industry analysis|review[s]?|pros and cons|official documentation|api docs|documentation|find studies|what do experts say|back this up)\b/i;
 
 export function needsSearch(text: string): boolean {
-  if (!text || text.length < 3) return false;
-  return FRESH_HINTS.test(text);
+  if (!text || text.trim().length < 3) return false;
+  return FRESH_HINTS.test(text) || EXPLICIT_RESEARCH_HINTS.test(text);
 }
 
 function stripTags(html: string): string {
