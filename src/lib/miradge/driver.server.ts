@@ -228,7 +228,8 @@ type Attempt = {
 // whatever is currently quickest. Failing keys get cooled off automatically.
 type Score = { avgMs: number; cooldownUntil: number; fails: number };
 const scoreboard = new Map<string, Score>();
-const FIRST_TOKEN_TIMEOUT_MS = 15000;
+const FIRST_TOKEN_TIMEOUT_MS = 8000;
+const FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 4500;
 const COOLDOWN_MS = 3 * 60 * 1000;
 
 function score(name: string): Score {
@@ -381,12 +382,12 @@ export async function analyzeImageForSearch(
   return null;
 }
 
-async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel): Promise<Attempt> {
+async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel, timeoutMs = FIRST_TOKEN_TIMEOUT_MS): Promise<Attempt> {
   const key = process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
   const controller = new AbortController();
   const started = Date.now();
-  const timer = setTimeout(() => controller.abort(), FIRST_TOKEN_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await callProvider(p, key, messages, controller.signal, effort);
     if (!res.ok || !res.body) {
@@ -467,13 +468,15 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     );
     return { stream: parseSSE(winner.stream), provider: winner.provider };
   } catch {
-    // All racers failed. Try the rest sequentially.
-    for (const p of rest) {
+    // Keep recovery bounded: initial providers race, then only two short
+    // fallback attempts. Serially trying every configured key made one slow
+    // message stall for minutes when provider credentials were unhealthy.
+    for (const p of rest.slice(0, 2)) {
       try {
-        const att = await tryProvider(p, messages, effort);
+        const att = await tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS);
         return { stream: parseSSE(att.stream), provider: att.provider };
-      } catch (err) {
-        // Per-provider detail is logged in tryProvider; continue automatic failover.
+      } catch {
+        // Provider details are logged inside tryProvider.
         continue;
       }
     }
