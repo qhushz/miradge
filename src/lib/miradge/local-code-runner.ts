@@ -24,7 +24,7 @@ const pending = new Map<number, PendingRun>();
 let worker: Worker | null = null;
 let nextId = 1;
 
-const workerSource = String.raw\`
+const workerSource = String.raw`
 const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/";
 const MAX_OUTPUT_CHARS = 24000;
 let pyodidePromise;
@@ -44,7 +44,7 @@ function stringify(value) {
 
 function makeConsole(logs) {
   const write = (...values) => {
-    if (logs.join("\\n").length >= MAX_OUTPUT_CHARS) return;
+    if (logs.join("\n").length >= MAX_OUTPUT_CHARS) return;
     logs.push(values.map(stringify).join(" ").slice(0, MAX_OUTPUT_CHARS));
   };
   return {
@@ -132,7 +132,7 @@ self.onmessage = async (event) => {
       if (result !== undefined) localConsole.log("=>", result);
     }
 
-    const output = logs.join("\\n").slice(0, MAX_OUTPUT_CHARS);
+    const output = logs.join("\n").slice(0, MAX_OUTPUT_CHARS);
     self.postMessage({ id, ok: true, output: output || "(Executed successfully; no output.)" });
   } catch (error) {
     const detail = error && typeof error === "object" && "message" in error
@@ -141,7 +141,7 @@ self.onmessage = async (event) => {
     self.postMessage({
       id,
       ok: false,
-      output: logs.join("\\n").slice(0, MAX_OUTPUT_CHARS),
+      output: logs.join("\n").slice(0, MAX_OUTPUT_CHARS),
       error: detail.slice(0, 6000),
     });
   } finally {
@@ -149,7 +149,7 @@ self.onmessage = async (event) => {
     self.console = priorConsole;
   }
 };
-\`;
+`;
 
 function resetWorker(reason: Error) {
   worker?.terminate();
