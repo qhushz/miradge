@@ -9,8 +9,10 @@ export type LocalCodeFile = {
 };
 
 type WorkerReply = {
-  id: number;
-  ok: boolean;
+  type?: "ready";
+  version?: string;
+  id?: number;
+  ok?: boolean;
   output?: string;
   error?: string;
 };
@@ -23,12 +25,47 @@ type PendingRun = {
 };
 
 const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/";
+const WORKER_BUILD = "2026-10-14.2";
+const WORKER_ASSET_PATH = "/miradge-local-code-worker.js?v=2026-10-14-2";
+const WORKER_ASSET_MARKER = 'const MIRADGE_WORKER_BUILD = "' + WORKER_BUILD + '";';
 const MAX_CODE_CHARS = 100_000;
 const MAX_OUTPUT_CHARS = 24_000;
 const pending = new Map<number, PendingRun>();
 let worker: Worker | null = null;
 let nextId = 1;
+let workerAssetCheck: Promise<void> | null = null;
 
+async function verifyWorkerAsset(): Promise<void> {
+  if (!workerAssetCheck) {
+    workerAssetCheck = (async () => {
+      const response = await fetch(WORKER_ASSET_PATH, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(
+          "MIRADGE could not load its Data Analysis worker (HTTP " + response.status +
+          "). The latest deployment may be missing a static worker file. Wait for Vercel to finish deploying, then hard-refresh MIRADGE.",
+        );
+      }
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("text/html")) {
+        throw new Error(
+          "MIRADGE received an HTML page instead of its Data Analysis worker. The live deployment is serving an outdated or missing worker asset. Wait for deployment to finish, then hard-refresh MIRADGE.",
+        );
+      }
+      const source = await response.text();
+      if (!source.includes(WORKER_ASSET_MARKER) || !source.includes("self.onmessage")) {
+        throw new Error(
+          "MIRADGE's Data Analysis worker asset is outdated or incomplete. The page and worker deployment versions do not match; hard-refresh after the latest deployment finishes.",
+        );
+      }
+    })().catch((error) => {
+      workerAssetCheck = null;
+      throw error instanceof Error
+        ? error
+        : new Error("MIRADGE could not verify the Data Analysis worker asset. Check the connection and reload.");
+    });
+  }
+  return workerAssetCheck;
+}
 
 function resetWorker(reason: Error) {
   worker?.terminate();
@@ -42,17 +79,22 @@ function resetWorker(reason: Error) {
 
 function getWorker(): Worker {
   if (worker) return worker;
-  // Load a real same-origin worker file instead of a blob URL. The old
-  // inline worker could fail before it received its first message on deployments
-  // whose Content-Security-Policy doesn't allow worker-src blob:.
-  worker = new Worker("/miradge-local-code-worker.js", {
+  // Load a real same-origin worker file instead of a blob URL. The versioned
+  // query avoids a stale cached worker being paired with a newer app bundle.
+  worker = new Worker(new URL(WORKER_ASSET_PATH, window.location.origin), {
     type: "module",
     name: "miradge-local-code",
   });
 
   worker.onmessage = (event: MessageEvent<WorkerReply>) => {
     const reply = event.data;
-    const task = pending.get(reply?.id);
+    if (reply?.type === "ready") {
+      if (reply.version !== WORKER_BUILD) {
+        resetWorker(new Error("MIRADGE loaded an outdated Data Analysis worker. Refresh the app after deployment."));
+      }
+      return;
+    }
+    const task = pending.get(reply?.id ?? -1);
     if (!task) return;
     pending.delete(reply.id);
     clearTimeout(task.timeout);
@@ -70,7 +112,11 @@ function getWorker(): Worker {
     const detail = event.message
       ? ` ${event.message}${event.filename ? ` (${event.filename}:${event.lineno ?? 0}:${event.colno ?? 0})` : ""}`
       : "";
-    resetWorker(new Error("Local code worker failed to load or crashed." + detail));
+    resetWorker(new Error(
+      "MIRADGE's Data Analysis worker failed to start. " +
+      (detail.trim() || "The browser blocked or could not download the worker script.") +
+      " Confirm the page was hard-refreshed after the latest deployment; if this persists, check the browser's worker/CSP errors.",
+    ));
   };
 
   worker.onmessageerror = () => {
@@ -117,6 +163,10 @@ export async function runLocalCode(
       throw new Error("TypeScript compile failed: " + (error instanceof Error ? error.message : String(error)));
     }
   }
+
+  // Verify the exact worker build is reachable before posting code to it.
+  // This converts stale HTML rewrites / missing assets into actionable errors.
+  await verifyWorkerAsset();
 
   const id = nextId++;
   const startedAt = Date.now();
