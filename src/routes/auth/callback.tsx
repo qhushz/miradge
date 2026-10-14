@@ -2,6 +2,49 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
+function isAtLeast18(value: string): boolean {
+  if (!value) return false;
+  const dob = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(dob.getTime())) return false;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const month = today.getMonth() - dob.getMonth();
+  if (month < 0 || (month === 0 && today.getDate() < dob.getDate())) age -= 1;
+  return age >= 18;
+}
+
+async function savePendingGoogleSignup(user: { id: string; email?: string | null }) {
+  // Only apply signup metadata created by the Google signup form. A normal
+  // Google sign-in must never inherit stale DOB/terms from an abandoned signup.
+  if (localStorage.getItem("miradge-pending-google-mode") !== "signup") return;
+
+  const dob = localStorage.getItem("miradge-pending-dob");
+  const acceptedAt = localStorage.getItem("miradge-pending-terms-accepted");
+  if (!dob || !isAtLeast18(dob) || !acceptedAt) {
+    await supabase.auth.signOut();
+    localStorage.removeItem("miradge-pending-google-mode");
+    localStorage.removeItem("miradge-pending-dob");
+    localStorage.removeItem("miradge-pending-terms-accepted");
+    throw new Error("Google sign-up details are missing or invalid. Please return to sign-up and try again.");
+  }
+
+  const { error } = await supabase.from("profiles").upsert(
+    {
+      id: user.id,
+      email: user.email ?? null,
+      date_of_birth: dob,
+      terms_accepted_at: acceptedAt,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" },
+  );
+  if (error) throw new Error(`Google account authenticated, but profile setup failed: ${error.message}`);
+
+  localStorage.removeItem("miradge-pending-google-mode");
+  localStorage.removeItem("miradge-pending-dob");
+  localStorage.removeItem("miradge-pending-terms-accepted");
+}
+
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
   component: AuthCallback,
@@ -38,6 +81,7 @@ function AuthCallback() {
           const { data, error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) throw error;
           if (data.session) {
+            await savePendingGoogleSignup(data.session.user);
             if (!cancelled) navigate({ to: next, replace: true } as never);
             return;
           }
@@ -48,6 +92,7 @@ function AuthCallback() {
           const { data, error } = await supabase.auth.getSession();
           if (error) throw error;
           if (data.session) {
+            await savePendingGoogleSignup(data.session.user);
             if (!cancelled) navigate({ to: next, replace: true } as never);
             return;
           }

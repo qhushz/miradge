@@ -19,10 +19,24 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("oauth_error");
+  });
   const [info, setInfo] = useState<string | null>(null);
-  const [accepted, setAccepted] = useState(false);
-  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [accepted, setAccepted] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get("mode") === "signup" &&
+      Boolean(window.localStorage.getItem("miradge-pending-terms-accepted"));
+  });
+  const [dateOfBirth, setDateOfBirth] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const params = new URLSearchParams(window.location.search);
+    return params.get("mode") === "signup"
+      ? window.localStorage.getItem("miradge-pending-dob") ?? ""
+      : "";
+  });
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState("");
 
@@ -122,6 +136,10 @@ function AuthPage() {
         setMode("signin");
         setPassword("");
       } else {
+        // A normal password sign-in is not a pending Google signup flow.
+        localStorage.removeItem("miradge-pending-google-mode");
+        localStorage.removeItem("miradge-pending-dob");
+        localStorage.removeItem("miradge-pending-terms-accepted");
         await guardAuthAttempt("signin", email);
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
@@ -163,22 +181,33 @@ function AuthPage() {
 
   async function google() {
     setError(null);
-    if (mode === "signup") {
-      if (!dateOfBirth || !isAtLeast18(dateOfBirth)) {
-        setError("MIRADGE is currently available only to users 18 or older.");
-        return;
+    try {
+      if (mode === "signup") {
+        if (!dateOfBirth || !isAtLeast18(dateOfBirth)) {
+          throw new Error("MIRADGE is currently available only to users 18 or older.");
+        }
+        if (!accepted) {
+          throw new Error("Please accept the Terms and Privacy Policy first.");
+        }
+        localStorage.setItem("miradge-pending-dob", dateOfBirth);
+        localStorage.setItem("miradge-pending-google-mode", "signup");
+        localStorage.setItem("miradge-pending-terms-accepted", new Date().toISOString());
+      } else {
+        localStorage.removeItem("miradge-pending-google-mode");
+        localStorage.removeItem("miradge-pending-dob");
+        localStorage.removeItem("miradge-pending-terms-accepted");
       }
-      if (!accepted) {
-        setError("Please accept the Terms and Privacy Policy first.");
-        return;
-      }
-      localStorage.setItem("miradge-pending-dob", dateOfBirth);
+
+      setLoading(true);
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing` },
+      });
+      if (error) throw error;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed. Please try again.");
+      setLoading(false);
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing` },
-    });
-    if (error) setError(error.message ?? "Google sign-in failed");
   }
 
   return (
@@ -248,7 +277,7 @@ function AuthPage() {
                         d="M12 10.2v3.9h5.5c-.24 1.5-1.7 4.4-5.5 4.4-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.9 3.7 14.7 2.7 12 2.7 6.9 2.7 2.8 6.9 2.8 12S6.9 21.3 12 21.3c6.9 0 9.4-4.8 9.4-8.6 0-.6-.1-1-.1-1.4H12z"
                       />
                     </svg>
-                    Continue with Google
+                    {loading ? "Connecting to Google…" : "Continue with Google"}
                   </button>
 
                   <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-widest text-muted-foreground">
