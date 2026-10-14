@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { quotaResponse } from "@/lib/miradge/quota.server";
@@ -22,20 +23,13 @@ function hash(value: string) {
 
 function authenticatedSupabase(request: Request) {
   const token = bearer(request);
-  const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
-  const configuredUrl = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL;
-  const url = configuredUrl?.replace(/\/$/, "") === expectedUrl ? expectedUrl : expectedUrl;
-  const key =
-    process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
-    process.env.SUPABASE_ANON_KEY_2 ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_ANON_KEY;
-  // Never authenticate a MIRADGE session against the retired Supabase project.
-  if (!token || !key || url.replace(/\/$/, "") !== expectedUrl) return null;
-  return createClient<Database>(url, key, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  // Do not fall back to unqualified keys: those may belong to the retired project.
+  if (!token) return null;
+  try {
+    return createUserSupabaseClient(token);
+  } catch {
+    return null;
+  }
 }
 
 async function authContext(request: Request): Promise<{
