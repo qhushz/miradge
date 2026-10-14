@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
+import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import {
@@ -655,8 +656,16 @@ export function Chat({
     setQuotaNotice(null);
 
     const imageMarkdown = imgs.filter((a) => a.kind === "image" && a.dataUrl).map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
-    const fileContext = imgs.filter((a) => a.kind === "text" && a.textContent).map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 180000)}\n\`\`\``).join("\n\n");
-    const composedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
+    const fileContext = imgs
+      .filter((a) => a.kind === "text" && a.textContent)
+      .map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 4500)}\n\`\`\`)
+      .join("\n\n")
+      .slice(0, Math.max(0, 22_500 - text.length));
+    const combinedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
+    const composedText = combinedText.slice(0, 24_000);
+    if (combinedText.length > composedText.length) {
+      setQuotaNotice("File context was trimmed to fit MIRADGE's current message limit. Attach fewer/shorter files for deeper analysis.");
+    }
     let userMsg: Message;
     try {
       userMsg = await appendUser(composedText, imageMarkdown);
@@ -826,7 +835,7 @@ export function Chat({
     if (!files) return;
     const next: Attachment[] = [];
     const maxTextBytes = 180_000;
-    const textTypes = new Set(["text/plain","text/markdown","text/csv","application/json","application/xml","text/xml","text/html"]);
+    const binaryDocument = /\.(pdf|docx|xlsx|xls|xlsm|ods)$/i;
 
     for (const file of Array.from(files).slice(0, 4)) {
       try {
@@ -836,23 +845,29 @@ export function Chat({
           continue;
         }
 
-        const looksText =
-          textTypes.has(file.type) ||
-          /\.(txt|md|markdown|csv|json|xml|html|css|js|ts|tsx|jsx|py|java|go|rs|c|cpp|h|hpp|sql|yaml|yml|toml|sh)$/i.test(file.name);
-
-        if (!looksText) {
-          setQuotaNotice(`${file.name}: use an image, text, CSV, JSON, markup, or code file here.`);
+        if (!isSupportedDocumentFile(file)) {
+          setQuotaNotice(`${file.name}: supported files include text/code, PDF, Word (.docx), and Excel/ODS spreadsheets.`);
           continue;
         }
-        if (file.size > maxTextBytes) {
+        if (!binaryDocument.test(file.name) && file.size > maxTextBytes) {
           setQuotaNotice(`${file.name}: text files are limited to 180 KB in chat.`);
           continue;
         }
 
-        const textContent = await file.text();
+        // Extract locally in the browser: ordinary text needs no network, while
+        // PDF/Office readers load only when that document type is attached.
+        // The chat API keeps 24k chars per message, so reserve room for the
+        // user's actual question and later bound the combined context at send.
+        const textContent = await extractDocumentText(file, { maxChars: 18_000 });
+        if (!textContent.trim()) {
+          setQuotaNotice(`${file.name}: no readable text was found.`);
+          continue;
+        }
         next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text" });
-      } catch {
-        setQuotaNotice(`${file.name}: MIRADGE could not read that file.`);
+      } catch (error) {
+        setQuotaNotice(error instanceof Error
+          ? `${file.name}: ${error.message}`
+          : `${file.name}: MIRADGE could not read that file.`);
       }
     }
 
@@ -1234,7 +1249,7 @@ export function Chat({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,.txt,.md,.markdown,.csv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh"
+              accept="image/*,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh,.pdf,.docx,.xlsx,.xls,.xlsm,.ods"
               multiple
               className="hidden"
               onChange={(e) => {
