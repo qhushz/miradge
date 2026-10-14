@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database } from "@/integrations/supabase/types";
+import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { callMcpTool, decryptMcpSecret, encryptMcpSecret, inspectMcp } from "@/lib/miradge/mcp.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
@@ -24,19 +23,14 @@ async function actor(request: Request): Promise<{ userId: string; device: boolea
   const access = bearer(request);
   if (!access) return null;
 
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (url && key) {
-    const client = createClient<Database>(url, key, {
-      global: { headers: { Authorization: "Bearer " + access } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    try {
-      const { data } = await client.auth.getUser();
-      if (data.user?.id) return { userId: data.user.id, device: false };
-    } catch {
-      // Fall through to paired-agent authentication.
-    }
+  try {
+    // Always validate browser sessions against MIRADGE's active Supabase project.
+    // If this is a paired-device token instead, fall through to device lookup.
+    const client = createUserSupabaseClient(access);
+    const { data } = await client.auth.getUser();
+    if (data.user?.id) return { userId: data.user.id, device: false };
+  } catch {
+    // Fall through to paired-agent authentication.
   }
 
   const db = supabaseAdmin as any;
