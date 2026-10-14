@@ -549,15 +549,15 @@ export function Sidebar({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-foreground">{name}</span>
-                    {!user && <span className="text-[9px   </div>
-              );
-            })}
-            {user && threads.length === 0 && (
-              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                No conversations yet
-              </div>
-            )}
-          </div>
+                    {!user && <span className="text-[9px] uppercase tracking-wider text-primary">Sign in</span>}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{description}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+
         </div>
 
         <div className="space-y-2 border-t border-border p-3">
