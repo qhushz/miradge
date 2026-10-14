@@ -77,7 +77,9 @@ function CodeWorkspace() {
         throw new Error("The model returned an empty answer. Check the configured model keys and retry.");
       }
       setResult(accumulated);
-      setTaskStatus("Completed" + (provider && provider !== "unavailable" ? " · " + provider : "") + ". No repository files were edited and no tests were executed.");
+      setTaskStatus(provider === "unavailable"
+        ? "No configured AI model is currently available. Check the server's AI provider keys."
+        : "Completed" + (provider ? " · " + provider : "") + ". No repository files were edited and no tests were executed.");
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
         setTaskStatus("Stopped.");
@@ -105,6 +107,10 @@ function CodeWorkspace() {
 
   async function saveAsArtifact() {
     if (!result.trim()) return;
+    if (result.length > 23_000) {
+      setTaskStatus("This result is too large for one Workspace artifact. Export Markdown to save the full response.");
+      return;
+    }
     setTaskStatus("Saving to Artifacts…");
     try {
       const response = await apiFetch("/api/workspace", {
