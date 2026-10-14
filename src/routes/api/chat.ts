@@ -111,8 +111,11 @@ export const Route = createFileRoute("/api/chat")({
             await refundCredit(request, "requests");
             return new Response("Connect MIRADGE to your local agent first, then ask me to open websites.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
           }
-          const supabaseUrl = process.env.SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+          const supabaseKey =
+            process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+            process.env.SUPABASE_ANON_KEY_2 ||
+            "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
           if (!supabaseUrl || !supabaseKey) {
             await refundCredit(request, "requests");
             return new Response("MIRADGE agent backend is not configured yet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -150,8 +153,11 @@ export const Route = createFileRoute("/api/chat")({
         const authHeader = request.headers.get("authorization") ?? "";
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         if (threadId && bearer) {
-          const supabaseUrl = process.env.SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+          const supabaseKey =
+            process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+            process.env.SUPABASE_ANON_KEY_2 ||
+            "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
           if (supabaseUrl && supabaseKey) {
             try {
               const projectClient = createClient<Database>(supabaseUrl, supabaseKey, {
@@ -205,8 +211,11 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         if (bearer) {
-          const supabaseUrl = process.env.SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+          const supabaseKey =
+            process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+            process.env.SUPABASE_ANON_KEY_2 ||
+            "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
           if (supabaseUrl && supabaseKey) {
             try {
               const memoryClient = createClient<Database>(supabaseUrl, supabaseKey, {
@@ -231,8 +240,11 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         if (bearer) {
-          const supabaseUrl = process.env.SUPABASE_URL;
-          const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+          const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+          const supabaseKey =
+            process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+            process.env.SUPABASE_ANON_KEY_2 ||
+            "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
           if (supabaseUrl && supabaseKey && !projectContext) {
             try {
               const fileClient = createClient<Database>(supabaseUrl, supabaseKey, {

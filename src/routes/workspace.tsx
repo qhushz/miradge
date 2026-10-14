@@ -117,14 +117,21 @@ function WorkspacePage() {
 
   async function runData() {
     if (!dataCode.trim() || runningData) return;
-    setRunningData(true); setDataOutput(""); setError(null);
+    setRunningData(true);
+    setDataOutput(dataLanguage === "python"
+      ? "Starting the local Python runtime. The first run downloads the browser runtime; no paid code-execution API is used."
+      : "Running locally in an isolated worker…");
+    setError(null);
     try {
-      const res = await fetch("/api/run-code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: dataLanguage, code: dataCode }) });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Data run failed");
-      setDataOutput([body.output, body.error].filter(Boolean).join("\n"));
-    } catch (e) { setError(e instanceof Error ? e.message : "Data run failed"); }
-    finally { setRunningData(false); }
+      const { runLocalCode } = await import("@/lib/miradge/local-code-runner");
+      const result = await runLocalCode(dataLanguage, dataCode);
+      setDataOutput(result.output + "\n\nCompleted in " + (result.durationMs / 1000).toFixed(2) + "s · local execution");
+    } catch (e) {
+      setDataOutput("");
+      setError(e instanceof Error ? e.message : "Local code execution failed.");
+    } finally {
+      setRunningData(false);
+    }
   }
 
   async function uploadFile(file: File) {

@@ -228,7 +228,8 @@ type Attempt = {
 // whatever is currently quickest. Failing keys get cooled off automatically.
 type Score = { avgMs: number; cooldownUntil: number; fails: number };
 const scoreboard = new Map<string, Score>();
-const FIRST_TOKEN_TIMEOUT_MS = 15000;
+const FIRST_TOKEN_TIMEOUT_MS = 8000;
+const FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 4500;
 const COOLDOWN_MS = 3 * 60 * 1000;
 
 function score(name: string): Score {
@@ -337,10 +338,14 @@ export async function analyzeImageForSearch(
     },
   ];
 
-  for (const provider of visionProviders()) {
+  // Vision research previously tried every configured model/key in series.
+  // Race the best three available vision providers and stop waiting after 6.5s.
+  const controllers: AbortController[] = [];
+  const attempts = visionProviders().slice(0, 3).map(async (provider) => {
     const key = process.env[provider.keyEnv];
-    if (!key) continue;
+    if (!key) throw new Error(`${provider.name}:no-key`);
     const controller = new AbortController();
+    controllers.push(controller);
     const started = Date.now();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
@@ -359,7 +364,7 @@ export async function analyzeImageForSearch(
         }),
         signal: controller.signal,
       });
-      if (!res.ok) continue;
+      if (!res.ok) throw new Error(`${provider.name}:${res.status}`);
       const json = (await res.json()) as {
         choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
       };
@@ -367,26 +372,32 @@ export async function analyzeImageForSearch(
       const text = Array.isArray(content)
         ? content.map((part) => part.text ?? "").join(" ")
         : content ?? "";
-      if (text.trim()) {
-        recordWin(provider.name, Date.now() - started);
-        return text.trim().slice(0, 5000);
-      }
-    } catch {
+      if (!text.trim()) throw new Error(`${provider.name}:empty`);
+      recordWin(provider.name, Date.now() - started);
+      return text.trim().slice(0, 5000);
+    } catch (error) {
       recordFail(provider.name);
+      throw error;
     } finally {
       clearTimeout(timer);
     }
-  }
+  });
 
-  return null;
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return null;
+  } finally {
+    for (const controller of controllers) controller.abort();
+  }
 }
 
-async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel): Promise<Attempt> {
+async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel, timeoutMs = FIRST_TOKEN_TIMEOUT_MS): Promise<Attempt> {
   const key = process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
   const controller = new AbortController();
   const started = Date.now();
-  const timer = setTimeout(() => controller.abort(), FIRST_TOKEN_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await callProvider(p, key, messages, controller.signal, effort);
     if (!res.ok || !res.body) {
@@ -437,13 +448,39 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     );
   }
 
-  // Race only the top few so we don't burn every key on every message.
-  const smartDeepSeek = effort === "smart"
-    ? usable.filter((p) => p.name.startsWith("deepseek"))
-    : [];
-  const racers = smartDeepSeek.length > 0 ? smartDeepSeek.slice(0, 3) : usable.slice(0, 3);
+  // Race a small, diverse set so duplicate API keys from one vendor don't
+  // occupy every first attempt. In smart mode, rank() already prioritizes
+  // reasoning providers; diversity is applied after that ranking.
+  const racers: Provider[] = [];
+  const seenHosts = new Set<string>();
+  for (const provider of usable) {
+    let host = provider.url;
+    try { host = new URL(provider.url).hostname; } catch { /* keep raw endpoint */ }
+    if (!seenHosts.has(host)) {
+      racers.push(provider);
+      seenHosts.add(host);
+      if (racers.length === 3) break;
+    }
+  }
+  // If only one or two backends are configured, fill the remaining race slots
+  // with their alternate keys instead of unnecessarily serializing attempts.
+  for (const provider of usable) {
+    if (racers.length === 3) break;
+    if (!racers.includes(provider)) racers.push(provider);
+  }
+
   const raced = new Set(racers.map((p) => p.name));
-  const rest = usable.filter((p) => !raced.has(p.name));
+  const racedHosts = new Set(racers.map((p) => {
+    try { return new URL(p.url).hostname; } catch { return p.url; }
+  }));
+  const rest = usable.filter((p) => !raced.has(p.name)).sort((a, b) => {
+    const host = (provider: Provider) => {
+      try { return new URL(provider.url).hostname; } catch { return provider.url; }
+    };
+    // Try an untested vendor before trying another key on a vendor that just
+    // failed its first attempt.
+    return Number(racedHosts.has(host(a))) - Number(racedHosts.has(host(b)));
+  });
 
   const attempts = racers.map((p) => tryProvider(p, messages, effort));
 
@@ -467,13 +504,15 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     );
     return { stream: parseSSE(winner.stream), provider: winner.provider };
   } catch {
-    // All racers failed. Try the rest sequentially.
-    for (const p of rest) {
+    // Keep recovery bounded: initial providers race, then only two short
+    // fallback attempts. Serially trying every configured key made one slow
+    // message stall for minutes when provider credentials were unhealthy.
+    for (const p of rest.slice(0, 2)) {
       try {
-        const att = await tryProvider(p, messages, effort);
+        const att = await tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS);
         return { stream: parseSSE(att.stream), provider: att.provider };
-      } catch (err) {
-        // Per-provider detail is logged in tryProvider; continue automatic failover.
+      } catch {
+        // Provider details are logged inside tryProvider.
         continue;
       }
     }
