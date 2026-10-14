@@ -51,9 +51,15 @@ function text(value: unknown, max = LIMITS.messageChars): string {
 
 function scheduleNext(type: "hourly" | "daily" | "weekly", from = new Date()): string {
   const next = new Date(from);
-  if (type === "hourly") next.setHours(next.getHours() + 1);
-  else if (type === "daily") next.setDate(next.getDate() + 1);
-  else next.setDate(next.getDate() + 7);
+  if (type === "hourly") {
+    next.setUTCMinutes(0, 0, 0);
+    next.setUTCHours(next.getUTCHours() + 1);
+  } else {
+    // Vercel's current cron runs at 00:00 UTC. Align next-run timestamps to
+    // that boundary so schedules are not delayed an extra calendar day.
+    next.setUTCHours(0, 0, 0, 0);
+    next.setUTCDate(next.getUTCDate() + (type === "weekly" ? 7 : 1));
+  }
   return next.toISOString();
 }
 
