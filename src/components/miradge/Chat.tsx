@@ -658,7 +658,7 @@ export function Chat({
     const imageMarkdown = imgs.filter((a) => a.kind === "image" && a.dataUrl).map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
     const fileContext = imgs
       .filter((a) => a.kind === "text" && a.textContent)
-      .map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 4500)}\n\`\`\`)
+      .map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 4500)}\n\`\`\``)
       .join("\n\n")
       .slice(0, Math.max(0, 22_500 - text.length));
     const combinedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
