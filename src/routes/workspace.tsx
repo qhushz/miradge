@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { apiFetch } from "@/lib/miradge/api";
 import { useAuth } from "@/lib/miradge/auth";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
@@ -53,6 +54,7 @@ function WorkspacePage() {
   const [researchQuery, setResearchQuery] = useState("");
   const [research, setResearch] = useState("");
   const [researching, setResearching] = useState(false);
+  const [researchStatus, setResearchStatus] = useState("");
   const [dataLanguage, setDataLanguage] = useState("python");
   const [dataCode, setDataCode] = useState("print('MIRADGE Data Analysis is ready')");
   const [dataOutput, setDataOutput] = useState("");
@@ -120,15 +122,84 @@ function WorkspacePage() {
   }
 
   async function runResearch() {
-    if (!researchQuery.trim() || researching) return;
-    setResearching(true); setResearch(""); setError(null);
+    const query = researchQuery.trim();
+    if (!query || researching) return;
+
+    setResearching(true);
+    setResearch("");
+    setResearchStatus("Starting investigation…");
+    setError(null);
+
     try {
-      const res = await fetch("/api/research", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: researchQuery.trim() }) });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Research failed");
-      setResearch(body.report ?? "");
-    } catch (e) { setError(e instanceof Error ? e.message : "Research failed"); }
-    finally { setResearching(false); }
+      const startResponse = await apiFetch("/api/research", {
+        method: "POST",
+        body: JSON.stringify({ action: "start", query }),
+      });
+      const startBody = await startResponse.json().catch(() => ({})) as {
+        status?: string;
+        interactionId?: string;
+        report?: string;
+        sourcesFound?: number;
+        error?: string;
+      };
+
+      if (!startResponse.ok) {
+        throw new Error(startBody.error ?? "MIRADGE could not start Deep Research.");
+      }
+
+      // Some deployments can finish synchronously; keep that path working.
+      if (typeof startBody.report === "string" && startBody.report.trim()) {
+        setResearch(startBody.report);
+        setResearchStatus((startBody.sourcesFound ?? 0) + " sources synthesized");
+        return;
+      }
+
+      const interactionId = startBody.interactionId;
+      if (!interactionId) {
+        throw new Error("MIRADGE started no research job. Check the server's Gemini research configuration.");
+      }
+
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        setResearchStatus(
+          attempt < 2 ? "Searching live sources…" :
+          attempt < 8 ? "Cross-checking evidence…" :
+          "Synthesizing the cited report…",
+        );
+        await new Promise((resolve) => window.setTimeout(resolve, 5000));
+
+        const response = await apiFetch("/api/research", {
+          method: "POST",
+          body: JSON.stringify({ action: "status", interactionId }),
+        });
+        const body = await response.json().catch(() => ({})) as {
+          status?: string;
+          report?: string;
+          sourcesFound?: number;
+          error?: string;
+        };
+
+        if (!response.ok) {
+          throw new Error(body.error ?? "MIRADGE could not retrieve the research report.");
+        }
+
+        if (body.status === "completed" && typeof body.report === "string" && body.report.trim()) {
+          setResearch(body.report);
+          setResearchStatus((body.sourcesFound ?? 0) + " sources synthesized");
+          return;
+        }
+
+        if (body.status === "failed" || body.status === "cancelled" || body.status === "incomplete") {
+          throw new Error("MIRADGE's research service ended with status: " + body.status + ".");
+        }
+      }
+
+      throw new Error("Deep Research is still running after 10 minutes. Open the Research page to retry or check the status.");
+    } catch (e) {
+      setResearchStatus("");
+      setError(e instanceof Error ? e.message : "Research failed.");
+    } finally {
+      setResearching(false);
+    }
   }
 
   async function selectDataset(file: File | null) {
@@ -358,7 +429,7 @@ function WorkspacePage() {
           {error && <div className="mb-4 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">{error}</div>}
           {tab === "overview" && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{TABS.filter((x) => x.id !== "overview" && x.id !== "activity").map(({ id, label, icon: Icon }) => <button key={id} onClick={() => setTab(id)} className="rounded-3xl border border-border bg-card/55 p-5 text-left transition hover:bg-secondary/50"><Icon className="h-5 w-5 text-primary" /><div className="mt-4 font-semibold">{label}</div><div className="mt-1 text-xs leading-5 text-muted-foreground">Open the MIRADGE system for {label.toLowerCase()}.</div></button>)}</div>}
           {tab === "projects" && <Section title="Projects" description="Persistent context for chats, files, artifacts and long-running work."><div className="flex gap-2"><input value={projectName} onChange={(e) => setProjectName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void safeAction(createProject); }} placeholder="New project name" className="min-w-0 flex-1 rounded-2xl border border-border bg-background/55 px-4 py-3 text-sm outline-none" /><button onClick={() => void safeAction(createProject)} className="rounded-2xl bg-primary px-4 text-primary-foreground"><Plus className="h-4 w-4" /></button></div><div className="mt-4 grid gap-3 sm:grid-cols-2">{projects.map((p) => <div key={p.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="font-semibold">{p.name}</div><div className="mt-1 text-xs text-muted-foreground">{p.description || "Add project instructions later."}</div></div>)}</div>{projects.length === 0 && <Empty text="Create your first project." />}</Section>}
-          {tab === "research" && <Section title="Deep Research" description="Multi-pass live research and source synthesis."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={researchQuery} onChange={(e) => setResearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void safeAction(runResearch); }} placeholder="What should MIRADGE investigate?" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(runResearch)} disabled={researching} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{researching ? "Researching…" : "Research"}</button></div>{research && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-5"><Markdown text={research} /></div>}</Section>}
+          {tab === "research" && <Section title="Deep Research" description="Multi-pass live research and source synthesis."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={researchQuery} onChange={(e) => setResearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void safeAction(runResearch); }} placeholder="What should MIRADGE investigate?" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(runResearch)} disabled={researching} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{researching ? "Researching…" : "Research"}</button></div>{researching && <p className="mt-3 text-xs text-muted-foreground">{researchStatus}</p>}{research && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-5"><Markdown text={research} /></div>}{research && !researching && researchStatus && <p className="mt-2 text-xs text-muted-foreground">{researchStatus}</p>}</Section>}
           {tab === "files" && <Section title="File Intelligence" description="Persistent readable knowledge attached to your workspace."><label className="flex cursor-pointer items-center justify-center rounded-3xl border border-dashed border-border bg-card/45 p-10 text-sm text-muted-foreground hover:bg-secondary/50"><input type="file" className="hidden" multiple onChange={async (e) => { for (const f of Array.from(e.target.files ?? [])) { try { await uploadFile(f); } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); } } e.currentTarget.value = ""; }} /><FileText className="mr-2 h-4 w-4" />Import text, PDF, Word or spreadsheet files</label><div className="mt-4 space-y-2">{files.map((f) => <div key={f.id} className="flex items-center gap-3 rounded-2xl border border-border bg-card/55 p-4"><FileText className="h-4 w-4 text-primary" /><div className="min-w-0 flex-1"><div className="truncate text-sm">{f.name}</div><div className="text-[11px] text-muted-foreground">{f.mime_type} · {Math.round(f.size_bytes / 1024)} KB</div></div><button onClick={() => void safeAction(() => remove("file", f.id))} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{files.length === 0 && <Empty text="Import notes, CSV, JSON, code or other readable text." />}</Section>}
           {tab === "data" && <Section title="Data Analysis" description="Run code locally and inspect real output."><input ref={datasetInputRef} type="file" accept=".csv,.tsv,.json,.txt" className="hidden" onChange={(e) => { void selectDataset(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }} /><div className="flex flex-wrap items-center gap-2"><select value={dataLanguage} onChange={(e) => setDataLanguage(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option>python</option><option>javascript</option><option>typescript</option></select><button type="button" onClick={() => datasetInputRef.current?.click()} className="rounded-full border border-border px-4 py-2 text-xs font-medium hover:bg-secondary">{datasetFile ? "Replace dataset" : "Attach dataset"}</button><button onClick={() => void safeAction(runData)} disabled={runningData} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{runningData ? "Running…" : "Run"}</button>{datasetFile && <button type="button" onClick={() => setDatasetFile(null)} className="max-w-full truncate rounded-full border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground" title="Remove dataset">{datasetFile.name} ×</button>}</div><textarea value={dataCode} onChange={(e) => setDataCode(e.target.value)} className="mt-3 min-h-72 w-full rounded-3xl border border-border bg-background p-4 font-mono text-sm text-foreground outline-none" spellCheck={false} />{dataOutput && <pre className="mt-3 overflow-auto rounded-3xl border border-border bg-card p-4 text-xs leading-6">{dataOutput}</pre>}</Section>}
           {tab === "artifacts" && <Section title="Artifacts" description="Durable editable work products independent of chat."><button onClick={() => void safeAction(createArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"><Plus className="mr-1 inline h-3.5 w-3.5" />New artifact</button>{artifact && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-4"><input value={artifact.title} onChange={(e) => setArtifact({ ...artifact, title: e.target.value })} className="w-full bg-transparent text-xl font-semibold outline-none" /><textarea value={artifact.content} onChange={(e) => setArtifact({ ...artifact, content: e.target.value })} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" /><div className="mt-3 flex gap-2"><button onClick={() => void safeAction(saveArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save</button><div className="flex flex-wrap gap-2"><button type="button" onClick={() => downloadArtifact("md")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export .md</button><button type="button" onClick={() => downloadArtifact("pdf")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export PDF</button><button type="button" onClick={() => downloadArtifact("html")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export HTML</button></div></div></div>}<div className="mt-4 grid gap-3 sm:grid-cols-2">{artifacts.map((a) => <div key={a.id} className="rounded-2xl border border-border bg-card/55 p-4"><button type="button" onClick={() => setArtifact(a)} className="w-full text-left"><div className="font-semibold">{a.title}</div><div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{a.kind}</div><div className="mt-2 line-clamp-3 text-xs text-muted-foreground">{a.content}</div></button><button onClick={() => void safeAction(() => remove("artifact", a.id))} className="mt-2 rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div></Section>}
