@@ -25,11 +25,12 @@ async function saveStatus(message, taskId = "") {
 }
 
 async function patchTask(base, token, taskId, status, extra = {}) {
-  await fetch(base + "/api/agent/tasks", {
+  const res = await fetch(base + "/api/agent/tasks", {
     method: "PATCH",
     headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
     body: JSON.stringify({taskId,status,...extra}),
   });
+  if (!res.ok) throw new Error("Agent task status update failed (" + res.status + ").");
 }
 
 async function claim(base, token, taskId) {
@@ -148,7 +149,11 @@ async function executeTask(base, token, task) {
     await badge("OK","#4ade80");
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
-    await patchTask(base,token,task.id,"failed",{error:error instanceof Error?error.message:"Execution failed",result:{executor:"chrome-extension",actions:results,verified:false}});
+    try {
+      await patchTask(base,token,task.id,"failed",{error:error instanceof Error?error.message:"Execution failed",result:{executor:"chrome-extension",actions:results,verified:false}});
+    } catch (statusError) {
+      console.error("[MIRADGE Agent] Could not persist task failure", statusError);
+    }
     await badge("ERR","#ef4444");
     await saveStatus("Failed: "+task.title,task.id);
   }
@@ -159,13 +164,13 @@ async function poll(){
   if(!value.agentToken){await badge("");return;}
   const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
   try{
-    const res=await fetch(base+"/api/agent/tasks?status=pending",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
+    const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
     if(!res.ok){await badge("!","#ef4444");return;}
     const data=await res.json();
-    const tasks=Array.isArray(data.tasks)?data.tasks:[];
+    const tasks=Array.isArray(data.tasks)?data.tasks.filter(task=>task?.kind==="browser"&&task?.status==="pending"):[];
     if(!tasks.length){await badge("•","#737373");return;}
     await badge(String(Math.min(9,tasks.length)));
-    for(const task of tasks.slice(0,3)) if(task.kind==="browser"&&task.status==="pending") await executeTask(base,value.agentToken,task);
+    for(const task of tasks.slice(0,3)) await executeTask(base,value.agentToken,task);
   }catch(error){await badge("!","#ef4444");console.debug("[MIRADGE Agent]",error);}
 }
 
