@@ -657,7 +657,20 @@ export function Chat({
     const imageMarkdown = imgs.filter((a) => a.kind === "image" && a.dataUrl).map((a) => `![${a.name}](${a.dataUrl})`).join("\n");
     const fileContext = imgs.filter((a) => a.kind === "text" && a.textContent).map((a) => `FILE: ${a.name}\n\`\`\`text\n${a.textContent!.slice(0, 180000)}\n\`\`\``).join("\n\n");
     const composedText = fileContext ? [text, fileContext].filter(Boolean).join("\n\n") : text;
-    const userMsg = await appendUser(composedText, imageMarkdown);
+    let userMsg: Message;
+    try {
+      userMsg = await appendUser(composedText, imageMarkdown);
+    } catch (error) {
+      // A failed message insert used to leave the composer permanently in its
+      // streaming state. Restore the user's text/files so they can retry safely.
+      console.error("[MIRADGE user message persistence]", error);
+      setInput(text);
+      setAttachments(imgs);
+      setQuotaNotice("Couldn't save your message to this conversation. Your text and attachments were restored; retry after reconnecting.");
+      setStreaming(false);
+      setStatus(null);
+      return;
+    }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
