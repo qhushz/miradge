@@ -81,6 +81,7 @@ const IMAGE_INTENT =
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
+const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|conduct (?:a )?(?:deep )?research|run (?:a )?deep research|research report|prepare (?:a )?(?:cited|sourced) report|perform (?:a )?(?:deep )?investigation)\b/i;
 
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
@@ -377,6 +378,94 @@ export function Chat({
     },
     [appendAssistant],
   );
+
+  const runDeepResearch = useCallback(async (query: string, ctrl: AbortController) => {
+    setStatus("Starting Deep Research…");
+    const startResponse = await apiFetch("/api/research", {
+      method: "POST",
+      body: JSON.stringify({ action: "start", query }),
+      signal: ctrl.signal,
+    });
+
+    const blocked = await readQuotaError(startResponse);
+    if (blocked) {
+      setQuotaNotice(blocked.message);
+      return;
+    }
+
+    const startBody = await startResponse.json().catch(() => ({})) as {
+      interactionId?: string;
+      report?: string;
+      sourcesFound?: number;
+      error?: string;
+    };
+    if (!startResponse.ok) throw new Error(startBody.error ?? "MIRADGE could not start Deep Research.");
+
+    if (startBody.report) {
+      await appendAssistant(startBody.report);
+      setStatus((startBody.sourcesFound ?? 0) + " sources synthesized");
+      return;
+    }
+
+    const interactionId = startBody.interactionId;
+    if (!interactionId) throw new Error("MIRADGE did not return a research job ID. Check the server's Gemini research configuration.");
+
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      if (ctrl.signal.aborted) throw new DOMException("Research stopped.", "AbortError");
+
+      setStatus(
+        attempt < 2 ? "Searching live sources…" :
+        attempt < 8 ? "Cross-checking evidence…" :
+        "Synthesizing the cited report…",
+      );
+
+      await new Promise<void>((resolve, reject) => {
+        if (ctrl.signal.aborted) {
+          reject(new DOMException("Research stopped.", "AbortError"));
+          return;
+        }
+        const timer = window.setTimeout(() => {
+          ctrl.signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, 5000);
+        const onAbort = () => {
+          window.clearTimeout(timer);
+          ctrl.signal.removeEventListener("abort", onAbort);
+          reject(new DOMException("Research stopped.", "AbortError"));
+        };
+        ctrl.signal.addEventListener("abort", onAbort, { once: true });
+      });
+
+      const response = await apiFetch("/api/research", {
+        method: "POST",
+        body: JSON.stringify({ action: "status", interactionId }),
+        signal: ctrl.signal,
+      });
+      const quotaBlock = await readQuotaError(response);
+      if (quotaBlock) {
+        setQuotaNotice(quotaBlock.message);
+        return;
+      }
+
+      const body = await response.json().catch(() => ({})) as {
+        status?: string;
+        report?: string;
+        sourcesFound?: number;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(body.error ?? "MIRADGE could not retrieve the research report.");
+
+      if (body.status === "completed" && body.report?.trim()) {
+        await appendAssistant(body.report);
+        setStatus((body.sourcesFound ?? 0) + " sources synthesized");
+        return;
+      }
+      if (body.status === "failed" || body.status === "cancelled" || body.status === "incomplete") {
+        throw new Error("Deep Research ended with status: " + body.status + ".");
+      }
+    }
+    throw new Error("Deep Research is still running after 10 minutes. Open the Research page to retry or check its status.");
+  }, [appendAssistant]);
 
   const speak = useCallback(
     async (text: string, voice: string) => {
@@ -697,6 +786,18 @@ export function Chat({
         await generateVideo(text, ctrl);
       } else if (imgs.every((a) => a.kind === "image") && IMAGE_INTENT.test(text)) {
         await generateImage(text, ctrl);
+      } else if (imgs.length === 0 && DEEP_RESEARCH_INTENT.test(text)) {
+        try {
+          await runDeepResearch(text, ctrl);
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") {
+            setQuotaNotice("Deep Research stopped. The original request is still in your chat.");
+          } else {
+            const message = error instanceof Error ? error.message : "MIRADGE Deep Research failed.";
+            setQuotaNotice(message);
+            await appendAssistant("Deep Research couldn't finish: " + message);
+          }
+        }
       } else {
         await streamText(composedText, userMsg, imgs.filter((a) => a.kind === "image").map((a) => a.dataUrl!).filter(Boolean), ctrl);
       }
@@ -706,7 +807,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, runDeepResearch, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
