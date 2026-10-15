@@ -78,12 +78,38 @@ async function runAction(action) {
     return executeInPage(tab.id,(amount)=>{window.scrollBy({top:amount,left:0,behavior:"instant"});return {scrollY:window.scrollY};},[action.amount]);
   }
   if (action.action === "inspect") {
-    return executeInPage(tab.id,()=>({
-      url:location.href,title:document.title,
-      text:document.body.innerText.slice(0,24000),
-      links:[...document.querySelectorAll("a")].slice(0,100).map(a=>({text:(a.textContent||"").trim().slice(0,180),href:a.href})),
-      controls:[...document.querySelectorAll("button,input,textarea,select,[role=button]")].slice(0,140).map(e=>({tag:e.tagName,text:(e.textContent||e.getAttribute("aria-label")||e.getAttribute("placeholder")||"").trim().slice(0,180),id:e.id||"",name:e.getAttribute("name")||""}))
-    }));
+    return executeInPage(tab.id,()=>{
+      const selectorFor=(element)=>{
+        const parts=[];
+        let node=element;
+        while(node&&node.nodeType===1){
+          if(node.id){parts.unshift("#"+CSS.escape(node.id));break;}
+          const tag=node.tagName.toLowerCase();
+          const parent=node.parentElement;
+          if(!parent){parts.unshift(tag);break;}
+          const siblings=[...parent.children].filter(child=>child.tagName===node.tagName);
+          parts.unshift(tag+":nth-of-type("+(siblings.indexOf(node)+1)+")");
+          node=parent;
+        }
+        return parts.join(" > ");
+      };
+      return {
+        url:location.href,
+        title:document.title,
+        text:document.body.innerText.slice(0,24000),
+        links:[...document.querySelectorAll("a")].slice(0,100).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||"").trim().slice(0,180),href:a.href,selector:selectorFor(a)})),
+        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button]")].slice(0,140).map(e=>({
+          tag:e.tagName,
+          text:(e.textContent||e.getAttribute("aria-label")||e.getAttribute("placeholder")||"").trim().slice(0,180),
+          id:e.id||"",
+          name:e.getAttribute("name")||"",
+          type:e.getAttribute("type")||"",
+          placeholder:e.getAttribute("placeholder")||"",
+          disabled:Boolean(e.disabled),
+          selector:selectorFor(e)
+        }))
+      };
+    });
   }
   if (action.action === "screenshot") {
     return {data:await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"})};
@@ -131,6 +157,74 @@ async function runAction(action) {
   throw new Error("Unsupported browser action.");
 }
 
+async function runIterativeBrowser(base, token, task) {
+  const goal = String(task.instructions?.goal || task.title || "").slice(0, 24000);
+  const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
+  let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
+  const startingStep = Number(task.result?.stepCount || 0);
+
+  for (let stepNumber = startingStep; stepNumber < 24; stepNumber += 1) {
+    const payload = {
+      taskId: task.id,
+      goal,
+      observations: observations.slice(-12),
+      ...(screenshotData ? { screenshotData } : {}),
+    };
+    const response = await fetch(base + "/api/agent/step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-MIRADGE-AGENT-TOKEN": token },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "MIRADGE could not plan the next browser action.");
+    const step = data.step || {};
+    const actions = Array.isArray(step.actions) ? step.actions : [];
+
+    if (step.requiresApproval) {
+      await badge("APP", "#eab308");
+      await saveStatus("Waiting for approval: " + task.title, task.id);
+      return;
+    }
+    if (step.done && actions.length === 0) {
+      await badge("OK", "#4ade80");
+      await saveStatus("Completed: " + task.title, task.id);
+      return;
+    }
+    if (actions.length !== 1) throw new Error("MIRADGE returned an invalid browser step.");
+
+    const action = actions[0];
+    const result = await runAction(action);
+    const safeResult = result && typeof result === "object" && "data" in result
+      ? { ...result, data: undefined, screenshotCaptured: true }
+      : result;
+    if (action.action === "screenshot" && result && typeof result.data === "string") {
+      const candidate = result.data;
+      screenshotData =
+        candidate.length <= 6 * 1024 * 1024 &&
+        /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(candidate)
+          ? candidate
+          : undefined;
+    }
+    observations.push(
+      "STEP " + (stepNumber + 1) + ": " + String(step.summary || "") +
+      "\nACTION: " + String(action.action) +
+      "\nRESULT: " + JSON.stringify(safeResult),
+    );
+    await patchTask(base, token, task.id, "executing", {
+      result: {
+        executor: "chrome-extension",
+        summary: String(step.summary || ""),
+        observations: observations.slice(-20),
+        stepCount: stepNumber + 1,
+        pendingActions: [],
+        verified: false,
+      },
+    });
+    await saveStatus("Observed " + String(action.action), task.id);
+  }
+  throw new Error("Browser agent stopped after 24 steps without verifying the goal.");
+}
+
 async function executeTask(base, token, task) {
   if (!(await claim(base,token,task.id))) return;
   await badge("RUN");
@@ -139,6 +233,10 @@ async function executeTask(base, token, task) {
   const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0,40):[];
   const results=[];
   try{
+    if(actions.length===0 && typeof task.instructions?.goal==="string" && task.instructions.goal.trim()){
+      await runIterativeBrowser(base,token,task);
+      return;
+    }
     for(const action of actions){
       const result=await runAction(action);
       results.push(result);
