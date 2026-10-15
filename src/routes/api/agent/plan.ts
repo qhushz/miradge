@@ -90,7 +90,7 @@ Allowed connected-tool action:
 Rules:
 - Never claim an action already happened.
 - Use the smallest number of actions.
-- A task may combine research, browser, desktop, code, and connected-tool actions when the user's goal genuinely requires a chain of work.
+- Choose exactly one executor kind per task. Do not mix browser, desktop, shell/code, research, or MCP action schemas in one task. If a goal needs a cross-executor workflow that cannot safely fit one task, return "Needs clarification" rather than creating a mixed task.
 - For a coding goal, inspect/tests first and make real changes only when explicitly requested.
 - Shell commands, file edits, deletes, installs, payments, messages, submissions, credentials and MCP tool calls require user approval.
 - Do not invent credentials, paths, URLs, selectors, coordinates, connector IDs, or tool names. Only use connected tools listed in the available MCP context.
@@ -203,7 +203,13 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const isCodeTask = planned.kind === "code";
-        const status = isCodeTask
+        const hasServerAction = planned.instructions.actions.some((action) =>
+          ["research", "mcp_call"].includes(String(action.action ?? "")),
+        );
+        const isIterativeComputerTask =
+          !hasServerAction && (planned.kind === "browser" || planned.kind === "desktop");
+        const isIterativeTask = isCodeTask || isIterativeComputerTask;
+        const status = isIterativeTask
           ? "pending"
           : requiresAgentApproval(planned.instructions)
             ? "awaiting_user_approval"
@@ -215,7 +221,9 @@ export const Route = createFileRoute("/api/agent/plan")({
             user_id: uid,
             kind: planned.kind,
             title: planned.title,
-            instructions: isCodeTask
+            // Browser and desktop workers ask the model for one action at a time,
+            // using the actual page/screen observations before each next step.
+            instructions: isIterativeTask
               ? { goal, actions: [] }
               : { ...planned.instructions, goal },
             status,
