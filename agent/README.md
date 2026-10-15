@@ -40,4 +40,4 @@ $env:MIRADGE_CODE_WORKSPACE="C:\\path\\to\\your\\repo"
 npm start
 ```
 
-The local agent's polling loop only requests pending `desktop` and `code` tasks. Browser work belongs to the paired Chrome extension.
+The local agent's polling loop only requests pending `desktop` and `code` tasks. Browser work belongs to the paired Chrome extension. Website-only requests (for example, opening Calendar or YouTube) should open directly from chat and do not prove that the desktop runtime is installed. For native desktop actions, keep this process running; if the UI reports that a task is queued but not running, check the startup terminal for authentication or API errors.

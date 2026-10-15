@@ -35,6 +35,7 @@ import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
+import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-intent";
 import {
   createThread,
   deleteMessagesFrom,
@@ -46,6 +47,7 @@ import {
 } from "@/lib/miradge/db";
 
 type ChatMode = "chat" | "cowork";
+type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
 function makePrompts(base: string[], endings: string[]): string[] {
   const prompts: string[] = [];
@@ -83,6 +85,7 @@ const IMAGE_INTENT =
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
+const COMPUTER_ACTION_INTENT = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop))\b/i;
 const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|conduct (?:a )?(?:deep )?research|run (?:a )?deep research|research report|prepare (?:a )?(?:cited|sourced) report|perform (?:a )?(?:deep )?investigation)\b/i;
 
 const TTS_INTENT =
@@ -200,6 +203,18 @@ export function Chat({
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [pendingGmailDraft, setPendingGmailDraft] = useState<PendingGmailDraft | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const stored = window.localStorage.getItem("miradge-pending-gmail-draft");
+      if (!stored) return null;
+      const parsed = JSON.parse(stored) as Partial<PendingGmailDraft>;
+      if (typeof parsed.id !== "string" || typeof parsed.to !== "string" || typeof parsed.subject !== "string") return null;
+      return { id: parsed.id, to: parsed.to, subject: parsed.subject, account: typeof parsed.account === "string" ? parsed.account : null };
+    } catch {
+      return null;
+    }
+  });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
   const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
@@ -516,34 +531,145 @@ export function Chat({
       const data = (await res.json()) as { handled?: boolean; task?: { id: string } };
       if (!data.handled || !data.task) return false;
 
-      await appendAssistant("Agent task queued. I’m waiting for the local agent to execute it.");
+      await appendAssistant("Agent task queued. I’m checking whether the paired agent actually picks it up.");
+      let settled = false;
+      let statusError = "";
       for (let attempt = 0; attempt < 24; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
-        const statusRes = await apiFetch(`/api/agent/command?taskId=${encodeURIComponent(data.task.id)}`);
-        if (!statusRes.ok) break;
+        let statusRes: Response;
+        try {
+          statusRes = await apiFetch(`/api/agent/command?taskId=${encodeURIComponent(data.task.id)}`);
+        } catch {
+          statusError = "MIRADGE could not reach the task-status endpoint.";
+          continue;
+        }
+        if (!statusRes.ok) {
+          statusError = "The task-status endpoint returned HTTP " + statusRes.status + ".";
+          continue;
+        }
         const statusData = (await statusRes.json()) as { task?: { status?: string; error?: string; result?: unknown } };
         const task = statusData.task;
-        if (!task) break;
+        if (!task) {
+          statusError = "MIRADGE returned no task status.";
+          continue;
+        }
         if (task.status === "completed") {
           const result = task.result as { actions?: Array<{ action?: string; url?: string; title?: string }> } | undefined;
           const verifiedOpen = result?.actions?.find((action) => action.action === "open" && action.url);
           if (verifiedOpen?.url) {
             const title = verifiedOpen.title ? ` — ${verifiedOpen.title}` : "";
-            await appendAssistant(`Done. I opened it in the MIRADGE browser and verified the page: ${verifiedOpen.url}${title}.`);
+            await appendAssistant(`Done. The agent reports opening ${verifiedOpen.url}${title}. Verify the browser tab if you don't see it.`);
           } else {
-            await appendAssistant("Done. MIRADGE Agent completed and returned a verified result.");
+            await appendAssistant("MIRADGE Agent completed the task.");
           }
+          settled = true;
           break;
         }
         if (task.status === "failed") {
-          await appendAssistant(`MIRADGE Agent could not complete it: ${task.error ?? "execution failed"}`);
+          await appendAssistant(`MIRADGE Agent failed: ${task.error ?? "execution failed"}`);
+          settled = true;
           break;
         }
+        if (task.status === "awaiting_user_approval") {
+          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Computer Agent](/workspace) to review the exact action.");
+          settled = true;
+          break;
+        }
+      }
+      if (!settled) {
+        await appendAssistant(
+          "The task was queued, but no completion was reported within 24 seconds. It has **not been verified as complete**. " +
+          (statusError ? statusError + " " : "") +
+          "Check that the correct Chrome extension or local desktop agent is paired, running, and pointed at miradge.in. Simple website links should open without an agent.",
+        );
       }
       return true;
     },
     [appendAssistant],
   );
+  const runGmailCommand = useCallback(async (intent: GmailCommand) => {
+    if (intent.action === "draft" && !intent.instruction) {
+      await appendAssistant("Who should this email be for, and what should it say? Try: **Draft a mail to client@example.com about the revised delivery date.**");
+      return;
+    }
+    if (intent.action === "send_draft" && !pendingGmailDraft) {
+      await appendAssistant("I don't have a pending Gmail draft to send. Ask me to draft the email first; I won't send a message unless you explicitly ask.");
+      return;
+    }
+
+    setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" ? "Sending the approved draft…" : "Reviewing received email…");
+    try {
+      const payload = intent.action === "draft"
+        ? { action: "draft", to: intent.to, instruction: intent.instruction }
+        : intent.action === "send_draft"
+          ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
+          : { action: "summarize_inbox" };
+      const response = await apiFetch("/api/gmail", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({})) as {
+        error?: string;
+        action?: string;
+        draftId?: string;
+        to?: string;
+        subject?: string;
+        body?: string;
+        account?: string | null;
+        sent?: boolean;
+        messageId?: string | null;
+        threadId?: string | null;
+        summary?: string;
+        messages?: Array<{ from?: string; subject?: string; date?: string; snippet?: string }>;
+      };
+      if (!response.ok) {
+        await appendAssistant(data.error ?? "Gmail could not complete this request.");
+        return;
+      }
+
+      if (intent.action === "draft" && data.draftId && data.to && data.subject && typeof data.body === "string") {
+        const pending = { id: data.draftId, to: data.to, subject: data.subject, account: data.account ?? null };
+        setPendingGmailDraft(pending);
+        try { window.localStorage.setItem("miradge-pending-gmail-draft", JSON.stringify(pending)); } catch { /* the current component still retains the draft reference */ }
+        await appendAssistant(
+          "**Draft saved in Gmail — not sent.**\n\n" +
+          "To: " + pending.to + "\n\n" +
+          "Subject: " + pending.subject + "\n\n" +
+          data.body +
+          "\n\nSay **send it** when you're ready. MIRADGE will send this saved draft only after that explicit instruction.",
+        );
+        return;
+      }
+
+      if (intent.action === "send_draft" && data.sent) {
+        setPendingGmailDraft(null);
+        try { window.localStorage.removeItem("miradge-pending-gmail-draft"); } catch { /* ignore storage failures */ }
+        await appendAssistant(
+          "Email sent to **" + pendingGmailDraft!.to + "**.\n\nSubject: " + pendingGmailDraft!.subject +
+          "\n\nGmail confirmed the message was sent.",
+        );
+        return;
+      }
+
+      if (intent.action === "summarize_inbox") {
+        const messages = (data.messages ?? []).slice(0, 10);
+        const messageList = messages.length
+          ? "\n\n**Messages reviewed**\n" + messages.map((message) =>
+              "- **" + (message.subject || "(no subject)") + "** — " + (message.from || "Unknown sender") +
+              (message.date ? " · " + message.date : "") +
+              (message.snippet ? "\n  " + message.snippet.slice(0, 240) : ""),
+            ).join("\n")
+          : "";
+        await appendAssistant((data.summary || "No inbox summary was returned.") + messageList);
+      }
+    } catch (error) {
+      console.error("[MIRADGE Gmail]", error);
+      await appendAssistant(error instanceof Error ? error.message : "Gmail could not complete this request.");
+    } finally {
+      setStatus(null);
+    }
+  }, [appendAssistant, pendingGmailDraft]);
+
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
     let lastProgress = "";
     for (let attempt = 0; attempt < 180; attempt += 1) {
@@ -557,6 +683,14 @@ export function Chat({
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
+        }
+        // The Chrome extension polls on a 30-second alarm, so don't call a
+        // task abandoned before it has had a full chance to claim it.
+        if (task.status === "pending" && attempt >= 40) {
+          await appendAssistant(
+            "MIRADGE created the task, but no paired local agent has claimed it yet. It is **queued, not running**. Start the local desktop agent and check its pairing token and MIRADGE_URL, then retry.",
+          );
+          return;
         }
         if (task.status === "completed") {
           const summary = task.result?.summary ? "\n\n" + task.result.summary : "";
@@ -577,6 +711,35 @@ export function Chat({
     }
     await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
   }, [appendAssistant, setStatus]);
+
+  const runComputerGoal = useCallback(async (goal: string) => {
+    setStatus("Planning computer task…");
+    try {
+      const response = await apiFetch("/api/agent/plan", {
+        method: "POST",
+        body: JSON.stringify({ goal }),
+      });
+      const data = await response.json().catch(() => ({})) as {
+        task?: { id?: string; title?: string; status?: string };
+        error?: string;
+      };
+      if (response.status === 401) {
+        await appendAssistant("Sign in to MIRADGE before asking it to operate your computer.");
+        return;
+      }
+      if (!response.ok || !data.task?.id) {
+        await appendAssistant(data.error ?? "MIRADGE could not create the computer task. No action was executed.");
+        return;
+      }
+      const title = data.task.title ?? goal.slice(0, 100);
+      await appendAssistant("Computer task created: " + title + "\n\nStatus: " + (data.task.status ?? "queued") + ".");
+      await pollCoworkTask(data.task.id, title);
+    } catch (error) {
+      await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not create the computer task.");
+    } finally {
+      setStatus(null);
+    }
+  }, [appendAssistant, pollCoworkTask]);
 
   const streamText = useCallback(
     async (
@@ -746,6 +909,8 @@ export function Chat({
     // Opening a single website is a direct browser action, not a computer-agent task.
     // Open before the first await so the browser still recognizes the user's send gesture.
     const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
+    const gmailIntent = attachments.length === 0 ? detectGmailCommand(text, Boolean(pendingGmailDraft)) : null;
+    const computerAction = attachments.length === 0 && !directOpenUrl && !gmailIntent && COMPUTER_ACTION_INTENT.test(text);
     let directOpenSucceeded = false;
     if (directOpenUrl && typeof window !== "undefined") {
       try {
@@ -797,12 +962,25 @@ export function Chat({
 
     try {
       if (directOpenUrl) {
-        const hostname = new URL(directOpenUrl).hostname.replace(/^www\./i, "");
+        const openedUrl = new URL(directOpenUrl);
+        const hostname = openedUrl.hostname.replace(/^www\./i, "");
+        const searchQuery = openedUrl.searchParams.get("q") ??
+          openedUrl.searchParams.get("search_query") ??
+          openedUrl.searchParams.get("keywords");
+        const isSearchPage = /(?:search|results)/i.test(openedUrl.pathname) ||
+          openedUrl.pathname.includes("/explore/search/keyword");
+        const openedLabel = isSearchPage && searchQuery
+          ? `Opened ${hostname} search for "${searchQuery}"`
+          : `Opened ${hostname}`;
         await appendAssistant(
           directOpenSucceeded
-            ? `Opened ${hostname} in a new tab.`
+            ? `${openedLabel} in a new tab.`
             : `Your browser blocked the new tab for ${hostname}. Allow pop-ups for miradge.in and retry. Simple website opening does not require the local agent.`,
         );
+      } else if (gmailIntent) {
+        await runGmailCommand(gmailIntent);
+      } else if (computerAction && chatMode !== "cowork") {
+        await runComputerGoal(text);
       } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
         try {
           await runAgentCommand(text);
@@ -837,7 +1015,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, runDeepResearch, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, chatMode, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);

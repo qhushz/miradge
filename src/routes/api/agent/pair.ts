@@ -19,7 +19,7 @@ export const Route=createFileRoute("/api/agent/pair")({
    if(!uid) return Response.json({error:"Unauthorized"},{status:401});
    const raw=randomBytes(32).toString("base64url");
    const db = supabaseAdmin as any;
-   const {data,error}=await db.from("agent_devices").insert({user_id:uid,name:"Chrome Agent",token_hash:hash(raw),expires_at:new Date(Date.now()+30*24*60*60*1000).toISOString()}).select("id,name,created_at,expires_at").single();
+   const {data,error}=await db.from("agent_devices").insert({user_id:uid,name:"MIRADGE Agent",token_hash:hash(raw),expires_at:new Date(Date.now()+30*24*60*60*1000).toISOString()}).select("id,name,created_at,expires_at").single();
    if(error||!data) return Response.json({error:"Could not create agent pairing"},{status:500});
    return Response.json({device:data,token:raw});
   },

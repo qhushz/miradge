@@ -210,9 +210,15 @@ async function callProvider(
             reasoning_effort: effort === "low" ? "none" : effort === "smart" ? "max" : "high",
             thinking: { type: effort === "low" ? "disabled" : "enabled" },
           }
-        : {
-            temperature: effort === "low" ? 0.2 : effort === "smart" ? 0.25 : 0.55,
-          }),
+        : (provider.name.startsWith("gemini") || /gemini-3(?:\.\d+)?-/i.test(provider.model))
+          ? {
+              // Gemini 3 models can be routed directly or through OpenRouter.
+              // Use reasoning_effort and omit legacy sampling fields like temperature.
+              reasoning_effort: effort === "low" ? "low" : effort === "smart" ? "high" : "medium",
+            }
+          : {
+              temperature: effort === "low" ? 0.2 : effort === "smart" ? 0.25 : 0.55,
+            }),
     }),
   });
 }

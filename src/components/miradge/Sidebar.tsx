@@ -70,7 +70,11 @@ export function Sidebar({
   const [authFeature, setAuthFeature] = useState("this feature");
   const [googleConnected, setGoogleConnected] = useState(false);
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [googleScopes, setGoogleScopes] = useState<string[]>([]);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState<string | null>(null);
+  const googleCanCompose = googleScopes.includes("https://www.googleapis.com/auth/gmail.compose") ||
+    googleScopes.includes("https://mail.google.com/");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteProjectId, setDeleteProjectId] = useState<string | null>(null);
   const [projectDeleteError, setProjectDeleteError] = useState<string | null>(null);
@@ -129,9 +133,36 @@ export function Sidebar({
   }, [user, refreshKey]);
 
   useEffect(() => {
+    const status = (() => {
+      try {
+        const value = window.sessionStorage.getItem("miradge-google-status");
+        if (value) window.sessionStorage.removeItem("miradge-google-status");
+        return value;
+      } catch { return null; }
+    })();
+    const messages: Record<string, string> = {
+      connected: "Google connected. You can now draft Gmail and review your inbox.",
+      denied: "Google access was cancelled. Connect again and approve the requested permissions to use Gmail.",
+      invalid_client: "Google rejected the OAuth client (invalid_client). Verify GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel belong to the same Google OAuth client.",
+      redirect_uri_mismatch: "Google rejected the callback URL. Add the exact MIRADGE callback URL shown in the OAuth request to the Authorized redirect URIs for this client.",
+      invalid_grant: "Google rejected the authorization grant. Start Connect again; if it repeats, verify the client secret and callback URL.",
+      token_exchange_failed: "Google could not finish authorization. Check the OAuth client ID, client secret, and authorized redirect URI in Google Cloud Console.",
+      no_refresh_token: "Google did not provide a refresh token. Disconnect any old MIRADGE Google connection, then connect again and approve access.",
+      no_access_token: "Google did not return an access token. Please connect again.",
+      not_configured: "Google OAuth is missing server configuration. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel.",
+      state_error: "MIRADGE could not verify the Google connection state. Start Connect again.",
+      callback_error: "Google returned an incomplete authorization response. Start Connect again.",
+      save_error: "Google authorized the account, but MIRADGE couldn't save the connection. Check the Google connection table and server credentials.",
+      error: "Google connection failed. Check the OAuth credentials and authorized callback URL, then retry.",
+    };
+    if (status && messages[status]) setGoogleNotice(messages[status]);
+  }, []);
+
+  useEffect(() => {
     if (!user) {
       setGoogleConnected(false);
       setGoogleEmail(null);
+      setGoogleScopes([]);
       return;
     }
     (async () => {
@@ -143,9 +174,10 @@ export function Sidebar({
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) return;
-        const status = await response.json() as { connected?: boolean; email?: string | null };
+        const status = await response.json() as { connected?: boolean; email?: string | null; scopes?: string[] };
         setGoogleConnected(Boolean(status.connected));
         setGoogleEmail(status.email ?? null);
+        setGoogleScopes(Array.isArray(status.scopes) ? status.scopes : []);
       } catch {
         // Keep the sidebar usable if the integration status endpoint is unavailable.
       }
@@ -155,6 +187,7 @@ export function Sidebar({
   async function connectGoogle() {
     if (!requireAuth("Google apps")) return;
     setGoogleLoading(true);
+    setGoogleNotice(null);
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -167,7 +200,8 @@ export function Sidebar({
       if (!response.ok || !body.url) throw new Error(body.error ?? "Could not start Google connection.");
       window.location.assign(body.url);
     } catch (err) {
-      console.error(err);
+      console.error("[MIRADGE Google connect]", err);
+      setGoogleNotice(err instanceof Error ? err.message : "Could not start Google connection. Retry or check Vercel environment variables.");
       setGoogleLoading(false);
     }
   }
@@ -185,6 +219,8 @@ export function Sidebar({
       });
       setGoogleConnected(false);
       setGoogleEmail(null);
+      setGoogleScopes([]);
+      setGoogleNotice("Google disconnected.");
     } finally {
       setGoogleLoading(false);
     }
@@ -441,7 +477,7 @@ export function Sidebar({
             </div>
             <button
               type="button"
-              onClick={googleConnected ? undefined : connectGoogle}
+              onClick={googleConnected && googleCanCompose ? undefined : connectGoogle}
               disabled={googleLoading}
               className="w-full rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60 disabled:opacity-60"
             >
@@ -457,16 +493,23 @@ export function Sidebar({
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-foreground">Google</div>
                   <div className="truncate text-[10px] text-muted-foreground">
-                    {googleConnected ? (googleEmail ?? "Connected") : "Gmail · Drive · Calendar"}
+                    {googleConnected
+                      ? (googleEmail ?? "Connected") + (!googleCanCompose ? " · reconnect for Gmail drafts/sending" : "")
+                      : "Gmail · Drive · Calendar"}
                   </div>
                 </div>
-                {googleConnected ? (
+                {googleConnected && googleCanCompose ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
                 ) : (
-                  <span className="text-[9px] uppercase tracking-wider text-primary">Connect</span>
+                  <span className="text-[9px] uppercase tracking-wider text-primary">{googleConnected ? "Reconnect" : "Connect"}</span>
                 )}
               </div>
             </button>
+            {googleNotice && (
+              <p role="status" className="mt-2 rounded-lg border border-border bg-background/60 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+                {googleNotice}
+              </p>
+            )}
             {googleConnected && (
               <button
                 type="button"
