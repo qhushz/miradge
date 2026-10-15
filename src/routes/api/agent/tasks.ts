@@ -240,7 +240,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .eq("user_id", auth.userId);
 
         if (body.status === "executing") {
-          query = query.in("status", ["pending", "planning"]);
+          // A pending/planning -> executing update claims work; executing ->
+          // executing writes an observed step result from the same executor.
+          query = currentStatus === "executing"
+            ? query.eq("status", "executing")
+            : query.in("status", ["pending", "planning"]);
         } else if (body.status === "pending") {
           if (auth.device) {
             return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
