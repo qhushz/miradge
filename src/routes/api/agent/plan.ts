@@ -202,6 +202,14 @@ export const Route = createFileRoute("/api/agent/plan")({
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
+        if (planned.title.trim().toLowerCase() === "needs clarification" && planned.instructions.actions.length === 0) {
+          await refundCredit(request, "requests");
+          return Response.json(
+            { error: "This goal needs a multi-stage plan that the current single-task executor cannot safely represent yet. Break it into a concrete browser, desktop, or coding task." },
+            { status: 422 },
+          );
+        }
+
         const isCodeTask = planned.kind === "code";
         const hasServerAction = planned.instructions.actions.some((action) =>
           ["research", "mcp_call"].includes(String(action.action ?? "")),
