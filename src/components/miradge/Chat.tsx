@@ -35,6 +35,7 @@ import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
+import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-intent";
 import {
   createThread,
   deleteMessagesFrom,
@@ -46,6 +47,7 @@ import {
 } from "@/lib/miradge/db";
 
 type ChatMode = "chat" | "cowork";
+type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
 function makePrompts(base: string[], endings: string[]): string[] {
   const prompts: string[] = [];
@@ -200,6 +202,18 @@ export function Chat({
   const [status, setStatus] = useState<string | null>(null);
   const [voicePrompt, setVoicePrompt] = useState<string | null>(null);
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [pendingGmailDraft, setPendingGmailDraft] = useState<PendingGmailDraft | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const stored = window.localStorage.getItem("miradge-pending-gmail-draft");
+      if (!stored) return null;
+      const parsed = JSON.parse(stored) as Partial<PendingGmailDraft>;
+      if (typeof parsed.id !== "string" || typeof parsed.to !== "string" || typeof parsed.subject !== "string") return null;
+      return { id: parsed.id, to: parsed.to, subject: parsed.subject, account: typeof parsed.account === "string" ? parsed.account : null };
+    } catch {
+      return null;
+    }
+  });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [reactionById, setReactionById] = useState<Partial<Record<string, "up" | "down">>>({});
   const [moreMenuId, setMoreMenuId] = useState<string | null>(null);
@@ -544,6 +558,89 @@ export function Chat({
     },
     [appendAssistant],
   );
+  const runGmailCommand = useCallback(async (intent: GmailCommand) => {
+    if (intent.action === "draft" && !intent.instruction) {
+      await appendAssistant("Who should this email be for, and what should it say? Try: **Draft a mail to client@example.com about the revised delivery date.**");
+      return;
+    }
+    if (intent.action === "send_draft" && !pendingGmailDraft) {
+      await appendAssistant("I don't have a pending Gmail draft to send. Ask me to draft the email first; I won't send a message unless you explicitly ask.");
+      return;
+    }
+
+    setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" ? "Sending the approved draft…" : "Reviewing received email…");
+    try {
+      const payload = intent.action === "draft"
+        ? { action: "draft", to: intent.to, instruction: intent.instruction }
+        : intent.action === "send_draft"
+          ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account }
+          : { action: "summarize_inbox" };
+      const response = await apiFetch("/api/gmail", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({})) as {
+        error?: string;
+        action?: string;
+        draftId?: string;
+        to?: string;
+        subject?: string;
+        body?: string;
+        account?: string | null;
+        sent?: boolean;
+        messageId?: string | null;
+        threadId?: string | null;
+        summary?: string;
+        messages?: Array<{ from?: string; subject?: string; date?: string; snippet?: string }>;
+      };
+      if (!response.ok) {
+        await appendAssistant(data.error ?? "Gmail could not complete this request.");
+        return;
+      }
+
+      if (intent.action === "draft" && data.draftId && data.to && data.subject && typeof data.body === "string") {
+        const pending = { id: data.draftId, to: data.to, subject: data.subject, account: data.account ?? null };
+        setPendingGmailDraft(pending);
+        try { window.localStorage.setItem("miradge-pending-gmail-draft", JSON.stringify(pending)); } catch { /* the current component still retains the draft reference */ }
+        await appendAssistant(
+          "**Draft saved in Gmail — not sent.**\n\n" +
+          "To: " + pending.to + "\n\n" +
+          "Subject: " + pending.subject + "\n\n" +
+          data.body +
+          "\n\nSay **send it** when you're ready. MIRADGE will send this saved draft only after that explicit instruction.",
+        );
+        return;
+      }
+
+      if (intent.action === "send_draft" && data.sent) {
+        setPendingGmailDraft(null);
+        try { window.localStorage.removeItem("miradge-pending-gmail-draft"); } catch { /* ignore storage failures */ }
+        await appendAssistant(
+          "Email sent to **" + pendingGmailDraft!.to + "**.\n\nSubject: " + pendingGmailDraft!.subject +
+          "\n\nGmail confirmed the message was sent.",
+        );
+        return;
+      }
+
+      if (intent.action === "summarize_inbox") {
+        const messages = (data.messages ?? []).slice(0, 10);
+        const messageList = messages.length
+          ? "\n\n**Messages reviewed**\n" + messages.map((message) =>
+              "- **" + (message.subject || "(no subject)") + "** — " + (message.from || "Unknown sender") +
+              (message.date ? " · " + message.date : "") +
+              (message.snippet ? "\n  " + message.snippet.slice(0, 240) : ""),
+            ).join("\n")
+          : "";
+        await appendAssistant((data.summary || "No inbox summary was returned.") + messageList);
+      }
+    } catch (error) {
+      console.error("[MIRADGE Gmail]", error);
+      await appendAssistant(error instanceof Error ? error.message : "Gmail could not complete this request.");
+    } finally {
+      setStatus(null);
+    }
+  }, [appendAssistant, pendingGmailDraft]);
+
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
     let lastProgress = "";
     for (let attempt = 0; attempt < 180; attempt += 1) {
@@ -746,6 +843,7 @@ export function Chat({
     // Opening a single website is a direct browser action, not a computer-agent task.
     // Open before the first await so the browser still recognizes the user's send gesture.
     const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
+    const gmailIntent = attachments.length === 0 ? detectGmailCommand(text, Boolean(pendingGmailDraft)) : null;
     let directOpenSucceeded = false;
     if (directOpenUrl && typeof window !== "undefined") {
       try {
@@ -803,6 +901,8 @@ export function Chat({
             ? `Opened ${hostname} in a new tab.`
             : `Your browser blocked the new tab for ${hostname}. Allow pop-ups for miradge.in and retry. Simple website opening does not require the local agent.`,
         );
+      } else if (gmailIntent) {
+        await runGmailCommand(gmailIntent);
       } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
         try {
           await runAgentCommand(text);
@@ -837,7 +937,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, runAgentCommand, runDeepResearch, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runDeepResearch, runGmailCommand, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
