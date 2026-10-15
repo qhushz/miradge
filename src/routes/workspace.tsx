@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/miradge/auth";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
+import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 
 type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
@@ -395,11 +396,33 @@ function WorkspacePage() {
   }
 
   async function planAgent() {
-    if (!agentGoal.trim()) return;
-    const t = await token(); setAgentStatus("Planning…");
-    const res = await fetch("/api/agent/plan", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ goal: agentGoal }) });
-    const body = await res.json(); if (!res.ok) throw new Error(body.error ?? "Agent planning failed");
-    setAgentStatus("Task created: " + (body.task?.title ?? "ready")); setAgentGoal(""); await loadAgent();
+    const goal = agentGoal.trim();
+    if (!goal) return;
+
+    // Simple website navigation/search should work without a paired extension or
+    // desktop runtime. Open it directly from the user's click instead of
+    // creating a browser task that can remain pending forever without an executor.
+    const directUrl = resolveOpenUrlCommand(goal);
+    if (directUrl) {
+      const opened = window.open(directUrl, "_blank");
+      if (!opened) {
+        setAgentStatus("Browser blocked the new tab. Allow pop-ups for miradge.in and retry.");
+        return;
+      }
+      opened.opener = null;
+      setAgentStatus("Opened directly in a new tab. No agent runtime needed.");
+      setAgentGoal("");
+      return;
+    }
+
+    const t = await token();
+    setAgentStatus("Planning…");
+    const res = await fetch("/api/agent/plan", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ goal }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Agent planning failed");
+    setAgentStatus("Task created: " + (body.task?.title ?? "ready"));
+    setAgentGoal("");
+    await loadAgent();
   }
 
   async function loadGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { headers: { Authorization: "Bearer " + t } }); if (res.ok) setGoogle(await res.json()); }
@@ -421,6 +444,34 @@ function WorkspacePage() {
     if (user && tab === "agent") void safeAction(loadAgent);
     if (user && tab === "apps") void safeAction(loadGoogle);
   }, [safeAction, tab, user]);
+
+  // Keep task cards synchronized with the server while the Computer Agent tab
+  // is open. Without this refresh, a task could finish in the background while
+  // the UI kept showing its old "pending" status until the user revisited the tab.
+  useEffect(() => {
+    if (!user || tab !== "agent") return;
+    let active = true;
+    const refreshTasks = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (!accessToken) return;
+        const response = await fetch("/api/agent/tasks", {
+          headers: { Authorization: "Bearer " + accessToken },
+        });
+        if (!response.ok) return;
+        const body = await response.json();
+        if (active) setTasks(body.tasks ?? []);
+      } catch (err) {
+        console.error("[MIRADGE agent task refresh]", err);
+      }
+    };
+    const timer = window.setInterval(() => void refreshTasks(), 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [tab, user]);
 
   const header = useMemo(() => TABS.find((x) => x.id === tab) ?? TABS[0], [tab]);
 

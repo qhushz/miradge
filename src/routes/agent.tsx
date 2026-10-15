@@ -66,17 +66,19 @@ function AgentConnect() {
         </div>
 
         <div className="mt-5 rounded-2xl border border-border bg-card p-6">
-          <h2 className="text-lg font-semibold">Desktop runtime setup</h2>
+          <h2 className="text-lg font-semibold">MIRADGE for Windows</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            The website and Chrome extension cannot independently control Windows desktop apps. To run native desktop actions, install Node.js 24, open PowerShell in a local checkout of the MIRADGE repository, and start the agent process. Keep that terminal open while using desktop tasks.
+            The Windows installer is being prepared. The finished installer will bundle the local runtime so you do not need GitHub source code, Node.js, or PowerShell commands. Google and AI provider secrets remain on MIRADGE's servers.
           </p>
-          <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-secondary p-4 text-xs leading-6"><code>{`cd .\\agent
-npm install
-$env:MIRADGE_URL = "https://miradge.in"
-$env:MIRADGE_SESSION_TOKEN = "PASTE_YOUR_AGENT_TOKEN"
-npm start`}</code></pre>
+          <button
+            type="button"
+            disabled
+            className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
+          >
+            Windows installer — validation in progress
+          </button>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            Replace the token placeholder with the token above. If the local process isn't running, desktop tasks stay queued and do not execute. Simple links should still open directly without this runtime.
+            The Windows installer now builds in CI. We are keeping downloads disabled until installation, pairing, and real desktop task execution are verified on a clean Windows PC. The public download will be hosted on miradge.in, not a private GitHub release.
           </p>
         </div>
       </div>
