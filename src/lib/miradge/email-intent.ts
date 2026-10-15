@@ -10,11 +10,16 @@ export function detectGmailCommand(
 ): GmailCommand | null {
   const text = input.trim();
 
-  const draft = /^(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:me\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail)\s+to\s+([^\s,;<>]+)(?:\s+(?:about|regarding|for|saying|to say|with subject)\s+([\s\S]+))?$/i.exec(text);
+  const draft = /^(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:me\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail)\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
   if (draft) {
     const to = draft[1].trim().replace(/[.,;]+$/, "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
-    return { action: "draft", to, instruction: (draft[2] ?? "").trim() };
+    let instruction = draft[2].trim().replace(/^[\s,;:.!?-]+/, "");
+    instruction = instruction.replace(
+      /^(?:about|regarding|for|saying|to say|with subject|subject(?: line)?(?: is)?|that says|and say|and tell (?:them|him|her)(?: that)?|tell (?:them|him|her)(?: that)?)\s*:?\s*/i,
+      "",
+    ).trim();
+    return { action: "draft", to, instruction };
   }
 
   if (hasPendingDraft && /^(?:please\s+)?(?:send it|send it now|send the draft|send this draft|send that draft|send the email|send this email|send that email)[.!]?$/i.test(text)) {
