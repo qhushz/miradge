@@ -278,10 +278,31 @@ export const Route = createFileRoute("/api/agent/step")({
           ? `OBSERVATIONS FROM THE REAL WORKSPACE:\n${observations.join("\n\n---\n\n")}`
           : "No workspace observations yet. Start by inspecting the repository.";
 
+        let prompt = CODE_AGENT_PROMPT;
+        if (kind === "browser") prompt = BROWSER_AGENT_PROMPT;
+        if (kind === "desktop") prompt = DESKTOP_AGENT_PROMPT;
+
+        const userText = ["TASK ID: " + taskId, "EXECUTOR: " + kind, "GOAL: " + taskGoal, "", context].join("\n");
+        const screenshotData =
+          typeof body.screenshotData === "string" &&
+          body.screenshotData.length <= LIMITS.imageDataUrl &&
+          /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.screenshotData)
+            ? body.screenshotData
+            : null;
+        if (body.screenshotData !== undefined && body.screenshotData !== null && !screenshotData) {
+          return Response.json({ error: "Invalid or oversized agent screenshot." }, { status: 400 });
+        }
+
+        const userContent: ChatMsg["content"] = screenshotData
+          ? [
+              { type: "text", text: userText },
+              { type: "image_url", image_url: { url: screenshotData } },
+            ]
+          : userText;
         const messages: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
-          { role: "system", content: CODE_AGENT_PROMPT },
-          { role: "user", content: `TASK ID: ${taskId}\nGOAL: ${taskGoal}\n\n${context}` },
+          { role: "system", content: prompt },
+          { role: "user", content: userContent },
         ];
 
         const { stream } = await streamMiradge(messages);
@@ -300,9 +321,9 @@ export const Route = createFileRoute("/api/agent/step")({
           reader.releaseLock();
         }
 
-        const step = extractStep(output);
+        const step = extractStep(output, kind);
         if (!step) {
-          return Response.json({ error: "MIRADGE CODE returned an invalid execution step." }, { status: 422 });
+          return Response.json({ error: "MIRADGE Agent returned an invalid execution step for this executor." }, { status: 422 });
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
