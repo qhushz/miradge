@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/miradge/auth";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
+import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 
 type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
@@ -395,11 +396,32 @@ function WorkspacePage() {
   }
 
   async function planAgent() {
-    if (!agentGoal.trim()) return;
-    const t = await token(); setAgentStatus("Planning…");
-    const res = await fetch("/api/agent/plan", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ goal: agentGoal }) });
-    const body = await res.json(); if (!res.ok) throw new Error(body.error ?? "Agent planning failed");
-    setAgentStatus("Task created: " + (body.task?.title ?? "ready")); setAgentGoal(""); await loadAgent();
+    const goal = agentGoal.trim();
+    if (!goal) return;
+
+    // Simple website navigation/search should work without a paired extension or
+    // desktop runtime. Open it directly from the user's click instead of
+    // creating a browser task that can remain pending forever without an executor.
+    const directUrl = resolveOpenUrlCommand(goal);
+    if (directUrl) {
+      const opened = window.open(directUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        setAgentStatus("Browser blocked the new tab. Allow pop-ups for miradge.in and retry.");
+        return;
+      }
+      setAgentStatus("Opened directly in a new tab. No agent runtime needed.");
+      setAgentGoal("");
+      return;
+    }
+
+    const t = await token();
+    setAgentStatus("Planning…");
+    const res = await fetch("/api/agent/plan", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ goal }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? "Agent planning failed");
+    setAgentStatus("Task created: " + (body.task?.title ?? "ready"));
+    setAgentGoal("");
+    await loadAgent();
   }
 
   async function loadGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { headers: { Authorization: "Bearer " + t } }); if (res.ok) setGoogle(await res.json()); }
