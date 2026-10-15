@@ -567,7 +567,7 @@ export function Chat({
           return;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("Cowork is waiting for your approval before the next consequential action.");
+          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Computer Agent](/workspace) to review it.");
           return;
         }
       } catch {
