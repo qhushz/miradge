@@ -25,6 +25,7 @@ test("only routes explicit send-it language when a draft is pending", () => {
 test("recognizes inbox and client-summary requests", () => {
   assert.deepEqual(detectGmailCommand("tell me about emails we received and what the client asks", false), { action: "summarize_inbox" });
   assert.deepEqual(detectGmailCommand("summarize my inbox", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("tell me about emails we received and what client asks", false), { action: "summarize_inbox" });
 });
 
 test("leaves non-Gmail commands alone", () => {
