@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { detectGmailCommand } from "./email-intent.ts";
+
+test("recognizes drafting a mail with a recipient and brief", () => {
+  assert.deepEqual(
+    detectGmailCommand("draft a mail to client@example.com about the revised delivery timeline", false),
+    { action: "draft", to: "client@example.com", instruction: "the revised delivery timeline" },
+  );
+});
+
+test("asks for purpose instead of inventing when only a recipient is provided", () => {
+  assert.deepEqual(
+    detectGmailCommand("draft an email to client@example.com", false),
+    { action: "draft", to: "client@example.com", instruction: "" },
+  );
+});
+
+test("only routes explicit send-it language when a draft is pending", () => {
+  assert.deepEqual(detectGmailCommand("send it", true), { action: "send_draft" });
+  assert.equal(detectGmailCommand("send it", false), null);
+});
+
+test("recognizes inbox and client-summary requests", () => {
+  assert.deepEqual(detectGmailCommand("tell me about emails we received and what the client asks", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("summarize my inbox", false), { action: "summarize_inbox" });
+});
+
+test("leaves non-Gmail commands alone", () => {
+  assert.equal(detectGmailCommand("open Google Cloud Console", false), null);
+  assert.equal(detectGmailCommand("write a project proposal", false), null);
+});
+
+test("rejects malformed recipient addresses", () => {
+  assert.equal(detectGmailCommand("draft a mail to not-an-email about a meeting", false), null);
+});
