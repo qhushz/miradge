@@ -12,6 +12,7 @@ type RequestBody = {
   to?: unknown;
   instruction?: unknown;
   draftId?: unknown;
+  expectedAccount?: unknown;
 };
 
 type GoogleConnection = {
@@ -348,6 +349,7 @@ export const Route = createFileRoute("/api/gmail")({
         const to = typeof body.to === "string" ? body.to.trim() : "";
         const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 8000) : "";
         const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
+        const expectedAccount = typeof body.expectedAccount === "string" ? body.expectedAccount.trim().toLowerCase() : "";
         if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !instruction)) {
           return Response.json({ error: "Provide a valid recipient and tell MIRADGE what the email should say." }, { status: 400 });
         }
@@ -363,6 +365,13 @@ export const Route = createFileRoute("/api/gmail")({
         if (!authorization.ok) {
           await refundRequest(request);
           return Response.json({ error: authorization.message, code: authorization.status === 409 ? "google_reconnect_required" : "google_authorization_error" }, { status: authorization.status });
+        }
+
+        if (action === "send_draft" && expectedAccount && authorization.email && expectedAccount !== authorization.email.toLowerCase()) {
+          await refundRequest(request);
+          return Response.json({
+            error: "The connected Google account changed since this draft was created. Reconnect the original account or draft the email again; nothing was sent.",
+          }, { status: 409 });
         }
 
         if (action === "draft") {
