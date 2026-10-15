@@ -50,7 +50,8 @@ function appendLog(chunk) {
 function startAgent(token) {
   if (agentProcess) return;
   const nodeExe = path.join(process.resourcesPath, "node", "node.exe");
-  const entry = path.join(app.getAppPath(), "agent-build", "src", "index.ts");
+  const unpackedApp = path.join(process.resourcesPath, "app.asar.unpacked");
+  const entry = path.join(unpackedApp, "agent-build", "src", "index.ts");
   if (!fs.existsSync(nodeExe)) throw new Error("The bundled runtime is missing. Reinstall MIRADGE.");
   if (!fs.existsSync(entry)) throw new Error("The bundled local agent is missing. Reinstall MIRADGE.");
 
@@ -66,7 +67,7 @@ function startAgent(token) {
     MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
     MIRADGE_AGENT_POLL_MS: "1500"
   });
-  const tsxLoader = path.join(app.getAppPath(), "node_modules", "tsx", "dist", "loader.mjs");
+  const tsxLoader = path.join(unpackedApp, "node_modules", "tsx", "dist", "loader.mjs");
   const child = spawn(nodeExe, ["--import", tsxLoader, entry], {
     cwd: app.getPath("documents"),
     windowsHide: true,
