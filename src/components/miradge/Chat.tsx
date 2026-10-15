@@ -960,10 +960,18 @@ export function Chat({
 
     try {
       if (directOpenUrl) {
-        const hostname = new URL(directOpenUrl).hostname.replace(/^www\./i, "");
+        const openedUrl = new URL(directOpenUrl);
+        const hostname = openedUrl.hostname.replace(/^www\./i, "");
+        const profileQuery = openedUrl.hostname.includes("instagram.com") &&
+          openedUrl.pathname.includes("/explore/search/keyword")
+          ? openedUrl.searchParams.get("q")
+          : null;
+        const openedLabel = profileQuery
+          ? `Opened Instagram search for "${profileQuery}"`
+          : `Opened ${hostname}`;
         await appendAssistant(
           directOpenSucceeded
-            ? `Opened ${hostname} in a new tab.`
+            ? `${openedLabel} in a new tab.`
             : `Your browser blocked the new tab for ${hostname}. Allow pop-ups for miradge.in and retry. Simple website opening does not require the local agent.`,
         );
       } else if (gmailIntent) {
