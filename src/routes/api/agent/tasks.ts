@@ -201,6 +201,14 @@ export const Route = createFileRoute("/api/agent/tasks")({
           );
         }
 
+        // A claim is the first executing transition and has no result payload.
+        // Once a task is executing, only the active executor may write progress
+        // (which always includes a result). Reject a second bare claim so a
+        // second paired device cannot execute the same desktop task concurrently.
+        if (body.status === "executing" && currentStatus === "executing" && body.result === undefined) {
+          return Response.json({ error: "Task is already being executed by a paired agent." }, { status: 409 });
+        }
+
         if (
           body.status === "executing" &&
           !coworkCharged &&
