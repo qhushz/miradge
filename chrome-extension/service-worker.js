@@ -100,7 +100,7 @@ async function runAction(action) {
         links:[...document.querySelectorAll("a")].slice(0,100).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||"").trim().slice(0,180),href:a.href,selector:selectorFor(a)})),
         controls:[...document.querySelectorAll("button,input,textarea,select,[role=button]")].slice(0,140).map(e=>({
           tag:e.tagName,
-          text:(e.textContent||e.getAttribute("aria-label")||e.getAttribute("placeholder")||"").trim().slice(0,180),
+          text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
           id:e.id||"",
           name:e.getAttribute("name")||"",
           type:e.getAttribute("type")||"",
