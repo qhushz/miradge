@@ -684,7 +684,9 @@ export function Chat({
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
         }
-        if (task.status === "pending" && attempt >= 9) {
+        // The Chrome extension polls on a 30-second alarm, so don't call a
+        // task abandoned before it has had a full chance to claim it.
+        if (task.status === "pending" && attempt >= 40) {
           await appendAssistant(
             "MIRADGE created the task, but no paired local agent has claimed it yet. It is **queued, not running**. Start the local desktop agent and check its pairing token and MIRADGE_URL, then retry.",
           );
