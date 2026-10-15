@@ -25,6 +25,7 @@ const supportedCommands = [
   ["open profile of Taylor Swift on X", "https://x.com/search?q=Taylor%20Swift&f=user"],
   ["open profile of MrBeast on YouTube", "https://www.youtube.com/results?search_query=MrBeast"],
   ["open Diljit Dosanjh's Instagram profile", "https://www.instagram.com/explore/search/keyword/?q=Diljit%20Dosanjh"],
+  ["open diljit dosanjh", "https://www.google.com/search?q=diljit%20dosanjh"],
 ];
 
 for (const [command, expectedUrl] of supportedCommands) {
