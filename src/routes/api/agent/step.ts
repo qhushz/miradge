@@ -12,6 +12,7 @@ type Body = {
   taskId?: unknown;
   goal?: unknown;
   observations?: unknown;
+  screenshotData?: unknown;
 };
 
 type Step = {
@@ -22,7 +23,8 @@ type Step = {
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
-  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+  return /^Bearer\s+(.+)$/i.exec(value.trim())?.[1] ??
+    request.headers.get("X-MIRADGE-AGENT-TOKEN")?.trim() ?? null;
 }
 
 function hash(value: string) {
