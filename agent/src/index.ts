@@ -1,5 +1,5 @@
 import path from "node:path";
-import { keyboard, mouse, screen, Button, Key } from "@nut-tree/nut-js";
+import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
 import { z } from "zod";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
