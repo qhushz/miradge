@@ -34,6 +34,7 @@ import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
+import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 import {
   createThread,
   deleteMessagesFrom,
@@ -742,6 +743,22 @@ export function Chat({
     const text = input.trim();
     if ((!text && attachments.length === 0) || streaming) return;
 
+    // Opening a single website is a direct browser action, not a computer-agent task.
+    // Open before the first await so the browser still recognizes the user's send gesture.
+    const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
+    let directOpenSucceeded = false;
+    if (directOpenUrl && typeof window !== "undefined") {
+      try {
+        const openedWindow = window.open(directOpenUrl, "_blank");
+        if (openedWindow) {
+          openedWindow.opener = null;
+          directOpenSucceeded = true;
+        }
+      } catch {
+        // The assistant reply below tells the user the browser blocked the new tab.
+      }
+    }
+
     setInput("");
     const imgs = attachments;
     setAttachments([]);
@@ -779,7 +796,14 @@ export function Chat({
     abortRef.current = ctrl;
 
     try {
-      if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
+      if (directOpenUrl) {
+        const hostname = new URL(directOpenUrl).hostname.replace(/^www\./i, "");
+        await appendAssistant(
+          directOpenSucceeded
+            ? `Opened ${hostname} in a new tab.`
+            : `Your browser blocked the new tab for ${hostname}. Allow pop-ups for miradge.in and retry. Simple website opening does not require the local agent.`,
+        );
+      } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
         try {
           await runAgentCommand(text);
         } catch {
