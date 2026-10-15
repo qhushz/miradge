@@ -210,9 +210,15 @@ async function callProvider(
             reasoning_effort: effort === "low" ? "none" : effort === "smart" ? "max" : "high",
             thinking: { type: effort === "low" ? "disabled" : "enabled" },
           }
-        : {
-            temperature: effort === "low" ? 0.2 : effort === "smart" ? 0.25 : 0.55,
-          }),
+        : provider.name.startsWith("gemini")
+          ? {
+              // Gemini 3.8's OpenAI-compatible endpoint rejects legacy sampling
+              // fields such as temperature. Use the documented effort mapping.
+              reasoning_effort: effort === "low" ? "low" : effort === "smart" ? "high" : "medium",
+            }
+          : {
+              temperature: effort === "low" ? 0.2 : effort === "smart" ? 0.25 : 0.55,
+            }),
     }),
   });
 }
