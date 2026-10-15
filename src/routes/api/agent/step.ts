@@ -202,9 +202,10 @@ export const Route = createFileRoute("/api/agent/step")({
           .eq("user_id", auth.userId)
           .maybeSingle();
 
-        if (taskError || !task || task.kind !== "code") {
-          return Response.json({ error: "Coding task not found." }, { status: 404 });
+        if (taskError || !task || !["browser", "desktop", "code"].includes(String(task.kind))) {
+          return Response.json({ error: "Agent task not found." }, { status: 404 });
         }
+        const kind = task.kind as AgentKind;
 
         const taskResult =
           task.result && typeof task.result === "object"
@@ -214,12 +215,12 @@ export const Route = createFileRoute("/api/agent/step")({
         const stepCount = Number(taskResult?.stepCount ?? 0);
         if (stepCount >= 24) {
           return Response.json(
-            { error: "MIRADGE CODE reached the maximum verified execution steps for this task." },
+            { error: "MIRADGE Agent reached the maximum execution steps for this task." },
             { status: 409 },
           );
         }
         const approvedActions = Array.isArray(taskResult?.pendingActions) ? taskResult.pendingActions : [];
-        const canExecuteApproved = task.status === "pending" && approvedActions.length > 0;
+        const canExecuteApproved = task.status === "executing" && approvedActions.length > 0;
         if (task.status !== "executing" && !canExecuteApproved) {
           return Response.json(
             {
@@ -242,15 +243,15 @@ export const Route = createFileRoute("/api/agent/step")({
               status: "executing",
               result: {
                 ...(taskResult ?? {}),
+                observations,
                 pendingActions: [],
                 stepCount: stepCount + 1,
               },
-              started_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
             })
             .eq("id", taskId)
             .eq("user_id", auth.userId)
-            .eq("status", "pending")
+            .eq("status", "executing")
             .select("id")
             .maybeSingle();
 
