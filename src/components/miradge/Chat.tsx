@@ -530,29 +530,57 @@ export function Chat({
       const data = (await res.json()) as { handled?: boolean; task?: { id: string } };
       if (!data.handled || !data.task) return false;
 
-      await appendAssistant("Agent task queued. I’m waiting for the local agent to execute it.");
+      await appendAssistant("Agent task queued. I’m checking whether the paired agent actually picks it up.");
+      let settled = false;
+      let statusError = "";
       for (let attempt = 0; attempt < 24; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
-        const statusRes = await apiFetch(`/api/agent/command?taskId=${encodeURIComponent(data.task.id)}`);
-        if (!statusRes.ok) break;
+        let statusRes: Response;
+        try {
+          statusRes = await apiFetch(`/api/agent/command?taskId=${encodeURIComponent(data.task.id)}`);
+        } catch {
+          statusError = "MIRADGE could not reach the task-status endpoint.";
+          continue;
+        }
+        if (!statusRes.ok) {
+          statusError = "The task-status endpoint returned HTTP " + statusRes.status + ".";
+          continue;
+        }
         const statusData = (await statusRes.json()) as { task?: { status?: string; error?: string; result?: unknown } };
         const task = statusData.task;
-        if (!task) break;
+        if (!task) {
+          statusError = "MIRADGE returned no task status.";
+          continue;
+        }
         if (task.status === "completed") {
           const result = task.result as { actions?: Array<{ action?: string; url?: string; title?: string }> } | undefined;
           const verifiedOpen = result?.actions?.find((action) => action.action === "open" && action.url);
           if (verifiedOpen?.url) {
             const title = verifiedOpen.title ? ` — ${verifiedOpen.title}` : "";
-            await appendAssistant(`Done. I opened it in the MIRADGE browser and verified the page: ${verifiedOpen.url}${title}.`);
+            await appendAssistant(`Done. The agent reports opening ${verifiedOpen.url}${title}. Verify the browser tab if you don't see it.`);
           } else {
-            await appendAssistant("Done. MIRADGE Agent completed and returned a verified result.");
+            await appendAssistant("MIRADGE Agent completed the task.");
           }
+          settled = true;
           break;
         }
         if (task.status === "failed") {
-          await appendAssistant(`MIRADGE Agent could not complete it: ${task.error ?? "execution failed"}`);
+          await appendAssistant(`MIRADGE Agent failed: ${task.error ?? "execution failed"}`);
+          settled = true;
           break;
         }
+        if (task.status === "awaiting_user_approval") {
+          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Computer Agent](/workspace) to review the exact action.");
+          settled = true;
+          break;
+        }
+      }
+      if (!settled) {
+        await appendAssistant(
+          "The task was queued, but no completion was reported within 24 seconds. It has **not been verified as complete**. " +
+          (statusError ? statusError + " " : "") +
+          "Check that the correct Chrome extension or local desktop agent is paired, running, and pointed at miradge.in. Simple website links should open without an agent.",
+        );
       }
       return true;
     },
@@ -654,6 +682,12 @@ export function Chat({
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
+        }
+        if (task.status === "pending" && attempt >= 9) {
+          await appendAssistant(
+            "MIRADGE created the task, but no paired local agent has claimed it yet. It is **queued, not running**. Start the local desktop agent and check its pairing token and MIRADGE_URL, then retry.",
+          );
+          return;
         }
         if (task.status === "completed") {
           const summary = task.result?.summary ? "\n\n" + task.result.summary : "";
