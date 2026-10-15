@@ -194,6 +194,13 @@ async function runIterativeBrowser(base, token, task) {
 
     const action = actions[0];
     const result = await runAction(action);
+    let postObservation = null;
+    if (action.action !== "inspect" && action.action !== "screenshot") {
+      // Read the page after each real interaction so the next model decision
+      // is grounded in the updated tab, not the pre-click DOM.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      postObservation = await runAction({ action: "inspect" });
+    }
     const safeResult = result && typeof result === "object" && "data" in result
       ? { ...result, data: undefined, screenshotCaptured: true }
       : result;
@@ -208,7 +215,8 @@ async function runIterativeBrowser(base, token, task) {
     observations.push(
       "STEP " + (stepNumber + 1) + ": " + String(step.summary || "") +
       "\nACTION: " + String(action.action) +
-      "\nRESULT: " + JSON.stringify(safeResult),
+      "\nRESULT: " + JSON.stringify(safeResult) +
+      "\nPOST-ACTION OBSERVATION: " + JSON.stringify(postObservation),
     );
     await patchTask(base, token, task.id, "executing", {
       result: {
