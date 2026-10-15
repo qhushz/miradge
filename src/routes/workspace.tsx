@@ -445,6 +445,34 @@ function WorkspacePage() {
     if (user && tab === "apps") void safeAction(loadGoogle);
   }, [safeAction, tab, user]);
 
+  // Keep task cards synchronized with the server while the Computer Agent tab
+  // is open. Without this refresh, a task could finish in the background while
+  // the UI kept showing its old "pending" status until the user revisited the tab.
+  useEffect(() => {
+    if (!user || tab !== "agent") return;
+    let active = true;
+    const refreshTasks = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (!accessToken) return;
+        const response = await fetch("/api/agent/tasks", {
+          headers: { Authorization: "Bearer " + accessToken },
+        });
+        if (!response.ok) return;
+        const body = await response.json();
+        if (active) setTasks(body.tasks ?? []);
+      } catch (err) {
+        console.error("[MIRADGE agent task refresh]", err);
+      }
+    };
+    const timer = window.setInterval(() => void refreshTasks(), 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [tab, user]);
+
   const header = useMemo(() => TABS.find((x) => x.id === tab) ?? TABS[0], [tab]);
 
   if (!user) return <div className="min-h-dvh bg-background text-foreground"><header className="border-b border-border/70 bg-background/70 px-5 py-4 backdrop-blur-xl"><Link to="/" className="flex items-center gap-2 text-sm font-semibold"><BrandMark size={30} tile />MIRADGE</Link></header><main className="mx-auto max-w-5xl px-5 py-12"><div className="rounded-3xl border border-border bg-card/60 p-8 shadow-2xl backdrop-blur-xl"><div className="flex items-center gap-3"><BrandMark size={40} tile /><div><div className="text-xs uppercase tracking-[0.2em] text-primary">MIRADGE Workspace</div><h1 className="mt-1 text-2xl font-semibold">One operating layer for your work.</h1></div></div><p className="mt-4 max-w-2xl text-sm text-muted-foreground">Sign in to persist projects, files, artifacts, memory, connected apps and scheduled agents. Guest chat remains available.</p><Link to="/auth" className="mt-6 inline-flex rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Sign in to open Workspace</Link></div></main></div>;
