@@ -40,6 +40,7 @@ type Task = {
   title:string;
   instructions:{actions?:unknown[];goal?:string};
   result?:{observations?:string[]}|null;
+  created_at?: string;
 };
 
 async function api(path:string, init:RequestInit={}) {
@@ -313,7 +314,7 @@ async function poll() {
   ].filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
   if (tasks.length === 0) return;
   // Prefer the oldest pending task across both queues.
-  tasks.sort((a, b) => Date.parse(String((a as any).created_at ?? "")) - Date.parse(String((b as any).created_at ?? "")));
+  tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
   await execute(tasks[0]);
 }
 
