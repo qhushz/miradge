@@ -4,14 +4,13 @@ This is the first real execution layer for MIRADGE.
 
 - MIRADGE Cloud stores authenticated tasks.
 - The local agent polls the task queue.
-- Browser tasks execute in a real Chromium window through Playwright.
+- The Chrome extension is the sole executor for browser tasks in `chrome-extension/`.
+- The local process claims only desktop and code tasks, so it cannot race the extension for browser work.
 - Desktop tasks use a small allowlisted native-action bridge.
-- Code tasks can run approved shell commands and use `tgpt` as a replaceable local AI adapter.
+- Code tasks can run approved shell commands in a configured workspace.
 - The agent never contains MIRADGE provider API keys.
 
-## Browser actions
-
-`open`, `back`, `reload`, `click`, `type`, `press`, `scroll`, `inspect`, `screenshot`.
+## Desktop actions
 
 ## Code actions
 
@@ -31,10 +30,6 @@ From the `agent` directory:
 
 ```bash
 npm install
-npx playwright install chromium
-
-# Optional local AI adapter (Windows PowerShell)
-irm https://raw.githubusercontent.com/aandrew-me/tgpt/main/install-win.ps1 | iex
 ```
 
 PowerShell:
