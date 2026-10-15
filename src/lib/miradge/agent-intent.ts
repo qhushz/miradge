@@ -93,7 +93,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
         String((raw as { text?: unknown }).text ?? ""),
         String((raw as { key?: unknown }).key ?? ""),
       ].join(" ");
-      return /\\b(send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|confirm|approve|grant access|authorize|otp|one[- ]time code|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe)\\b/i.test(target);
+      return /\b(send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|confirm|approve|grant access|authorize|otp|one[- ]time code|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe)\b/i.test(target);
     }
     return false;
   });
