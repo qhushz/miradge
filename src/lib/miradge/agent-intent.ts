@@ -78,7 +78,23 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       return !isReadOnlyShell(command);
     }
     if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form", "mcp_call"].includes(action)) return true;
-    if (["click", "type", "press"].includes(action)) return true;
+    if (["click", "type", "press"].includes(action)) {
+      const targetDescription =
+        typeof (raw as { targetDescription?: unknown }).targetDescription === "string"
+          ? String((raw as { targetDescription: string }).targetDescription).trim()
+          : "";
+      // Missing target context stays approval-gated. The computer-use planner
+      // must identify the actual visible control it observed before we allow
+      // low-risk navigation/search interactions to proceed autonomously.
+      if (!targetDescription) return true;
+      const target = [
+        targetDescription,
+        String((raw as { selector?: unknown }).selector ?? ""),
+        String((raw as { text?: unknown }).text ?? ""),
+        String((raw as { key?: unknown }).key ?? ""),
+      ].join(" ");
+      return /\\b(send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|confirm|approve|grant access|authorize|otp|one[- ]time code|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe)\\b/i.test(target);
+    }
     return false;
   });
 }
