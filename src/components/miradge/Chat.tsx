@@ -602,7 +602,7 @@ export function Chat({
       const payload = intent.action === "draft"
         ? { action: "draft", to: intent.to, instruction: intent.instruction }
         : intent.action === "send_draft"
-          ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account }
+          ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
           : { action: "summarize_inbox" };
       const response = await apiFetch("/api/gmail", {
         method: "POST",
