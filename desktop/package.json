@@ -38,11 +38,15 @@
       {
         "from": "node_modules/node/bin",
         "to": "node",
-        "filter": ["node.exe"]
+        "filter": [
+          "node.exe"
+        ]
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "MIRADGE-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -54,6 +58,10 @@
       "shortcutName": "MIRADGE",
       "deleteAppDataOnUninstall": false
     },
-    "npmRebuild": true
+    "npmRebuild": true,
+    "asarUnpack": [
+      "agent-build/**/*",
+      "node_modules/**/*"
+    ]
   }
 }
