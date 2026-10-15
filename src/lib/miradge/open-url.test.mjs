@@ -21,6 +21,10 @@ const supportedCommands = [
   ["open https://example.com/some/path", "https://example.com/some/path"],
   ["open profile of Diljit Dosanjh in insta", "https://www.instagram.com/explore/search/keyword/?q=Diljit%20Dosanjh"],
   ["open instagram and search for Taylor Swift", "https://www.instagram.com/explore/search/keyword/?q=Taylor%20Swift"],
+  ["open profile of Diljit Dosanjh on TikTok", "https://www.tiktok.com/search/user?q=Diljit%20Dosanjh"],
+  ["open profile of Taylor Swift on X", "https://x.com/search?q=Taylor%20Swift&f=user"],
+  ["open profile of MrBeast on YouTube", "https://www.youtube.com/results?search_query=MrBeast"],
+  ["open Diljit Dosanjh's Instagram profile", "https://www.instagram.com/explore/search/keyword/?q=Diljit%20Dosanjh"],
 ];
 
 for (const [command, expectedUrl] of supportedCommands) {
