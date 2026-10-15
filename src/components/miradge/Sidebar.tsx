@@ -367,7 +367,7 @@ export function Sidebar({
                     <button
                       type="button"
                       onClick={(event) => onDeleteProject(project.id, event)}
-                      className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-80 transition hover:bg-secondary hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                      className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-80 transition hover:bg-secondary hover:text-destructive"
                       title="Delete project"
                       aria-label={`Delete project ${project.name}`}
                     >
