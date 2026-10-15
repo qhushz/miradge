@@ -1,0 +1,171 @@
+const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+
+const BASE_URL = "https://miradge.in";
+let windowRef;
+let agentProcess;
+let agentStatus = "not-paired";
+let lastError = "";
+let logBuffer = "";
+
+function tokenFile() {
+  return path.join(app.getPath("userData"), "agent-token.enc");
+}
+
+function loadToken() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const encrypted = fs.readFileSync(tokenFile());
+    return safeStorage.decryptString(encrypted).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveToken(token) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error("Windows secure credential storage is unavailable on this device.");
+  }
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  fs.writeFileSync(tokenFile(), safeStorage.encryptString(token.trim()));
+}
+
+function sendStatus() {
+  if (windowRef && !windowRef.isDestroyed()) {
+    windowRef.webContents.send("agent:status", {
+      status: agentStatus,
+      error: lastError,
+      logs: logBuffer.slice(-2500)
+    });
+  }
+}
+
+function appendLog(chunk) {
+  logBuffer = (logBuffer + String(chunk)).slice(-5000);
+  sendStatus();
+}
+
+function startAgent(token) {
+  if (agentProcess) return;
+  const nodeExe = path.join(process.resourcesPath, "node", "node.exe");
+  const entry = path.join(app.getAppPath(), "agent-build", "src", "index.ts");
+  if (!fs.existsSync(nodeExe)) throw new Error("The bundled runtime is missing. Reinstall MIRADGE.");
+  if (!fs.existsSync(entry)) throw new Error("The bundled local agent is missing. Reinstall MIRADGE.");
+
+  agentStatus = "starting";
+  lastError = "";
+  sendStatus();
+
+  agentProcess = spawn(nodeExe, ["--import", "tsx", entry], {
+    cwd: app.getPath("documents"),
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: undefined,
+      MIRADGE_URL: BASE_URL,
+      MIRADGE_SESSION_TOKEN: token,
+      MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
+      MIRADGE_AGENT_POLL_MS: "1500"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  agentProcess.stdout.on("data", appendLog);
+  agentProcess.stderr.on("data", appendLog);
+  agentProcess.on("spawn", () => {
+    agentStatus = "running";
+    sendStatus();
+  });
+  agentProcess.on("error", (error) => {
+    lastError = error.message;
+    agentStatus = "error";
+    agentProcess = null;
+    sendStatus();
+  });
+  agentProcess.on("exit", (code) => {
+    if (agentProcess) agentProcess = null;
+    if (agentStatus !== "stopping") {
+      agentStatus = code === 0 ? "stopped" : "error";
+      if (code !== 0) lastError = "The local agent exited (code " + code + "). Check diagnostics below.";
+      sendStatus();
+    }
+  });
+}
+
+function stopAgent() {
+  if (!agentProcess) return;
+  agentStatus = "stopping";
+  const child = agentProcess;
+  agentProcess = null;
+  child.kill();
+  agentStatus = "stopped";
+  sendStatus();
+}
+
+function createWindow() {
+  windowRef = new BrowserWindow({
+    width: 900,
+    height: 680,
+    minWidth: 680,
+    minHeight: 560,
+    backgroundColor: "#080808",
+    title: "MIRADGE",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  windowRef.loadFile(path.join(__dirname, "index.html"));
+  windowRef.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(BASE_URL)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  windowRef.on("closed", () => { windowRef = null; });
+}
+
+ipcMain.handle("agent:pair", async (_event, rawToken) => {
+  if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
+    throw new Error("Paste a valid pairing token from your signed-in MIRADGE account.");
+  }
+  stopAgent();
+  saveToken(rawToken);
+  startAgent(rawToken.trim());
+  return { status: agentStatus };
+});
+ipcMain.handle("agent:start", () => {
+  const token = loadToken();
+  if (!token) throw new Error("Pair this device first using a token from MIRADGE.");
+  startAgent(token);
+  return { status: agentStatus };
+});
+ipcMain.handle("agent:stop", () => { stopAgent(); return { status: agentStatus }; });
+ipcMain.handle("agent:status", () => ({
+  status: agentStatus,
+  error: lastError,
+  logs: logBuffer.slice(-2500),
+  paired: Boolean(loadToken())
+}));
+ipcMain.handle("agent:openPairing", () => shell.openExternal(BASE_URL + "/agent"));
+ipcMain.handle("agent:openWeb", () => shell.openExternal(BASE_URL));
+ipcMain.handle("agent:clearPairing", () => {
+  stopAgent();
+  try { fs.rmSync(tokenFile(), { force: true }); } catch {}
+  agentStatus = "not-paired";
+  lastError = "";
+  sendStatus();
+  return { status: agentStatus };
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  const token = loadToken();
+  if (token) startAgent(token);
+  app.setLoginItemSettings({ openAtLogin: true });
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on("before-quit", () => stopAgent());
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
