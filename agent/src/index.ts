@@ -1,4 +1,3 @@
-import { chromium, type Browser, type Page } from "playwright";
 import path from "node:path";
 import { keyboard, mouse, screen, Button, Key } from "@nut-tree/nut-js";
 import { z } from "zod";
@@ -7,18 +6,6 @@ const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
 const POLL_MS = Number(process.env.MIRADGE_AGENT_POLL_MS ?? 1500);
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
-
-const BrowserAction = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("open"), url: z.string().url() }),
-  z.object({ action: z.literal("back") }),
-  z.object({ action: z.literal("reload") }),
-  z.object({ action: z.literal("click"), selector: z.string().min(1).max(500) }),
-  z.object({ action: z.literal("type"), selector: z.string().min(1).max(500), text: z.string().max(10000) }),
-  z.object({ action: z.literal("press"), key: z.string().min(1).max(50) }),
-  z.object({ action: z.literal("scroll"), amount: z.number().min(-3000).max(3000) }),
-  z.object({ action: z.literal("inspect") }),
-  z.object({ action: z.literal("screenshot") }),
-]);
 
 const ResearchAction = z.object({
   action: z.literal("research"),
@@ -48,14 +35,12 @@ const ShellAction = z.object({
 
 type Task = {
   id:string;
-  kind:"browser"|"desktop"|"code";
+  kind:"desktop"|"code";
   status:string;
   title:string;
   instructions:{actions?:unknown[];goal?:string};
   result?:{observations?:string[]}|null;
 };
-let browser: Browser | null = null;
-let page: Page | null = null;
 
 async function api(path:string, init:RequestInit={}) {
   const headers = new Headers(init.headers);
@@ -68,32 +53,6 @@ async function api(path:string, init:RequestInit={}) {
 
 async function updateTask(taskId:string,status:string,extra:Record<string,unknown>={}) {
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
-}
-
-async function ensureBrowser() {
-  if (!browser) browser = await chromium.launch({headless:false});
-  if (!page || page.isClosed()) page = await browser.newPage({viewport:{width:1440,height:900}});
-  return page;
-}
-
-async function runBrowser(actions:unknown[]) {
-  const current=await ensureBrowser();
-  const parsed=actions.map((a)=>BrowserAction.parse(a));
-  const results:unknown[]=[];
-  for (const action of parsed) {
-    switch(action.action) {
-      case "open": await current.goto(action.url,{waitUntil:"domcontentloaded",timeout:30000}); results.push({action:"open",url:current.url(),title:await current.title()}); break;
-      case "back": await current.goBack({waitUntil:"domcontentloaded",timeout:30000}).catch(()=>{}); results.push({action:"back",url:current.url()}); break;
-      case "reload": await current.reload({waitUntil:"domcontentloaded",timeout:30000}); results.push({action:"reload",url:current.url()}); break;
-      case "click": await current.locator(action.selector).first().click({timeout:10000}); results.push({action:"click",selector:action.selector}); break;
-      case "type": await current.locator(action.selector).first().fill(action.text,{timeout:10000}); results.push({action:"type",selector:action.selector}); break;
-      case "press": await current.keyboard.press(action.key); results.push({action:"press",key:action.key}); break;
-      case "scroll": await current.mouse.wheel(0,action.amount); results.push({action:"scroll",amount:action.amount}); break;
-      case "inspect": results.push({action:"inspect",url:current.url(),title:await current.title(),text:(await current.locator("body").innerText()).slice(0,20000)}); break;
-      case "screenshot": results.push({action:"screenshot",data:await current.screenshot({type:"png"}).then((b)=>b.toString("base64"))}); break;
-    }
-  }
-  return results;
 }
 
 function desktopKey(key:string):Key {
@@ -301,7 +260,6 @@ async function execute(task:Task) {
     }
     const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0, 40):[];
     const results: unknown[] = [];
-    const browserActions: unknown[] = [];
     const desktopActions: unknown[] = [];
 
     for (const raw of actions) {
@@ -326,12 +284,7 @@ async function execute(task:Task) {
         continue;
       }
 
-      if (task.kind === "browser") browserActions.push(raw);
-      else if (task.kind === "desktop") desktopActions.push(raw);
-    }
-
-    if (task.kind === "browser" && browserActions.length > 0) {
-      results.push(...await runBrowser(browserActions));
+      if (task.kind === "desktop") desktopActions.push(raw);
     }
 
     if (task.kind === "desktop" && desktopActions.length > 0) {
@@ -347,9 +300,21 @@ async function execute(task:Task) {
 }
 
 async function poll() {
-  const data=await api("/api/agent/tasks?status=pending");
-  const tasks=(data.tasks ?? []) as Task[];
-  if (tasks[0]) await execute(tasks[0]);
+  // Browser tasks belong exclusively to chrome-extension/service-worker.js.
+  // The local process claims only desktop and code tasks to avoid racing the
+  // extension and opening duplicate or unintended browser sessions.
+  const [desktopData, codeData] = await Promise.all([
+    api("/api/agent/tasks?status=pending&kind=desktop"),
+    api("/api/agent/tasks?status=pending&kind=code"),
+  ]);
+  const tasks = [
+    ...((desktopData.tasks ?? []) as Task[]),
+    ...((codeData.tasks ?? []) as Task[]),
+  ].filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
+  if (tasks.length === 0) return;
+  // Prefer the oldest pending task across both queues.
+  tasks.sort((a, b) => Date.parse(String((a as any).created_at ?? "")) - Date.parse(String((b as any).created_at ?? "")));
+  await execute(tasks[0]);
 }
 
 console.log("MIRADGE local agent connected to "+BASE_URL);
