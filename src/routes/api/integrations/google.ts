@@ -7,6 +7,7 @@ const GOOGLE_SCOPES = [
   "email",
   "profile",
   "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/drive.readonly",
   "https://www.googleapis.com/auth/calendar.readonly",
 ];
@@ -100,13 +101,14 @@ export const Route = createFileRoute("/api/integrations/google")({
           const verified = state && stateCookie && state === stateCookie ? verifyState(state) : null;
 
           if (error || !code || !verified) {
-            return Response.redirect(new URL("/?google=error", request.url), 303);
+            const status = error === "access_denied" ? "denied" : !verified ? "state_error" : "callback_error";
+            return Response.redirect(new URL("/?google=" + status, request.url), 303);
           }
 
           const clientId = process.env.GOOGLE_CLIENT_ID;
           const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
           if (!clientId || !clientSecret) {
-            return Response.redirect(new URL("/?google=not-configured", request.url), 303);
+            return Response.redirect(new URL("/?google=not_configured", request.url), 303);
           }
 
           const redirectUri = new URL(request.url);
@@ -124,7 +126,16 @@ export const Route = createFileRoute("/api/integrations/google")({
           });
 
           if (!tokenResponse.ok) {
-            return Response.redirect(new URL("/?google=error", request.url), 303);
+            const tokenError = await tokenResponse.json().catch(() => ({})) as { error?: string };
+            const reason = tokenError.error === "invalid_client"
+              ? "invalid_client"
+              : tokenError.error === "redirect_uri_mismatch"
+                ? "redirect_uri_mismatch"
+                : tokenError.error === "invalid_grant"
+                  ? "invalid_grant"
+                  : "token_exchange_failed";
+            console.error("[MIRADGE Google OAuth exchange]", { status: tokenResponse.status, reason });
+            return Response.redirect(new URL("/?google=" + reason, request.url), 303);
           }
 
           const tokens = await tokenResponse.json() as {
@@ -132,8 +143,22 @@ export const Route = createFileRoute("/api/integrations/google")({
             refresh_token?: string;
             scope?: string;
           };
-          if (!tokens.access_token || !tokens.refresh_token) {
-            return Response.redirect(new URL("/?google=no-refresh-token", request.url), 303);
+          if (!tokens.access_token) {
+            return Response.redirect(new URL("/?google=no_access_token", request.url), 303);
+          }
+
+          const db = supabaseAdmin as any;
+          let encryptedRefreshToken = tokens.refresh_token ? seal(tokens.refresh_token) : null;
+          if (!encryptedRefreshToken) {
+            const { data: existing } = await db
+              .from("google_connections")
+              .select("refresh_token_encrypted")
+              .eq("user_id", verified.userId)
+              .maybeSingle();
+            encryptedRefreshToken = existing?.refresh_token_encrypted ?? null;
+          }
+          if (!encryptedRefreshToken) {
+            return Response.redirect(new URL("/?google=no_refresh_token", request.url), 303);
           }
 
           const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
@@ -143,18 +168,18 @@ export const Route = createFileRoute("/api/integrations/google")({
             ? await profileResponse.json() as { email?: string }
             : {};
 
-          const db = supabaseAdmin as any;
           const { error: saveError } = await db.from("google_connections").upsert({
             user_id: verified.userId,
             google_email: profile.email ?? null,
             scopes: (tokens.scope ?? GOOGLE_SCOPES.join(" ")).split(" ").filter(Boolean),
-            refresh_token_encrypted: seal(tokens.refresh_token),
+            refresh_token_encrypted: encryptedRefreshToken,
             updated_at: new Date().toISOString(),
             revoked_at: null,
           }, { onConflict: "user_id" });
 
           if (saveError) {
-            return Response.redirect(new URL("/?google=error", request.url), 303);
+            console.error("[MIRADGE Google connection save]", { code: saveError.code ?? null });
+            return Response.redirect(new URL("/?google=save_error", request.url), 303);
           }
 
           return new Response(null, {
@@ -272,7 +297,15 @@ export const Route = createFileRoute("/api/integrations/google")({
           return Response.json({ error: "Google integration is not configured on the server." }, { status: 503 });
         }
 
-        const state = stateToken(userId);
+        let state: string;
+        try {
+          state = stateToken(userId);
+        } catch (error) {
+          console.error("[MIRADGE Google OAuth configuration]", error instanceof Error ? error.message : "unknown");
+          return Response.json({
+            error: "Google connection security is not configured. Set a stable Supabase server secret key in Vercel, then retry.",
+          }, { status: 503 });
+        }
         const redirectUri = new URL(request.url);
         redirectUri.search = "?action=callback";
         const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
