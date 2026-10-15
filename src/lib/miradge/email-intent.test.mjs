@@ -17,6 +17,17 @@ test("asks for purpose instead of inventing when only a recipient is provided", 
   );
 });
 
+test("keeps the whole instruction after the recipient and normalizes natural phrasing", () => {
+  assert.deepEqual(
+    detectGmailCommand("draft a mail to client@example.com. Tell them that the meeting moved to Friday.", false),
+    { action: "draft", to: "client@example.com", instruction: "the meeting moved to Friday." },
+  );
+  assert.deepEqual(
+    detectGmailCommand("compose an email to ops@example.com, subject: Delivery update, confirm the package ships tomorrow", false),
+    { action: "draft", to: "ops@example.com", instruction: "Delivery update, confirm the package ships tomorrow" },
+  );
+});
+
 test("only routes explicit send-it language when a draft is pending", () => {
   assert.deepEqual(detectGmailCommand("send it", true), { action: "send_draft" });
   assert.equal(detectGmailCommand("send it", false), null);
