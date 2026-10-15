@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test:open-url": "node --experimental-strip-types --test src/lib/miradge/open-url.test.mjs",
+    "test:open-url": "node --experimental-strip-types --test src/lib/miradge/*.test.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {
