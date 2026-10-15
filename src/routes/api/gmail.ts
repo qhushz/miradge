@@ -13,6 +13,7 @@ type RequestBody = {
   instruction?: unknown;
   draftId?: unknown;
   expectedAccount?: unknown;
+  expectedTo?: unknown;
 };
 
 type GoogleConnection = {
@@ -39,6 +40,11 @@ type GmailMessage = {
     body?: { data?: string };
     parts?: GmailPart[];
   };
+};
+
+type GmailDraft = {
+  id?: string;
+  message?: GmailMessage;
 };
 
 function bearer(request: Request): string | null {
@@ -264,6 +270,34 @@ async function createDraft(accessToken: string, to: string, subject: string, bod
   return response;
 }
 
+async function verifyDraftRecipient(accessToken: string, draftId: string, expectedTo: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const response = await googleJson(
+    "https://gmail.googleapis.com/gmail/v1/users/me/drafts/" + encodeURIComponent(draftId) + "?format=full",
+    accessToken,
+  );
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status === 404 ? 404 : response.status === 401 ? 401 : 502,
+      message: response.status === 404
+        ? "That saved Gmail draft no longer exists. Nothing was sent."
+        : "MIRADGE couldn't verify the saved draft's recipient. Nothing was sent.",
+    };
+  }
+  const draft = response.body as GmailDraft;
+  const headers = draft.message?.payload?.headers ?? [];
+  const rawTo = headers.find((header) => header.name?.toLowerCase() === "to")?.value ?? "";
+  const recipients = rawTo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
+  if (recipients.length !== 1 || recipients[0].toLowerCase() !== expectedTo.toLowerCase()) {
+    return {
+      ok: false,
+      status: 409,
+      message: "The saved draft's recipient no longer matches the draft you reviewed. Nothing was sent. Review or recreate the draft, then try again.",
+    };
+  }
+  return { ok: true };
+}
+
 async function sendDraft(accessToken: string, draftId: string) {
   return googleJson(
     "https://gmail.googleapis.com/gmail/v1/users/me/drafts/send",
@@ -350,11 +384,15 @@ export const Route = createFileRoute("/api/gmail")({
         const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 8000) : "";
         const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
         const expectedAccount = typeof body.expectedAccount === "string" ? body.expectedAccount.trim().toLowerCase() : "";
+        const expectedTo = typeof body.expectedTo === "string" ? body.expectedTo.trim() : "";
         if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !instruction)) {
           return Response.json({ error: "Provide a valid recipient and tell MIRADGE what the email should say." }, { status: 400 });
         }
         if (action === "send_draft" && (!draftId || draftId.length > 256 || /\s/.test(draftId))) {
           return Response.json({ error: "No valid pending Gmail draft was supplied. Draft an email before asking MIRADGE to send it." }, { status: 400 });
+        }
+        if (action === "send_draft" && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(expectedTo)) {
+          return Response.json({ error: "The draft recipient could not be verified. Nothing was sent." }, { status: 400 });
         }
 
         const quota = await consumeQuota(request);
@@ -367,7 +405,7 @@ export const Route = createFileRoute("/api/gmail")({
           return Response.json({ error: authorization.message, code: authorization.status === 409 ? "google_reconnect_required" : "google_authorization_error" }, { status: authorization.status });
         }
 
-        if (action === "send_draft" && expectedAccount && authorization.email && expectedAccount !== authorization.email.toLowerCase()) {
+        if (action === "send_draft" && expectedAccount && expectedAccount !== (authorization.email ?? "").toLowerCase()) {
           await refundRequest(request);
           return Response.json({
             error: "The connected Google account changed since this draft was created. Reconnect the original account or draft the email again; nothing was sent.",
@@ -426,6 +464,11 @@ export const Route = createFileRoute("/api/gmail")({
         }
 
         if (action === "send_draft") {
+          const verifiedDraft = await verifyDraftRecipient(authorization.accessToken, draftId, expectedTo);
+          if (!verifiedDraft.ok) {
+            await refundRequest(request);
+            return Response.json({ error: verifiedDraft.message }, { status: verifiedDraft.status });
+          }
           const sent = await sendDraft(authorization.accessToken, draftId);
           if (!sent.ok) {
             console.error("[MIRADGE Gmail send draft]", { status: sent.status });
