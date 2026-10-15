@@ -24,7 +24,7 @@ const supportedCommands = [
 ];
 
 for (const [command, expectedUrl] of supportedCommands) {
-  test(\`\${command} resolves directly to \${expectedUrl}\`, () => {
+  test(`${command} resolves directly to ${expectedUrl}`, () => {
     assert.equal(resolveOpenUrlCommand(command), expectedUrl);
   });
 }
