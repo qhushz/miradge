@@ -962,12 +962,13 @@ export function Chat({
       if (directOpenUrl) {
         const openedUrl = new URL(directOpenUrl);
         const hostname = openedUrl.hostname.replace(/^www\./i, "");
-        const profileQuery = openedUrl.hostname.includes("instagram.com") &&
-          openedUrl.pathname.includes("/explore/search/keyword")
-          ? openedUrl.searchParams.get("q")
-          : null;
-        const openedLabel = profileQuery
-          ? `Opened Instagram search for "${profileQuery}"`
+        const searchQuery = openedUrl.searchParams.get("q") ??
+          openedUrl.searchParams.get("search_query") ??
+          openedUrl.searchParams.get("keywords");
+        const isSearchPage = /(?:search|results)/i.test(openedUrl.pathname) ||
+          openedUrl.pathname.includes("/explore/search/keyword");
+        const openedLabel = isSearchPage && searchQuery
+          ? `Opened ${hostname} search for "${searchQuery}"`
           : `Opened ${hostname}`;
         await appendAssistant(
           directOpenSucceeded
