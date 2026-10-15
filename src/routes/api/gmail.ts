@@ -500,13 +500,17 @@ export const Route = createFileRoute("/api/gmail")({
           });
           if (recordError) {
             console.error("[MIRADGE Gmail draft record save]", { code: recordError.code ?? null });
-            await googleJson(
+            const cleanup = await googleJson(
               "https://gmail.googleapis.com/gmail/v1/users/me/drafts/" + encodeURIComponent(gmailDraftId),
               authorization.accessToken,
               { method: "DELETE" },
             );
             await refundRequest(request);
-            return Response.json({ error: "Gmail saved a draft, but MIRADGE couldn't safely track it. The draft was removed and nothing was sent." }, { status: 503 });
+            return Response.json({
+              error: cleanup.ok
+                ? "MIRADGE couldn't safely track the draft, so it was removed. Nothing was sent."
+                : "Gmail may have saved a draft, but MIRADGE couldn't safely track it. Nothing was sent; check Gmail Drafts before retrying.",
+            }, { status: 503 });
           }
           return Response.json({
             action,
