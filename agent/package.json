@@ -7,8 +7,8 @@
     "start": "tsx src/index.ts"
   },
   "dependencies": {
-    "@nut-tree/nut-js": "^4.7.0",
     "tsx": "^4.20.5",
-    "zod": "^3.25.0"
+    "zod": "^3.25.0",
+    "@computer-use/nut-js": "^4.2.0"
   }
 }
