@@ -21,9 +21,16 @@ function Landing() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    // Preserve Google integration feedback while the landing route redirects
+    // into chat; otherwise OAuth failures look like a Connect button that did nothing.
+    const query = new URLSearchParams(window.location.search);
+    const googleStatus = query.get("google");
+    if (googleStatus) {
+      try { window.sessionStorage.setItem("miradge-google-status", googleStatus); } catch { /* storage may be blocked */ }
+    }
+
     // Supabase can return provider-exchange failures to Site URL (/) rather
     // than the app callback. Redirect to auth rather than silently opening chat.
-    const query = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const oauthError = query.get("error") || hash.get("error");
     if (oauthError) {
