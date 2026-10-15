@@ -94,17 +94,63 @@ function safeHttpUrl(candidate: string): string | null {
  */
 export function resolveOpenUrlCommand(command: string): string | null {
   const text = command.trim().replace(/[.!?]+$/, "");
-  const profileMatch = /^(?:please\s+)?(?:open|find|show|search for)\s+(?:the\s+)?(?:instagram\s+)?profile of\s+(.+?)\s+(?:on|in)\s+(?:instagram|insta)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
+  const profileMatch = /^(?:please\s+)?(?:open|find|show|search for)\s+(?:(?:instagram|insta|tiktok|tik tok|x|twitter|facebook|youtube|linkedin|reddit)\s+)?profile of\s+(.+?)\s+(?:on|in)\s+(instagram|insta|tiktok|tik tok|x|twitter|facebook|youtube|linkedin|reddit)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
   if (profileMatch) {
     const name = profileMatch[1].trim().replace(/[.,!?]+$/, "").slice(0, 120);
+    const platform = profileMatch[2].toLowerCase().replace(/\s+/g, " ");
     if (!name || /^(?:https?:|javascript:|data:)/i.test(name)) return null;
-    return safeHttpUrl("https://www.instagram.com/explore/search/keyword/?q=" + encodeURIComponent(name));
+    const query = encodeURIComponent(name);
+    const searchUrls: Record<string, string> = {
+      instagram: "https://www.instagram.com/explore/search/keyword/?q=" + query,
+      insta: "https://www.instagram.com/explore/search/keyword/?q=" + query,
+      tiktok: "https://www.tiktok.com/search/user?q=" + query,
+      "tik tok": "https://www.tiktok.com/search/user?q=" + query,
+      x: "https://x.com/search?q=" + query + "&f=user",
+      twitter: "https://x.com/search?q=" + query + "&f=user",
+      facebook: "https://www.facebook.com/search/people/?q=" + query,
+      youtube: "https://www.youtube.com/results?search_query=" + query,
+      linkedin: "https://www.linkedin.com/search/results/people/?keywords=" + query,
+      reddit: "https://www.reddit.com/search/?q=" + query + "&type=user",
+    };
+    return safeHttpUrl(searchUrls[platform]);
   }
 
-  const searchMatch = /^(?:please\s+)?(?:open|go to|visit|search)\s+instagram\s+and\s+search\s+for\s+(.+?)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
+  const alternateProfileMatch = /^(?:please\s+)?(?:open|show|find)\s+(.+?)['’]s\s+(instagram|insta|tiktok|twitter|x|facebook|youtube|linkedin|reddit)\s+profile(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
+  if (alternateProfileMatch) {
+    const name = alternateProfileMatch[1].trim().slice(0, 120);
+    const platform = alternateProfileMatch[2].toLowerCase();
+    if (!name) return null;
+    const searchUrls: Record<string, string> = {
+      instagram: "https://www.instagram.com/explore/search/keyword/?q=" + encodeURIComponent(name),
+      insta: "https://www.instagram.com/explore/search/keyword/?q=" + encodeURIComponent(name),
+      tiktok: "https://www.tiktok.com/search/user?q=" + encodeURIComponent(name),
+      twitter: "https://x.com/search?q=" + encodeURIComponent(name) + "&f=user",
+      x: "https://x.com/search?q=" + encodeURIComponent(name) + "&f=user",
+      facebook: "https://www.facebook.com/search/people/?q=" + encodeURIComponent(name),
+      youtube: "https://www.youtube.com/results?search_query=" + encodeURIComponent(name),
+      linkedin: "https://www.linkedin.com/search/results/people/?keywords=" + encodeURIComponent(name),
+      reddit: "https://www.reddit.com/search/?q=" + encodeURIComponent(name) + "&type=user",
+    };
+    return safeHttpUrl(searchUrls[platform]);
+  }
+
+  const searchMatch = /^(?:please\s+)?(?:open|go to|visit|search)\s+(instagram|insta|tiktok|tik tok|x|twitter|facebook|youtube|linkedin|reddit)\s+and\s+search\s+for\s+(.+?)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
   if (searchMatch) {
-    const query = searchMatch[1].trim().replace(/[.!?]+$/, "").slice(0, 120);
-    if (query) return safeHttpUrl("https://www.instagram.com/explore/search/keyword/?q=" + encodeURIComponent(query));
+    const platform = searchMatch[1].toLowerCase().replace(/\s+/g, " ");
+    const query = encodeURIComponent(searchMatch[2].trim().replace(/[.!?]+$/, "").slice(0, 120));
+    const searchUrls: Record<string, string> = {
+      instagram: "https://www.instagram.com/explore/search/keyword/?q=" + query,
+      insta: "https://www.instagram.com/explore/search/keyword/?q=" + query,
+      tiktok: "https://www.tiktok.com/search?q=" + query,
+      "tik tok": "https://www.tiktok.com/search?q=" + query,
+      x: "https://x.com/search?q=" + query,
+      twitter: "https://x.com/search?q=" + query,
+      facebook: "https://www.facebook.com/search/top/?q=" + query,
+      youtube: "https://www.youtube.com/results?search_query=" + query,
+      linkedin: "https://www.linkedin.com/search/results/all/?keywords=" + query,
+      reddit: "https://www.reddit.com/search/?q=" + query,
+    };
+    return safeHttpUrl(searchUrls[platform]);
   }
 
   const match = /^(?:please\s+)?(?:open|launch|go\s+to|visit|navigate\s+to)\s+(?:the\s+)?(.+?)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
