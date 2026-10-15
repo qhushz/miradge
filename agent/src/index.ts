@@ -39,7 +39,7 @@ type Task = {
   status:string;
   title:string;
   instructions:{actions?:unknown[];goal?:string};
-  result?:{observations?:string[]}|null;
+  result?:{observations?:string[];pendingActions?:unknown[];summary?:string;stepCount?:number}|null;
   created_at?: string;
 };
 
@@ -107,24 +107,13 @@ async function runCode(task:Task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
-      observations.push("Waiting for user approval before the next consequential action.");
-      await updateTask(task.id, "awaiting_user_approval", {
-        result: {
-          summary: step.summary ?? "Approval required",
-          observations: observations.slice(-20),
-          pendingActions: actions,
-        },
-      });
+      // /api/agent/step already persisted awaiting_user_approval and the exact
+      // pending action. Do not attempt a second, invalid state transition here.
       return;
     }
 
     if (actions.length === 0 && step.done) {
-      await updateTask(task.id, "completed", {
-        result: {
-          summary: step.summary ?? "Coding task completed.",
-          observations: observations.slice(-20),
-        },
-      });
+      // The step endpoint has already marked this task completed.
       return;
     }
 
