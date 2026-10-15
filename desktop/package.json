@@ -12,10 +12,10 @@
     "dist": "npm run prepare:agent && electron-builder --win nsis"
   },
   "dependencies": {
-    "@nut-tree/nut-js": "^4.7.0",
     "node": "^24.10.0",
     "tsx": "^4.20.5",
-    "zod": "^3.25.0"
+    "zod": "^3.25.0",
+    "@computer-use/nut-js": "^4.2.0"
   },
   "devDependencies": {
     "electron": "^39.0.0",
