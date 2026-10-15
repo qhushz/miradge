@@ -66,7 +66,8 @@ function startAgent(token) {
     MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
     MIRADGE_AGENT_POLL_MS: "1500"
   });
-  const child = spawn(nodeExe, ["--import", "tsx", entry], {
+  const tsxLoader = path.join(app.getAppPath(), "node_modules", "tsx", "dist", "loader.mjs");
+  const child = spawn(nodeExe, ["--import", tsxLoader, entry], {
     cwd: app.getPath("documents"),
     windowsHide: true,
     env: childEnv,
