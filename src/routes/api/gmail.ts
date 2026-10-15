@@ -430,6 +430,20 @@ export const Route = createFileRoute("/api/gmail")({
           return Response.json({ error: authorization.message, code: authorization.status === 409 ? "google_reconnect_required" : "google_authorization_error" }, { status: authorization.status });
         }
 
+        if (needsCompose && !authorization.email) {
+          await refundRequest(request);
+          return Response.json({
+            error: "MIRADGE couldn't verify the connected Google account email. Reconnect Google, then retry; no email was sent.",
+          }, { status: 409 });
+        }
+
+        if (action === "send_draft" && serverDraft?.google_email && serverDraft.google_email.toLowerCase() !== (authorization.email ?? "").toLowerCase()) {
+          await refundRequest(request);
+          return Response.json({
+            error: "The Gmail account is different from the one that owns this MIRADGE draft. Nothing was sent.",
+          }, { status: 409 });
+        }
+
         if (action === "send_draft" && expectedAccount && expectedAccount !== (authorization.email ?? "").toLowerCase()) {
           await refundRequest(request);
           return Response.json({
