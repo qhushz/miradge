@@ -85,6 +85,7 @@ const IMAGE_INTENT =
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
+const COMPUTER_ACTION_INTENT = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop))\b/i;
 const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|conduct (?:a )?(?:deep )?research|run (?:a )?deep research|research report|prepare (?:a )?(?:cited|sourced) report|perform (?:a )?(?:deep )?investigation)\b/i;
 
 const TTS_INTENT =
@@ -709,6 +710,35 @@ export function Chat({
     await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
   }, [appendAssistant, setStatus]);
 
+  const runComputerGoal = useCallback(async (goal: string) => {
+    setStatus("Planning computer task…");
+    try {
+      const response = await apiFetch("/api/agent/plan", {
+        method: "POST",
+        body: JSON.stringify({ goal }),
+      });
+      const data = await response.json().catch(() => ({})) as {
+        task?: { id?: string; title?: string; status?: string };
+        error?: string;
+      };
+      if (response.status === 401) {
+        await appendAssistant("Sign in to MIRADGE before asking it to operate your computer.");
+        return;
+      }
+      if (!response.ok || !data.task?.id) {
+        await appendAssistant(data.error ?? "MIRADGE could not create the computer task. No action was executed.");
+        return;
+      }
+      const title = data.task.title ?? goal.slice(0, 100);
+      await appendAssistant("Computer task created: " + title + "\n\nStatus: " + (data.task.status ?? "queued") + ".");
+      await pollCoworkTask(data.task.id, title);
+    } catch (error) {
+      await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not create the computer task.");
+    } finally {
+      setStatus(null);
+    }
+  }, [appendAssistant, pollCoworkTask]);
+
   const streamText = useCallback(
     async (
       text: string,
@@ -878,6 +908,7 @@ export function Chat({
     // Open before the first await so the browser still recognizes the user's send gesture.
     const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
     const gmailIntent = attachments.length === 0 ? detectGmailCommand(text, Boolean(pendingGmailDraft)) : null;
+    const computerAction = attachments.length === 0 && !directOpenUrl && !gmailIntent && COMPUTER_ACTION_INTENT.test(text);
     let directOpenSucceeded = false;
     if (directOpenUrl && typeof window !== "undefined") {
       try {
@@ -937,6 +968,8 @@ export function Chat({
         );
       } else if (gmailIntent) {
         await runGmailCommand(gmailIntent);
+      } else if (computerAction && chatMode !== "cowork") {
+        await runComputerGoal(text);
       } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
         try {
           await runAgentCommand(text);
@@ -971,7 +1004,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runDeepResearch, runGmailCommand, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, chatMode, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
