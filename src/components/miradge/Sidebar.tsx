@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   createProject,
   createThread,
+  deleteProject,
   deleteThread,
   listProjects,
   listThreads,
@@ -71,6 +72,8 @@ export function Sidebar({
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteProjectId, setDeleteProjectId] = useState<string | null>(null);
+  const [projectDeleteError, setProjectDeleteError] = useState<string | null>(null);
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [preferredMode, setPreferredMode] = useState<"chat" | "cowork">(() =>
@@ -217,6 +220,32 @@ export function Sidebar({
     selectProject(project.id);
   }
 
+  function onDeleteProject(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    setProjectDeleteError(null);
+    setDeleteProjectId(id);
+  }
+
+  async function confirmDeleteProject() {
+    const id = deleteProjectId;
+    if (!id) return;
+
+    setProjectDeleteError(null);
+    try {
+      await deleteProject(id);
+      setProjects((prev) => prev.filter((project) => project.id !== id));
+      if (projectId === id) {
+        setProjectId(null);
+        if (typeof window !== "undefined") localStorage.removeItem("miradge-project-id");
+      }
+      setDeleteProjectId(null);
+    } catch (error) {
+      console.error("[MIRADGE project delete]", error);
+      setProjectDeleteError("Couldn't delete this project. Check your connection and try again.");
+    }
+  }
+
   async function onNew() {
     if (!user) {
       const anonId = `anon-${crypto.randomUUID()}`;
@@ -323,14 +352,28 @@ export function Sidebar({
                   <span className="truncate">All conversations</span>
                 </button>
                 {projects.map((project) => (
-                  <button
+                  <div
                     key={project.id}
-                    onClick={() => selectProject(project.id)}
-                    className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition " + (projectId === project.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
+                    className={"group flex items-center gap-1 rounded-lg " + (projectId === project.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}
                   >
-                    <FolderKanban className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="truncate">{project.name}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => selectProject(project.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition"
+                    >
+                      <FolderKanban className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                      <span className="truncate">{project.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => onDeleteProject(project.id, event)}
+                      className="mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-80 transition hover:bg-secondary hover:text-destructive"
+                      title="Delete project"
+                      aria-label={`Delete project ${project.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))}
               </div>
               <form onSubmit={(e) => { e.preventDefault(); void onCreateProject(); }} className="mt-2 flex gap-1">
@@ -743,6 +786,42 @@ export function Sidebar({
                 className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground hover:bg-secondary"
               >
                 Later
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteProjectId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm"
+          onClick={() => { setDeleteProjectId(null); setProjectDeleteError(null); }}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold text-foreground">Delete project?</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This removes the project from the sidebar. Its conversations are kept and moved to All conversations.
+            </p>
+            {projectDeleteError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">{projectDeleteError}</p>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setDeleteProjectId(null); setProjectDeleteError(null); }}
+                className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeleteProject()}
+                className="rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90"
+              >
+                Delete project
               </button>
             </div>
           </div>
