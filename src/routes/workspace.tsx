@@ -404,11 +404,12 @@ function WorkspacePage() {
     // creating a browser task that can remain pending forever without an executor.
     const directUrl = resolveOpenUrlCommand(goal);
     if (directUrl) {
-      const opened = window.open(directUrl, "_blank", "noopener,noreferrer");
+      const opened = window.open(directUrl, "_blank");
       if (!opened) {
         setAgentStatus("Browser blocked the new tab. Allow pop-ups for miradge.in and retry.");
         return;
       }
+      opened.opener = null;
       setAgentStatus("Opened directly in a new tab. No agent runtime needed.");
       setAgentGoal("");
       return;
