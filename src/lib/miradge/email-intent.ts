@@ -1,0 +1,29 @@
+export type GmailCommand =
+  | { action: "draft"; to: string; instruction: string }
+  | { action: "send_draft" }
+  | { action: "summarize_inbox" };
+
+/** Deterministic routing for explicit Gmail requests; unrelated chat stays chat. */
+export function detectGmailCommand(
+  input: string,
+  hasPendingDraft: boolean,
+): GmailCommand | null {
+  const text = input.trim();
+
+  const draft = /^(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:me\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail)\s+to\s+([^\s,;<>]+)(?:\s+(?:about|regarding|for|saying|to say|with subject)\s+([\s\S]+))?$/i.exec(text);
+  if (draft) {
+    const to = draft[1].trim().replace(/[.,;]+$/, "");
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
+    return { action: "draft", to, instruction: (draft[2] ?? "").trim() };
+  }
+
+  if (hasPendingDraft && /^(?:please\s+)?(?:send it|send it now|send the draft|send this draft|send that draft|send the email|send this email|send that email)[.!]?$/i.test(text)) {
+    return { action: "send_draft" };
+  }
+
+  if (/\b(?:what (?:emails?|messages?) (?:have we )?(?:received|got)|(?:summari[sz]e|summarize) (?:my |our )?(?:emails?|inbox|mail)|check (?:my |our )?(?:gmail|inbox|emails?)|(?:read|review) (?:my |our )?(?:latest |new |recent )?(?:emails?|messages?)|what (?:did|does) (?:the |a )?(?:client|customer) ask(?:s)?|what is the client asking)\b/i.test(text)) {
+    return { action: "summarize_inbox" };
+  }
+
+  return null;
+}
