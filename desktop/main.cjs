@@ -58,49 +58,50 @@ function startAgent(token) {
   lastError = "";
   sendStatus();
 
-  agentProcess = spawn(nodeExe, ["--import", "tsx", entry], {
+  const childEnv = { ...process.env };
+  delete childEnv.ELECTRON_RUN_AS_NODE;
+  Object.assign(childEnv, {
+    MIRADGE_URL: BASE_URL,
+    MIRADGE_SESSION_TOKEN: token,
+    MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
+    MIRADGE_AGENT_POLL_MS: "1500"
+  });
+  const child = spawn(nodeExe, ["--import", "tsx", entry], {
     cwd: app.getPath("documents"),
     windowsHide: true,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: undefined,
-      MIRADGE_URL: BASE_URL,
-      MIRADGE_SESSION_TOKEN: token,
-      MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
-      MIRADGE_AGENT_POLL_MS: "1500"
-    },
+    env: childEnv,
     stdio: ["ignore", "pipe", "pipe"]
   });
+  agentProcess = child;
 
-  agentProcess.stdout.on("data", appendLog);
-  agentProcess.stderr.on("data", appendLog);
-  agentProcess.on("spawn", () => {
+  child.stdout.on("data", appendLog);
+  child.stderr.on("data", appendLog);
+  child.on("spawn", () => {
     agentStatus = "running";
     sendStatus();
   });
-  agentProcess.on("error", (error) => {
+  child.on("error", (error) => {
+    if (agentProcess !== child) return;
     lastError = error.message;
     agentStatus = "error";
     agentProcess = null;
     sendStatus();
   });
-  agentProcess.on("exit", (code) => {
-    if (agentProcess) agentProcess = null;
-    if (agentStatus !== "stopping") {
-      agentStatus = code === 0 ? "stopped" : "error";
-      if (code !== 0) lastError = "The local agent exited (code " + code + "). Check diagnostics below.";
-      sendStatus();
-    }
+  child.on("exit", (code) => {
+    if (agentProcess !== child) return;
+    agentProcess = null;
+    agentStatus = code === 0 ? "stopped" : "error";
+    if (code !== 0) lastError = "The local agent exited (code " + code + "). Check diagnostics below.";
+    sendStatus();
   });
 }
 
 function stopAgent() {
   if (!agentProcess) return;
-  agentStatus = "stopping";
   const child = agentProcess;
   agentProcess = null;
-  child.kill();
   agentStatus = "stopped";
+  child.kill();
   sendStatus();
 }
 
