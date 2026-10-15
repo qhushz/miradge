@@ -70,11 +70,11 @@ function AgentConnect() {
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             The website and Chrome extension cannot independently control Windows desktop apps. To run native desktop actions, install Node.js 24, open PowerShell in a local checkout of the MIRADGE repository, and start the agent process. Keep that terminal open while using desktop tasks.
           </p>
-          <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-secondary p-4 text-xs leading-6"><code>{\`cd .\\agent
+          <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-secondary p-4 text-xs leading-6"><code>{`cd .\\agent
 npm install
 $env:MIRADGE_URL = "https://miradge.in"
 $env:MIRADGE_SESSION_TOKEN = "PASTE_YOUR_AGENT_TOKEN"
-npm start\`}</code></pre>
+npm start`}</code></pre>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
             Replace the token placeholder with the token above. If the local process isn't running, desktop tasks stay queued and do not execute. Simple links should still open directly without this runtime.
           </p>
