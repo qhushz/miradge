@@ -273,6 +273,12 @@ async function runIterativeDesktop(task: Task) {
     if (actions.length !== 1) throw new Error("Desktop agent returned an invalid step.");
 
     const results = await runDesktop(actions);
+    // Always observe the screen after an action, unless that action already
+    // captured it. The next model decision must use post-action reality.
+    if (!actions.some((action) => action && typeof action === "object" && (action as { action?: unknown }).action === "screenshot")) {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      results.push(...await runDesktop([{ action: "screenshot" }]));
+    }
     const safeResults: unknown[] = [];
     screenshotData = undefined;
     for (const item of results as Array<Record<string, unknown>>) {
