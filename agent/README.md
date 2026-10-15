@@ -10,7 +10,7 @@ The local runtime executes **desktop and code tasks** for the signed-in MIRADGE 
 - `click`: click screen coordinates
 - `screenshot`: capture the current screen
 
-This is an early, allowlisted desktop action set; it does not yet provide general visual understanding of the screen or adaptive desktop workflows.
+This is an early, allowlisted desktop action set. The runtime sends screenshots to a configured vision-capable model and replans between actions, but broad OS/app workflows and reliability across every application are not yet proven.
 
 ## Coding tasks
 

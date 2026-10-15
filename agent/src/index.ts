@@ -39,7 +39,7 @@ type Task = {
   status:string;
   title:string;
   instructions:{actions?:unknown[];goal?:string};
-  result?:{observations?:string[]}|null;
+  result?:{observations?:string[];pendingActions?:unknown[];summary?:string;stepCount?:number}|null;
   created_at?: string;
 };
 
@@ -84,8 +84,9 @@ async function runCode(task:Task) {
 
   const goal = task.instructions.goal?.trim() || task.title;
   const maxSteps = 24;
+  const startingStep = Number(task.result?.stepCount ?? 0);
 
-  for (let stepNumber = 0; stepNumber < maxSteps; stepNumber += 1) {
+  for (let stepNumber = startingStep; stepNumber < maxSteps; stepNumber += 1) {
     const response = await api("/api/agent/step", {
       method: "POST",
       body: JSON.stringify({
@@ -107,24 +108,13 @@ async function runCode(task:Task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
-      observations.push("Waiting for user approval before the next consequential action.");
-      await updateTask(task.id, "awaiting_user_approval", {
-        result: {
-          summary: step.summary ?? "Approval required",
-          observations: observations.slice(-20),
-          pendingActions: actions,
-        },
-      });
+      // /api/agent/step already persisted awaiting_user_approval and the exact
+      // pending action. Do not attempt a second, invalid state transition here.
       return;
     }
 
     if (actions.length === 0 && step.done) {
-      await updateTask(task.id, "completed", {
-        result: {
-          summary: step.summary ?? "Coding task completed.",
-          observations: observations.slice(-20),
-        },
-      });
+      // The step endpoint has already marked this task completed.
       return;
     }
 
@@ -252,6 +242,75 @@ async function runDesktop(actions:unknown[]) {
   return results;
 }
 
+
+async function runIterativeDesktop(task: Task) {
+  const goal = task.instructions.goal?.trim() || task.title;
+  const observations = [...(task.result?.observations ?? [])];
+  let screenshotData: string | undefined;
+  const startingStep = Number(task.result?.stepCount ?? 0);
+
+  for (let stepNumber = startingStep; stepNumber < 24; stepNumber += 1) {
+    const body: Record<string, unknown> = {
+      taskId: task.id,
+      goal,
+      observations: observations.slice(-12),
+    };
+    if (screenshotData) body.screenshotData = screenshotData;
+    const response = await api("/api/agent/step", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const step = response.step as {
+      done?: boolean;
+      summary?: string;
+      requiresApproval?: boolean;
+      actions?: unknown[];
+    };
+    const actions = Array.isArray(step.actions) ? step.actions : [];
+
+    if (step.requiresApproval) return;
+    if (step.done && actions.length === 0) return;
+    if (actions.length !== 1) throw new Error("Desktop agent returned an invalid step.");
+
+    const results = await runDesktop(actions);
+    // Always observe the screen after an action, unless that action already
+    // captured it. The next model decision must use post-action reality.
+    if (!actions.some((action) => action && typeof action === "object" && (action as { action?: unknown }).action === "screenshot")) {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      results.push(...await runDesktop([{ action: "screenshot" }]));
+    }
+    const safeResults: unknown[] = [];
+    screenshotData = undefined;
+    for (const item of results as Array<Record<string, unknown>>) {
+      if (item.action === "screenshot" && typeof item.data === "string") {
+        const candidate = item.data;
+        if (
+          candidate.length <= 6 * 1024 * 1024 &&
+          /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(candidate)
+        ) screenshotData = candidate;
+        safeResults.push({ action: "screenshot", captured: Boolean(screenshotData) });
+      } else {
+        safeResults.push(item);
+      }
+    }
+
+    observations.push(
+      "STEP " + (stepNumber + 1) + ": " + String(step.summary ?? "") +
+      "\nACTION RESULT: " + JSON.stringify(safeResults),
+    );
+    await updateTask(task.id, "executing", {
+      result: {
+        summary: step.summary ?? "Desktop action executed.",
+        observations: observations.slice(-20),
+        pendingActions: [],
+        stepCount: stepNumber + 1,
+        executor: "local-agent",
+      },
+    });
+  }
+  throw new Error("Desktop agent stopped after 24 steps without verifying the goal.");
+}
+
 async function execute(task:Task) {
   await updateTask(task.id,"executing");
   try {
@@ -260,6 +319,10 @@ async function execute(task:Task) {
       return;
     }
     const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0, 40):[];
+    if (task.kind === "desktop" && actions.length === 0 && task.instructions.goal?.trim()) {
+      await runIterativeDesktop(task);
+      return;
+    }
     const results: unknown[] = [];
     const desktopActions: unknown[] = [];
 

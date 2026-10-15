@@ -544,7 +544,8 @@ export function Chat({
     [appendAssistant],
   );
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+    let lastProgress = "";
+    for (let attempt = 0; attempt < 180; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       try {
         const res = await apiFetch("/api/agent/tasks");
@@ -552,6 +553,10 @@ export function Chat({
         const body = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
         const task = body.tasks?.find((item) => item.id === taskId);
         if (!task) continue;
+        if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
+          lastProgress = task.result.summary;
+          setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
+        }
         if (task.status === "completed") {
           const summary = task.result?.summary ? "\n\n" + task.result.summary : "";
           await appendAssistant("Cowork finished: " + title + summary);
@@ -562,7 +567,7 @@ export function Chat({
           return;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("Cowork is waiting for your approval before the next consequential action.");
+          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Computer Agent](/workspace) to review it.");
           return;
         }
       } catch {
@@ -570,7 +575,7 @@ export function Chat({
       }
     }
     await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
-  }, [appendAssistant]);
+  }, [appendAssistant, setStatus]);
 
   const streamText = useCallback(
     async (
