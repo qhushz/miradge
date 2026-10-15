@@ -158,6 +158,11 @@ export function resolveOpenUrlCommand(command: string): string | null {
   if (!target) return null;
 
   const alias = SITE_ALIASES[target.toLowerCase()];
+  if (!alias && !/^https?:\/\//i.test(target) && /\s/.test(target)) {
+    // "open Diljit Dosanjh" is a search target, not a hostname. Search the web
+    // instead of sending an unrecognized person/name into the computer-agent queue.
+    return safeHttpUrl("https://www.google.com/search?q=" + encodeURIComponent(target));
+  }
   const candidate = alias ?? (/^https?:\/\//i.test(target) ? target : "https://" + target);
   return safeHttpUrl(candidate);
 }
