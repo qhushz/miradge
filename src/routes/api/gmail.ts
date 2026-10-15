@@ -395,6 +395,31 @@ export const Route = createFileRoute("/api/gmail")({
           return Response.json({ error: "The draft recipient could not be verified. Nothing was sent." }, { status: 400 });
         }
 
+        const db = supabaseAdmin as any;
+        let serverDraft: { google_email: string | null; recipient_email: string; subject: string; sent_at: string | null } | null = null;
+        if (action === "send_draft") {
+          const { data, error } = await db
+            .from("miradge_gmail_drafts")
+            .select("google_email,recipient_email,subject,sent_at")
+            .eq("user_id", userId)
+            .eq("gmail_draft_id", draftId)
+            .maybeSingle();
+          if (error) {
+            console.error("[MIRADGE Gmail draft record lookup]", { code: error.code ?? null });
+            return Response.json({ error: "Could not verify this MIRADGE draft. Nothing was sent." }, { status: 503 });
+          }
+          if (!data || data.sent_at) {
+            return Response.json({ error: "This is not an unsent draft created by MIRADGE for your account. Draft an email first; nothing was sent." }, { status: 404 });
+          }
+          serverDraft = data as typeof serverDraft;
+          if (serverDraft!.recipient_email.toLowerCase() !== expectedTo.toLowerCase()) {
+            return Response.json({ error: "The saved draft does not match the recipient you reviewed. Nothing was sent." }, { status: 409 });
+          }
+          if (serverDraft!.google_email && expectedAccount && serverDraft!.google_email.toLowerCase() !== expectedAccount) {
+            return Response.json({ error: "The selected draft and connected Google account do not match. Nothing was sent." }, { status: 409 });
+          }
+        }
+
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
@@ -451,9 +476,27 @@ export const Route = createFileRoute("/api/gmail")({
               ? "Google denied Gmail draft access. Reconnect Google and approve Gmail compose permission."
               : "Gmail could not save this draft. Nothing was sent." }, { status: created.status === 401 ? 401 : 502 });
           }
+          const gmailDraftId = created.body.id as string;
+          const { error: recordError } = await db.from("miradge_gmail_drafts").insert({
+            user_id: userId,
+            google_email: authorization.email,
+            gmail_draft_id: gmailDraftId,
+            recipient_email: to,
+            subject: email.subject,
+          });
+          if (recordError) {
+            console.error("[MIRADGE Gmail draft record save]", { code: recordError.code ?? null });
+            await googleJson(
+              "https://gmail.googleapis.com/gmail/v1/users/me/drafts/" + encodeURIComponent(gmailDraftId),
+              authorization.accessToken,
+              { method: "DELETE" },
+            );
+            await refundRequest(request);
+            return Response.json({ error: "Gmail saved a draft, but MIRADGE couldn't safely track it. The draft was removed and nothing was sent." }, { status: 503 });
+          }
           return Response.json({
             action,
-            draftId: created.body.id,
+            draftId: gmailDraftId,
             to,
             subject: email.subject,
             body: email.body,
@@ -478,6 +521,17 @@ export const Route = createFileRoute("/api/gmail")({
               : sent.status === 403
                 ? "Google denied permission to send this draft. Reconnect Google and approve Gmail compose permission."
                 : "Gmail could not send this draft. Nothing was sent." }, { status: sent.status === 401 ? 401 : 502 });
+          }
+          const { error: recordUpdateError } = await db
+            .from("miradge_gmail_drafts")
+            .update({ sent_at: new Date().toISOString() })
+            .eq("user_id", userId)
+            .eq("gmail_draft_id", draftId)
+            .is("sent_at", null);
+          if (recordUpdateError) {
+            // Gmail already confirmed success; record the status issue without
+            // falsely telling the user the message failed or encouraging a resend.
+            console.error("[MIRADGE Gmail sent record update]", { code: recordUpdateError.code ?? null });
           }
           return Response.json({
             action,
