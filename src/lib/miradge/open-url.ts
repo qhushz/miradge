@@ -157,7 +157,33 @@ export function resolveOpenUrlCommand(command: string): string | null {
   const target = match?.[1]?.trim().replace(/[.,!?]+$/, "");
   if (!target) return null;
 
-  const alias = SITE_ALIASES[target.toLowerCase()];
+  const normalizedTarget = target.toLowerCase().replace(/\s+/g, " ").trim();
+  const nativeAppTargets = new Set([
+    "file explorer",
+    "windows explorer",
+    "explorer",
+    "settings",
+    "windows settings",
+    "system settings",
+    "calculator",
+    "notepad",
+    "chrome",
+    "google chrome",
+    "browser",
+    "terminal",
+    "command prompt",
+    "powershell",
+    "task manager",
+    "paint",
+    "camera",
+    "photos",
+    "wordpad",
+  ]);
+  // Keep local-app commands on the computer-agent path. Otherwise the generic
+  // multi-word search fallback would wrongly send "open File Explorer" to Google.
+  if (nativeAppTargets.has(normalizedTarget)) return null;
+
+  const alias = SITE_ALIASES[normalizedTarget];
   if (!alias && !/^https?:\/\//i.test(target) && /\s/.test(target)) {
     // "open Diljit Dosanjh" is a search target, not a hostname. Search the web
     // instead of sending an unrecognized person/name into the computer-agent queue.
