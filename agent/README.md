@@ -1,29 +1,27 @@
 # MIRADGE Local Agent
 
-This is the first real execution layer for MIRADGE.
+The local runtime executes **desktop and code tasks** for the signed-in MIRADGE user. The Chrome extension in `chrome-extension/` is the sole executor for browser tasks. Keeping these queues separate prevents both runtimes from racing to execute the same browser request.
 
-- MIRADGE Cloud stores authenticated tasks.
-- The local agent polls the task queue.
-- Browser tasks execute in a real Chromium window through Playwright.
-- Desktop tasks use a small allowlisted native-action bridge.
-- Code tasks can run approved shell commands and use `tgpt` as a replaceable local AI adapter.
-- The agent never contains MIRADGE provider API keys.
+## Supported desktop actions
 
-## Browser actions
+- `open_app`: Chrome, Notepad, Calculator, or Explorer
+- `type`: type text into the currently focused application
+- `press`: press a supported key
+- `click`: click screen coordinates
+- `screenshot`: capture the current screen
 
-`open`, `back`, `reload`, `click`, `type`, `press`, `scroll`, `inspect`, `screenshot`.
+This is an early, allowlisted desktop action set; it does not yet provide general visual understanding of the screen or adaptive desktop workflows.
 
-## Code actions
+## Coding tasks
 
-`shell` runs an approved command with a 60-second timeout. `tgpt` invokes the locally installed `tgpt` CLI and returns its output without executing that output.
+Coding tasks use MIRADGE's iterative planner and run shell commands inside `MIRADGE_CODE_WORKSPACE`. Set that variable to the repository directory the agent is allowed to inspect and modify. The executor rejects requested working directories outside that workspace and times out individual shell commands after 60 seconds.
 
-Install `tgpt` separately if you want the local adapter. The official project documents Windows installation and package-manager options: https://github.com/aandrew-me/tgpt.
+## Safety boundaries
 
-## Desktop actions
-
-`open_app` (Chrome, Notepad, Calculator, Explorer), `type`, `press`, `click`, `screenshot`.
-
-Critical actions such as payments, OTPs, credentials, sending messages, bookings, CAPTCHA handling, and destructive file operations are intentionally not exposed by this first runtime.
+- Keep MIRADGE provider API keys on the server; the local agent does not need them.
+- Treat the pairing/session token like a password; never commit or log it.
+- Mutating shell commands and consequential actions must pass the MIRADGE approval flow.
+- Payments, OTPs, credentials, sending messages, bookings, CAPTCHA handling, and destructive file operations are not exposed as desktop actions in this runtime.
 
 ## Run
 
@@ -31,21 +29,15 @@ From the `agent` directory:
 
 ```bash
 npm install
-npx playwright install chromium
-
-# Optional local AI adapter (Windows PowerShell)
-irm https://raw.githubusercontent.com/aandrew-me/tgpt/main/install-win.ps1 | iex
 ```
 
 PowerShell:
 
 ```powershell
-$env:MIRADGE_URL="https://your-miradge-domain"
-$env:MIRADGE_SESSION_TOKEN="your_authenticated_session_token"
+$env:MIRADGE_URL="https://miradge.in"
+$env:MIRADGE_SESSION_TOKEN="your_authenticated_or_paired_agent_token"
 $env:MIRADGE_CODE_WORKSPACE="C:\\path\\to\\your\\repo"
 npm start
 ```
 
-For MIRADGE CODE, set MIRADGE_CODE_WORKSPACE to the local repository directory that the coding agent is allowed to inspect and modify. Code shell commands are executed from that workspace; the agent does not use arbitrary command working directories.
-
-The task API now also accepts the short-lived token returned by the MIRADGE device-pairing endpoint. The manual session-token bridge remains supported while the pairing UI is being finished.
+The local agent's polling loop only requests pending `desktop` and `code` tasks. Browser work belongs to the paired Chrome extension.
