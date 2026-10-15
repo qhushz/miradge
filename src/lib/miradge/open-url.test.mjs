@@ -34,8 +34,11 @@ for (const [command, expectedUrl] of supportedCommands) {
   });
 }
 
-test("does not mistake a desktop action for a website command", () => {
+test("keeps native desktop app launches on the computer-agent path", () => {
   assert.equal(resolveOpenUrlCommand("open calculator"), null);
+  assert.equal(resolveOpenUrlCommand("open File Explorer"), null);
+  assert.equal(resolveOpenUrlCommand("launch Google Chrome"), null);
+  assert.equal(resolveOpenUrlCommand("open Windows Settings"), null);
 });
 
 test("does not treat ordinary conversation as a navigation command", () => {
