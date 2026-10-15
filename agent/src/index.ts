@@ -84,8 +84,9 @@ async function runCode(task:Task) {
 
   const goal = task.instructions.goal?.trim() || task.title;
   const maxSteps = 24;
+  const startingStep = Number(task.result?.stepCount ?? 0);
 
-  for (let stepNumber = 0; stepNumber < maxSteps; stepNumber += 1) {
+  for (let stepNumber = startingStep; stepNumber < maxSteps; stepNumber += 1) {
     const response = await api("/api/agent/step", {
       method: "POST",
       body: JSON.stringify({
