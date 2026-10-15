@@ -1,6 +1,11 @@
 name: MIRADGE Windows Desktop Installer
 
 on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "agent/**"
+      - ".github/workflows/windows-desktop-release.yml"
   workflow_dispatch:
   push:
     tags:
