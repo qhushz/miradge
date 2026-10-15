@@ -210,10 +210,10 @@ async function callProvider(
             reasoning_effort: effort === "low" ? "none" : effort === "smart" ? "max" : "high",
             thinking: { type: effort === "low" ? "disabled" : "enabled" },
           }
-        : provider.name.startsWith("gemini")
+        : (provider.name.startsWith("gemini") || /gemini-3(?:\.\d+)?-/i.test(provider.model))
           ? {
-              // Gemini 3.8's OpenAI-compatible endpoint rejects legacy sampling
-              // fields such as temperature. Use the documented effort mapping.
+              // Gemini 3 models can be routed directly or through OpenRouter.
+              // Use reasoning_effort and omit legacy sampling fields like temperature.
               reasoning_effort: effort === "low" ? "low" : effort === "smart" ? "high" : "medium",
             }
           : {
