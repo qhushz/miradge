@@ -1,0 +1,59 @@
+{
+  "name": "miradge-desktop",
+  "version": "1.0.0",
+  "description": "MIRADGE for Windows — secure local desktop agent",
+  "productName": "MIRADGE",
+  "private": true,
+  "main": "main.cjs",
+  "author": "MIRADGE",
+  "scripts": {
+    "prepare:agent": "node prepare-agent.cjs",
+    "start": "npm run prepare:agent && electron .",
+    "dist": "npm run prepare:agent && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@nut-tree/nut-js": "^4.7.0",
+    "node": "^24.10.0",
+    "tsx": "^4.20.5",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "in.miradge.desktop",
+    "productName": "MIRADGE",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "index.html",
+      "prepare-agent.cjs",
+      "agent-build/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/node/bin",
+        "to": "node",
+        "filter": ["node.exe"]
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "MIRADGE-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MIRADGE",
+      "deleteAppDataOnUninstall": false
+    },
+    "npmRebuild": true
+  }
+}
