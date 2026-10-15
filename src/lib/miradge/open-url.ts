@@ -26,12 +26,12 @@ const SITE_ALIASES: Record<string, string> = {
  */
 export function resolveOpenUrlCommand(command: string): string | null {
   const text = command.trim().replace(/[.!?]+$/, "");
-  const match = /^(?:please\\s+)?(?:open|launch|go\\s+to|visit|navigate\\s+to)\\s+(?:the\\s+)?(.+?)(?:\\s+in\\s+(?:a\\s+)?new\\s+tab)?$/i.exec(text);
+  const match = /^(?:please\s+)?(?:open|launch|go\s+to|visit|navigate\s+to)\s+(?:the\s+)?(.+?)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i.exec(text);
   const target = match?.[1]?.trim().replace(/[.,!?]+$/, "");
   if (!target) return null;
 
   const alias = SITE_ALIASES[target.toLowerCase()];
-  const candidate = alias ?? (/^https?:\\/\\//i.test(target) ? target : `https://${target}`);
+  const candidate = alias ?? (/^https?:\/\//i.test(target) ? target : "https://" + target);
 
   try {
     const url = new URL(candidate);
