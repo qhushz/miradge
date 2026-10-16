@@ -28,9 +28,18 @@ test("keeps the whole instruction after the recipient and normalizes natural phr
   );
 });
 
-test("only routes explicit send-it language when a draft is pending", () => {
+test("routes send confirmation only when a draft is pending", () => {
+  assert.deepEqual(detectGmailCommand("send", true), { action: "send_draft" });
   assert.deepEqual(detectGmailCommand("send it", true), { action: "send_draft" });
+  assert.deepEqual(detectGmailCommand("please send", true), { action: "send_draft" });
+  assert.equal(detectGmailCommand("send", false), null);
   assert.equal(detectGmailCommand("send it", false), null);
+});
+
+test("recognizes natural-language requests for the latest received email", () => {
+  assert.deepEqual(detectGmailCommand("what last mail we received", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("what was the last email we received", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("show me the latest message I received", false), { action: "summarize_inbox" });
 });
 
 test("recognizes inbox and client-summary requests", () => {
