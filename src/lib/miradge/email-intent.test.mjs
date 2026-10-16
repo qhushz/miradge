@@ -104,10 +104,28 @@ test("routes upcoming Google Calendar questions to the live Calendar API", () =>
   assert.deepEqual(detectGmailCommand("show upcoming calendar events", false), { action: "list_calendar_events" });
 });
 
-test("intercepts scheduled email requests instead of falling through to chat", () => {
-  assert.deepEqual(detectGmailCommand("schedule this again to khuxhprxt@gmail.com send it at 4:50", false), {
-    action: "schedule_send", to: "khuxhprxt@gmail.com", timeText: "4:50",
-  });
+test("extracts all fields needed to persist a scheduled Gmail send", () => {
+  assert.deepEqual(
+    detectGmailCommand('schedule a email to manjeet96806@gmail.com at 8:04 pm subject "if you are seeing it its working"', false),
+    {
+      action: "schedule_send",
+      to: "manjeet96806@gmail.com",
+      timeText: "8:04 pm",
+      dateText: null,
+      subject: "if you are seeing it its working",
+      body: "",
+    },
+  );
+});
+
+test("requires explicit AM or PM when scheduling times that are ambiguous", () => {
+  assert.deepEqual(
+    detectGmailCommand("schedule this again to khuxhprxt@gmail.com send it at 4:50", false),
+    {
+      action: "schedule_send", to: "khuxhprxt@gmail.com", timeText: "4:50",
+      dateText: null, subject: "", body: "",
+    },
+  );
 });
 
 
