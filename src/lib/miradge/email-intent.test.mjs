@@ -28,8 +28,11 @@ test("keeps the whole instruction after the recipient and normalizes natural phr
   );
 });
 
-test("only routes explicit send-it language when a draft is pending", () => {
+test("routes send confirmation only when a draft is pending", () => {
+  assert.deepEqual(detectGmailCommand("send", true), { action: "send_draft" });
   assert.deepEqual(detectGmailCommand("send it", true), { action: "send_draft" });
+  assert.deepEqual(detectGmailCommand("please send", true), { action: "send_draft" });
+  assert.equal(detectGmailCommand("send", false), null);
   assert.equal(detectGmailCommand("send it", false), null);
 });
 
