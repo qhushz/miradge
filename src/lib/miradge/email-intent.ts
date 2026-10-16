@@ -10,6 +10,19 @@ export function detectGmailCommand(
 ): GmailCommand | null {
   const text = input.trim();
 
+  // Route image/file email requests to Gmail before they reach the vision model.
+  // The attached file itself is passed separately by Chat.tsx to the Gmail draft API.
+  const attachAndSend = /^(?:please\s+)?(?:attach|email|send)\s+(?:this|the|attached)\s+(?:image|photo|picture|file)(?:\s+and\s+send\s+it)?\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
+  if (attachAndSend) {
+    const to = attachAndSend[1].trim().replace(/[.,;]+$/, "");
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
+    return {
+      action: "draft",
+      to,
+      instruction: "Send the attached image or file." + (attachAndSend[2]?.trim() ? " " + attachAndSend[2].trim() : ""),
+    };
+  }
+
   const draft = /^(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:me\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail)\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
   if (draft) {
     const to = draft[1].trim().replace(/[.,;]+$/, "");
@@ -28,8 +41,6 @@ export function detectGmailCommand(
     return { action: "send_draft" };
   }
 
-  // Keep common ways people ask about received mail explicit and deterministic.
-  // Inbox retrieval must not fall through to the general chat model.
   const inboxIntents = [
     /\bwhat(?:'s| is| was) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i|you) (?:received|got)\b/i,
     /\b(?:please\s+)?(?:check|show|read|open|fetch|get|find|review|summari[sz]e|summarize) (?:me )?(?:the )?(?:(?:my|our|the) )?(?:last|latest|most recent|newest|recent) (?:mail|email|message)(?:s)?(?: that)?(?:(?: we| i| you) (?:received|got)| (?:came in|arrived))?\b/i,
