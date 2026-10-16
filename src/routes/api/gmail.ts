@@ -7,6 +7,7 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 
 type Action = "draft" | "send_draft" | "summarize_inbox";
+type EmailAttachment = { filename: string; mimeType: string; contentBase64: string };
 type RequestBody = {
   action?: unknown;
   to?: unknown;
@@ -14,6 +15,7 @@ type RequestBody = {
   draftId?: unknown;
   expectedAccount?: unknown;
   expectedTo?: unknown;
+  attachments?: unknown;
 };
 
 type GoogleConnection = {
@@ -197,20 +199,74 @@ function base64Lines(value: string): string {
   return (Buffer.from(value, "utf8").toString("base64").match(/.{1,76}/g) ?? []).join("\r\n");
 }
 
-function makeRawMessage(to: string, subject: string, body: string): string {
+function makeRawMessage(to: string, subject: string, body: string, attachments: EmailAttachment[] = []): string {
   const encodedSubject = "=?UTF-8?B?" + Buffer.from(subject, "utf8").toString("base64") + "?=";
-  const mime = [
-    "To: " + to,
-    "Subject: " + encodedSubject,
-    "MIME-Version: 1.0",
+  const headers = ["To: " + to, "Subject: " + encodedSubject, "MIME-Version: 1.0"];
+  if (attachments.length === 0) {
+    return Buffer.from([
+      ...headers,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      base64Lines(body),
+    ].join("\r\n"), "utf8").toString("base64url");
+  }
+  const boundary = "miradge_" + randomBoundary();
+  const parts = [
+    ...headers,
+    'Content-Type: multipart/mixed; boundary="' + boundary + '"',
+    "",
+    "--" + boundary,
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
     "",
     base64Lines(body),
-  ].join("\r\n");
-  return Buffer.from(mime, "utf8").toString("base64url");
+  ];
+  for (const attachment of attachments) {
+    const safeAsciiName = attachment.filename.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_").slice(0, 180) || "attachment";
+    parts.push(
+      "--" + boundary,
+      "Content-Type: " + attachment.mimeType + '; name="' + safeAsciiName + '"',
+      "Content-Transfer-Encoding: base64",
+      'Content-Disposition: attachment; filename="' + safeAsciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(attachment.filename),
+      "",
+      (attachment.contentBase64.match(/.{1,76}/g) ?? []).join("\r\n"),
+    );
+  }
+  parts.push("--" + boundary + "--", "");
+  return Buffer.from(parts.join("\r\n"), "utf8").toString("base64url");
 }
 
+function randomBoundary(): string {
+  return createHash("sha256").update(String(Date.now()) + ":" + Math.random()).digest("hex").slice(0, 32);
+}
+
+function parseEmailAttachments(value: unknown): { ok: true; attachments: EmailAttachment[] } | { ok: false; message: string } {
+  if (value === undefined) return { ok: true, attachments: [] };
+  if (!Array.isArray(value) || value.length > 5) return { ok: false, message: "Attach up to 5 files to one email." };
+  const attachments: EmailAttachment[] = [];
+  let totalBytes = 0;
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") return { ok: false, message: "An email attachment is invalid." };
+    const item = raw as Record<string, unknown>;
+    const filename = typeof item.filename === "string" ? item.filename.trim() : "";
+    const mimeType = typeof item.mimeType === "string" ? item.mimeType.trim().toLowerCase() : "";
+    const contentBase64 = typeof item.contentBase64 === "string" ? item.contentBase64 : "";
+    if (!filename || filename.length > 180 || /[\r\n/\\]/.test(filename) ||
+        !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(mimeType) ||
+        !contentBase64 || !/^[A-Za-z0-9+/]*={0,2}$/.test(contentBase64) || contentBase64.length % 4 !== 0) {
+      return { ok: false, message: "An email attachment has invalid filename, type, or file data." };
+    }
+    const bytes = Buffer.from(contentBase64, "base64");
+    if (bytes.length === 0 || bytes.toString("base64") !== contentBase64) return { ok: false, message: "An email attachment could not be decoded. Reattach the file and retry." };
+    totalBytes += bytes.length;
+    if (bytes.length > 2 * 1024 * 1024 || totalBytes > 3 * 1024 * 1024) {
+      return { ok: false, message: "Email attachments are limited to 2 MB per file and 3 MB total right now. No email was created or sent." };
+    }
+    attachments.push({ filename, mimeType, contentBase64 });
+  }
+  return { ok: true, attachments };
+}
 function decodeBody(data: string): string {
   try { return Buffer.from(data, "base64url").toString("utf8"); } catch { return ""; }
 }
@@ -267,8 +323,8 @@ async function googleJson(url: string, accessToken: string, init: RequestInit = 
   return { ok: response.ok, body, status: response.status };
 }
 
-async function createDraft(accessToken: string, to: string, subject: string, body: string) {
-  const raw = makeRawMessage(to, subject, body);
+async function createDraft(accessToken: string, to: string, subject: string, body: string, attachments: EmailAttachment[] = []) {
+  const raw = makeRawMessage(to, subject, body, attachments);
   const response = await googleJson(
     "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
     accessToken,
@@ -426,6 +482,8 @@ export const Route = createFileRoute("/api/gmail")({
         const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
         const expectedAccount = typeof body.expectedAccount === "string" ? body.expectedAccount.trim().toLowerCase() : "";
         const expectedTo = typeof body.expectedTo === "string" ? body.expectedTo.trim() : "";
+        const parsedAttachments = action === "draft" ? parseEmailAttachments(body.attachments) : { ok: true as const, attachments: [] as EmailAttachment[] };
+        if (!parsedAttachments.ok) return Response.json({ error: parsedAttachments.message }, { status: 400 });
         if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !instruction)) {
           return Response.json({ error: "Provide a valid recipient and tell MIRADGE what the email should say." }, { status: 400 });
         }
@@ -524,7 +582,7 @@ export const Route = createFileRoute("/api/gmail")({
             await refundRequest(request);
             return Response.json({ error: "The configured AI provider returned an invalid email draft. Nothing was sent; please retry." }, { status: 502 });
           }
-          const created = await createDraft(authorization.accessToken, to, email.subject, email.body);
+          const created = await createDraft(authorization.accessToken, to, email.subject, email.body, parsedAttachments.attachments);
           if (!created.ok || typeof created.body.id !== "string") {
             console.error("[MIRADGE Gmail draft]", { status: created.status });
             await refundRequest(request);
@@ -560,6 +618,7 @@ export const Route = createFileRoute("/api/gmail")({
             to,
             subject: email.subject,
             body: email.body,
+            attachments: parsedAttachments.attachments.map(({ filename, mimeType }) => ({ filename, mimeType })),
             saved: true,
             sent: false,
             account: authorization.email,
