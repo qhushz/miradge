@@ -112,9 +112,13 @@ test("intercepts scheduled email requests instead of falling through to chat", (
 
 
 
-test("recognizes a subject-only send request as a Gmail draft, not an immediate send", () => {
+test("routes an explicit subject-only send request to Gmail send", () => {
   assert.deepEqual(
     detectGmailCommand("send a mail to khuxhprxt@gmail.com subject is hi", false),
+    { action: "send_direct", to: "khuxhprxt@gmail.com", subject: "hi" },
+  );
+  assert.deepEqual(
+    detectGmailCommand("draft a mail to khuxhprxt@gmail.com subject is hi", false),
     { action: "draft", to: "khuxhprxt@gmail.com", instruction: "", subject: "hi" },
   );
 });
