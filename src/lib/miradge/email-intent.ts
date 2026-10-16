@@ -28,7 +28,25 @@ export function detectGmailCommand(
     return { action: "send_draft" };
   }
 
-  if (/\b(?:what(?:'s| is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we| i)? (?:received|got)|what (?:was|is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i) received|show (?:me )?(?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we| i)? (?:received|got)|last (?:mail|email|message) (?:we|i) received|tell me about (?:the )?(?:emails?|messages?) (?:we |i )?(?:received|got)|what (?:emails?|messages?) (?:have we )?(?:received|got)|(?:summari[sz]e|summarize) (?:my |our )?(?:emails?|inbox|mail)|check (?:my |our )?(?:gmail|inbox|emails?)|(?:read|review) (?:my |our )?(?:latest |new |recent )?(?:emails?|messages?)|what (?:did|does) (?:the |a )?(?:client|customer) ask(?:s)?|what (?:the )?(?:client|customer) asks?|what is the client asking)\b/i.test(text)) {
+  // Keep common ways people ask about received mail explicit and deterministic.
+  // Inbox retrieval must not fall through to the general chat model.
+  const inboxIntents = [
+    /\bwhat(?:'s| is| was) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i|you) (?:received|got)\b/i,
+    /\b(?:please\s+)?(?:check|show|read|open|fetch|get|find|review|summari[sz]e|summarize) (?:me )?(?:the )?(?:(?:my|our|the) )?(?:last|latest|most recent|newest|recent) (?:mail|email|message)(?:s)?(?: that)?(?:(?: we| i| you) (?:received|got)| (?:came in|arrived))?\b/i,
+    /\b(?:check|show|read|open|fetch|get|find|review) (?:me )?(?:the )?(?:last|latest|most recent|newest|recent) (?:received|incoming) (?:mail|email|message)\b/i,
+    /\b(?:last|latest|most recent|newest) (?:mail|email|message)(?: we| i| you)? (?:received|got)\b/i,
+    /\b(?:tell me about|what about|show me) (?:the )?(?:emails?|messages?) (?:we |i |you )?(?:received|got)\b/i,
+    /\bwhat (?:emails?|messages?) (?:have we |have i |have you )?(?:received|got)\b/i,
+    /\bwhat (?:email|mail|message) did (?:i|we|you) (?:receive|received|get) (?:last|most recently)\b/i,
+    /\b(?:check|show|read|review|summari[sz]e|summarize) (?:my|our|the) (?:gmail|inbox|emails?|messages?)\b/i,
+    /\b(?:summari[sz]e|summarize) (?:my |our )?(?:emails?|inbox|mail)\b/i,
+    /\bcheck (?:my |our |the )?(?:gmail|inbox|emails?)\b/i,
+    /\b(?:read|review) (?:my |our |the )?(?:latest |new |recent |last )?(?:emails?|messages?)\b/i,
+    /\bwhat (?:did|does) (?:the |a )?(?:client|customer) ask(?:s)?\b/i,
+    /\bwhat (?:the )?(?:client|customer) asks?\b/i,
+    /\bwhat is the client asking\b/i,
+  ];
+  if (inboxIntents.some((pattern) => pattern.test(text))) {
     return { action: "summarize_inbox" };
   }
 
