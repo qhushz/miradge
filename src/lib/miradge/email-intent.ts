@@ -28,7 +28,7 @@ export function detectGmailCommand(
     return { action: "send_draft" };
   }
 
-  if (/\b(?:what(?:'s| is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we| i)? (?:received|got)|what (?:was|is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i) received|show (?:me )?(?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we|i)? (?:received|got)|last (?:mail|email|message) (?:we|i) received|tell me about (?:the )?(?:emails?|messages?) (?:we |i )?(?:received|got)|what (?:emails?|messages?) (?:have we )?(?:received|got)|(?:summari[sz]e|summarize) (?:my |our )?(?:emails?|inbox|mail)|check (?:my |our )?(?:gmail|inbox|emails?)|(?:read|review) (?:my |our )?(?:latest |new |recent )?(?:emails?|messages?)|what (?:did|does) (?:the |a )?(?:client|customer) ask(?:s)?|what (?:the )?(?:client|customer) asks?|what is the client asking)\b/i.test(text)) {
+  if (/\b(?:what(?:'s| is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we| i)? (?:received|got)|what (?:was|is) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i) received|show (?:me )?(?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: we| i)? (?:received|got)|last (?:mail|email|message) (?:we|i) received|tell me about (?:the )?(?:emails?|messages?) (?:we |i )?(?:received|got)|what (?:emails?|messages?) (?:have we )?(?:received|got)|(?:summari[sz]e|summarize) (?:my |our )?(?:emails?|inbox|mail)|check (?:my |our )?(?:gmail|inbox|emails?)|(?:read|review) (?:my |our )?(?:latest |new |recent )?(?:emails?|messages?)|what (?:did|does) (?:the |a )?(?:client|customer) ask(?:s)?|what (?:the )?(?:client|customer) asks?|what is the client asking)\b/i.test(text)) {
     return { action: "summarize_inbox" };
   }
 
