@@ -41,7 +41,7 @@ SELECT cron.schedule(
   '* * * * *',
   $cron$
     SELECT net.http_get(
-      url := 'https://miradge.in/api/cron',
+      url := 'https://miradge-n2zt.vercel.app/api/cron',
       headers := jsonb_build_object(
         'Authorization',
         'Bearer ' || (
