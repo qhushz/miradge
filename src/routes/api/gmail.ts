@@ -579,7 +579,7 @@ export const Route = createFileRoute("/api/gmail")({
             // Exact, low-risk test drafts must not depend on an AI provider.
             // This is intentionally narrow: it only handles an explicit
             // "test"/"testing" instruction and doesn't guess for other emails.
-            if (/^(?:please\\s+)?(?:write\\s+)?(?:a\\s+)?(?:test|testing)(?:\\s+email)?[.!]?$/i.test(instruction)) {
+            if (/^(?:please\s+)?(?:write\s+)?(?:a\s+)?(?:test|testing)(?:\s+email)?[.!]?$/i.test(instruction)) {
               return { subject: "testing", body: "testing" };
             }
             if (parsedAttachments.attachments.length === 0) return null;
