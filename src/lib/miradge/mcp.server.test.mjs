@@ -10,10 +10,7 @@ const KEY_NAMES = [
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
 
-async function withKeys(
-  values: Record<string, string>,
-  action: () => Promise<void>,
-): Promise<void> {
+async function withKeys(values, action) {
   const previous = Object.fromEntries(KEY_NAMES.map((key) => [key, process.env[key]]));
   for (const key of KEY_NAMES) delete process.env[key];
   Object.assign(process.env, values);
