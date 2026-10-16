@@ -740,9 +740,9 @@ export function Chat({
 
       if (intent.action === "send_direct" && data.sent && data.to && data.subject) {
         await appendAssistant(
-          "**Email sent. Gmail confirmed success.**\\n\\n" +
-          "To: " + data.to + "\\n\\n" +
-          "Subject: " + data.subject + "\\n\\n" +
+          "**Email sent. Gmail confirmed success.**\n\n" +
+          "To: " + data.to + "\n\n" +
+          "Subject: " + data.subject + "\n\n" +
           "The email was sent with the subject you specified and an empty body.",
         );
         return;
