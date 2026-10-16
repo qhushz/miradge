@@ -49,7 +49,7 @@ export function detectGmailCommand(
     return { action: "schedule_send", to: email, timeText: time.trim() };
   }
 
-  if (/\b(?:add|create|make|schedule|put)\s+(?:a|an|new\s+)?(?:google\s+)?(?:calendar\s+)?event\b/i.test(text)) {
+  if (/\b(?:add|create|make|schedule|put)\s+(?:(?:a|an|new)\s+)?(?:google\s+)?(?:calendar\s+)?event\b/i.test(text)) {
     const date = parseEventDate(text, now);
     const rawTitle = /\b(?:named|called|titled)\s+(.+)$/i.exec(text)?.[1]
       ?? text.replace(/^.*?\bevent\b/i, "").trim();
@@ -82,7 +82,7 @@ export function detectGmailCommand(
     };
   }
 
-  const subjectOnly = /^(?:please\s+)?(?:send|draft|write|compose|prepare)\s+(?:(?:me)\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)\s*(?:[,;]?\s*(?:with\s+)?subject(?:\s+line)?(?:\s+is)?\s*[:=]?\s*(.+?))?[.!]?$/i.exec(text);
+  const subjectOnly = /^(?:please\s+)?(?:send|draft|write|compose|prepare)\s+(?:(?:me)\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)\s*(?:[,;]?\s*(?:with\s+)?subject(?:\s+line)?(?:\s+is)?\s*[:=]?\s*([^,;]+?))?[.!]?$/i.exec(text);
   if (subjectOnly && subjectOnly[2]) {
     const to = subjectOnly[1].trim().replace(/[.,;]+$/, "");
     const subject = subjectOnly[2].trim().replace(/[.!?]+$/, "").slice(0, 250);
