@@ -7,13 +7,16 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { buildDeterministicEmailFallback } from "@/lib/miradge/email-draft-fallback";
 
-type Action = "draft" | "send_draft" | "summarize_inbox" | "send_direct";
+type Action = "draft" | "send_draft" | "summarize_inbox" | "send_direct" | "schedule_send";
 type EmailAttachment = { filename: string; mimeType: string; contentBase64: string };
 type RequestBody = {
   action?: unknown;
   to?: unknown;
   instruction?: unknown;
   subject?: unknown;
+  body?: unknown;
+  sendAt?: unknown;
+  timezone?: unknown;
   draftId?: unknown;
   expectedAccount?: unknown;
   expectedTo?: unknown;
@@ -494,13 +497,17 @@ export const Route = createFileRoute("/api/gmail")({
         catch { return Response.json({ error: "Invalid Gmail request." }, { status: 400 }); }
 
         const action = body.action as Action;
-        if (!["draft", "send_draft", "summarize_inbox", "send_direct"].includes(action)) {
+        if (!["draft", "send_draft", "summarize_inbox", "send_direct", "schedule_send"].includes(action)) {
           return Response.json({ error: "Unsupported Gmail action." }, { status: 400 });
         }
 
         const to = typeof body.to === "string" ? body.to.trim() : "";
         const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 8000) : "";
         const requestedSubject = typeof body.subject === "string" ? body.subject.trim().replace(/[\r\n]+/g, " ").slice(0, 250) : "";
+        const scheduledBody = typeof body.body === "string" ? body.body.trim().slice(0, 8000) : "";
+        const rawSendAt = typeof body.sendAt === "string" ? body.sendAt.trim() : "";
+        const sendAt = rawSendAt ? new Date(rawSendAt) : null;
+        const timezone = typeof body.timezone === "string" ? body.timezone.trim().slice(0, 100) : "UTC";
         const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
         const expectedAccount = typeof body.expectedAccount === "string" ? body.expectedAccount.trim().toLowerCase() : "";
         const expectedTo = typeof body.expectedTo === "string" ? body.expectedTo.trim() : "";
@@ -511,6 +518,15 @@ export const Route = createFileRoute("/api/gmail")({
         }
         if (action === "send_direct" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !requestedSubject || instruction || (Array.isArray(body.attachments) && body.attachments.length > 0))) {
           return Response.json({ error: "Provide a valid recipient and subject for a subject-only send. No email was sent." }, { status: 400 });
+        }
+        if (action === "schedule_send" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !requestedSubject || instruction || !sendAt || !Number.isFinite(sendAt.getTime()))) {
+          return Response.json({ error: "Provide a valid recipient, subject, and exact future send time. Nothing was scheduled." }, { status: 400 });
+        }
+        if (action === "schedule_send" && sendAt) {
+          const nowMs = Date.now();
+          if (sendAt.getTime() < nowMs + 30_000 || sendAt.getTime() > nowMs + 365 * 24 * 60 * 60 * 1000) {
+            return Response.json({ error: "The scheduled send time must be at least 30 seconds in the future and within one year. Nothing was scheduled." }, { status: 400 });
+          }
         }
         if (action === "send_draft" && (!draftId || draftId.length > 256 || /\s/.test(draftId))) {
           return Response.json({ error: "No valid pending Gmail draft was supplied. Draft an email before asking MIRADGE to send it." }, { status: 400 });
@@ -547,7 +563,7 @@ export const Route = createFileRoute("/api/gmail")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const needsCompose = action === "draft" || action === "send_draft" || action === "send_direct";
+        const needsCompose = action === "draft" || action === "send_draft" || action === "send_direct" || action === "schedule_send";
         const needsRead = action === "summarize_inbox";
         const authorization = await getGoogleAccessToken(userId, needsCompose, needsRead);
         if (!authorization.ok) {
@@ -574,6 +590,39 @@ export const Route = createFileRoute("/api/gmail")({
           return Response.json({
             error: "The connected Google account changed since this draft was created. Reconnect the original account or draft the email again; nothing was sent.",
           }, { status: 409 });
+        }
+
+        if (action === "schedule_send" && sendAt) {
+          const { data: savedSchedule, error: scheduleError } = await db
+            .from("scheduled_gmail_sends")
+            .insert({
+              user_id: userId,
+              google_email: authorization.email,
+              recipient_email: to,
+              subject: requestedSubject,
+              body: scheduledBody,
+              send_at: sendAt.toISOString(),
+              timezone: timezone || "UTC",
+              status: "scheduled",
+            })
+            .select("id,recipient_email,subject,send_at,timezone,status")
+            .single();
+          if (scheduleError || !savedSchedule) {
+            console.error("[MIRADGE scheduled Gmail save]", { code: scheduleError?.code ?? null });
+            await refundRequest(request);
+            return Response.json({ error: "MIRADGE could not save the scheduled email. Nothing was scheduled or sent." }, { status: 503 });
+          }
+          return Response.json({
+            action,
+            scheduled: true,
+            scheduleId: savedSchedule.id,
+            to: savedSchedule.recipient_email,
+            subject: savedSchedule.subject,
+            sendAt: savedSchedule.send_at,
+            timezone: savedSchedule.timezone,
+            status: savedSchedule.status,
+            account: authorization.email,
+          }, { status: 201 });
         }
 
         if (action === "send_direct") {
