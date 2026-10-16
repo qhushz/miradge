@@ -32,7 +32,7 @@ export function detectGmailCommand(
   // Inbox retrieval must not fall through to the general chat model.
   const inboxIntents = [
     /\bwhat(?:'s| is| was) (?:the )?(?:last|latest|most recent) (?:mail|email|message)(?: that)? (?:we|i|you) (?:received|got)\b/i,
-    /\b(?:please\\s+)?(?:check|show|read|open|fetch|get|find|review|summari[sz]e|summarize) (?:me )?(?:the )?(?:(?:my|our|the) )?(?:last|latest|most recent|newest|recent) (?:mail|email|message)(?:s)?(?: that)?(?:(?: we| i| you) (?:received|got)| (?:came in|arrived))?\b/i,
+    /\b(?:please\s+)?(?:check|show|read|open|fetch|get|find|review|summari[sz]e|summarize) (?:me )?(?:the )?(?:(?:my|our|the) )?(?:last|latest|most recent|newest|recent) (?:mail|email|message)(?:s)?(?: that)?(?:(?: we| i| you) (?:received|got)| (?:came in|arrived))?\b/i,
     /\b(?:check|show|read|open|fetch|get|find|review) (?:me )?(?:the )?(?:last|latest|most recent|newest|recent) (?:received|incoming) (?:mail|email|message)\b/i,
     /\b(?:last|latest|most recent|newest) (?:mail|email|message)(?: we| i| you)? (?:received|got)\b/i,
     /\b(?:tell me about|what about|show me) (?:the )?(?:emails?|messages?) (?:we |i |you )?(?:received|got)\b/i,
