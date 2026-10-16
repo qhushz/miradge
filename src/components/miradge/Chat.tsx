@@ -179,7 +179,18 @@ async function compressImage(file: File, maxDim = 1280, quality = 0.82): Promise
   });
 }
 
-type Attachment = { id: string; dataUrl?: string; name: string; textContent?: string; kind: "image" | "text" };
+type GmailFileAttachment = { filename: string; mimeType: string; contentBase64: string };
+type Attachment = { id: string; dataUrl?: string; name: string; textContent?: string; gmailAttachment?: GmailFileAttachment; kind: "image" | "text" };
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
 
 export function Chat({
   threadId,
@@ -587,7 +598,7 @@ export function Chat({
     },
     [appendAssistant],
   );
-  const runGmailCommand = useCallback(async (intent: GmailCommand) => {
+  const runGmailCommand = useCallback(async (intent: GmailCommand, emailAttachments: GmailFileAttachment[] = []) => {
     if (intent.action === "draft" && !intent.instruction) {
       await appendAssistant("Who should this email be for, and what should it say? Try: **Draft a mail to client@example.com about the revised delivery date.**");
       return;
@@ -600,7 +611,7 @@ export function Chat({
     setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" ? "Sending the approved draft…" : "Reviewing received email…");
     try {
       const payload = intent.action === "draft"
-        ? { action: "draft", to: intent.to, instruction: intent.instruction }
+        ? { action: "draft", to: intent.to, instruction: intent.instruction, attachments: emailAttachments }
         : intent.action === "send_draft"
           ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
           : { action: "summarize_inbox" };
@@ -621,6 +632,7 @@ export function Chat({
         threadId?: string | null;
         summary?: string;
         messages?: Array<{ from?: string; subject?: string; date?: string; snippet?: string }>;
+        attachments?: Array<{ filename?: string; mimeType?: string }>;
       };
       if (!response.ok) {
         await appendAssistant(data.error ?? "Gmail could not complete this request.");
@@ -636,6 +648,9 @@ export function Chat({
           "To: " + pending.to + "\n\n" +
           "Subject: " + pending.subject + "\n\n" +
           data.body +
+          ((data.attachments?.length ?? 0) > 0
+            ? "\n\n**Attachments:** " + data.attachments!.map((item) => item.filename).filter(Boolean).join(", ")
+            : "") +
           "\n\nSay **send it** when you're ready. MIRADGE will send this saved draft only after that explicit instruction.",
         );
         return;
@@ -909,7 +924,7 @@ export function Chat({
     // Opening a single website is a direct browser action, not a computer-agent task.
     // Open before the first await so the browser still recognizes the user's send gesture.
     const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
-    const gmailIntent = attachments.length === 0 ? detectGmailCommand(text, Boolean(pendingGmailDraft)) : null;
+    const gmailIntent = detectGmailCommand(text, Boolean(pendingGmailDraft));
     const computerAction = attachments.length === 0 && !directOpenUrl && !gmailIntent && COMPUTER_ACTION_INTENT.test(text);
     let directOpenSucceeded = false;
     if (directOpenUrl && typeof window !== "undefined") {
@@ -978,7 +993,7 @@ export function Chat({
             : `Your browser blocked the new tab for ${hostname}. Allow pop-ups for miradge.in and retry. Simple website opening does not require the local agent.`,
         );
       } else if (gmailIntent) {
-        await runGmailCommand(gmailIntent);
+        await runGmailCommand(gmailIntent, imgs.map((item) => item.gmailAttachment).filter((item): item is GmailFileAttachment => Boolean(item)));
       } else if (computerAction && chatMode !== "cowork") {
         await runComputerGoal(text);
       } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
@@ -1150,7 +1165,14 @@ export function Chat({
       try {
         if (file.type.startsWith("image/")) {
           const dataUrl = await compressImage(file);
-          next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image" });
+          const comma = dataUrl.indexOf(",");
+          const mimeType = /^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg";
+          const contentBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+          const gmailAttachment = contentBase64 && contentBase64.length * 0.75 <= 2 * 1024 * 1024
+            ? { filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180), mimeType, contentBase64 }
+            : undefined;
+          if (!gmailAttachment) setQuotaNotice(file.name + ": it can still be used in chat, but email attachments are limited to 2 MB per file.");
+          next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image", gmailAttachment });
           continue;
         }
 
@@ -1172,7 +1194,17 @@ export function Chat({
           setQuotaNotice(`${file.name}: no readable text was found.`);
           continue;
         }
-        next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text" });
+        let gmailAttachment: GmailFileAttachment | undefined;
+        if (file.size <= 2 * 1024 * 1024) {
+          gmailAttachment = {
+            filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180),
+            mimeType: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
+            contentBase64: arrayBufferToBase64(await file.arrayBuffer()),
+          };
+        } else {
+          setQuotaNotice(file.name + ": it can still be read in chat, but email attachments are limited to 2 MB per file.");
+        }
+        next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text", gmailAttachment });
       } catch (error) {
         setQuotaNotice(error instanceof Error
           ? `${file.name}: ${error.message}`
