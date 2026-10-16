@@ -16,6 +16,14 @@ test("routes image/file email requests to Gmail instead of the vision model", ()
     { action: "draft", to: "gurpreetkk3322@gmail.com", instruction: "Send the attached image or file." },
   );
   assert.deepEqual(
+    detectGmailCommand("attach this image and draft it to gurpreetkk3322@gmail.com", false),
+    { action: "draft", to: "gurpreetkk3322@gmail.com", instruction: "Send the attached image or file." },
+  );
+  assert.deepEqual(
+    detectGmailCommand("draft this image to gurpreetkk3322@gmail.com", false),
+    { action: "draft", to: "gurpreetkk3322@gmail.com", instruction: "Send the attached image or file." },
+  );
+  assert.deepEqual(
     detectGmailCommand("please attach the file and send it to client@example.com with the invoice details", false),
     { action: "draft", to: "client@example.com", instruction: "Send the attached image or file. with the invoice details" },
   );

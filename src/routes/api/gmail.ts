@@ -572,26 +572,50 @@ export const Route = createFileRoute("/api/gmail")({
             "Recipient: " + to,
             "User's intent for this email: " + instruction,
           ].join("\n\n");
-          let model: { text: string; provider: string };
+          // A simple attachment email must still be draftable when every AI
+          // provider is down. Use a transparent, conservative template rather
+          // than refusing the Gmail action or inventing what the image depicts.
+          const attachmentFallback = (): { subject: string; body: string } | null => {
+            if (parsedAttachments.attachments.length === 0) return null;
+            const imagesOnly = parsedAttachments.attachments.every((item) => item.mimeType.startsWith("image/"));
+            const subject = imagesOnly ? "Attached image" : "Attached file";
+            const body = [
+              "Hello,",
+              "",
+              imagesOnly
+                ? "Please find the attached image for your reference."
+                : "Please find the attached file for your reference.",
+              "",
+              "Best regards,",
+              "[Your Name]",
+            ].join("\n");
+            return { subject, body };
+          };
+
+          let email: { subject: string; body: string } | null = null;
           try {
-            model = await readModelText([
+            const model = await readModelText([
               { role: "system", content: MIRADGE_SYSTEM_PROMPT },
               { role: "system", content: "You draft email text. Follow the user's intent, do not invent specifics, and emit valid JSON only." },
               { role: "user", content: draftPrompt },
             ]);
-          } catch {
-            await refundRequest(request);
-            return Response.json({ error: "Email drafting failed while contacting the configured AI providers. No draft was created and nothing was sent." }, { status: 503 });
+            if (model.provider !== "unavailable" && model.text) {
+              email = parseGeneratedEmail(model.text);
+            }
+          } catch (error) {
+            console.error("[MIRADGE Gmail draft generation]", error instanceof Error ? error.message : "provider failure");
           }
-          if (model.provider === "unavailable" || !model.text) {
-            await refundRequest(request);
-            return Response.json({ error: "MIRADGE could not reach a configured AI model, so no email draft was created. Nothing was sent." }, { status: 503 });
+
+          if (!email) {
+            email = attachmentFallback();
           }
-          const email = parseGeneratedEmail(model.text);
           if (!email) {
             await refundRequest(request);
-            return Response.json({ error: "The configured AI provider returned an invalid email draft. Nothing was sent; please retry." }, { status: 502 });
+            return Response.json({
+              error: "MIRADGE could not reach a configured AI model, so no email draft was created. Nothing was sent. Check the AI provider configuration and retry.",
+            }, { status: 503 });
           }
+
           const created = await createDraft(authorization.accessToken, to, email.subject, email.body, parsedAttachments.attachments);
           if (!created.ok || typeof created.body.id !== "string") {
             console.error("[MIRADGE Gmail draft]", { status: created.status });
@@ -634,7 +658,6 @@ export const Route = createFileRoute("/api/gmail")({
             account: authorization.email,
           });
         }
-
         if (action === "send_draft") {
           const verifiedDraft = await verifyDraftRecipient(authorization.accessToken, draftId, expectedTo);
           if (!verifiedDraft.ok) {
