@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { runDeepResearch } from "@/lib/miradge/research.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
@@ -105,7 +106,21 @@ export const Route = createFileRoute("/api/cron")({
       GET: async ({ request }) => {
         const secret = process.env.CRON_SECRET;
         const authorization = request.headers.get("authorization");
-        if (!secret || authorization !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
+        let authorized = Boolean(secret && authorization === `Bearer ${secret}`);
+        if (!authorized) {
+          const suppliedToken = /^Bearer\s+(.+)$/i.exec((authorization ?? "").trim())?.[1];
+          if (suppliedToken) {
+            const tokenHash = createHash("sha256").update(suppliedToken).digest("hex");
+            const { data: internalToken, error: tokenError } = await (supabaseAdmin as any)
+              .from("miradge_internal_cron_tokens")
+              .select("id")
+              .eq("token_hash", tokenHash)
+              .eq("enabled", true)
+              .maybeSingle();
+            authorized = Boolean(internalToken && !tokenError);
+          }
+        }
+        if (!authorized) return new Response("Unauthorized", { status: 401 });
 
         const now = new Date();
         let scheduledEmails: { due: number; sent: number; failed: number } = { due: 0, sent: 0, failed: 0 };
