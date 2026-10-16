@@ -5,6 +5,7 @@ import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
+import { buildDeterministicEmailFallback } from "@/lib/miradge/email-draft-fallback";
 
 type Action = "draft" | "send_draft" | "summarize_inbox";
 type EmailAttachment = { filename: string; mimeType: string; contentBase64: string };
@@ -614,6 +615,12 @@ export const Route = createFileRoute("/api/gmail")({
 
           if (!email) {
             email = attachmentFallback();
+          }
+          // Drafting is a real Gmail action, not an AI availability test.
+          // When no model can generate JSON, create a conservative editable
+          // draft from the user's exact instruction instead of returning 503.
+          if (!email) {
+            email = buildDeterministicEmailFallback(instruction);
           }
           if (!email) {
             await refundRequest(request);
