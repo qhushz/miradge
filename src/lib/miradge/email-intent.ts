@@ -22,7 +22,9 @@ export function detectGmailCommand(
     return { action: "draft", to, instruction };
   }
 
-  if (hasPendingDraft && /^(?:please\s+)?(?:send it|send it now|send the draft|send this draft|send that draft|send the email|send this email|send that email)[.!]?$/i.test(text)) {
+  // A bare "send" is an explicit confirmation only when MIRADGE has a
+  // persisted pending draft. Without one, it remains ordinary chat.
+  if (hasPendingDraft && /^(?:please\s+)?(?:send|send it|send it now|send the draft|send this draft|send that draft|send the email|send this email|send that email)[.!]?$/i.test(text)) {
     return { action: "send_draft" };
   }
 
