@@ -111,6 +111,26 @@ function cookieValue(request: Request): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function googleApiError(resource: string, status: number, body: any): string {
+  const reasons: string[] = Array.isArray(body?.error?.errors)
+    ? body.error.errors.map((item: { reason?: unknown }) => String(item.reason ?? "")).filter(Boolean)
+    : [];
+  const reason = [body?.error?.status, body?.error?.message, ...reasons].join(" ").toLowerCase();
+  const label = resource === "drive" ? "Google Drive" : resource === "calendar" ? "Google Calendar" : "Gmail";
+
+  if (status === 401) return "Google rejected the saved authorization for " + label + ". Reconnect Google and approve the requested access.";
+  if (status === 403 && /accessnotconfigured|service_disabled|servicedisabled|access_not_configured|has not been used in project|is disabled/.test(reason)) {
+    const apiName = resource === "drive" ? "Google Drive API" : resource === "calendar" ? "Google Calendar API" : "Gmail API";
+    return label + " is blocked because " + apiName + " is not enabled for the Google Cloud project used by MIRADGE's OAuth client. Enable it in that same project, then reconnect Google and retry.";
+  }
+  if (status === 403 && /insufficientpermissions|insufficient_permissions|insufficient authentication scopes/.test(reason)) {
+    return "Google is connected, but " + label + " permission was not granted. Reconnect Google and approve the requested permission.";
+  }
+  if (status === 403) return "Google denied " + label + " access (HTTP 403). Check API enablement and the connected account's permissions.";
+  if (status === 429) return "Google temporarily rate-limited " + label + ". Wait a minute and retry.";
+  return label + " request failed (Google HTTP " + status + "). No Google data was changed.";
+}
+
 export const Route = createFileRoute("/api/integrations/google")({
   server: {
     handlers: {
@@ -277,7 +297,7 @@ export const Route = createFileRoute("/api/integrations/google")({
             if (q) listUrl.searchParams.set("q", q);
             const listResponse = await fetch(listUrl, { headers: { Authorization: "Bearer " + access } });
             const list = await listResponse.json() as { messages?: Array<{ id: string }> };
-            if (!listResponse.ok) return Response.json({ error: "Could not read Gmail." }, { status: 502 });
+            if (!listResponse.ok) return Response.json({ error: googleApiError(resource, listResponse.status, list) }, { status: listResponse.status === 401 ? 401 : listResponse.status === 403 ? 403 : listResponse.status === 429 ? 429 : 502 });
             const messages = [];
             for (const item of (list.messages ?? []).slice(0, 8)) {
               const messageResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(item.id) + "?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date", { headers: { Authorization: "Bearer " + access } });
@@ -299,7 +319,7 @@ export const Route = createFileRoute("/api/integrations/google")({
             driveUrl.searchParams.set("q", q ? "trashed=false and name contains '" + q.replace(/'/g, "\\'") + "'" : "trashed=false");
             const response = await fetch(driveUrl, { headers: { Authorization: "Bearer " + access } });
             const body = await response.json();
-            if (!response.ok) return Response.json({ error: "Could not read Drive." }, { status: 502 });
+            if (!response.ok) return Response.json({ error: googleApiError(resource, response.status, body) }, { status: response.status === 401 ? 401 : response.status === 403 ? 403 : response.status === 429 ? 429 : 502 });
             return Response.json({ resource, files: body.files ?? [] });
           }
 
@@ -311,7 +331,7 @@ export const Route = createFileRoute("/api/integrations/google")({
             calendarUrl.searchParams.set("orderBy", "startTime");
             const response = await fetch(calendarUrl, { headers: { Authorization: "Bearer " + access } });
             const body = await response.json();
-            if (!response.ok) return Response.json({ error: "Could not read Calendar." }, { status: 502 });
+            if (!response.ok) return Response.json({ error: googleApiError(resource, response.status, body) }, { status: response.status === 401 ? 401 : response.status === 403 ? 403 : response.status === 429 ? 429 : 502 });
             return Response.json({ resource, events: (body.items ?? []).map((event: { id?: string; summary?: string; description?: string; start?: Record<string, string>; end?: Record<string, string>; htmlLink?: string }) => ({ id: event.id, summary: event.summary ?? "(no title)", description: event.description ?? "", start: event.start?.dateTime ?? event.start?.date ?? "", end: event.end?.dateTime ?? event.end?.date ?? "", htmlLink: event.htmlLink ?? "" })) });
           }
 
