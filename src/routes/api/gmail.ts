@@ -85,7 +85,7 @@ function decryptRefreshToken(value: string): string {
   ]).toString("utf8");
 }
 
-async function getGoogleAccessToken(userId: string, needsCompose: boolean): Promise<
+async function getGoogleAccessToken(userId: string, needsCompose: boolean, needsRead: boolean): Promise<
   | { ok: true; accessToken: string; email: string | null }
   | { ok: false; status: number; message: string }
 > {
@@ -103,6 +103,13 @@ async function getGoogleAccessToken(userId: string, needsCompose: boolean): Prom
   }
 
   const scopes = Array.isArray(connection.scopes) ? connection.scopes : [];
+  if (needsRead && !scopes.includes("https://www.googleapis.com/auth/gmail.readonly") && !scopes.includes("https://mail.google.com/")) {
+    return {
+      ok: false,
+      status: 409,
+      message: "Google is connected, but this saved connection does not include Gmail read access. Reconnect Google and approve the Gmail read permission, then retry. Your email was not changed.",
+    };
+  }
   if (needsCompose && !scopes.includes("https://www.googleapis.com/auth/gmail.compose") && !scopes.includes("https://mail.google.com/")) {
     return {
       ok: false,
@@ -306,6 +313,30 @@ async function sendDraft(accessToken: string, draftId: string) {
   );
 }
 
+function gmailReadError(status: number, body: any): string {
+  const reasons: string[] = Array.isArray(body?.error?.errors)
+    ? body.error.errors.map((item: { reason?: unknown }) => String(item.reason ?? "")).filter(Boolean)
+    : [];
+  const reason = [body?.error?.status, ...reasons].join(" ").toLowerCase();
+
+  if (status === 401) {
+    return "Google rejected the saved Gmail authorization. Reconnect Google and approve Gmail read access, then retry.";
+  }
+  if (status === 403 && /accessnotconfigured|service_disabled|servicedisabled|access_not_configured/.test(reason)) {
+    return "Gmail access is blocked because the Gmail API is not enabled for the Google Cloud project used by MIRADGE's OAuth client. Enable Gmail API in that same project, wait a minute, then retry.";
+  }
+  if (status === 403 && /insufficientpermissions|insufficient_permissions|forbidden/.test(reason)) {
+    return "Google is connected, but Gmail read permission was not granted to this connection. Reconnect Google and approve the Gmail read permission, then retry.";
+  }
+  if (status === 403) {
+    return "Google denied Gmail inbox access (HTTP 403). Check that Gmail API is enabled in the OAuth client's Google Cloud project and that the connected account granted Gmail read permission.";
+  }
+  if (status === 429) {
+    return "Google temporarily rate-limited Gmail access. Wait a minute and retry.";
+  }
+  return "Gmail inbox access failed (Google HTTP " + status + "). No email was changed. Retry, and if it continues, check the Gmail API status in Google Cloud.";
+}
+
 async function summarizeInbox(accessToken: string, address: string | null): Promise<
   | { ok: true; summary: string; messages: Array<{ id: string; from: string; subject: string; date: string; snippet: string }> }
   | { ok: false; status: number; message: string }
@@ -315,8 +346,18 @@ async function summarizeInbox(accessToken: string, address: string | null): Prom
   listUrl.searchParams.set("q", "in:inbox -in:sent");
   const listed = await googleJson(listUrl.toString(), accessToken);
   if (!listed.ok) {
-    console.error("[MIRADGE Gmail list]", { status: listed.status });
-    return { ok: false, status: listed.status === 401 ? 401 : 502, message: "Could not read the Gmail inbox. Reconnect Google and confirm Gmail read permission is granted." };
+    const reasons: string[] = Array.isArray(listed.body?.error?.errors)
+      ? listed.body.error.errors.map((item: { reason?: unknown }) => String(item.reason ?? "")).filter(Boolean)
+      : [];
+    console.error("[MIRADGE Gmail list]", {
+      status: listed.status,
+      reason: listed.body?.error?.status ?? reasons[0] ?? "unknown",
+    });
+    return {
+      ok: false,
+      status: listed.status === 401 ? 401 : listed.status === 403 ? 403 : listed.status === 429 ? 429 : 502,
+      message: gmailReadError(listed.status, listed.body),
+    };
   }
 
   const ids = Array.isArray(listed.body.messages) ? listed.body.messages.slice(0, 10) as Array<{ id?: string }> : [];
@@ -424,7 +465,8 @@ export const Route = createFileRoute("/api/gmail")({
         if (!quota.allowed) return quotaResponse(quota);
 
         const needsCompose = action === "draft" || action === "send_draft";
-        const authorization = await getGoogleAccessToken(userId, needsCompose);
+        const needsRead = action === "summarize_inbox";
+        const authorization = await getGoogleAccessToken(userId, needsCompose, needsRead);
         if (!authorization.ok) {
           await refundRequest(request);
           return Response.json({ error: authorization.message, code: authorization.status === 409 ? "google_reconnect_required" : "google_authorization_error" }, { status: authorization.status });
