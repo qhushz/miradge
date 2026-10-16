@@ -576,6 +576,12 @@ export const Route = createFileRoute("/api/gmail")({
           // provider is down. Use a transparent, conservative template rather
           // than refusing the Gmail action or inventing what the image depicts.
           const attachmentFallback = (): { subject: string; body: string } | null => {
+            // Exact, low-risk test drafts must not depend on an AI provider.
+            // This is intentionally narrow: it only handles an explicit
+            // "test"/"testing" instruction and doesn't guess for other emails.
+            if (/^(?:please\s+)?(?:write\s+)?(?:a\s+)?(?:test|testing)(?:\s+email)?[.!]?$/i.test(instruction)) {
+              return { subject: "testing", body: "testing" };
+            }
             if (parsedAttachments.attachments.length === 0) return null;
             const imagesOnly = parsedAttachments.attachments.every((item) => item.mimeType.startsWith("image/"));
             const subject = imagesOnly ? "Attached image" : "Attached file";
