@@ -12,7 +12,7 @@ export function detectGmailCommand(
 
   // Route image/file email requests to Gmail before they reach the vision model.
   // The attached file itself is passed separately by Chat.tsx to the Gmail draft API.
-  const attachAndSend = /^(?:please\s+)?(?:attach|email|send)\s+(?:this|the|attached)\s+(?:image|photo|picture|file)(?:\s+and\s+send\s+it)?\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
+  const attachAndSend = /^(?:please\s+)?(?:attach|draft|email|send)\s+(?:this|the|attached)\s+(?:image|photo|picture|file)(?:\s+and\s+(?:send|draft|email)\s+(?:it|this|the image|the file))?\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
   if (attachAndSend) {
     const to = attachAndSend[1].trim().replace(/[.,;]+$/, "");
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
