@@ -599,6 +599,72 @@ export function Chat({
     [appendAssistant],
   );
   const runGmailCommand = useCallback(async (intent: GmailCommand, emailAttachments: GmailFileAttachment[] = []) => {
+    if (intent.action === "schedule_send") {
+      await appendAssistant("I recognized this as a scheduled Gmail send, but MIRADGE does not yet have a verified one-time email scheduler. **Nothing was scheduled or sent.** I will not claim a time-based send is saved when it is not.");
+      return;
+    }
+    if (intent.action === "list_calendar_events") {
+      setStatus("Checking Google Calendar…");
+      try {
+        const response = await apiFetch("/api/integrations/google?resource=calendar");
+        const data = await response.json().catch(() => ({})) as {
+          error?: string;
+          events?: Array<{ id?: string; summary?: string; description?: string; start?: string; end?: string; htmlLink?: string }>;
+        };
+        if (!response.ok) {
+          await appendAssistant(data.error ?? "MIRADGE could not read Google Calendar. Check the Google connection and Calendar read permission.");
+          return;
+        }
+        const events = data.events ?? [];
+        if (!events.length) {
+          await appendAssistant("I checked the connected Google Calendar. No upcoming events were returned.");
+          return;
+        }
+        await appendAssistant("**Upcoming Google Calendar events** (" + events.length + " shown)\\n\\n" + events.map((event) => {
+          const start = event.start ? new Date(event.start).toLocaleString() : "Time not provided";
+          const end = event.end
+            ? " – " + (event.start?.length === 10 && event.end.length === 10
+              ? new Date(event.end).toLocaleDateString()
+              : new Date(event.end).toLocaleTimeString())
+            : "";
+          const link = event.htmlLink ? " — [Open event](" + event.htmlLink + ")" : "";
+          return "- **" + (event.summary || "Untitled event") + "** — " + start + end + link;
+        }).join("\\n"));
+      } catch (error) {
+        await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not read Google Calendar.");
+      } finally {
+        setStatus(null);
+      }
+      return;
+    }
+    if (intent.action === "list_drive_files") {
+      setStatus("Checking Google Drive…");
+      try {
+        const query = intent.query ? "&q=" + encodeURIComponent(intent.query) : "";
+        const response = await apiFetch("/api/integrations/google?resource=drive" + query);
+        const data = await response.json().catch(() => ({})) as { error?: string; files?: Array<{ id?: string; name?: string; mimeType?: string; modifiedTime?: string; webViewLink?: string; size?: string }> };
+        if (!response.ok) {
+          await appendAssistant(data.error ?? "MIRADGE could not read Google Drive. Check the Google connection and Drive read permission.");
+          return;
+        }
+        const files = data.files ?? [];
+        if (!files.length) {
+          await appendAssistant(intent.query ? "I checked Google Drive. No matching files were found for **" + intent.query + "**." : "I checked Google Drive. No files were returned for this connected account.");
+          return;
+        }
+        await appendAssistant("**Google Drive files** (" + files.length + " shown)\n\n" + files.map((file) => {
+          const kind = (file.mimeType ?? "").includes("folder") ? "Folder" : (file.mimeType ?? "").replace("application/vnd.google-apps.", "Google ").replace("application/", "").replace("text/", "") || "File";
+          const modified = file.modifiedTime ? " · Modified " + new Date(file.modifiedTime).toLocaleDateString() : "";
+          const link = file.webViewLink ? " — [Open file](" + file.webViewLink + ")" : "";
+          return "- **" + (file.name || "Untitled file") + "** (" + kind + ")" + modified + link;
+        }).join("\n"));
+      } catch (error) {
+        await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not read Google Drive.");
+      } finally {
+        setStatus(null);
+      }
+      return;
+    }
     if (intent.action === "draft" && !intent.instruction) {
       await appendAssistant("Who should this email be for, and what should it say? Try: **Draft a mail to client@example.com about the revised delivery date.**");
       return;

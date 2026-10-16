@@ -1,7 +1,10 @@
 export type GmailCommand =
   | { action: "draft"; to: string; instruction: string }
   | { action: "send_draft" }
-  | { action: "summarize_inbox" };
+  | { action: "summarize_inbox" }
+  | { action: "list_drive_files"; query: string }
+  | { action: "list_calendar_events" }
+  | { action: "schedule_send"; to: string | null; timeText: string };
 
 /** Deterministic routing for explicit Gmail requests; unrelated chat stays chat. */
 export function detectGmailCommand(
@@ -9,6 +12,25 @@ export function detectGmailCommand(
   hasPendingDraft: boolean,
 ): GmailCommand | null {
   const text = input.trim();
+
+  // Intercept explicit actions before they fall through to ordinary AI chat.
+  if (/\b(?:schedule|scheduled|send it at|send .* at)\b/i.test(text) && /\b(?:email|gmail|send it|send the draft|send this)\b/i.test(text)) {
+    const email = /\bto\s+([^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+)\b/i.exec(text)?.[1] ?? null;
+    const time = /\b(?:at\s+)?(\d{1,2}\s*:\s*\d{2}\s*(?:a\.?m\.?|p\.?m\.?))\b/i.exec(text)?.[1]
+      ?? /\bat\s+(\d{1,2}:\d{2})\b/i.exec(text)?.[1]
+      ?? "";
+    return { action: "schedule_send", to: email, timeText: time.trim() };
+  }
+
+  if (/\b(?:check|show|list|find|read|view|open|what(?:'s| is| are)|any|upcoming)\b/i.test(text) && /\b(?:google\s+)?calendar\b/i.test(text)) {
+    return { action: "list_calendar_events" };
+  }
+
+  if (/\b(?:check|show|list|find|search|look for|are there|is there)\b/i.test(text) && /\b(?:google\s+)?drive\b/i.test(text) && /\b(?:file|files|document|documents|folder|folders|anything|what(?:'s| is)|there|named|called|containing)\b/i.test(text)) {
+    const quoted = /(?:named|called|containing|for)\s+["“']([^"”']+)["”']/i.exec(text)?.[1];
+    const named = /\b(?:named|called|containing)\s+(.+?)\s*$/i.exec(text)?.[1];
+    return { action: "list_drive_files", query: (quoted ?? named ?? "").trim() };
+  }
 
   // Route image/file email requests to Gmail before they reach the vision model.
   // The attached file itself is passed separately by Chat.tsx to the Gmail draft API.

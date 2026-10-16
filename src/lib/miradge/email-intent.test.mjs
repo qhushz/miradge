@@ -90,3 +90,21 @@ test("leaves non-Gmail commands alone", () => {
 test("rejects malformed recipient addresses", () => {
   assert.equal(detectGmailCommand("draft a mail to not-an-email about a meeting", false), null);
 });
+
+
+test("routes Drive file checks without requiring an AI model", () => {
+  assert.deepEqual(detectGmailCommand("check drive is there any files in it?", false), { action: "list_drive_files", query: "" });
+  assert.deepEqual(detectGmailCommand('search Google Drive for named "budget 2026"', false), { action: "list_drive_files", query: "budget 2026" });
+});
+
+test("routes upcoming Google Calendar questions to the live Calendar API", () => {
+  assert.deepEqual(detectGmailCommand("check my Google Calendar", false), { action: "list_calendar_events" });
+  assert.deepEqual(detectGmailCommand("what is on my calendar", false), { action: "list_calendar_events" });
+  assert.deepEqual(detectGmailCommand("show upcoming calendar events", false), { action: "list_calendar_events" });
+});
+
+test("intercepts scheduled email requests instead of falling through to chat", () => {
+  assert.deepEqual(detectGmailCommand("schedule this again to khuxhprxt@gmail.com send it at 4:50", false), {
+    action: "schedule_send", to: "khuxhprxt@gmail.com", timeText: "4:50",
+  });
+});
