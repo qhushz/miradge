@@ -399,10 +399,20 @@ async function summarizeInbox(accessToken: string, address: string | null): Prom
     { role: "system", content: "You are a careful inbox analyst. Do not invent facts that are not present in the messages." },
     { role: "user", content: prompt },
   ]);
+  const safeMessages = received.map(({ id, from, subject, date, snippet }) => ({
+    id, from, subject, date, snippet: snippet.slice(0, 300),
+  }));
   if (result.provider === "unavailable" || !result.text) {
-    return { ok: false, status: 503, message: "MIRADGE could not reach a configured AI model, so the inbox was not summarized. Your emails were not changed." };
+    // Inbox retrieval is a Google API operation and must not be hidden behind
+    // model availability. Return the actual recent messages with an honest
+    // notice so the user still gets verifiable data when AI providers are down.
+    return {
+      ok: true,
+      summary: "I retrieved your recent Gmail messages, but the AI summarizer is temporarily unavailable. The sender, subject, date, and message preview below are the actual data returned by Gmail.",
+      messages: safeMessages,
+    };
   }
-  return { ok: true, summary: result.text, messages: received.map(({ id, from, subject, date, snippet }) => ({ id, from, subject, date, snippet: snippet.slice(0, 300) })) };
+  return { ok: true, summary: result.text, messages: safeMessages };
 }
 
 export const Route = createFileRoute("/api/gmail")({
