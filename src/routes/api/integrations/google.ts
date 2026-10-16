@@ -10,6 +10,7 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/drive.readonly",
   "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/calendar.events",
 ];
 
 function bearer(request: Request): string | null {
@@ -259,7 +260,7 @@ export const Route = createFileRoute("/api/integrations/google")({
           const requiredScopes: Record<(typeof supportedResources)[number], string[]> = {
             gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://mail.google.com/"],
             drive: ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive"],
-            calendar: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly"],
+            calendar: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.events"],
           };
           if (!requiredScopes[resource as (typeof supportedResources)[number]].some((scope) => scopes.includes(scope))) {
             const label = resource === "gmail" ? "Gmail read" : resource === "drive" ? "Google Drive read" : "Google Calendar read";
@@ -353,6 +354,103 @@ export const Route = createFileRoute("/api/integrations/google")({
       POST: async ({ request }) => {
         const userId = await userIdFromRequest(request);
         if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+        if (new URL(request.url).searchParams.get("resource") === "calendar") {
+          const clientId = process.env.GOOGLE_CLIENT_ID;
+          const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+          if (!clientId || !clientSecret) {
+            return Response.json({ error: "Google integration is not configured on the server." }, { status: 503 });
+          }
+
+          let input: { action?: unknown; title?: unknown; date?: unknown };
+          try { input = await request.json() as { action?: unknown; title?: unknown; date?: unknown }; }
+          catch { return Response.json({ error: "Invalid Google Calendar request." }, { status: 400 }); }
+          if (input.action !== "create_event") {
+            return Response.json({ error: "Unsupported Google Calendar action." }, { status: 400 });
+          }
+          const title = typeof input.title === "string" ? input.title.trim().slice(0, 200) : "";
+          const date = typeof input.date === "string" ? input.date.trim() : "";
+          if (!title || /[\r\n]/.test(title) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            return Response.json({ error: "Provide a valid event title and date in YYYY-MM-DD format." }, { status: 400 });
+          }
+          const startDate = new Date(date + "T00:00:00.000Z");
+          if (!Number.isFinite(startDate.getTime()) || startDate.toISOString().slice(0, 10) !== date) {
+            return Response.json({ error: "The event date is not a valid calendar date." }, { status: 400 });
+          }
+          const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+          const db = supabaseAdmin as any;
+          const { data: connection, error: connectionError } = await db
+            .from("google_connections")
+            .select("refresh_token_encrypted,scopes,google_email,revoked_at")
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (connectionError) return Response.json({ error: "Could not read the saved Google connection." }, { status: 503 });
+          if (!connection?.refresh_token_encrypted || connection.revoked_at) {
+            return Response.json({ error: "Google is not connected. Connect Google from the MIRADGE sidebar first." }, { status: 409 });
+          }
+          const scopes = Array.isArray(connection.scopes) ? connection.scopes : [];
+          if (!scopes.includes("https://www.googleapis.com/auth/calendar.events")) {
+            return Response.json({
+              error: "Google is connected with Calendar read access only. Reconnect Google from MIRADGE and approve the new Calendar event creation permission; no event was added.",
+              code: "google_calendar_write_scope_required",
+            }, { status: 409 });
+          }
+
+          let refreshToken: string;
+          try { refreshToken = openSealed(connection.refresh_token_encrypted); }
+          catch {
+            return Response.json({ error: "The saved Google token cannot be decrypted. Disconnect and reconnect Google." }, { status: 503 });
+          }
+          const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: clientId,
+              client_secret: clientSecret,
+              refresh_token: refreshToken,
+              grant_type: "refresh_token",
+            }),
+          });
+          if (!tokenResponse.ok) {
+            return Response.json({ error: "Google authorization failed. Reconnect Google and approve Calendar event creation." }, { status: 401 });
+          }
+          const token = await tokenResponse.json() as { access_token?: string };
+          if (!token.access_token) return Response.json({ error: "Google did not return an access token." }, { status: 502 });
+
+          const response = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + token.access_token,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              summary: title,
+              start: { date },
+              end: { date: endDate },
+            }),
+          });
+          const event = await response.json().catch(() => ({})) as {
+            id?: string; summary?: string; htmlLink?: string;
+            start?: { date?: string }; end?: { date?: string };
+            error?: unknown;
+          };
+          if (!response.ok) {
+            return Response.json({ error: googleApiError("calendar", response.status, event) },
+              { status: response.status === 401 ? 401 : response.status === 403 ? 403 : response.status === 429 ? 429 : 502 });
+          }
+          return Response.json({
+            resource: "calendar",
+            created: true,
+            event: {
+              id: event.id ?? null,
+              summary: event.summary ?? title,
+              start: event.start?.date ?? date,
+              end: event.end?.date ?? endDate,
+              htmlLink: event.htmlLink ?? null,
+            },
+          }, { status: 201 });
+        }
 
         const clientId = process.env.GOOGLE_CLIENT_ID;
         const clientSecret = process.env.GOOGLE_CLIENT_SECRET;

@@ -599,6 +599,37 @@ export function Chat({
     [appendAssistant],
   );
   const runGmailCommand = useCallback(async (intent: GmailCommand, emailAttachments: GmailFileAttachment[] = []) => {
+    if (intent.action === "create_calendar_event") {
+      if (!intent.title || !intent.date) {
+        await appendAssistant("Tell me the event name and a valid date. Example: **Add an event on 17 Oct named sangrand.**");
+        return;
+      }
+      setStatus("Adding Google Calendar event…");
+      try {
+        const response = await apiFetch("/api/integrations/google?resource=calendar", {
+          method: "POST",
+          body: JSON.stringify({ action: "create_event", title: intent.title, date: intent.date }),
+        });
+        const data = await response.json().catch(() => ({})) as {
+          error?: string;
+          event?: { summary?: string; start?: string; htmlLink?: string };
+        };
+        if (!response.ok) {
+          await appendAssistant(data.error ?? "MIRADGE could not create the Google Calendar event.");
+          return;
+        }
+        const dateLabel = new Date(intent.date + "T12:00:00").toLocaleDateString(undefined, {
+          weekday: "long", year: "numeric", month: "long", day: "numeric",
+        });
+        const link = data.event?.htmlLink ? "\n\n[Open the event in Google Calendar](" + data.event.htmlLink + ")" : "";
+        await appendAssistant("**Google Calendar event created.**\n\n**" + (data.event?.summary ?? intent.title) + "**\n\nDate: " + dateLabel + "\nAll-day event." + link);
+      } catch (error) {
+        await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not create the Google Calendar event.");
+      } finally {
+        setStatus(null);
+      }
+      return;
+    }
     if (intent.action === "schedule_send") {
       await appendAssistant("I recognized this as a scheduled Gmail send, but MIRADGE does not yet have a verified one-time email scheduler. **Nothing was scheduled or sent.** I will not claim a time-based send is saved when it is not.");
       return;
@@ -665,7 +696,7 @@ export function Chat({
       }
       return;
     }
-    if (intent.action === "draft" && !intent.instruction) {
+    if (intent.action === "draft" && !intent.instruction && !intent.subject) {
       await appendAssistant("Who should this email be for, and what should it say? Try: **Draft a mail to client@example.com about the revised delivery date.**");
       return;
     }
@@ -677,7 +708,7 @@ export function Chat({
     setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" ? "Sending the approved draft…" : "Reviewing received email…");
     try {
       const payload = intent.action === "draft"
-        ? { action: "draft", to: intent.to, instruction: intent.instruction, attachments: emailAttachments }
+        ? { action: "draft", to: intent.to, instruction: intent.instruction, subject: intent.subject, attachments: emailAttachments }
         : intent.action === "send_draft"
           ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
           : { action: "summarize_inbox" };
@@ -713,7 +744,7 @@ export function Chat({
           "**Draft saved in Gmail — not sent.**\n\n" +
           "To: " + pending.to + "\n\n" +
           "Subject: " + pending.subject + "\n\n" +
-          data.body +
+          (data.body || "(Body left blank as requested.)") +
           ((data.attachments?.length ?? 0) > 0
             ? "\n\n**Attachments:** " + data.attachments!.map((item) => item.filename).filter(Boolean).join(", ")
             : "") +

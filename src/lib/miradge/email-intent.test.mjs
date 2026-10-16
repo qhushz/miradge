@@ -111,6 +111,28 @@ test("intercepts scheduled email requests instead of falling through to chat", (
 });
 
 
+
+test("recognizes a subject-only send request as a Gmail draft, not an immediate send", () => {
+  assert.deepEqual(
+    detectGmailCommand("send a mail to khuxhprxt@gmail.com subject is hi", false),
+    { action: "draft", to: "khuxhprxt@gmail.com", instruction: "", subject: "hi" },
+  );
+});
+
+test("parses an all-day Calendar event when date comes before the title", () => {
+  assert.deepEqual(
+    detectGmailCommand("add a event on 17 oct named sangrand", false, new Date("2026-10-16T12:00:00Z")),
+    { action: "create_calendar_event", title: "sangrand", date: "2026-10-17" },
+  );
+});
+
+test("parses an all-day Calendar event when title comes before the date", () => {
+  assert.deepEqual(
+    detectGmailCommand("create a calendar event named sangrand on 17 Oct", false, new Date("2026-10-16T12:00:00Z")),
+    { action: "create_calendar_event", title: "sangrand", date: "2026-10-17" },
+  );
+});
+
 test("builds a safe editable Gmail draft when every AI provider is unavailable", () => {
   assert.deepEqual(
     buildDeterministicEmailFallback("tell them the meeting moved to Friday"),
