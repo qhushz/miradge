@@ -29,7 +29,7 @@ export function detectGmailCommand(
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return null;
     let instruction = draft[2].trim().replace(/^[\s,;:.!?-]+/, "");
     instruction = instruction.replace(
-      /^(?:about|regarding|for|saying|to say|with subject|subject(?: line)?(?: is)?|that says|and say|and tell (?:them|him|her)(?: that)?|tell (?:them|him|her)(?: that)?)\s*:?\s*/i,
+      /^(?:about|regarding|for|of|saying|to say|with subject|subject(?: line)?(?: is)?|that says|and say|and tell (?:them|him|her)(?: that)?|tell (?:them|him|her)(?: that)?)\s*:?\s*/i,
       "",
     ).trim();
     return { action: "draft", to, instruction };
