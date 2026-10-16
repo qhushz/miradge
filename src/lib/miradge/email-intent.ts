@@ -3,6 +3,7 @@ export type GmailCommand =
   | { action: "send_draft" }
   | { action: "summarize_inbox" }
   | { action: "list_drive_files"; query: string }
+  | { action: "list_calendar_events" }
   | { action: "schedule_send"; to: string | null; timeText: string };
 
 /** Deterministic routing for explicit Gmail requests; unrelated chat stays chat. */
@@ -19,6 +20,10 @@ export function detectGmailCommand(
       ?? /\bat\s+(\d{1,2}:\d{2})\b/i.exec(text)?.[1]
       ?? "";
     return { action: "schedule_send", to: email, timeText: time.trim() };
+  }
+
+  if (/\b(?:check|show|list|find|read|view|open|what(?:'s| is| are)|any|upcoming)\b/i.test(text) && /\b(?:google\s+)?calendar\b/i.test(text)) {
+    return { action: "list_calendar_events" };
   }
 
   if (/\b(?:check|show|list|find|search|look for|are there|is there)\b/i.test(text) && /\b(?:google\s+)?drive\b/i.test(text) && /\b(?:file|files|document|documents|folder|folders|anything|what(?:'s| is)|there|named|called|containing)\b/i.test(text)) {
