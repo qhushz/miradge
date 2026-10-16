@@ -1,15 +1,42 @@
 export type GmailCommand =
-  | { action: "draft"; to: string; instruction: string }
+  | { action: "draft"; to: string; instruction: string; subject?: string }
   | { action: "send_draft" }
   | { action: "summarize_inbox" }
   | { action: "list_drive_files"; query: string }
   | { action: "list_calendar_events" }
+  | { action: "create_calendar_event"; title: string; date: string }
   | { action: "schedule_send"; to: string | null; timeText: string };
 
 /** Deterministic routing for explicit Gmail requests; unrelated chat stays chat. */
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+function parseEventDate(text: string, now: Date): string | null {
+  const match = /\b(?:on|for)\s+(?:(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})|([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?)(?:,?\s+(\d{4}))?\b/i.exec(text);
+  if (!match) return null;
+  const day = Number(match[1] ?? match[4]);
+  const monthText = (match[2] ?? match[3] ?? "").toLowerCase();
+  const month = MONTHS.findIndex((name) => name.startsWith(monthText));
+  if (month < 0 || day < 1 || day > 31) return null;
+
+  let year = match[5] ? Number(match[5]) : now.getUTCFullYear();
+  let candidate = new Date(Date.UTC(year, month, day));
+  if (candidate.getUTCMonth() !== month || candidate.getUTCDate() !== day) return null;
+
+  if (!match[5]) {
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    if (candidate.getTime() < today) {
+      year += 1;
+      candidate = new Date(Date.UTC(year, month, day));
+      if (candidate.getUTCMonth() !== month || candidate.getUTCDate() !== day) return null;
+    }
+  }
+  return candidate.toISOString().slice(0, 10);
+}
+
 export function detectGmailCommand(
   input: string,
   hasPendingDraft: boolean,
+  now = new Date(),
 ): GmailCommand | null {
   const text = input.trim();
 
@@ -21,6 +48,16 @@ export function detectGmailCommand(
       ?? "";
     return { action: "schedule_send", to: email, timeText: time.trim() };
   }
+
+  if (/\b(?:add|create|make|schedule|put)\s+(?:a|an|new\s+)?(?:google\s+)?(?:calendar\s+)?event\b/i.test(text)) {
+    const date = parseEventDate(text, now);
+    const rawTitle = /\b(?:named|called|titled)\s+(.+)$/i.exec(text)?.[1]
+      ?? text.replace(/^.*?\bevent\b/i, "").trim();
+    const withoutDate = rawTitle.replace(/\s+(?:on|for)\s+\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}(?:,?\s+\d{4})?\s*$/i, "").trim();
+    const title = withoutDate.replace(/[.!?]+$/, "").trim();
+    return { action: "create_calendar_event", title, date: date ?? "" };
+  }
+
 
   if (/\b(?:check|show|list|find|read|view|open|what(?:'s| is| are)|any|upcoming)\b/i.test(text) && /\b(?:google\s+)?calendar\b/i.test(text)) {
     return { action: "list_calendar_events" };
@@ -43,6 +80,14 @@ export function detectGmailCommand(
       to,
       instruction: "Send the attached image or file." + (attachAndSend[2]?.trim() ? " " + attachAndSend[2].trim() : ""),
     };
+  }
+
+  const subjectOnly = /^(?:please\s+)?(?:send|draft|write|compose|prepare)\s+(?:(?:me)\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)\s*(?:[,;]?\s*(?:with\s+)?subject(?:\s+line)?(?:\s+is)?\s*[:=]?\s*(.+?))?[.!]?$/i.exec(text);
+  if (subjectOnly && subjectOnly[2]) {
+    const to = subjectOnly[1].trim().replace(/[.,;]+$/, "");
+    const subject = subjectOnly[2].trim().replace(/[.!?]+$/, "").slice(0, 250);
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !subject || /[\r\n]/.test(subject)) return null;
+    return { action: "draft", to, instruction: "", subject };
   }
 
   const draft = /^(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:me\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)([\s\S]*)$/i.exec(text);
