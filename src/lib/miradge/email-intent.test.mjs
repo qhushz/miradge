@@ -116,7 +116,7 @@ test("builds a safe editable Gmail draft when every AI provider is unavailable",
     buildDeterministicEmailFallback("tell them the meeting moved to Friday"),
     {
       subject: "The meeting moved to Friday",
-      body: "Hello,\\n\\nThe meeting moved to Friday.\\n\\nBest regards,\\n[Your Name]",
+      body: "Hello,\n\nThe meeting moved to Friday.\n\nBest regards,\n[Your Name]",
     },
   );
   assert.equal(buildDeterministicEmailFallback("   "), null);
