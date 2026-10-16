@@ -618,12 +618,12 @@ export function Chat({
           await appendAssistant(intent.query ? "I checked Google Drive. No matching files were found for **" + intent.query + "**." : "I checked Google Drive. No files were returned for this connected account.");
           return;
         }
-        await appendAssistant("**Google Drive files** (" + files.length + " shown)\\n\\n" + files.map((file) => {
+        await appendAssistant("**Google Drive files** (" + files.length + " shown)\n\n" + files.map((file) => {
           const kind = (file.mimeType ?? "").includes("folder") ? "Folder" : (file.mimeType ?? "").replace("application/vnd.google-apps.", "Google ").replace("application/", "").replace("text/", "") || "File";
           const modified = file.modifiedTime ? " · Modified " + new Date(file.modifiedTime).toLocaleDateString() : "";
           const link = file.webViewLink ? " — [Open file](" + file.webViewLink + ")" : "";
           return "- **" + (file.name || "Untitled file") + "** (" + kind + ")" + modified + link;
-        }).join("\\n"));
+        }).join("\n"));
       } catch (error) {
         await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not read Google Drive.");
       } finally {
