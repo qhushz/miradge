@@ -363,7 +363,7 @@ export const Route = createFileRoute("/api/integrations/google")({
           }
 
           let input: { action?: unknown; title?: unknown; date?: unknown };
-          try { input = await request.json() as typeof input; }
+          try { input = await request.json() as { action?: unknown; title?: unknown; date?: unknown }; }
           catch { return Response.json({ error: "Invalid Google Calendar request." }, { status: 400 }); }
           if (input.action !== "create_event") {
             return Response.json({ error: "Unsupported Google Calendar action." }, { status: 400 });
