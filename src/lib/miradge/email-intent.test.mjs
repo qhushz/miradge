@@ -43,6 +43,7 @@ test("recognizes direct questions about the latest received email", () => {
     "show me the latest message I received",
     "check last email we received",
     "check the last email we received",
+    "please check the last email we received",
     "check my latest email",
     "read the latest received email",
     "show me the last email we got",
