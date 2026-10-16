@@ -206,6 +206,25 @@ export const Route = createFileRoute("/api/integrations/google")({
             return Response.json({ error: "Google is not connected." }, { status: 404 });
           }
 
+          const supportedResources = ["gmail", "drive", "calendar"] as const;
+          if (!supportedResources.includes(resource as (typeof supportedResources)[number])) {
+            return Response.json({ error: "Unknown Google resource." }, { status: 400 });
+          }
+
+          const scopes = Array.isArray(connection.scopes) ? connection.scopes : [];
+          const requiredScopes: Record<(typeof supportedResources)[number], string[]> = {
+            gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://mail.google.com/"],
+            drive: ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive"],
+            calendar: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly"],
+          };
+          if (!requiredScopes[resource as (typeof supportedResources)[number]].some((scope) => scopes.includes(scope))) {
+            const label = resource === "gmail" ? "Gmail read" : resource === "drive" ? "Google Drive read" : "Google Calendar read";
+            return Response.json({
+              error: "Google is connected, but this saved connection does not include " + label + " permission. Reconnect Google and approve the requested permission, then retry.",
+              code: "google_scope_required",
+            }, { status: 409 });
+          }
+
           const clientId = process.env.GOOGLE_CLIENT_ID;
           const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
           if (!clientId || !clientSecret) {
