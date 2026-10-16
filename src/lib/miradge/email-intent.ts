@@ -21,7 +21,7 @@ export function detectGmailCommand(
     return { action: "schedule_send", to: email, timeText: time.trim() };
   }
 
-  if (/\b(?:check|show|list|find|search|look for|are there|is there)\b/i.test(text) && /\b(?:google\s+)?drive\b/i.test(text) && /\b(?:file|files|document|documents|folder|folders|anything|what(?:'s| is)|there)\b/i.test(text)) {
+  if (/\b(?:check|show|list|find|search|look for|are there|is there)\b/i.test(text) && /\b(?:google\s+)?drive\b/i.test(text) && /\b(?:file|files|document|documents|folder|folders|anything|what(?:'s| is)|there|named|called|containing)\b/i.test(text)) {
     const quoted = /(?:named|called|containing|for)\s+["“']([^"”']+)["”']/i.exec(text)?.[1];
     const named = /\b(?:named|called|containing)\s+(.+?)\s*$/i.exec(text)?.[1];
     return { action: "list_drive_files", query: (quoted ?? named ?? "").trim() };
