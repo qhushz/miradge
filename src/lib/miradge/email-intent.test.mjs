@@ -10,6 +10,17 @@ test("recognizes drafting a mail with a recipient and brief", () => {
   );
 });
 
+test("routes image/file email requests to Gmail instead of the vision model", () => {
+  assert.deepEqual(
+    detectGmailCommand("attach this image and send it to gurpreetkk3322@gmail.com", false),
+    { action: "draft", to: "gurpreetkk3322@gmail.com", instruction: "Send the attached image or file." },
+  );
+  assert.deepEqual(
+    detectGmailCommand("please attach the file and send it to client@example.com with the invoice details", false),
+    { action: "draft", to: "client@example.com", instruction: "Send the attached image or file. with the invoice details" },
+  );
+});
+
 test("asks for purpose instead of inventing when only a recipient is provided", () => {
   assert.deepEqual(
     detectGmailCommand("draft an email to client@example.com", false),
