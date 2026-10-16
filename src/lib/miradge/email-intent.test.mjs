@@ -36,6 +36,12 @@ test("routes send confirmation only when a draft is pending", () => {
   assert.equal(detectGmailCommand("send it", false), null);
 });
 
+test("recognizes natural-language requests for the latest received email", () => {
+  assert.deepEqual(detectGmailCommand("what last mail we received", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("what was the last email we received", false), { action: "summarize_inbox" });
+  assert.deepEqual(detectGmailCommand("show me the latest message I received", false), { action: "summarize_inbox" });
+});
+
 test("recognizes inbox and client-summary requests", () => {
   assert.deepEqual(detectGmailCommand("tell me about emails we received and what the client asks", false), { action: "summarize_inbox" });
   assert.deepEqual(detectGmailCommand("summarize my inbox", false), { action: "summarize_inbox" });
