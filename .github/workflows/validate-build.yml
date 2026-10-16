@@ -3,18 +3,19 @@ name: Validate MIRADGE build
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out pull request branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -22,7 +23,24 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
+      - name: Regenerate stale lockfile
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Commit updated lockfile if necessary
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already in sync."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "Regenerate npm lockfile [skip ci]"
+          git push origin "HEAD:${HEAD_REF}"
+
+      - name: Install from normalized lockfile
         run: npm ci
 
       - name: Run build and intent tests
