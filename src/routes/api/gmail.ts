@@ -13,6 +13,7 @@ type RequestBody = {
   action?: unknown;
   to?: unknown;
   instruction?: unknown;
+  subject?: unknown;
   draftId?: unknown;
   expectedAccount?: unknown;
   expectedTo?: unknown;
@@ -490,13 +491,14 @@ export const Route = createFileRoute("/api/gmail")({
 
         const to = typeof body.to === "string" ? body.to.trim() : "";
         const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 8000) : "";
+        const requestedSubject = typeof body.subject === "string" ? body.subject.trim().replace(/[\r\n]+/g, " ").slice(0, 250) : "";
         const draftId = typeof body.draftId === "string" ? body.draftId.trim() : "";
         const expectedAccount = typeof body.expectedAccount === "string" ? body.expectedAccount.trim().toLowerCase() : "";
         const expectedTo = typeof body.expectedTo === "string" ? body.expectedTo.trim() : "";
         const parsedAttachments = action === "draft" ? parseEmailAttachments(body.attachments) : { ok: true as const, attachments: [] as EmailAttachment[] };
         if (!parsedAttachments.ok) return Response.json({ error: parsedAttachments.message }, { status: 400 });
-        if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !instruction)) {
-          return Response.json({ error: "Provide a valid recipient and tell MIRADGE what the email should say." }, { status: 400 });
+        if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || (!instruction && !requestedSubject))) {
+          return Response.json({ error: "Provide a valid recipient and either an email instruction or an explicit subject." }, { status: 400 });
         }
         if (action === "send_draft" && (!draftId || draftId.length > 256 || /\s/.test(draftId))) {
           return Response.json({ error: "No valid pending Gmail draft was supplied. Draft an email before asking MIRADGE to send it." }, { status: 400 });
@@ -599,18 +601,21 @@ export const Route = createFileRoute("/api/gmail")({
             return { subject, body };
           };
 
-          let email: { subject: string; body: string } | null = null;
-          try {
-            const model = await readModelText([
-              { role: "system", content: MIRADGE_SYSTEM_PROMPT },
-              { role: "system", content: "You draft email text. Follow the user's intent, do not invent specifics, and emit valid JSON only." },
-              { role: "user", content: draftPrompt },
-            ]);
-            if (model.provider !== "unavailable" && model.text) {
-              email = parseGeneratedEmail(model.text);
+          let email: { subject: string; body: string } | null =
+            requestedSubject && !instruction ? { subject: requestedSubject, body: "" } : null;
+          if (!email) {
+            try {
+              const model = await readModelText([
+                { role: "system", content: MIRADGE_SYSTEM_PROMPT },
+                { role: "system", content: "You draft email text. Follow the user's intent, do not invent specifics, and emit valid JSON only." },
+                { role: "user", content: draftPrompt },
+              ]);
+              if (model.provider !== "unavailable" && model.text) {
+                email = parseGeneratedEmail(model.text);
+              }
+            } catch (error) {
+              console.error("[MIRADGE Gmail draft generation]", error instanceof Error ? error.message : "provider failure");
             }
-          } catch (error) {
-            console.error("[MIRADGE Gmail draft generation]", error instanceof Error ? error.message : "provider failure");
           }
 
           if (!email) {
@@ -621,6 +626,10 @@ export const Route = createFileRoute("/api/gmail")({
           // draft from the user's exact instruction instead of returning 503.
           if (!email) {
             email = buildDeterministicEmailFallback(instruction);
+          }
+          if (email && requestedSubject) {
+            // The user's explicit subject always wins over model-generated text.
+            email.subject = requestedSubject;
           }
           if (!email) {
             await refundRequest(request);
