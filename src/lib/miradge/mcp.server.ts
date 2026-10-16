@@ -33,9 +33,16 @@ function fromBase64Url(value: string): Uint8Array {
   return bytes;
 }
 
-async function encryptionKey(): Promise<CryptoKey> {
-  const secret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error("MIRADGE encryption secret is not configured.");
+function encryptionSecrets(): string[] {
+  return [...new Set([
+    process.env.SUPABASE_SECRET_KEY_2,
+    process.env.SUPABASE_SERVICE_ROLE_KEY_2,
+    process.env.SUPABASE_SECRET_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ].filter((value): value is string => Boolean(value)))];
+}
+
+async function encryptionKey(secret: string): Promise<CryptoKey> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(secret + ":miradge:mcp:v1"),
@@ -50,7 +57,9 @@ async function encryptionKey(): Promise<CryptoKey> {
 }
 
 export async function encryptMcpSecret(value: string): Promise<string> {
-  const key = await encryptionKey();
+  const secret = encryptionSecrets()[0];
+  if (!secret) throw new Error("MIRADGE encryption secret is not configured.");
+  const key = await encryptionKey(secret);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const encrypted = await crypto.subtle.encrypt(
@@ -64,13 +73,24 @@ export async function encryptMcpSecret(value: string): Promise<string> {
 export async function decryptMcpSecret(value: string): Promise<string> {
   const [ivPart, cipherPart] = value.split(".");
   if (!ivPart || !cipherPart) throw new Error("Invalid connector secret.");
-  const key = await encryptionKey();
-  const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromBase64Url(ivPart) },
-    key,
-    fromBase64Url(cipherPart),
-  );
-  return new TextDecoder().decode(plain);
+  const secrets = encryptionSecrets();
+  if (!secrets.length) throw new Error("MIRADGE encryption secret is not configured.");
+
+  // New deployments prefer the active (_2) Supabase key. Existing MCP
+  // credentials may still be encrypted with the legacy unsuffixed key, so
+  // attempt each configured key before asking the user to reconnect.
+  const iv = fromBase64Url(ivPart);
+  const cipher = fromBase64Url(cipherPart);
+  for (const secret of secrets) {
+    try {
+      const key = await encryptionKey(secret);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+      return new TextDecoder().decode(plain);
+    } catch {
+      // A different configured key may have encrypted this existing connector.
+    }
+  }
+  throw new Error("MCP connector secret could not be decrypted with configured Supabase keys. Reconnect the MCP server to save its credentials with the current key.");
 }
 
 function isPrivateIpv4(host: string): boolean {

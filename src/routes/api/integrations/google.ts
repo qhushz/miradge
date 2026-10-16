@@ -24,14 +24,23 @@ async function userIdFromRequest(request: Request): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
-function secret(): Buffer {
-  const value =
-    process.env.SUPABASE_SECRET_KEY_2 ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY_2 ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!value) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not configured");
+function secretValues(): string[] {
+  return [...new Set([
+    process.env.SUPABASE_SECRET_KEY_2,
+    process.env.SUPABASE_SERVICE_ROLE_KEY_2,
+    process.env.SUPABASE_SECRET_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ].filter((value): value is string => Boolean(value)))];
+}
+
+function keyFor(value: string): Buffer {
   return createHash("sha256").update(value + ":miradge-google-integration").digest();
+}
+
+function secret(): Buffer {
+  const value = secretValues()[0];
+  if (!value) throw new Error("A stable Supabase server secret key is not configured");
+  return keyFor(value);
 }
 
 function seal(value: string): string {
@@ -44,12 +53,27 @@ function seal(value: string): string {
 function openSealed(value: string): string {
   const [iv, tag, encrypted] = value.split(".");
   if (!iv || !tag || !encrypted) throw new Error("Invalid encrypted token");
-  const decipher = createDecipheriv("aes-256-gcm", secret(), Buffer.from(iv, "base64url"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(encrypted, "base64url")),
-    decipher.final(),
-  ]).toString("utf8");
+  const ivBytes = Buffer.from(iv, "base64url");
+  const tagBytes = Buffer.from(tag, "base64url");
+  const encryptedBytes = Buffer.from(encrypted, "base64url");
+  const candidates = secretValues();
+  if (!candidates.length) throw new Error("A stable Supabase server secret key is not configured");
+
+  // Keep existing OAuth refresh tokens decryptable after moving to the active
+  // Supabase (_2) project key; newly sealed tokens use the active key.
+  for (const candidate of candidates) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", keyFor(candidate), ivBytes);
+      decipher.setAuthTag(tagBytes);
+      return Buffer.concat([
+        decipher.update(encryptedBytes),
+        decipher.final(),
+      ]).toString("utf8");
+    } catch {
+      // Try the next configured legacy key before asking the user to reconnect.
+    }
+  }
+  throw new Error("Google refresh token could not be decrypted with configured Supabase keys. Reconnect Google to refresh its stored authorization.");
 }
 
 function stateToken(userId: string): string {
@@ -204,6 +228,25 @@ export const Route = createFileRoute("/api/integrations/google")({
             .maybeSingle();
           if (!connection?.refresh_token_encrypted || connection.revoked_at) {
             return Response.json({ error: "Google is not connected." }, { status: 404 });
+          }
+
+          const supportedResources = ["gmail", "drive", "calendar"] as const;
+          if (!supportedResources.includes(resource as (typeof supportedResources)[number])) {
+            return Response.json({ error: "Unknown Google resource." }, { status: 400 });
+          }
+
+          const scopes = Array.isArray(connection.scopes) ? connection.scopes : [];
+          const requiredScopes: Record<(typeof supportedResources)[number], string[]> = {
+            gmail: ["https://www.googleapis.com/auth/gmail.readonly", "https://mail.google.com/"],
+            drive: ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive"],
+            calendar: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly"],
+          };
+          if (!requiredScopes[resource as (typeof supportedResources)[number]].some((scope) => scopes.includes(scope))) {
+            const label = resource === "gmail" ? "Gmail read" : resource === "drive" ? "Google Drive read" : "Google Calendar read";
+            return Response.json({
+              error: "Google is connected, but this saved connection does not include " + label + " permission. Reconnect Google and approve the requested permission, then retry.",
+              code: "google_scope_required",
+            }, { status: 409 });
           }
 
           const clientId = process.env.GOOGLE_CLIENT_ID;
