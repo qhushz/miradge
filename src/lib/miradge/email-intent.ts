@@ -1,5 +1,6 @@
 export type GmailCommand =
   | { action: "draft"; to: string; instruction: string; subject?: string }
+  | { action: "send_direct"; to: string; subject: string }
   | { action: "send_draft" }
   | { action: "summarize_inbox" }
   | { action: "list_drive_files"; query: string }
@@ -82,11 +83,13 @@ export function detectGmailCommand(
     };
   }
 
-  const subjectOnly = /^(?:please\s+)?(?:send|draft|write|compose|prepare)\s+(?:(?:me)\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)\s*(?:[,;]?\s*(?:with\s+)?subject(?:\s+line)?(?:\s+is)?\s*[:=]?\s*([^,;]+?))?[.!]?$/i.exec(text);
-  if (subjectOnly && subjectOnly[2]) {
-    const to = subjectOnly[1].trim().replace(/[.,;]+$/, "");
-    const subject = subjectOnly[2].trim().replace(/[.!?]+$/, "").slice(0, 250);
+  const subjectOnly = /^(?:please\s+)?(send|draft|write|compose|prepare)\s+(?:(?:me)\s+)?(?:a|an|the)?\s*(?:email|e-?mail|mail|gmail)\s+to\s+([^\s,;<>]+)\s*(?:[,;]?\s*(?:with\s+)?subject(?:\s+line)?(?:\s+is)?\s*[:=]?\s*([^,;]+?))?[.!]?$/i.exec(text);
+  if (subjectOnly && subjectOnly[3]) {
+    const operation = subjectOnly[1].toLowerCase();
+    const to = subjectOnly[2].trim().replace(/[.,;]+$/, "");
+    const subject = subjectOnly[3].trim().replace(/[.!?]+$/, "").slice(0, 250);
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !subject || /[\r\n]/.test(subject)) return null;
+    if (operation === "send") return { action: "send_direct", to, subject };
     return { action: "draft", to, instruction: "", subject };
   }
 

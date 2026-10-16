@@ -7,7 +7,7 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { buildDeterministicEmailFallback } from "@/lib/miradge/email-draft-fallback";
 
-type Action = "draft" | "send_draft" | "summarize_inbox";
+type Action = "draft" | "send_draft" | "summarize_inbox" | "send_direct";
 type EmailAttachment = { filename: string; mimeType: string; contentBase64: string };
 type RequestBody = {
   action?: unknown;
@@ -371,6 +371,15 @@ async function sendDraft(accessToken: string, draftId: string) {
   );
 }
 
+async function sendDirectEmail(accessToken: string, to: string, subject: string) {
+  const raw = makeRawMessage(to, subject, "");
+  return googleJson(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    accessToken,
+    { method: "POST", body: JSON.stringify({ raw }) },
+  );
+}
+
 function gmailReadError(status: number, body: any): string {
   const reasons: string[] = Array.isArray(body?.error?.errors)
     ? body.error.errors.map((item: { reason?: unknown }) => String(item.reason ?? "")).filter(Boolean)
@@ -485,7 +494,7 @@ export const Route = createFileRoute("/api/gmail")({
         catch { return Response.json({ error: "Invalid Gmail request." }, { status: 400 }); }
 
         const action = body.action as Action;
-        if (!["draft", "send_draft", "summarize_inbox"].includes(action)) {
+        if (!["draft", "send_draft", "summarize_inbox", "send_direct"].includes(action)) {
           return Response.json({ error: "Unsupported Gmail action." }, { status: 400 });
         }
 
@@ -499,6 +508,9 @@ export const Route = createFileRoute("/api/gmail")({
         if (!parsedAttachments.ok) return Response.json({ error: parsedAttachments.message }, { status: 400 });
         if (action === "draft" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || (!instruction && !requestedSubject))) {
           return Response.json({ error: "Provide a valid recipient and either an email instruction or an explicit subject." }, { status: 400 });
+        }
+        if (action === "send_direct" && (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !requestedSubject || instruction || (Array.isArray(body.attachments) && body.attachments.length > 0))) {
+          return Response.json({ error: "Provide a valid recipient and subject for a subject-only send. No email was sent." }, { status: 400 });
         }
         if (action === "send_draft" && (!draftId || draftId.length > 256 || /\s/.test(draftId))) {
           return Response.json({ error: "No valid pending Gmail draft was supplied. Draft an email before asking MIRADGE to send it." }, { status: 400 });
@@ -535,7 +547,7 @@ export const Route = createFileRoute("/api/gmail")({
         const quota = await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
-        const needsCompose = action === "draft" || action === "send_draft";
+        const needsCompose = action === "draft" || action === "send_draft" || action === "send_direct";
         const needsRead = action === "summarize_inbox";
         const authorization = await getGoogleAccessToken(userId, needsCompose, needsRead);
         if (!authorization.ok) {
@@ -562,6 +574,30 @@ export const Route = createFileRoute("/api/gmail")({
           return Response.json({
             error: "The connected Google account changed since this draft was created. Reconnect the original account or draft the email again; nothing was sent.",
           }, { status: 409 });
+        }
+
+        if (action === "send_direct") {
+          const sent = await sendDirectEmail(authorization.accessToken, to, requestedSubject);
+          if (!sent.ok) {
+            console.error("[MIRADGE Gmail direct send]", { status: sent.status });
+            await refundRequest(request);
+            return Response.json({
+              error: sent.status === 403
+                ? "Google denied Gmail send permission. Reconnect Google and approve Gmail compose permission; no message was confirmed sent."
+                : sent.status === 401
+                  ? "Google rejected the Gmail authorization. Reconnect Google; no message was confirmed sent."
+                  : "Gmail could not confirm sending this message (HTTP " + sent.status + "). Check Gmail Sent before retrying to avoid a duplicate.",
+            }, { status: sent.status === 401 ? 401 : sent.status === 403 ? 403 : 502 });
+          }
+          return Response.json({
+            action,
+            sent: true,
+            to,
+            subject: requestedSubject,
+            account: authorization.email,
+            messageId: sent.body.id ?? null,
+            threadId: sent.body.threadId ?? null,
+          });
         }
 
         if (action === "draft") {
