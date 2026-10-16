@@ -603,6 +603,40 @@ export function Chat({
       await appendAssistant("I recognized this as a scheduled Gmail send, but MIRADGE does not yet have a verified one-time email scheduler. **Nothing was scheduled or sent.** I will not claim a time-based send is saved when it is not.");
       return;
     }
+    if (intent.action === "list_calendar_events") {
+      setStatus("Checking Google Calendar…");
+      try {
+        const response = await apiFetch("/api/integrations/google?resource=calendar");
+        const data = await response.json().catch(() => ({})) as {
+          error?: string;
+          events?: Array<{ id?: string; summary?: string; description?: string; start?: string; end?: string; htmlLink?: string }>;
+        };
+        if (!response.ok) {
+          await appendAssistant(data.error ?? "MIRADGE could not read Google Calendar. Check the Google connection and Calendar read permission.");
+          return;
+        }
+        const events = data.events ?? [];
+        if (!events.length) {
+          await appendAssistant("I checked the connected Google Calendar. No upcoming events were returned.");
+          return;
+        }
+        await appendAssistant("**Upcoming Google Calendar events** (" + events.length + " shown)\\n\\n" + events.map((event) => {
+          const start = event.start ? new Date(event.start).toLocaleString() : "Time not provided";
+          const end = event.end
+            ? " – " + (event.start?.length === 10 && event.end.length === 10
+              ? new Date(event.end).toLocaleDateString()
+              : new Date(event.end).toLocaleTimeString())
+            : "";
+          const link = event.htmlLink ? " — [Open event](" + event.htmlLink + ")" : "";
+          return "- **" + (event.summary || "Untitled event") + "** — " + start + end + link;
+        }).join("\\n"));
+      } catch (error) {
+        await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not read Google Calendar.");
+      } finally {
+        setStatus(null);
+      }
+      return;
+    }
     if (intent.action === "list_drive_files") {
       setStatus("Checking Google Drive…");
       try {
