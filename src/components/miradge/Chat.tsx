@@ -705,13 +705,15 @@ export function Chat({
       return;
     }
 
-    setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" ? "Sending the approved draft…" : "Reviewing received email…");
+    setStatus(intent.action === "draft" ? "Drafting email in Gmail…" : intent.action === "send_draft" || intent.action === "send_direct" ? "Sending email through Gmail…" : "Reviewing received email…");
     try {
       const payload = intent.action === "draft"
         ? { action: "draft", to: intent.to, instruction: intent.instruction, subject: intent.subject, attachments: emailAttachments }
-        : intent.action === "send_draft"
-          ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
-          : { action: "summarize_inbox" };
+        : intent.action === "send_direct"
+          ? { action: "send_direct", to: intent.to, subject: intent.subject }
+          : intent.action === "send_draft"
+            ? { action: "send_draft", draftId: pendingGmailDraft!.id, expectedAccount: pendingGmailDraft!.account, expectedTo: pendingGmailDraft!.to }
+            : { action: "summarize_inbox" };
       const response = await apiFetch("/api/gmail", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -733,6 +735,16 @@ export function Chat({
       };
       if (!response.ok) {
         await appendAssistant(data.error ?? "Gmail could not complete this request.");
+        return;
+      }
+
+      if (intent.action === "send_direct" && data.sent && data.to && data.subject) {
+        await appendAssistant(
+          "**Email sent. Gmail confirmed success.**\\n\\n" +
+          "To: " + data.to + "\\n\\n" +
+          "Subject: " + data.subject + "\\n\\n" +
+          "The email was sent with the subject you specified and an empty body.",
+        );
         return;
       }
 
