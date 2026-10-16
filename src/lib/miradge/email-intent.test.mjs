@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { detectGmailCommand } from "./email-intent.ts";
+import { buildDeterministicEmailFallback } from "./email-draft-fallback.ts";
 
 test("recognizes drafting a mail with a recipient and brief", () => {
   assert.deepEqual(
@@ -107,4 +108,16 @@ test("intercepts scheduled email requests instead of falling through to chat", (
   assert.deepEqual(detectGmailCommand("schedule this again to khuxhprxt@gmail.com send it at 4:50", false), {
     action: "schedule_send", to: "khuxhprxt@gmail.com", timeText: "4:50",
   });
+});
+
+
+test("builds a safe editable Gmail draft when every AI provider is unavailable", () => {
+  assert.deepEqual(
+    buildDeterministicEmailFallback("tell them the meeting moved to Friday"),
+    {
+      subject: "The meeting moved to Friday",
+      body: "Hello,\\n\\nThe meeting moved to Friday.\\n\\nBest regards,\\n[Your Name]",
+    },
+  );
+  assert.equal(buildDeterministicEmailFallback("   "), null);
 });
