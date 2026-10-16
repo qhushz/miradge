@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { runDeepResearch } from "@/lib/miradge/research.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
 
 function scheduleNext(type: string, from = new Date()): string {
   const next = new Date(from);
@@ -104,9 +106,32 @@ export const Route = createFileRoute("/api/cron")({
       GET: async ({ request }) => {
         const secret = process.env.CRON_SECRET;
         const authorization = request.headers.get("authorization");
-        if (!secret || authorization !== `Bearer ${secret}`) return new Response("Unauthorized", { status: 401 });
+        let authorized = Boolean(secret && authorization === `Bearer ${secret}`);
+        if (!authorized) {
+          const suppliedToken = /^Bearer\s+(.+)$/i.exec((authorization ?? "").trim())?.[1];
+          if (suppliedToken) {
+            const tokenHash = createHash("sha256").update(suppliedToken).digest("hex");
+            const { data: internalToken, error: tokenError } = await (supabaseAdmin as any)
+              .from("miradge_internal_cron_tokens")
+              .select("id")
+              .eq("token_hash", tokenHash)
+              .eq("enabled", true)
+              .maybeSingle();
+            authorized = Boolean(internalToken && !tokenError);
+          }
+        }
+        if (!authorized) return new Response("Unauthorized", { status: 401 });
 
         const now = new Date();
+        let scheduledEmails: { due: number; sent: number; failed: number } = { due: 0, sent: 0, failed: 0 };
+        let scheduledEmailError: string | null = null;
+        try {
+          scheduledEmails = await processScheduledGmailSends(now);
+        } catch (error) {
+          scheduledEmailError = error instanceof Error ? error.message : "Scheduled Gmail queue failed.";
+          console.error("[MIRADGE scheduled Gmail queue]", scheduledEmailError);
+        }
+
         const { data: schedules, error } = await supabaseAdmin
           .from("scheduled_agents")
           .select("id,user_id,name,goal,schedule_type,next_run_at")
@@ -212,7 +237,7 @@ export const Route = createFileRoute("/api/cron")({
           }
         }
 
-        return Response.json({ ok: true, due: schedules?.length ?? 0, completed });
+        return Response.json({ ok: true, due: schedules?.length ?? 0, completed, scheduledEmails, scheduledEmailError });
       },
     },
   },

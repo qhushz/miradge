@@ -59,6 +59,52 @@ function makePrompts(base: string[], endings: string[]): string[] {
   return prompts;
 }
 
+const SCHEDULE_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+function resolveScheduledSendAt(timeText: string, dateText: string | null): Date | null {
+  const match = /(\d{1,2})\s*:\s*(\d{2})\s*(a\.?m\.?|p\.?m\.?)/i.exec(timeText);
+  if (!match) return null;
+  const hour12 = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour12 < 1 || hour12 > 12 || minute < 0 || minute > 59) return null;
+  const suffix = match[3].toLowerCase().startsWith("p") ? "pm" : "am";
+  const hour = (hour12 % 12) + (suffix === "pm" ? 12 : 0);
+
+  const now = new Date();
+  const target = new Date(now);
+  target.setHours(0, 0, 0, 0);
+  const hasExplicitDate = Boolean(dateText);
+
+  if (dateText) {
+    const lowered = dateText.toLowerCase();
+    if (lowered.includes("tomorrow")) {
+      target.setDate(target.getDate() + 1);
+    } else if (!lowered.includes("today")) {
+      const dateMatch = /(?:(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})|([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?)(?:,?\s+(\d{4}))?/i.exec(dateText);
+      if (!dateMatch) return null;
+      const day = Number(dateMatch[1] ?? dateMatch[4]);
+      const monthText = (dateMatch[2] ?? dateMatch[3] ?? "").toLowerCase();
+      const month = SCHEDULE_MONTHS.findIndex((name) => name.startsWith(monthText));
+      if (month < 0 || day < 1 || day > 31) return null;
+      let year = dateMatch[5] ? Number(dateMatch[5]) : now.getFullYear();
+      target.setFullYear(year, month, day);
+      if (target.getMonth() !== month || target.getDate() !== day) return null;
+      if (!dateMatch[5] && target.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) {
+        year += 1;
+        target.setFullYear(year, month, day);
+      }
+    }
+  }
+
+  target.setHours(hour, minute, 0, 0);
+  if (target.getTime() < now.getTime() + 30_000) {
+    if (hasExplicitDate) return null;
+    target.setDate(target.getDate() + 1);
+    target.setHours(hour, minute, 0, 0);
+  }
+  return target;
+}
+
 const QUICK_STARTERS = [
   { label: "Write", icon: PenLine, prompts: makePrompts(["Draft a high-stakes professional email from my notes. Make the request unmistakable, preserve every important fact, and give me a subject line plus a version ready to send.","Turn these rough thoughts into a persuasive business proposal. Structure the problem, solution, value, scope, timeline, and next step without inventing evidence.","Rewrite this message so it sounds confident, warm, and intelligent rather than corporate or robotic. Keep my meaning and personality while removing weak wording.","Write a complete landing page for this product. Build the headline, promise, benefits, proof, objections, CTA, and supporting copy around the actual customer problem.","Turn these messy notes into an executive brief. Separate facts, decisions, open questions, risks, and next actions so a busy reader can understand it quickly.","Write a product description that makes the value obvious without hype. Explain the audience, problem, benefits, differentiator, and important limitations.","Turn this idea into a thoughtful LinkedIn post. Give it a strong opening, a specific insight, a useful takeaway, and a natural ending without engagement bait.","Write three versions of this announcement: direct and professional, bold and energetic, and calm and premium. Keep the facts identical across all versions.","Improve this email without making it longer. Clarify the request, remove filler, preserve deadlines, and make the tone respectful but decisive.","Write a sincere apology for this situation. Take responsibility for what is actually mine, avoid excessive self-blame, explain the correction, and give a concrete next step.","Turn this technical explanation into plain language for a customer. Preserve accuracy, define necessary terms, and use an example that makes the idea easy to understand.","Create a one-page memo from this information. Include the executive summary, key facts, implications, options, and unresolved questions while clearly marking uncertainty.","Rewrite this copy for a premium brand voice: precise, restrained, confident, and memorable. Avoid empty luxury language, clichés, and exaggerated claims.","Write a founder announcement for this launch. Explain why it exists, what changed, who benefits, and what happens next without sounding like generic startup copy.","Turn this conversation into a professional follow-up email. Capture decisions, owners, open items, deadlines, and the next checkpoint so nothing important gets lost.","Write a customer-support response that is empathetic and efficient. Acknowledge the issue, explain what can be done now, set honest expectations, and avoid promises we cannot keep.","Create a case-study narrative from these notes. Focus on the original problem, intervention, observable results, lessons, and evidence rather than marketing fluff.","Rewrite this text for clarity at about a ninth-grade reading level. Keep all important facts, preserve necessary technical terms, and remove needless complexity.","Write a detailed FAQ for this product. Anticipate skeptical questions about value, setup, limitations, privacy, cost, support, and what happens when things go wrong.","Turn this long document into a decision-ready executive summary. Keep the important numbers, caveats, decisions, dependencies, and unresolved issues."], ["Keep the final result polished and immediately usable, and clearly mark anything that still needs my input.","Use strong structure and natural language; do not pad the answer with generic advice or invented details.","Give me the finished draft first, followed by a short note explaining the key choices and any uncertainty."]) },
   { label: "Learn", icon: BookOpen, prompts: makePrompts(["Teach me this topic from zero to practical competence. Build the mental model first, define essential vocabulary, use concrete examples, and finish with a short exercise.","Explain this concept as if I am intelligent but completely new to it. Give me intuition first, then the precise definition, examples, edge cases, and a self-check.","Create a four-week learning path for this skill. Prioritize fundamentals, deliberate practice, useful projects, and checkpoints instead of overwhelming me with resources.","Teach me the most valuable 20 percent of this subject first. Explain why each idea matters, how the ideas connect, and what I can safely postpone.","Quiz me on this topic one question at a time. Adapt difficulty to my answers, explain mistakes clearly, and make me reason before revealing the solution.","Compare these two concepts deeply. Explain overlap, differences, use cases, trade-offs, misconceptions, and a real situation where choosing the wrong one matters.","Teach me this technical subject without unnecessary jargon. Define unavoidable technical terms in plain language and connect them to something familiar.","Show me how this works under the hood. Start with a simple model, then reveal the actual mechanism, data flow, assumptions, and important failure modes.","Give me a beginner explanation and then an expert explanation of the same idea. Keep the facts consistent while increasing the depth and precision.","Design a hands-on project that will teach me this skill. Include the goal, prerequisites, milestones, common mistakes, verification, and what competence should look like.","Teach me through three increasingly difficult real-world examples. After each example, explain the reasoning and point out what a beginner would probably miss.","Build a mental map of this subject. Organize the major concepts, dependencies, relationships, and branches so I can see how the whole field fits together.","Explain why this works rather than only telling me that it works. Show the causal chain, assumptions, and a counterexample that would break the explanation.","Teach me how experts approach this problem. Show the questions they ask first, signals they inspect, shortcuts they avoid, and how they validate conclusions.","Turn these notes or source materials into a study guide. Extract core ideas, definitions, examples, confusion points, practice questions, and a final recall checklist.","Teach this concept through an analogy, then explain exactly where the analogy stops being accurate so I do not learn a misleading simplification.","Diagnose my current knowledge of this topic with a short assessment. Identify gaps and build a targeted study plan around the gaps rather than reteaching everything.","Explain this formula or rule from first principles. Define every part, explain why it has that structure, and show how changing inputs changes the result.","Teach me how to interpret this chart, metric, or dataset. Explain legitimate conclusions, invalid conclusions, uncertainty, and common analytical mistakes.","Walk me through a realistic problem as a mentor. Let me attempt major steps before showing your reasoning, then critique how an expert would improve my approach."], ["Do not overwhelm me with trivia; prioritize understanding, application, and a clear way to test whether I learned it.","Use concrete examples and explain the reasoning behind the answer rather than asking me to memorize conclusions.","Adapt the depth to my current level and explicitly call out the misconception or gap most worth fixing."]) },
@@ -631,7 +677,63 @@ export function Chat({
       return;
     }
     if (intent.action === "schedule_send") {
-      await appendAssistant("I recognized this as a scheduled Gmail send, but MIRADGE does not yet have a verified one-time email scheduler. **Nothing was scheduled or sent.** I will not claim a time-based send is saved when it is not.");
+      if (!intent.to) {
+        await appendAssistant("Please include a valid recipient address and retry. Nothing was scheduled.");
+        return;
+      }
+      if (!intent.subject) {
+        await appendAssistant("What subject should the scheduled email use? Nothing was scheduled.");
+        return;
+      }
+      const sendAt = resolveScheduledSendAt(intent.timeText, intent.dateText);
+      if (!sendAt) {
+        const hasAmPm = /\b(?:a\.?m\.?|p\.?m\.?)\b/i.test(intent.timeText);
+        await appendAssistant(hasAmPm
+          ? "That date/time is invalid or already passed. Give me a future date and time; nothing was scheduled."
+          : "Please specify AM or PM and, if needed, the date. Example: tomorrow at 8:04 pm. Nothing was scheduled.");
+        return;
+      }
+      setStatus("Saving scheduled Gmail email…");
+      try {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+        const response = await apiFetch("/api/gmail", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "schedule_send",
+            to: intent.to,
+            subject: intent.subject,
+            body: intent.body,
+            sendAt: sendAt.toISOString(),
+            timezone,
+          }),
+        });
+        const data = await response.json().catch(() => ({})) as {
+          error?: string;
+          scheduled?: boolean;
+          scheduleId?: string;
+          to?: string;
+          subject?: string;
+          sendAt?: string;
+          timezone?: string;
+          account?: string | null;
+        };
+        if (!response.ok || !data.scheduled) {
+          await appendAssistant(data.error ?? "MIRADGE could not verify that the scheduled email was saved. Nothing was sent.");
+          return;
+        }
+        const when = new Date(data.sendAt ?? sendAt.toISOString());
+        await appendAssistant(
+          "**Email scheduled successfully.**\n\n" +
+          "To: " + (data.to ?? intent.to) + "\n\n" +
+          "Subject: " + (data.subject ?? intent.subject) + "\n\n" +
+          "Scheduled for: " + when.toLocaleString() + " (" + (data.timezone ?? timezone) + ")\n\n" +
+          "MIRADGE saved this in its one-time send queue. It has **not been sent yet**; Gmail will send it when the scheduler processes the due time.",
+        );
+      } catch (error) {
+        await appendAssistant(error instanceof Error ? error.message : "MIRADGE could not save the scheduled email. Nothing was sent.");
+      } finally {
+        setStatus(null);
+      }
       return;
     }
     if (intent.action === "list_calendar_events") {

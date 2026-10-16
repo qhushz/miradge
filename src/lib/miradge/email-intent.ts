@@ -6,7 +6,7 @@ export type GmailCommand =
   | { action: "list_drive_files"; query: string }
   | { action: "list_calendar_events" }
   | { action: "create_calendar_event"; title: string; date: string }
-  | { action: "schedule_send"; to: string | null; timeText: string };
+  | { action: "schedule_send"; to: string | null; timeText: string; dateText: string | null; subject: string; body: string };
 
 /** Deterministic routing for explicit Gmail requests; unrelated chat stays chat. */
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -42,12 +42,24 @@ export function detectGmailCommand(
   const text = input.trim();
 
   // Intercept explicit actions before they fall through to ordinary AI chat.
-  if (/\b(?:schedule|scheduled|send it at|send .* at)\b/i.test(text) && /\b(?:email|gmail|send it|send the draft|send this)\b/i.test(text)) {
+  if (/\b(?:schedule|scheduled|send it at|send .* at)\b/i.test(text) && /\b(?:email|e-?mail|gmail|send it|send the draft|send this)\b/i.test(text)) {
     const email = /\bto\s+([^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+)\b/i.exec(text)?.[1] ?? null;
     const time = /\b(?:at\s+)?(\d{1,2}\s*:\s*\d{2}\s*(?:a\.?m\.?|p\.?m\.?))\b/i.exec(text)?.[1]
       ?? /\bat\s+(\d{1,2}:\d{2})\b/i.exec(text)?.[1]
       ?? "";
-    return { action: "schedule_send", to: email, timeText: time.trim() };
+    const dateMatch = /\b(?:today|tomorrow|on\s+\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}(?:,?\s+\d{4})?|on\s+[a-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)\b/i.exec(text);
+    const quotedSubject = /\bsubject(?:\s+is)?\s*[:=]?\s*["“]([^"”]+)["”]/i.exec(text)?.[1];
+    const plainSubject = /\bsubject(?:\s+is)?\s*[:=]?\s*(.+)$/i.exec(text)?.[1]?.trim().replace(/^["“]|["”]$/g, "").replace(/[.!?]+$/, "");
+    const subject = (quotedSubject ?? plainSubject ?? "").trim().slice(0, 250);
+    const quotedBody = /\b(?:body|message)\s*(?:is|:)?\s*["“]([^"”]*)["”]/i.exec(text)?.[1] ?? "";
+    return {
+      action: "schedule_send",
+      to: email,
+      timeText: time.trim(),
+      dateText: dateMatch?.[0] ?? null,
+      subject,
+      body: quotedBody.trim().slice(0, 8000),
+    };
   }
 
   if (/\b(?:add|create|make|schedule|put)\s+(?:(?:a|an|new)\s+)?(?:google\s+)?(?:calendar\s+)?event\b/i.test(text)) {
