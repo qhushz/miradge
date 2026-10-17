@@ -106,7 +106,21 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
             });
             popup.onclick = () => {
               window.focus();
-              if (item.href) navigateToNotification(item.href);
+              void apiFetch("/api/notifications", {
+                method: "PATCH",
+                body: JSON.stringify({ action: "mark_read", id: item.id }),
+              }).then((response) => {
+                if (response.ok) {
+                  setNotifications((items) => items.map((candidate) =>
+                    candidate.id === item.id
+                      ? { ...candidate, read_at: candidate.read_at ?? new Date().toISOString() }
+                      : candidate,
+                  ));
+                  if (!item.read_at) setUnreadCount((count) => Math.max(0, count - 1));
+                }
+              }).catch(() => {}).finally(() => {
+                if (item.href) navigateToNotification(item.href);
+              });
               popup.close();
             };
           } catch {
