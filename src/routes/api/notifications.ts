@@ -4,6 +4,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 type NotificationActionBody = {
   action?: unknown;
   id?: unknown;
+  endpoint?: unknown;
+  subscription?: unknown;
 };
 
 async function authenticatedUserId(request: Request): Promise<string | null> {
@@ -58,10 +60,84 @@ export const Route = createFileRoute("/api/notifications")({
           return Response.json({ error: "Could not load notifications." }, { status: 500 });
         }
 
+        const { data: vapidConfig } = await (supabaseAdmin as any).rpc("miradge_webpush_vapid_config");
+        const pushPublicKey = typeof vapidConfig?.publicKey === "string" ? vapidConfig.publicKey : null;
+
         return Response.json({
           notifications: notificationsResult.data ?? [],
           unreadCount: unreadResult.count ?? 0,
+          pushPublicKey,
+          pushSupported: Boolean(pushPublicKey && "serviceWorker" in globalThis.navigator === false),
         });
+      },
+
+      POST: async ({ request }) => {
+        const userId = await authenticatedUserId(request);
+        if (!userId) {
+          return Response.json({ error: "Sign in to enable push notifications." }, { status: 401 });
+        }
+
+        let body: NotificationActionBody;
+        try {
+          body = await request.json() as NotificationActionBody;
+        } catch {
+          return Response.json({ error: "A valid JSON body is required." }, { status: 400 });
+        }
+
+        const action = limitedText(body.action, 40);
+        const endpoint = limitedText(body.endpoint, 4096);
+
+        if (action === "subscribe_push") {
+          const subscription = body.subscription as {
+            endpoint?: unknown;
+            expirationTime?: unknown;
+            keys?: { p256dh?: unknown; auth?: unknown };
+          } | null;
+          if (!subscription || typeof subscription !== "object") {
+            return Response.json({ error: "A valid browser push subscription is required." }, { status: 400 });
+          }
+
+          const subscriptionEndpoint = limitedText(subscription.endpoint, 4096);
+          const p256dh = limitedText(subscription.keys?.p256dh, 256);
+          const auth = limitedText(subscription.keys?.auth, 256);
+          let parsedEndpoint: URL;
+          try {
+            parsedEndpoint = new URL(subscriptionEndpoint);
+          } catch {
+            return Response.json({ error: "The push endpoint is invalid." }, { status: 400 });
+          }
+          if (parsedEndpoint.protocol !== "https:" || !p256dh || !auth) {
+            return Response.json({ error: "The browser returned an incomplete push subscription." }, { status: 400 });
+          }
+
+          const { error } = await (supabaseAdmin as any).from("user_push_subscriptions").upsert({
+            user_id: userId,
+            endpoint: subscriptionEndpoint,
+            p256dh,
+            auth,
+            expiration_time: typeof subscription.expirationTime === "number" ? Math.trunc(subscription.expirationTime) : null,
+            user_agent: (request.headers.get("user-agent") ?? "").slice(0, 500) || null,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "endpoint" });
+
+          if (error) {
+            console.error("[MIRADGE push] Could not save subscription.", error.message);
+            return Response.json({ error: "Could not save this device's push subscription." }, { status: 500 });
+          }
+          return Response.json({ ok: true, subscribed: true });
+        }
+
+        if (action === "unsubscribe_push") {
+          if (!endpoint) return Response.json({ error: "Push endpoint is required." }, { status: 400 });
+          const { error } = await (supabaseAdmin as any).from("user_push_subscriptions")
+            .delete()
+            .eq("user_id", userId)
+            .eq("endpoint", endpoint);
+          if (error) return Response.json({ error: "Could not remove this device's push subscription." }, { status: 500 });
+          return Response.json({ ok: true, subscribed: false });
+        }
+
+        return Response.json({ error: "Unknown notification action." }, { status: 400 });
       },
 
       PATCH: async ({ request }) => {
