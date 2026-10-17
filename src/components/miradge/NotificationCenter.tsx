@@ -444,15 +444,19 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       }
 
       setBrowserAlerts(true);
-      const configResponse = await apiFetch("/api/notifications?limit=1");
-      const config = await configResponse.json().catch(() => ({})) as {
-        pushPublicKey?: string | null;
-        pushSupported?: boolean;
-      };
-      if (!configResponse.ok || !config.pushPublicKey) {
-        throw new Error("MIRADGE couldn't load its push key. Refresh the page and retry; if it repeats, contact support.");
+      let applicationServerKey = pushPublicKey;
+      if (!applicationServerKey) {
+        const configResponse = await apiFetch("/api/notifications?limit=1");
+        const config = await configResponse.json().catch(() => ({})) as {
+          pushPublicKey?: string | null;
+          pushSupported?: boolean;
+        };
+        if (!configResponse.ok || !config.pushPublicKey) {
+          throw new Error("MIRADGE couldn't load its push key. Refresh the page and retry; if it repeats, contact support.");
+        }
+        applicationServerKey = config.pushPublicKey;
+        setPushPublicKey(applicationServerKey);
       }
-      setPushPublicKey(config.pushPublicKey);
 
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
@@ -460,7 +464,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       if (!subscription) {
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: decodeApplicationServerKey(config.pushPublicKey),
+          applicationServerKey: decodeApplicationServerKey(applicationServerKey),
         });
       }
 
@@ -487,7 +491,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       console.error("[MIRADGE enable push]", err);
       setError(err instanceof Error ? err.message : "Could not enable push notifications.");
     }
-  }, [pushSubscribed]);
+  }, [pushPublicKey, pushSubscribed]);
 
   const openNotification = useCallback(async (item: UserNotification) => {
     try {
@@ -553,7 +557,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
               <button
                 type="button"
                 onClick={() => void requestBrowserAlerts()}
-                className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${browserAlerts && "Notification" in window && Notification.permission === "granted" ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${pushSubscribed ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
               >
                 {pushSubscribed ? "Push alerts on · turn off" : "Enable push alerts"}
               </button>
