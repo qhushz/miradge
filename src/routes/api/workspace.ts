@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
 
 type Body = {
   action?: unknown;
@@ -15,6 +16,9 @@ type Body = {
   scope?: unknown;
   goal?: unknown;
   scheduleType?: unknown;
+  scheduleTime?: unknown;
+  scheduleTimezone?: unknown;
+  scheduleDay?: unknown;
   enabled?: unknown;
   category?: unknown;
   summary?: unknown;
@@ -43,24 +47,8 @@ async function logActivity(userId: string, category: string, action: string, sum
   });
 }
 
-const HOURLY_SCHEDULES_ENABLED = process.env.MIRADGE_ALLOW_HOURLY_SCHEDULES === "true";
-
 function text(value: unknown, max = LIMITS.messageChars): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-
-function scheduleNext(type: "hourly" | "daily" | "weekly", from = new Date()): string {
-  const next = new Date(from);
-  if (type === "hourly") {
-    next.setUTCMinutes(0, 0, 0);
-    next.setUTCHours(next.getUTCHours() + 1);
-  } else {
-    // Vercel's current cron runs at 00:00 UTC. Align next-run timestamps to
-    // that boundary so schedules are not delayed an extra calendar day.
-    next.setUTCHours(0, 0, 0, 0);
-    next.setUTCDate(next.getUTCDate() + (type === "weekly" ? 7 : 1));
-  }
-  return next.toISOString();
 }
 
 async function ownedProjectId(uid: string, rawProjectId: unknown): Promise<string | null | "invalid"> {
@@ -134,7 +122,7 @@ export const Route = createFileRoute("/api/workspace")({
         if (tab === "schedules") {
           const { data, error } = await supabaseAdmin
             .from("scheduled_agents")
-            .select("id,name,goal,schedule_type,enabled,last_run_at,next_run_at,created_at,updated_at")
+            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
             .eq("user_id", uid)
             .order("updated_at", { ascending: false });
           if (error) return Response.json({ error: "Could not load schedules" }, { status: 500 });
@@ -261,21 +249,56 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "schedule") {
           const name = text(body.name, 120);
           const goal = text(body.goal, LIMITS.messageChars);
-          const scheduleType = ["hourly","daily","weekly"].includes(text(body.scheduleType, 20))
-            ? text(body.scheduleType, 20) as "hourly" | "daily" | "weekly"
-            : "daily";
-          if (!name || !goal) return Response.json({ error: "Schedule name and goal required" }, { status: 400 });
-          if (scheduleType === "hourly" && !HOURLY_SCHEDULES_ENABLED) {
-            return Response.json(
-              { error: "Hourly schedules are disabled on the current hosting plan. Use daily/weekly schedules, or enable MIRADGE_ALLOW_HOURLY_SCHEDULES on a Vercel Pro deployment." },
-              { status: 400 },
-            );
+          const rawScheduleType = text(body.scheduleType, 20);
+          if (!["hourly", "daily", "weekly"].includes(rawScheduleType)) {
+            return Response.json({ error: "Choose hourly, daily, or weekly scheduling." }, { status: 400 });
           }
+          const scheduleType = rawScheduleType as ScheduleFrequency;
+          const scheduleTime = text(body.scheduleTime, 20) || "09:00";
+          const scheduleTimezone = text(body.scheduleTimezone, 80) || "UTC";
+          const scheduleDay = scheduleType === "weekly" ? Number(body.scheduleDay) : null;
+          if (!name || !goal) return Response.json({ error: "Schedule name and goal required" }, { status: 400 });
+          if (scheduleType === "weekly" &&
+            (body.scheduleDay === undefined || body.scheduleDay === null || body.scheduleDay === "" ||
+              !Number.isInteger(scheduleDay) || (scheduleDay as number) < 0 || (scheduleDay as number) > 6)) {
+            return Response.json({ error: "Choose a day of the week for a weekly schedule." }, { status: 400 });
+          }
+
+          let nextRunAt: string;
+          try {
+            nextRunAt = nextScheduledRun({
+              type: scheduleType,
+              time: scheduleTime,
+              timeZone: scheduleTimezone,
+              dayOfWeek: scheduleDay,
+            });
+          } catch (error) {
+            return Response.json({
+              error: error instanceof Error ? error.message : "Invalid schedule time or timezone.",
+            }, { status: 400 });
+          }
+
           const { data, error } = await supabaseAdmin.from("scheduled_agents").insert({
-            user_id: uid, name, goal, schedule_type: scheduleType, enabled: true, next_run_at: scheduleNext(scheduleType),
-          }).select("id,name,goal,schedule_type,enabled,last_run_at,next_run_at,created_at,updated_at").single();
+            user_id: uid,
+            name,
+            goal,
+            schedule_type: scheduleType,
+            schedule_time: scheduleTime,
+            schedule_timezone: scheduleTimezone,
+            schedule_day: scheduleDay,
+            enabled: true,
+            next_run_at: nextRunAt,
+            last_run_status: "never",
+            last_run_error: null,
+          }).select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (error || !data) return Response.json({ error: "Could not create schedule" }, { status: 500 });
-          await logActivity(uid, "schedule", "created", `Scheduled ${name}`, { scheduleType });
+          await logActivity(uid, "schedule", "created", `Scheduled ${name}`, {
+            scheduleType,
+            scheduleTime,
+            scheduleTimezone,
+            scheduleDay,
+            nextRunAt,
+          });
           return Response.json({ schedule: data }, { status: 201 });
         }
 
@@ -298,19 +321,30 @@ export const Route = createFileRoute("/api/workspace")({
         const action = text(body.action, 40);
 
         if (action === "toggle_schedule" && id) {
-          const { data, error } = await supabaseAdmin.from("scheduled_agents").select("enabled,schedule_type").eq("id", id).eq("user_id", uid).single();
+          const { data, error } = await supabaseAdmin.from("scheduled_agents")
+            .select("enabled,schedule_type,schedule_time,schedule_timezone,schedule_day")
+            .eq("id", id).eq("user_id", uid).single();
           if (error || !data) return Response.json({ error: "Schedule not found" }, { status: 404 });
-          if (data.schedule_type === "hourly" && !HOURLY_SCHEDULES_ENABLED) {
-            return Response.json(
-              { error: "Hourly schedules are disabled on the current hosting plan." },
-              { status: 400 },
-            );
-          }
           const next = !data.enabled;
+          let nextRunAt = new Date().toISOString();
+          if (next) {
+            try {
+              nextRunAt = nextScheduledRun({
+                type: data.schedule_type as ScheduleFrequency,
+                time: data.schedule_time || "00:00",
+                timeZone: data.schedule_timezone || "UTC",
+                dayOfWeek: data.schedule_day,
+              });
+            } catch (error) {
+              return Response.json({
+                error: error instanceof Error ? error.message : "Could not calculate the next run.",
+              }, { status: 400 });
+            }
+          }
           const { data: updated, error: updateError } = await supabaseAdmin.from("scheduled_agents")
-            .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: next ? scheduleNext(data.schedule_type as "hourly" | "daily" | "weekly") : new Date().toISOString() })
+            .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: nextRunAt })
             .eq("id", id).eq("user_id", uid)
-            .select("id,name,goal,schedule_type,enabled,last_run_at,next_run_at,created_at,updated_at").single();
+            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (updateError || !updated) return Response.json({ error: "Could not update schedule" }, { status: 500 });
           await logActivity(uid, "schedule", next ? "enabled" : "disabled", `${next ? "Enabled" : "Disabled"} ${updated.name}`);
           return Response.json({ schedule: updated });
