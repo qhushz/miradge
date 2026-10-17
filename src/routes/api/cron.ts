@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
 import { buildReminderCopy, buildScheduleNotification, type ScheduleOutcome } from "@/lib/miradge/scheduled-notifications";
+import { sendPushToUser } from "@/lib/miradge/web-push.server";
 
 type ScheduledAgentRow = {
   id: string;
@@ -41,7 +42,7 @@ async function notifyScheduledRun(
       outcome,
       errorMessage,
     );
-    const { error } = await supabaseAdmin.from("user_notifications").upsert({
+    const { data: savedNotification, error } = await supabaseAdmin.from("user_notifications").upsert({
       user_id: schedule.user_id,
       schedule_id: schedule.id,
       title: notification.title,
@@ -49,8 +50,27 @@ async function notifyScheduledRun(
       kind: notification.kind,
       href: notification.href,
       dedupe_key: "schedule:" + schedule.id + ":" + schedule.next_run_at,
-    }, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true });
-    if (error) console.error("[MIRADGE schedule notification]", error.message);
+    }, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true })
+      .select("id")
+      .maybeSingle();
+    if (error) {
+      console.error("[MIRADGE schedule notification]", error.message);
+      return;
+    }
+    // Only push a newly inserted notification. Repeated cron invocations are idempotent.
+    if (savedNotification?.id) {
+      try {
+        await sendPushToUser(schedule.user_id, {
+          id: savedNotification.id,
+          title: notification.title,
+          body: notification.body,
+          kind: notification.kind,
+          href: notification.href,
+        });
+      } catch (pushError) {
+        console.error("[MIRADGE schedule push]", pushError instanceof Error ? pushError.message : pushError);
+      }
+    }
   } catch (error) {
     // A notification failure must never roll back or duplicate the scheduled task.
     console.error("[MIRADGE schedule notification]", error instanceof Error ? error.message : error);
