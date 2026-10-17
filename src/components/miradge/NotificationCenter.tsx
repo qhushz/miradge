@@ -270,29 +270,20 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
         setError("Sound is not supported in this browser. In-app notifications will still work.");
         return;
       }
-      // Browsers suspend audio after reload, even when the preference is saved.
-      // Let a user click resume the existing context instead of requiring an
-      // off/on toggle just to reactivate the alarm.
+      // Create/resume within the user's click, as browsers block autoplay after reload.
       const context = audioContextRef.current && audioContextRef.current.state !== "closed"
         ? audioContextRef.current
         : new window.AudioContext();
       audioContextRef.current = context;
       await context.resume();
+      if (context.state !== "running") {
+        setError("Chrome blocked audio. Click the page once and check your device volume.");
+        return;
+      }
       setSoundAlerts(true);
-      // Short confirmation chirp proves the browser accepted audio permission.
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.setValueAtTime(740, context.currentTime);
-      gain.gain.setValueAtTime(0.0001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start();
-      oscillator.stop(context.currentTime + 0.24);
+      void playNotificationAlarm(context); // Plays the user's actual alarm audio for five seconds.
     } catch {
-      setError("The browser blocked sound. Click Sound again and check your tab/device volume.");
+      setError("Chrome blocked sound. Click Sound again and check your tab/device volume.");
     }
   }, [soundAlerts]);
 
@@ -331,20 +322,108 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
 
   const requestBrowserAlerts = useCallback(async () => {
     setError(null);
+
+    if (pushSubscribed) {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        const endpoint = subscription?.endpoint ?? "";
+        if (subscription) await subscription.unsubscribe();
+        const response = await apiFetch("/api/notifications", {
+          method: "POST",
+          body: JSON.stringify({ action: "unsubscribe_push", endpoint }),
+        });
+        if (!response.ok) throw new Error("Could not turn off push alerts on this device.");
+        setPushSubscribed(false);
+        setBrowserAlerts(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not disable push alerts.");
+      }
+      return;
+    }
+
     if (!("Notification" in window)) {
-      setError("This browser does not support desktop notifications. In-app reminders will still work.");
+      setError("This browser does not support desktop notifications. In-app reminders still work.");
       return;
     }
-    let permission = Notification.permission;
-    if (permission === "default") permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      setBrowserAlerts(false);
-      setError("Desktop notifications are blocked. Allow them for miradge.in in your browser settings.");
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setError("This browser does not support background push. Use Chrome or install MIRADGE as an app.");
       return;
     }
-    setBrowserAlerts((value) => !value);
-    setError(null);
-  }, []);
+
+    // Unlock audio immediately in the click gesture; awaiting the permission prompt first can lose autoplay activation.
+    let context: AudioContext | null = null;
+    let audioActivation: Promise<void> | null = null;
+    try {
+      if ("AudioContext" in window) {
+        context = audioContextRef.current && audioContextRef.current.state !== "closed"
+          ? audioContextRef.current
+          : new window.AudioContext();
+        audioContextRef.current = context;
+        audioActivation = context.resume().catch(() => {});
+      }
+    } catch {
+      // Push can still work if this device has no Web Audio support.
+    }
+
+    try {
+      let permission = Notification.permission;
+      if (permission === "default") permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setBrowserAlerts(false);
+        setError(
+          permission === "denied"
+            ? "Chrome has notifications blocked for miradge.in. Click the site controls icon beside the address bar → Site settings → Notifications → Allow, then return and click this button again."
+            : "Notification permission was not granted. Allow notifications for miradge.in and retry.",
+        );
+        return;
+      }
+
+      setBrowserAlerts(true);
+      const configResponse = await apiFetch("/api/notifications?limit=1");
+      const config = await configResponse.json().catch(() => ({})) as {
+        pushPublicKey?: string | null;
+        pushSupported?: boolean;
+      };
+      if (!configResponse.ok || !config.pushPublicKey) {
+        throw new Error("MIRADGE couldn't load its push key. Refresh the page and retry; if it repeats, contact support.");
+      }
+      setPushPublicKey(config.pushPublicKey);
+
+      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(config.pushPublicKey),
+        });
+      }
+
+      const saved = await apiFetch("/api/notifications", {
+        method: "POST",
+        body: JSON.stringify({ action: "subscribe_push", subscription: subscription.toJSON() }),
+      });
+      const savedBody = await saved.json().catch(() => ({})) as { error?: string };
+      if (!saved.ok) throw new Error(savedBody.error ?? "MIRADGE could not save this device's push subscription.");
+
+      setPushSubscribed(true);
+      if (context && audioActivation) {
+        await audioActivation;
+        if (context.state === "running") {
+          setSoundAlerts(true);
+          void playNotificationAlarm(context); // Verify the exact supplied five-second sound during setup.
+        } else {
+          setError("Push is enabled. Click Sound on to unlock the alarm audio for this browser session.");
+        }
+      } else {
+        setError("Push is enabled, but this browser does not support the custom sound. OS notification sound may still play.");
+      }
+    } catch (err) {
+      console.error("[MIRADGE enable push]", err);
+      setError(err instanceof Error ? err.message : "Could not enable push notifications.");
+    }
+  }, [pushSubscribed]);
 
   const openNotification = useCallback(async (item: UserNotification) => {
     try {
