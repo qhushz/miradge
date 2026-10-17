@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellRing, CheckCheck, CircleAlert, CheckCircle2, Clock3, ExternalLink, X } from "lucide-react";
 import { apiFetch } from "@/lib/miradge/api";
+import { supabase } from "@/integrations/supabase/client";
 
 type UserNotification = {
   id: string;
@@ -17,21 +18,29 @@ type NotificationCenterProps = {
   enabled: boolean;
 };
 
-function playNotificationChime() {
+function playNotificationAlarm(context: AudioContext) {
   try {
-    const context = new window.AudioContext();
+    if (context.state === "closed") return;
+    const now = context.currentTime;
+    const endAt = now + 5;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880, context.currentTime);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.075, context.currentTime + 0.025);
-    gain.gain.setValueAtTime(0.0001, context.currentTime + 0.24);
+    oscillator.frequency.setValueAtTime(920, now);
+    gain.gain.setValueAtTime(0.0001, now);
+
+    // Five seconds of distinct, louder pulses rather than a single quiet click.
+    for (let pulseAt = now; pulseAt < endAt - 0.1; pulseAt += 0.78) {
+      gain.gain.setValueAtTime(0.0001, pulseAt);
+      gain.gain.exponentialRampToValueAtTime(0.42, pulseAt + 0.035);
+      gain.gain.setValueAtTime(0.42, pulseAt + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.0001, pulseAt + 0.38);
+    }
+
     oscillator.connect(gain);
     gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.25);
-    oscillator.onended = () => { void context.close().catch(() => {}); };
+    oscillator.start(now);
+    oscillator.stop(endAt);
   } catch {
     // Sound is an optional enhancement; the persistent notification still works.
   }
@@ -61,6 +70,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
   const knownIds = useRef(new Set<string>());
   const initialFetchDone = useRef(false);
   const toastTimer = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
 
   const refresh = useCallback(async () => {
     if (!enabled) return;
@@ -128,7 +138,15 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
           }
         }
       }
-      if (soundAlerts) playNotificationChime();
+      if (soundAlerts && audioContextRef.current) {
+        if (audioContextRef.current.state === "suspended") {
+          void audioContextRef.current.resume().then(() => {
+            if (soundAlerts) playNotificationAlarm(audioContextRef.current!);
+          }).catch(() => {});
+        } else {
+          playNotificationAlarm(audioContextRef.current);
+        }
+      }
     } catch {
       // Poll failures are retried quietly; do not disrupt a conversation.
     }
@@ -144,7 +162,9 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       return;
     }
     void refresh();
-    const interval = window.setInterval(() => { void refresh(); }, 15000);
+    // Realtime is the primary delivery path; this fast polling is a resilience
+    // fallback for dropped websocket connections and mobile-tab suspension.
+    const interval = window.setInterval(() => { void refresh(); }, 5000);
     return () => {
       window.clearInterval(interval);
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -157,6 +177,79 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
 
   useEffect(() => {
     window.localStorage.setItem("miradge-sound-notifications", String(soundAlerts));
+  }, [soundAlerts]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const userId = data.session?.user.id;
+        if (!active || !userId) return;
+
+        channel = supabase
+          .channel("miradge-notifications-" + userId)
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "user_notifications",
+              filter: "user_id=eq." + userId,
+            },
+            () => {
+              // Fetch the canonical unread count and current read/dismiss state.
+              void refresh();
+            },
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") void refresh();
+          });
+      } catch (error) {
+        console.warn("[MIRADGE notifications] Realtime connection unavailable; polling remains active.", error);
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [enabled, refresh]);
+
+  const toggleSoundAlerts = useCallback(async () => {
+    setError(null);
+    if (soundAlerts) {
+      setSoundAlerts(false);
+      return;
+    }
+
+    try {
+      if (!( "AudioContext" in window)) {
+        setError("Sound is not supported in this browser. In-app notifications will still work.");
+        return;
+      }
+      const context = audioContextRef.current ?? new window.AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      setSoundAlerts(true);
+      // Short confirmation chirp proves the browser accepted audio permission.
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(740, context.currentTime);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.24);
+    } catch {
+      setError("The browser blocked sound. Click Sound again and check your tab/device volume.");
+    }
   }, [soundAlerts]);
 
   const markRead = useCallback(async (id: string) => {
@@ -280,7 +373,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
               <button
                 type="button"
                 aria-pressed={soundAlerts}
-                onClick={() => setSoundAlerts((value) => !value)}
+                onClick={() => void toggleSoundAlerts()}
                 className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${soundAlerts ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
               >
                 Sound {soundAlerts ? "on" : "off"}
