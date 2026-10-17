@@ -346,6 +346,28 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
     }
   }, [soundAlerts]);
 
+  const testNotificationSound = useCallback(async () => {
+    setError(null);
+    try {
+      if (!("AudioContext" in window)) {
+        setError("This browser does not support custom alert audio.");
+        return;
+      }
+      const context = audioContextRef.current && audioContextRef.current.state !== "closed"
+        ? audioContextRef.current
+        : new window.AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      if (context.state !== "running") {
+        setError("Chrome blocked audio. Click the page once and check your device volume.");
+        return;
+      }
+      await playNotificationAlarm(context);
+    } catch {
+      setError("Could not play the custom alarm. Check Chrome and device volume, then retry.");
+    }
+  }, []);
+
   const markRead = useCallback(async (id: string) => {
     const item = notifications.find((candidate) => candidate.id === id);
     if (!item || item.read_at) return;
@@ -567,7 +589,14 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
                 onClick={() => void toggleSoundAlerts()}
                 className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${soundAlerts ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
               >
-                {soundAlerts ? "Sound on · test 5 sec" : "Enable sound"}
+                {soundAlerts ? "Sound on · click to turn off" : "Enable sound"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void testNotificationSound()}
+                className="rounded-full border border-border px-3 py-1.5 text-[10px] font-medium text-muted-foreground hover:bg-secondary"
+              >
+                Test sound · 5 sec
               </button>
               <button type="button" onClick={() => void refresh()} className="ml-auto rounded-full border border-border px-3 py-1.5 text-[10px] text-muted-foreground hover:bg-secondary">
                 Refresh
