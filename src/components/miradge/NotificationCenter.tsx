@@ -221,17 +221,22 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
 
   const toggleSoundAlerts = useCallback(async () => {
     setError(null);
-    if (soundAlerts) {
+    if (soundAlerts && audioContextRef.current?.state === "running") {
       setSoundAlerts(false);
       return;
     }
 
     try {
-      if (!( "AudioContext" in window)) {
+      if (!("AudioContext" in window)) {
         setError("Sound is not supported in this browser. In-app notifications will still work.");
         return;
       }
-      const context = audioContextRef.current ?? new window.AudioContext();
+      // Browsers suspend audio after reload, even when the preference is saved.
+      // Let a user click resume the existing context instead of requiring an
+      // off/on toggle just to reactivate the alarm.
+      const context = audioContextRef.current && audioContextRef.current.state !== "closed"
+        ? audioContextRef.current
+        : new window.AudioContext();
       audioContextRef.current = context;
       await context.resume();
       setSoundAlerts(true);
