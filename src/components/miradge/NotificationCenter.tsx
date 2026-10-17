@@ -18,32 +18,63 @@ type NotificationCenterProps = {
   enabled: boolean;
 };
 
-function playNotificationAlarm(context: AudioContext) {
+const ALERT_SOUND_PARTS = [
+  "/alert-sound/part-1.b64",
+  "/alert-sound/part-2.b64",
+  "/alert-sound/part-3.b64",
+  "/alert-sound/part-4.b64",
+  "/alert-sound/part-5.b64",
+];
+let encodedAlertSound: Promise<string> | null = null;
+
+async function loadUserAlertSound(context: AudioContext): Promise<AudioBuffer> {
+  if (!encodedAlertSound) {
+    encodedAlertSound = Promise.all(ALERT_SOUND_PARTS.map(async (path) => {
+      const response = await fetch(path, { cache: "force-cache" });
+      if (!response.ok) throw new Error("Could not load the custom MIRADGE alert sound.");
+      return (await response.text()).trim();
+    })).then((parts) => parts.join("")).catch((error) => {
+      encodedAlertSound = null;
+      throw error;
+    });
+  }
+
+  const base64 = await encodedAlertSound;
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return context.decodeAudioData(bytes.buffer.slice(0));
+}
+
+async function playNotificationAlarm(context: AudioContext) {
   try {
     if (context.state === "closed") return;
-    const now = context.currentTime;
-    const endAt = now + 5;
-    const oscillator = context.createOscillator();
+    if (context.state === "suspended") await context.resume();
+    if (context.state !== "running") return;
+
+    const buffer = await loadUserAlertSound(context);
+    if (context.state !== "running") return;
+    const source = context.createBufferSource();
     const gain = context.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(920, now);
-    gain.gain.setValueAtTime(0.0001, now);
-
-    // Five seconds of distinct, louder pulses rather than a single quiet click.
-    for (let pulseAt = now; pulseAt < endAt - 0.1; pulseAt += 0.78) {
-      gain.gain.setValueAtTime(0.0001, pulseAt);
-      gain.gain.exponentialRampToValueAtTime(0.42, pulseAt + 0.035);
-      gain.gain.setValueAtTime(0.42, pulseAt + 0.28);
-      gain.gain.exponentialRampToValueAtTime(0.0001, pulseAt + 0.38);
-    }
-
-    oscillator.connect(gain);
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = 1.05;
+    source.connect(gain);
     gain.connect(context.destination);
-    oscillator.start(now);
-    oscillator.stop(endAt);
-  } catch {
-    // Sound is an optional enhancement; the persistent notification still works.
+    source.start();
+    source.stop(context.currentTime + 5);
+  } catch (error) {
+    console.warn("[MIRADGE alert sound]", error instanceof Error ? error.message : error);
   }
+}
+
+function decodeApplicationServerKey(base64Url: string): Uint8Array {
+  const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/")
+    + "=".repeat((4 - base64Url.length % 4) % 4);
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
 }
 
 function notificationIcon(kind: UserNotification["kind"]) {
