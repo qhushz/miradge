@@ -12,8 +12,24 @@ self.addEventListener("push", (event) => {
   const kind = String(payload.kind || "info");
   const href = typeof payload.href === "string" && payload.href.startsWith("/") ? payload.href : "/";
 
-  event.waitUntil(
-    self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+    const openClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const visibleClient = openClients.find((client) => client.visibilityState === "visible");
+
+    // When MIRADGE is in the foreground, let the live notification center show
+    // the toast and play the user's custom alert audio instead of duplicating an OS popup.
+    if (visibleClient) {
+      visibleClient.postMessage({
+        type: "MIRADGE_PUSH_NOTIFICATION",
+        notification: { id: payload.id, title, body, kind, href },
+      });
+      return;
+    }
+
+    // A persistent OS notification is handled by the browser/operating system.
+    // With no open MIRADGE page, the OS's configured notification sound is used;
+    // browsers do not allow a service worker to play arbitrary custom audio.
+    await self.registration.showNotification(title, {
       body,
       icon: "/miradge.svg",
       badge: "/miradge.svg",
@@ -21,8 +37,8 @@ self.addEventListener("push", (event) => {
       renotify: true,
       requireInteraction: kind === "reminder" || kind === "failure",
       data: { href },
-    }),
-  );
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
