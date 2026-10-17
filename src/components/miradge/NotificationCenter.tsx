@@ -41,9 +41,9 @@ async function loadUserAlertSound(context: AudioContext): Promise<AudioBuffer> {
 
   const base64 = await encodedAlertSound;
   const binary = window.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return context.decodeAudioData(bytes.buffer.slice(0));
+  const audioBytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let index = 0; index < binary.length; index += 1) audioBytes[index] = binary.charCodeAt(index);
+  return context.decodeAudioData(audioBytes.buffer as ArrayBuffer);
 }
 
 async function playNotificationAlarm(context: AudioContext) {
@@ -68,13 +68,14 @@ async function playNotificationAlarm(context: AudioContext) {
   }
 }
 
-function decodeApplicationServerKey(base64Url: string): Uint8Array {
+function decodeApplicationServerKey(base64Url: string): ArrayBuffer {
   const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/")
     + "=".repeat((4 - base64Url.length % 4) % 4);
   const binary = window.atob(base64);
-  const bytes = new Uint8Array(binary.length);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
+  return buffer;
 }
 
 function notificationIcon(kind: UserNotification["kind"]) {
@@ -386,7 +387,12 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
         const registration = await navigator.serviceWorker.getRegistration("/");
         const subscription = await registration?.pushManager.getSubscription();
         const endpoint = subscription?.endpoint ?? "";
-        if (subscription) await subscription.unsubscribe();
+        if (!subscription || !endpoint) {
+          setPushSubscribed(false);
+          setBrowserAlerts(false);
+          return;
+        }
+        await subscription.unsubscribe();
         const response = await apiFetch("/api/notifications", {
           method: "POST",
           body: JSON.stringify({ action: "unsubscribe_push", endpoint }),
