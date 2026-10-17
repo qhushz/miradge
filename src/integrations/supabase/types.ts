@@ -123,8 +123,13 @@ export type Database = {
           name: string
           goal: string
           schedule_type: string
+          schedule_time: string
+          schedule_timezone: string
+          schedule_day: number | null
           enabled: boolean
           last_run_at: string | null
+          last_run_status: string
+          last_run_error: string | null
           next_run_at: string
           created_at: string
           updated_at: string
@@ -135,8 +140,13 @@ export type Database = {
           name: string
           goal: string
           schedule_type?: string
+          schedule_time?: string
+          schedule_timezone?: string
+          schedule_day?: number | null
           enabled?: boolean
           last_run_at?: string | null
+          last_run_status?: string
+          last_run_error?: string | null
           next_run_at?: string
           created_at?: string
           updated_at?: string
@@ -147,8 +157,13 @@ export type Database = {
           name?: string
           goal?: string
           schedule_type?: string
+          schedule_time?: string
+          schedule_timezone?: string
+          schedule_day?: number | null
           enabled?: boolean
           last_run_at?: string | null
+          last_run_status?: string
+          last_run_error?: string | null
           next_run_at?: string
           created_at?: string
           updated_at?: string

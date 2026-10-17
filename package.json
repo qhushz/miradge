@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test:intents": "node --experimental-strip-types --test src/lib/miradge/open-url.test.mjs src/lib/miradge/email-intent.test.mjs src/lib/miradge/mcp.server.test.mjs",
+    "test:intents": "node --experimental-strip-types --test src/lib/miradge/open-url.test.mjs src/lib/miradge/email-intent.test.mjs src/lib/miradge/mcp.server.test.mjs src/lib/miradge/scheduling.test.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {
