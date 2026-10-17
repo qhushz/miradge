@@ -17,7 +17,6 @@ type LocalDateTime = {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
 function parseTime(value: string): { hour: number; minute: number } {
   const match = /^(?:([01]\d|2[0-3])):([0-5]\d)$/.exec(value);
