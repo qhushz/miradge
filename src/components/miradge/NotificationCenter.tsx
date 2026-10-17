@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell, BellRing, CheckCheck, CircleAlert, CheckCircle2, Clock3, ExternalLink, X } from "lucide-react";
+import { apiFetch } from "@/lib/miradge/api";
+
+type UserNotification = {
+  id: string;
+  schedule_id: string | null;
+  title: string;
+  body: string;
+  kind: "reminder" | "success" | "failure" | "skipped" | "info";
+  href: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+type NotificationCenterProps = {
+  enabled: boolean;
+};
+
+function playNotificationChime() {
+  try {
+    const context = new window.AudioContext();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(880, context.currentTime);
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.075, context.currentTime + 0.025);
+    gain.gain.setValueAtTime(0.0001, context.currentTime + 0.24);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.25);
+    oscillator.onended = () => { void context.close().catch(() => {}); };
+  } catch {
+    // Sound is an optional enhancement; the persistent notification still works.
+  }
+}
+
+function notificationIcon(kind: UserNotification["kind"]) {
+  if (kind === "reminder") return <BellRing className="h-4 w-4 text-primary" />;
+  if (kind === "success") return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
+  if (kind === "failure") return <CircleAlert className="h-4 w-4 text-destructive" />;
+  if (kind === "skipped") return <Clock3 className="h-4 w-4 text-amber-500" />;
+  return <Bell className="h-4 w-4 text-muted-foreground" />;
+}
+
+export function NotificationCenter({ enabled }: NotificationCenterProps) {
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [browserAlerts, setBrowserAlerts] = useState(() =>
+    typeof window !== "undefined" && window.localStorage.getItem("miradge-browser-notifications") === "true",
+  );
+  const [soundAlerts, setSoundAlerts] = useState(() =>
+    typeof window !== "undefined" && window.localStorage.getItem("miradge-sound-notifications") === "true",
+  );
+  const [toast, setToast] = useState<UserNotification | null>(null);
+  const knownIds = useRef(new Set<string>());
+  const initialFetchDone = useRef(false);
+  const toastTimer = useRef<number | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      const response = await apiFetch("/api/notifications?limit=30");
+      if (!response.ok) {
+        if (response.status !== 401) setError("Notifications could not be refreshed.");
+        return;
+      }
+      const data = await response.json() as {
+        notifications?: UserNotification[];
+        unreadCount?: number;
+      };
+      const items = Array.isArray(data.notifications) ? data.notifications : [];
+      setNotifications(items);
+      setUnreadCount(Number.isFinite(data.unreadCount) ? Number(data.unreadCount) : 0);
+      setError(null);
+
+      if (!initialFetchDone.current) {
+        for (const item of items) knownIds.current.add(item.id);
+        initialFetchDone.current = true;
+        return;
+      }
+
+      const fresh = items
+        .filter((item) => !knownIds.current.has(item.id))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+      for (const item of fresh) knownIds.current.add(item.id);
+      if (!fresh.length) return;
+
+      const newest = fresh[fresh.length - 1];
+      setToast(newest);
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(() => setToast(null), 9000);
+
+      if (browserAlerts && "Notification" in window && Notification.permission === "granted") {
+        for (const item of fresh) {
+          try {
+            const popup = new Notification(item.title, {
+              body: item.body,
+              icon: "/miradge.svg",
+              tag: item.id,
+            });
+            popup.onclick = () => {
+              window.focus();
+              void apiFetch("/api/notifications", {
+                method: "PATCH",
+                body: JSON.stringify({ action: "mark_read", id: item.id }),
+              }).then((response) => {
+                if (response.ok) {
+                  setNotifications((items) => items.map((candidate) =>
+                    candidate.id === item.id
+                      ? { ...candidate, read_at: candidate.read_at ?? new Date().toISOString() }
+                      : candidate,
+                  ));
+                  if (!item.read_at) setUnreadCount((count) => Math.max(0, count - 1));
+                }
+              }).catch(() => {}).finally(() => {
+                if (item.href) navigateToNotification(item.href);
+              });
+              popup.close();
+            };
+          } catch {
+            // The inbox remains authoritative if the browser suppresses a popup.
+          }
+        }
+      }
+      if (soundAlerts) playNotificationChime();
+    } catch {
+      // Poll failures are retried quietly; do not disrupt a conversation.
+    }
+  }, [browserAlerts, enabled, soundAlerts]);
+
+  useEffect(() => {
+    if (!enabled) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setToast(null);
+      knownIds.current.clear();
+      initialFetchDone.current = false;
+      return;
+    }
+    void refresh();
+    const interval = window.setInterval(() => { void refresh(); }, 15000);
+    return () => {
+      window.clearInterval(interval);
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
+  }, [enabled, refresh]);
+
+  useEffect(() => {
+    window.localStorage.setItem("miradge-browser-notifications", String(browserAlerts));
+  }, [browserAlerts]);
+
+  useEffect(() => {
+    window.localStorage.setItem("miradge-sound-notifications", String(soundAlerts));
+  }, [soundAlerts]);
+
+  const markRead = useCallback(async (id: string) => {
+    const item = notifications.find((candidate) => candidate.id === id);
+    if (!item || item.read_at) return;
+    const response = await apiFetch("/api/notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ action: "mark_read", id }),
+    });
+    if (!response.ok) throw new Error("Could not mark notification as read.");
+    const readAt = new Date().toISOString();
+    setNotifications((items) => items.map((candidate) =>
+      candidate.id === id ? { ...candidate, read_at: readAt } : candidate,
+    ));
+    setUnreadCount((count) => Math.max(0, count - 1));
+  }, [notifications]);
+
+  const markAllRead = useCallback(async () => {
+    const response = await apiFetch("/api/notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ action: "mark_all_read" }),
+    });
+    if (!response.ok) throw new Error("Could not mark notifications as read.");
+    setNotifications((items) => items.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
+    setUnreadCount(0);
+  }, []);
+
+  const dismiss = useCallback(async (id: string) => {
+    const response = await apiFetch("/api/notifications?id=" + encodeURIComponent(id), { method: "DELETE" });
+    if (!response.ok) throw new Error("Could not dismiss notification.");
+    setNotifications((items) => items.filter((item) => item.id !== id));
+    const target = notifications.find((item) => item.id === id);
+    if (target && !target.read_at) setUnreadCount((count) => Math.max(0, count - 1));
+  }, [notifications]);
+
+  const requestBrowserAlerts = useCallback(async () => {
+    setError(null);
+    if (!("Notification" in window)) {
+      setError("This browser does not support desktop notifications. In-app reminders will still work.");
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission === "default") permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      setBrowserAlerts(false);
+      setError("Desktop notifications are blocked. Allow them for miradge.in in your browser settings.");
+      return;
+    }
+    setBrowserAlerts((value) => !value);
+    setError(null);
+  }, []);
+
+  const openNotification = useCallback(async (item: UserNotification) => {
+    try {
+      await markRead(item.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update notification.");
+    }
+    setOpen(false);
+    setToast(null);
+    if (item.href) navigateToNotification(item.href);
+  }, [markRead]);
+
+  if (!enabled) return null;
+
+  return (
+    <>
+      <div className="fixed right-3 top-3 z-[80]">
+        <button
+          type="button"
+          aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+          aria-expanded={open}
+          onClick={() => { setOpen((value) => !value); setToast(null); }}
+          className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border bg-background/90 text-foreground shadow-lg backdrop-blur-xl transition hover:bg-secondary"
+        >
+          <Bell className="h-4 w-4" />
+          {unreadCount > 0 && (
+            <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </button>
+
+        {open && (
+          <section
+            aria-label="Notifications"
+            className="absolute right-0 top-12 flex max-h-[min(76vh,620px)] w-[min(92vw,390px)] flex-col overflow-hidden rounded-2xl border border-border bg-background/95 text-foreground shadow-2xl backdrop-blur-2xl"
+          >
+            <header className="flex items-center gap-3 border-b border-border p-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold">Notifications</h2>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {unreadCount ? `${unreadCount} unread` : "You're all caught up"}
+                </p>
+              </div>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  title="Mark all as read"
+                  aria-label="Mark all as read"
+                  onClick={() => { setLoading(true); void markAllRead().catch((err) => setError(err.message)).finally(() => setLoading(false)); }}
+                  disabled={loading}
+                  className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
+                >
+                  <CheckCheck className="h-4 w-4" />
+                </button>
+              )}
+              <button type="button" aria-label="Close notifications" onClick={() => setOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary">
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="flex flex-wrap gap-2 border-b border-border px-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => void requestBrowserAlerts()}
+                className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${browserAlerts && "Notification" in window && Notification.permission === "granted" ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
+              >
+                {browserAlerts && "Notification" in window && Notification.permission === "granted" ? "Desktop alerts on" : "Enable desktop alerts"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={soundAlerts}
+                onClick={() => setSoundAlerts((value) => !value)}
+                className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${soundAlerts ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
+              >
+                Sound {soundAlerts ? "on" : "off"}
+              </button>
+              <button type="button" onClick={() => void refresh()} className="ml-auto rounded-full border border-border px-3 py-1.5 text-[10px] text-muted-foreground hover:bg-secondary">
+                Refresh
+              </button>
+            </div>
+
+            {error && <p role="status" className="border-b border-border px-4 py-2 text-xs text-destructive">{error}</p>}
+
+            <p className="border-b border-border px-4 py-2 text-[10px] leading-4 text-muted-foreground">
+              Desktop popups and sound work while MIRADGE is open. Alerts while every browser tab is closed need push setup, which is not enabled yet.
+            </p>
+            <div className="min-h-24 flex-1 overflow-y-auto">
+              {notifications.length === 0 ? (
+                <div className="px-5 py-10 text-center">
+                  <Bell className="mx-auto h-6 w-6 text-muted-foreground/60" />
+                  <p className="mt-3 text-sm font-medium">No notifications yet</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">Scheduled reminders and completed tasks will appear here.</p>
+                </div>
+              ) : notifications.map((item) => (
+                <div key={item.id} className={`group flex gap-3 border-b border-border/70 px-4 py-3 transition hover:bg-secondary/40 ${item.read_at ? "opacity-75" : "bg-primary/[0.04]"}`}>
+                  <div className="mt-0.5 shrink-0">{notificationIcon(item.kind)}</div>
+                  <button type="button" onClick={() => void openNotification(item)} className="min-w-0 flex-1 text-left">
+                    <div className="flex items-start gap-2">
+                      <span className="min-w-0 flex-1 text-xs font-semibold leading-5">{item.title}</span>
+                      {!item.read_at && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
+                      {item.href && <ExternalLink className="mt-1 h-3 w-3 shrink-0 text-muted-foreground" />}
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground">{item.body}</p>
+                    <p className="mt-1.5 text-[10px] text-muted-foreground/80">{new Date(item.created_at).toLocaleString()}</p>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Dismiss ${item.title}`}
+                    title="Dismiss"
+                    onClick={() => void dismiss(item.id).catch((err) => setError(err.message))}
+                    className="h-7 shrink-0 rounded-md px-1 text-muted-foreground opacity-100 hover:bg-secondary hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {toast && (
+        <div className="fixed left-1/2 top-14 z-[79] w-[min(92vw,480px)] -translate-x-1/2" aria-live="polite" role="status">
+          <button
+            type="button"
+            onClick={() => void openNotification(toast)}
+            className="flex w-full items-start gap-3 rounded-2xl border border-primary/30 bg-background/95 p-4 text-left text-foreground shadow-2xl backdrop-blur-2xl"
+          >
+            <div className="mt-0.5 shrink-0">{notificationIcon(toast.kind)}</div>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{toast.title}</span>
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">{toast.body}</span>
+            </span>
+            <X
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              onClick={(event) => { event.stopPropagation(); setToast(null); }}
+            />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function navigateToNotification(href: string) {
+  try {
+    const target = new URL(href, window.location.origin);
+    if (target.origin !== window.location.origin) return;
+    if (target.pathname === "/workspace") {
+      const tab = target.searchParams.get("tab");
+      const validTabs = new Set(["overview", "projects", "research", "files", "data", "artifacts", "agent", "apps", "memory", "schedules", "activity"]);
+      if (tab && validTabs.has(tab)) window.localStorage.setItem("miradge-workspace-tab", tab);
+    }
+    window.location.assign(target.pathname + target.search + target.hash);
+  } catch {
+    // Ignore invalid internal links.
+  }
+}

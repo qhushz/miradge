@@ -33,6 +33,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
+import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-intent";
@@ -1588,6 +1589,7 @@ export function Chat({
 
   return (
     <div className="flex h-full flex-col">
+      <NotificationCenter enabled={persistent} />
       {onOpenSidebar && (
         <>
           <button

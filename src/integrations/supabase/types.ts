@@ -170,6 +170,45 @@ export type Database = {
         }
         Relationships: []
       }
+      user_notifications: {
+        Row: {
+          id: string
+          user_id: string
+          schedule_id: string | null
+          title: string
+          body: string
+          kind: string
+          href: string | null
+          dedupe_key: string
+          read_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          schedule_id?: string | null
+          title: string
+          body: string
+          kind: string
+          href?: string | null
+          dedupe_key: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          schedule_id?: string | null
+          title?: string
+          body?: string
+          kind?: string
+          href?: string | null
+          dedupe_key?: string
+          read_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       activity_log: {
         Row: {
           id: string

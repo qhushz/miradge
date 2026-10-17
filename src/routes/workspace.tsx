@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/miradge/BrandMark";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
+import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 
 type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
@@ -513,6 +514,7 @@ function WorkspacePage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
+      <NotificationCenter enabled={!!user} />
       <header className="border-b border-border/70 bg-background/70 backdrop-blur-xl"><div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4"><Link to="/" className="flex items-center gap-2 text-sm font-semibold"><BrandMark size={30} tile />MIRADGE</Link><div className="flex items-center gap-2"><Link to="/code" className="hidden rounded-full border border-border px-3 py-1.5 text-xs sm:inline">Code</Link><Link to="/research" className="hidden rounded-full border border-border px-3 py-1.5 text-xs sm:inline">Research</Link><Link to="/maps" className="rounded-full border border-border px-3 py-1.5 text-xs"><MapPinned className="mr-1 inline h-3.5 w-3.5" />Maps</Link><Link to="/" className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Chat</Link></div></div></header>
       <div className="mx-auto flex max-w-7xl gap-5 px-4 py-5 sm:px-6">
         <aside className="hidden w-56 shrink-0 md:block"><div className="sticky top-5 rounded-3xl border border-border bg-card/55 p-2 shadow-xl backdrop-blur-xl">{TABS.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setTab(id)} className={"mb-1 flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-xs font-medium transition " + (tab === id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}><Icon className="h-4 w-4" />{label}</button>)}</div></aside>
