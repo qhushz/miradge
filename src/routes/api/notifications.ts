@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/notifications")({
           notifications: notificationsResult.data ?? [],
           unreadCount: unreadResult.count ?? 0,
           pushPublicKey,
-          pushSupported: Boolean(pushPublicKey && "serviceWorker" in globalThis.navigator === false),
+          pushSupported: Boolean(pushPublicKey),
         });
       },
 
