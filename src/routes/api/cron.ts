@@ -4,18 +4,28 @@ import { runDeepResearch } from "@/lib/miradge/research.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
+import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
 
-function scheduleNext(type: string, from = new Date()): string {
-  const next = new Date(from);
-  if (type === "hourly") {
-    next.setUTCMinutes(0, 0, 0);
-    next.setUTCHours(next.getUTCHours() + 1);
-  } else {
-    // Keep due times on the configured daily cron boundary (00:00 UTC).
-    next.setUTCHours(0, 0, 0, 0);
-    next.setUTCDate(next.getUTCDate() + (type === "weekly" ? 7 : 1));
-  }
-  return next.toISOString();
+type ScheduledAgentRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  goal: string;
+  schedule_type: string;
+  schedule_time: string | null;
+  schedule_timezone: string | null;
+  schedule_day: number | null;
+  enabled: boolean;
+  next_run_at: string;
+};
+
+function scheduleNext(schedule: ScheduledAgentRow, from = new Date()): string {
+  return nextScheduledRun({
+    type: schedule.schedule_type as ScheduleFrequency,
+    time: schedule.schedule_time || "00:00",
+    timeZone: schedule.schedule_timezone || "UTC",
+    dayOfWeek: schedule.schedule_day,
+  }, from);
 }
 
 async function collect(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -134,7 +144,7 @@ export const Route = createFileRoute("/api/cron")({
 
         const { data: schedules, error } = await supabaseAdmin
           .from("scheduled_agents")
-          .select("id,user_id,name,goal,schedule_type,next_run_at")
+          .select("id,user_id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
           .eq("enabled", true)
           .lte("next_run_at", now.toISOString())
           .order("next_run_at", { ascending: true })
@@ -147,11 +157,13 @@ export const Route = createFileRoute("/api/cron")({
           try {
             // Claim this run atomically so overlapping cron invocations cannot
             // execute the same schedule twice.
-            const claimedNextRun = scheduleNext(schedule.schedule_type, now);
+            const claimedNextRun = scheduleNext(schedule, now);
             const { data: claimed } = await supabaseAdmin
               .from("scheduled_agents")
               .update({
                 next_run_at: claimedNextRun,
+                last_run_status: "running",
+                last_run_error: null,
                 updated_at: now.toISOString(),
               })
               .eq("id", schedule.id)
@@ -171,7 +183,9 @@ export const Route = createFileRoute("/api/cron")({
               await supabaseAdmin.from("scheduled_agents")
                 .update({
                   last_run_at: now.toISOString(),
-                  next_run_at: scheduleNext(schedule.schedule_type, now),
+                  last_run_status: "skipped",
+                  last_run_error: credit.message ?? "Credits unavailable.",
+                  next_run_at: scheduleNext(schedule, now),
                   updated_at: now.toISOString(),
                 })
                 .eq("id", schedule.id)
@@ -189,16 +203,22 @@ export const Route = createFileRoute("/api/cron")({
             const result = isResearch
               ? await runDeepResearch(schedule.goal)
               : { report: await runGeneral(schedule.goal) };
-            await supabaseAdmin.from("artifacts").insert({
+            if (!result.report?.trim()) {
+              throw new Error("The scheduled task returned an empty result. No artifact was saved.");
+            }
+            const { error: artifactError } = await supabaseAdmin.from("artifacts").insert({
               user_id: schedule.user_id,
               title: "Scheduled · " + schedule.name,
               kind: isResearch ? "report" : "document",
               content: result.report,
             });
+            if (artifactError) throw new Error("Could not save scheduled output: " + artifactError.message);
             await supabaseAdmin.from("scheduled_agents")
               .update({
                 last_run_at: now.toISOString(),
-                next_run_at: scheduleNext(schedule.schedule_type, now),
+                last_run_status: "completed",
+                last_run_error: null,
+                next_run_at: scheduleNext(schedule, now),
                 updated_at: now.toISOString(),
               })
               .eq("id", schedule.id)
@@ -222,7 +242,9 @@ export const Route = createFileRoute("/api/cron")({
             await supabaseAdmin.from("scheduled_agents")
               .update({
                 last_run_at: now.toISOString(),
-                next_run_at: scheduleNext(schedule.schedule_type, now),
+                last_run_status: "failed",
+                last_run_error: error instanceof Error ? error.message.slice(0, 500) : "Unknown scheduled-agent error.",
+                next_run_at: scheduleNext(schedule, now),
                 updated_at: now.toISOString(),
               })
               .eq("id", schedule.id)
