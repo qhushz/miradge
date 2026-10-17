@@ -1,5 +1,7 @@
 import { createHash, createDecipheriv } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { sendPushToUser } from "@/lib/miradge/web-push.server";
+import { buildScheduledGmailNotice, type ScheduledGmailOutcome } from "@/lib/miradge/scheduled-gmail-notification";
 
 function secretCandidates(): string[] {
   return [...new Set([
@@ -30,6 +32,51 @@ function decryptRefreshToken(value: string): string {
     }
   }
   throw new Error("Google token could not be decrypted. Reconnect Google.");
+}
+
+async function notifyScheduledGmail(
+  job: ScheduledEmail,
+  outcome: ScheduledGmailOutcome,
+  reason?: string | null,
+): Promise<void> {
+  try {
+    const notice = buildScheduledGmailNotice(job, outcome, reason);
+    const { data: saved, error } = await (supabaseAdmin as any)
+      .from("user_notifications")
+      .upsert({
+        user_id: job.user_id,
+        schedule_id: null,
+        title: notice.title,
+        body: notice.body,
+        kind: notice.kind,
+        href: notice.href,
+        dedupe_key: notice.dedupeKey,
+      }, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true })
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      console.error("[MIRADGE scheduled Gmail notification]", error.message);
+      return;
+    }
+    // Retry-safe: only send push when this execution inserted the notification.
+    if (saved?.id) {
+      try {
+        await sendPushToUser(job.user_id, {
+          id: saved.id,
+          title: notice.title,
+          body: notice.body,
+          kind: notice.kind,
+          href: notice.href,
+        });
+      } catch (pushError) {
+        console.error("[MIRADGE scheduled Gmail push]", pushError instanceof Error ? pushError.message : pushError);
+      }
+    }
+  } catch (notificationError) {
+    // Notification delivery must not change whether the email itself was sent.
+    console.error("[MIRADGE scheduled Gmail notification]", notificationError instanceof Error ? notificationError.message : notificationError);
+  }
 }
 
 function base64Lines(value: string): string {
@@ -94,6 +141,7 @@ export async function processScheduledGmailSends(now = new Date()): Promise<{ du
         .eq("id", job.id)
         .eq("status", "sending");
       if (result.error) console.error("[MIRADGE scheduled Gmail status]", result.error.code ?? "database error");
+      await notifyScheduledGmail(job, "failed", reason);
       failed += 1;
     };
 
@@ -172,6 +220,7 @@ export async function processScheduledGmailSends(now = new Date()): Promise<{ du
         .eq("id", job.id)
         .eq("status", "sending");
       if (update.error) console.error("[MIRADGE scheduled Gmail receipt]", { id: job.id, code: update.error.code ?? null });
+      await notifyScheduledGmail(job, "sent");
       sent += 1;
     } catch (error) {
       await fail(error instanceof Error ? error.message : "Unknown scheduled Gmail error.");
