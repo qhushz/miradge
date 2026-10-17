@@ -58,7 +58,7 @@ async function playNotificationAlarm(context: AudioContext) {
     const gain = context.createGain();
     source.buffer = buffer;
     source.loop = true;
-    gain.gain.value = 1.05;
+    gain.gain.value = 1.0;
     source.connect(gain);
     gain.connect(context.destination);
     source.start();
@@ -446,7 +446,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       setBrowserAlerts(true);
       let applicationServerKey = pushPublicKey;
       if (!applicationServerKey) {
-        const configResponse = await apiFetch("/api/notifications?limit=1");
+        const configResponse = await apiFetch("/api/notifications?limit=1&includePushKey=1");
         const config = await configResponse.json().catch(() => ({})) as {
           pushPublicKey?: string | null;
           pushSupported?: boolean;
