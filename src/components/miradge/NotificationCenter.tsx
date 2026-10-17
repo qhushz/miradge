@@ -138,6 +138,9 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
     if (!enabled) {
       setNotifications([]);
       setUnreadCount(0);
+      setToast(null);
+      knownIds.current.clear();
+      initialFetchDone.current = false;
       return;
     }
     void refresh();
@@ -289,6 +292,9 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
 
             {error && <p role="status" className="border-b border-border px-4 py-2 text-xs text-destructive">{error}</p>}
 
+            <p className="border-b border-border px-4 py-2 text-[10px] leading-4 text-muted-foreground">
+              Desktop popups and sound work while MIRADGE is open. Alerts while every browser tab is closed need push setup, which is not enabled yet.
+            </p>
             <div className="min-h-24 flex-1 overflow-y-auto">
               {notifications.length === 0 ? (
                 <div className="px-5 py-10 text-center">
