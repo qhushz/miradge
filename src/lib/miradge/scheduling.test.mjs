@@ -29,7 +29,7 @@ test("weekly schedules respect the selected weekday in the user's timezone", () 
       { type: "weekly", time: "09:00", timeZone: "Asia/Kolkata", dayOfWeek: 1 },
       new Date("2026-10-17T00:00:00.000Z"),
     ),
-    "2026-10-18T03:30:00.000Z",
+    "2026-10-19T03:30:00.000Z",
   );
 });
 
