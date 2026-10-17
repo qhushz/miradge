@@ -60,14 +60,21 @@ export const Route = createFileRoute("/api/notifications")({
           return Response.json({ error: "Could not load notifications." }, { status: 500 });
         }
 
-        const { data: vapidConfig } = await (supabaseAdmin as any).rpc("miradge_webpush_vapid_config");
-        const pushPublicKey = typeof vapidConfig?.publicKey === "string" ? vapidConfig.publicKey : null;
+        let pushPublicKey: string | null = null;
+        if (url.searchParams.get("includePushKey") === "1") {
+          const { data: vapidConfig, error: vapidError } = await (supabaseAdmin as any)
+            .rpc("miradge_webpush_vapid_config");
+          if (!vapidError && typeof vapidConfig?.publicKey === "string") {
+            pushPublicKey = vapidConfig.publicKey;
+          }
+        }
 
         return Response.json({
           notifications: notificationsResult.data ?? [],
           unreadCount: unreadResult.count ?? 0,
-          pushPublicKey,
-          pushSupported: Boolean(pushPublicKey),
+          ...(url.searchParams.get("includePushKey") === "1"
+            ? { pushPublicKey, pushSupported: Boolean(pushPublicKey) }
+            : {}),
         });
       },
 
