@@ -307,6 +307,15 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
     };
   }, [enabled, soundAlerts]);
 
+  useEffect(() => {
+    if (!enabled || !("serviceWorker" in navigator)) return;
+    const onServiceWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === "MIRADGE_PUSH_NOTIFICATION") void refresh();
+    };
+    navigator.serviceWorker.addEventListener("message", onServiceWorkerMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onServiceWorkerMessage);
+  }, [enabled, refresh]);
+
   const toggleSoundAlerts = useCallback(async () => {
     setError(null);
     if (soundAlerts && audioContextRef.current?.state === "running") {
@@ -540,7 +549,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
                 onClick={() => void requestBrowserAlerts()}
                 className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${browserAlerts && "Notification" in window && Notification.permission === "granted" ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
               >
-                {browserAlerts && "Notification" in window && Notification.permission === "granted" ? "Desktop alerts on" : "Enable desktop alerts"}
+                {pushSubscribed ? "Push alerts on · turn off" : "Enable push alerts"}
               </button>
               <button
                 type="button"
@@ -548,7 +557,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
                 onClick={() => void toggleSoundAlerts()}
                 className={`rounded-full border px-3 py-1.5 text-[10px] font-medium ${soundAlerts ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary"}`}
               >
-                Sound {soundAlerts ? "on" : "off"}
+                {soundAlerts ? "Sound on · test 5 sec" : "Enable sound"}
               </button>
               <button type="button" onClick={() => void refresh()} className="ml-auto rounded-full border border-border px-3 py-1.5 text-[10px] text-muted-foreground hover:bg-secondary">
                 Refresh
@@ -558,7 +567,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
             {error && <p role="status" className="border-b border-border px-4 py-2 text-xs text-destructive">{error}</p>}
 
             <p className="border-b border-border px-4 py-2 text-[10px] leading-4 text-muted-foreground">
-              Desktop popups and sound work while MIRADGE is open. Alerts while every browser tab is closed need push setup, which is not enabled yet.
+              Push alerts work with MIRADGE in another tab or closed once enabled. The custom 5-second sound plays while this page is open and audio is unlocked; with no open tab, Chrome and your operating system control the notification tone.
             </p>
             <div className="min-h-24 flex-1 overflow-y-auto">
               {notifications.length === 0 ? (
