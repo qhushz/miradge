@@ -5,6 +5,7 @@ import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
+import { buildReminderCopy, buildScheduleNotification, type ScheduleOutcome } from "@/lib/miradge/scheduled-notifications";
 
 type ScheduledAgentRow = {
   id: string;
@@ -26,6 +27,34 @@ function scheduleNext(schedule: ScheduledAgentRow, from = new Date()): string {
     timeZone: schedule.schedule_timezone || "UTC",
     dayOfWeek: schedule.schedule_day,
   }, from);
+}
+
+async function notifyScheduledRun(
+  schedule: ScheduledAgentRow,
+  outcome: ScheduleOutcome,
+  errorMessage?: string | null,
+) {
+  try {
+    const notification = buildScheduleNotification(
+      schedule.name,
+      schedule.goal,
+      outcome,
+      errorMessage,
+    );
+    const { error } = await supabaseAdmin.from("user_notifications").upsert({
+      user_id: schedule.user_id,
+      schedule_id: schedule.id,
+      title: notification.title,
+      body: notification.body,
+      kind: notification.kind,
+      href: notification.href,
+      dedupe_key: "schedule:" + schedule.id + ":" + schedule.next_run_at,
+    }, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true });
+    if (error) console.error("[MIRADGE schedule notification]", error.message);
+  } catch (error) {
+    // A notification failure must never roll back or duplicate the scheduled task.
+    console.error("[MIRADGE schedule notification]", error instanceof Error ? error.message : error);
+  }
 }
 
 async function collect(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -175,6 +204,35 @@ export const Route = createFileRoute("/api/cron")({
 
             if (!claimed) continue;
 
+            // Reminder schedules are alarms, not AI generation jobs. Deliver them
+            // without spending user credits or generating an irrelevant report.
+            if (buildReminderCopy(schedule.name, schedule.goal)) {
+              const { error: reminderStatusError } = await supabaseAdmin
+                .from("scheduled_agents")
+                .update({
+                  last_run_at: now.toISOString(),
+                  last_run_status: "completed",
+                  last_run_error: null,
+                  updated_at: now.toISOString(),
+                })
+                .eq("id", schedule.id)
+                .eq("user_id", schedule.user_id);
+              if (reminderStatusError) {
+                console.error("[MIRADGE reminder status]", reminderStatusError.message);
+              }
+
+              await notifyScheduledRun(schedule, "reminder");
+              await supabaseAdmin.from("activity_log").insert({
+                user_id: schedule.user_id,
+                category: "schedule",
+                action: "reminder_delivered",
+                summary: "Scheduled reminder delivered: " + schedule.name,
+                metadata: { scheduleId: schedule.id },
+              });
+              completed += 1;
+              continue;
+            }
+
             const lower = schedule.goal.toLowerCase();
             const isResearch = /\b(research|investigate|latest|news|compare|market|report|sources?)\b/i.test(lower);
             const resource = isResearch ? "research" : "cowork";
@@ -197,6 +255,7 @@ export const Route = createFileRoute("/api/cron")({
                 summary: "Scheduled agent skipped: " + schedule.name,
                 metadata: { scheduleId: schedule.id, reason: credit.message ?? "credits unavailable" },
               });
+              await notifyScheduledRun(schedule, "skipped", credit.message ?? "Credits unavailable.");
               continue;
             }
 
@@ -230,6 +289,7 @@ export const Route = createFileRoute("/api/cron")({
               summary: "Scheduled agent completed: " + schedule.name,
               metadata: { scheduleId: schedule.id },
             });
+            await notifyScheduledRun(schedule, "success");
             completed += 1;
           } catch (error) {
             try {
@@ -256,6 +316,11 @@ export const Route = createFileRoute("/api/cron")({
               summary: "Scheduled agent failed: " + schedule.name,
               metadata: { scheduleId: schedule.id, error: error instanceof Error ? error.message : "unknown error" },
             });
+            await notifyScheduledRun(
+              schedule,
+              "failure",
+              error instanceof Error ? error.message : "Unknown scheduled-agent error.",
+            );
           }
         }
 
