@@ -97,14 +97,18 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
   const [soundAlerts, setSoundAlerts] = useState(() =>
     typeof window !== "undefined" && window.localStorage.getItem("miradge-sound-notifications") === "true",
   );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
   const [toast, setToast] = useState<UserNotification | null>(null);
   const knownIds = useRef(new Set<string>());
   const initialFetchDone = useRef(false);
   const toastTimer = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const refreshing = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || refreshing.current) return;
+    refreshing.current = true;
     try {
       const response = await apiFetch("/api/notifications?limit=30");
       if (!response.ok) {
@@ -114,10 +118,12 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       const data = await response.json() as {
         notifications?: UserNotification[];
         unreadCount?: number;
+        pushPublicKey?: string | null;
       };
       const items = Array.isArray(data.notifications) ? data.notifications : [];
       setNotifications(items);
       setUnreadCount(Number.isFinite(data.unreadCount) ? Number(data.unreadCount) : 0);
+      if (typeof data.pushPublicKey === "string") setPushPublicKey(data.pushPublicKey);
       setError(null);
 
       if (!initialFetchDone.current) {
@@ -137,7 +143,7 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
       toastTimer.current = window.setTimeout(() => setToast(null), 9000);
 
-      if (browserAlerts && "Notification" in window && Notification.permission === "granted") {
+      if (browserAlerts && !pushSubscribed && "Notification" in window && Notification.permission === "granted") {
         for (const item of fresh) {
           try {
             const popup = new Notification(item.title, {
@@ -180,8 +186,10 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
       }
     } catch {
       // Poll failures are retried quietly; do not disrupt a conversation.
+    } finally {
+      refreshing.current = false;
     }
-  }, [browserAlerts, enabled, soundAlerts]);
+  }, [browserAlerts, enabled, pushSubscribed, soundAlerts]);
 
   useEffect(() => {
     if (!enabled) {
