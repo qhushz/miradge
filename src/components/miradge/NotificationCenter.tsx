@@ -258,6 +258,55 @@ export function NotificationCenter({ enabled }: NotificationCenterProps) {
     };
   }, [enabled, refresh]);
 
+  // Restore this device's saved Push subscription automatically on reload.
+  // No permission prompt is shown unless the user explicitly clicks Enable.
+  useEffect(() => {
+    if (!enabled || !browserAlerts || pushSubscribed ||
+      !("serviceWorker" in navigator) || !("PushManager" in window) ||
+      !("Notification" in window) || Notification.permission !== "granted") return;
+
+    let active = true;
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        const subscription = await registration.pushManager.getSubscription();
+        if (!active || !subscription) return;
+        const response = await apiFetch("/api/notifications", {
+          method: "POST",
+          body: JSON.stringify({ action: "subscribe_push", subscription: subscription.toJSON() }),
+        });
+        if (active && response.ok) setPushSubscribed(true);
+      } catch (error) {
+        console.warn("[MIRADGE push] Could not restore this device's subscription; use Enable alerts to retry.", error);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [browserAlerts, enabled, pushSubscribed]);
+
+  // A remembered Sound preference survives reloads, but Chrome suspends AudioContext
+  // until a real user gesture in the new page session. Unlock it on the first click/key.
+  useEffect(() => {
+    if (!enabled || !soundAlerts || audioContextRef.current?.state === "running" || !("AudioContext" in window)) return;
+    const unlock = () => {
+      try {
+        const context = audioContextRef.current && audioContextRef.current.state !== "closed"
+          ? audioContextRef.current
+          : new window.AudioContext();
+        audioContextRef.current = context;
+        void context.resume().catch(() => {});
+      } catch {
+        // The explicit Sound control reports any browser-level audio failure.
+      }
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [enabled, soundAlerts]);
+
   const toggleSoundAlerts = useCallback(async () => {
     setError(null);
     if (soundAlerts && audioContextRef.current?.state === "running") {
