@@ -24,7 +24,7 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
     return null;
   }
 
-  const searchOrProfileRequest = /\\b(profile|search for)\\b/i.test(last.content) || new URL(url).search.length > 0;
+  const searchOrProfileRequest = /\\b(profile|search for)\\b/i.test(last.content);
 
   return {
     kind: "browser",
