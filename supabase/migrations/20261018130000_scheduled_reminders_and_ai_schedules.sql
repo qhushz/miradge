@@ -1,6 +1,13 @@
 ALTER TABLE public.scheduled_agents
   ADD COLUMN IF NOT EXISTS task_kind TEXT NOT NULL DEFAULT 'schedule';
 
+ALTER TABLE public.scheduled_agents
+  DROP CONSTRAINT IF EXISTS scheduled_agents_schedule_type_check;
+
+ALTER TABLE public.scheduled_agents
+  ADD CONSTRAINT scheduled_agents_schedule_type_check
+  CHECK (schedule_type IN ('once', 'hourly', 'daily', 'weekly'));
+
 DO $$
 BEGIN
   IF NOT EXISTS (
