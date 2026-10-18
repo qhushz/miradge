@@ -41,9 +41,17 @@ export function detectGmailCommand(
 ): GmailCommand | null {
   const text = input.trim();
 
-  // Intercept explicit actions before they fall through to ordinary AI chat.
-  if (/\b(?:schedule|scheduled|send it at|send .* at)\b/i.test(text) && /\b(?:email|e-?mail|gmail|send it|send the draft|send this)\b/i.test(text)) {
-    const email = /\bto\s+([^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+)\b/i.exec(text)?.[1] ?? null;
+  // Only route a scheduled send when the message itself starts as an email-scheduling
+  // command. Long audit prompts often mention "schedule", Gmail, and sending in
+  // separate sections; keyword co-occurrence must not hijack those prompts.
+  const recipientMatch = /\bto\s+([^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+)\b/i.exec(text);
+  const startsWithEmailSchedule =
+    /^(?:please\s+)?(?:schedule|set up|arrange)\s+(?:(?:a|an|the|this|that|my|your)\s+)?(?:google\s+)?(?:email|e-?mail|mail|gmail|message|draft)\b/i.test(text) ||
+    /^(?:please\s+)?send\s+(?:the\s+)?(?:email|e-?mail|draft)\b.*\b(?:at|on|today|tomorrow)\b/i.test(text) ||
+    (/^(?:please\s+)?schedule\s+this\s+again\b/i.test(text) && Boolean(recipientMatch) && /\bsend it at\b/i.test(text));
+
+  if (startsWithEmailSchedule) {
+    const email = recipientMatch?.[1] ?? null;
     const time = /\b(?:at\s+)?(\d{1,2}\s*:\s*\d{2}\s*(?:a\.?m\.?|p\.?m\.?))\b/i.exec(text)?.[1]
       ?? /\bat\s+(\d{1,2}:\d{2})\b/i.exec(text)?.[1]
       ?? "";

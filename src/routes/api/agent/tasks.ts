@@ -188,7 +188,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           pending: ["executing", "cancelled"],
           planning: ["pending", "executing", "awaiting_user_approval", "failed", "cancelled"],
           awaiting_user_approval: ["pending", "cancelled"],
-          executing: ["executing", "completed", "failed", "cancelled"],
+          executing: ["executing", "awaiting_user_approval", "completed", "failed", "cancelled"],
           completed: [],
           failed: [],
           cancelled: [],

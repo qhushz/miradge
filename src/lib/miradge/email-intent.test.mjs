@@ -118,6 +118,25 @@ test("extracts all fields needed to persist a scheduled Gmail send", () => {
   );
 });
 
+test("does not misroute a long multi-feature audit prompt as a scheduled email", () => {
+  const prompt = "MIRADGE, run a systematic end-to-end capability audit. Test chat, browser automation, Gmail, Drive, Calendar, and scheduled tasks one by one. Create a Gmail draft only when explicitly asked, and never send an external message without approval. Test whether a reminder can be scheduled in the background, verify notification delivery, and report failures. Do not claim completion without evidence. Finally, return a table of PASS, FAIL, and BLOCKED results.";
+  assert.equal(detectGmailCommand(prompt, false), null);
+});
+
+test("still recognizes a direct scheduled email command", () => {
+  assert.deepEqual(
+    detectGmailCommand('schedule an email to client@example.com at 8:04 pm subject "Audit report"', false),
+    {
+      action: "schedule_send",
+      to: "client@example.com",
+      timeText: "8:04 pm",
+      dateText: null,
+      subject: "Audit report",
+      body: "",
+    },
+  );
+});
+
 test("requires explicit AM or PM when scheduling times that are ambiguous", () => {
   assert.deepEqual(
     detectGmailCommand("schedule this again to khuxhprxt@gmail.com send it at 4:50", false),

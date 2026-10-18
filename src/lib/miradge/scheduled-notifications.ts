@@ -45,8 +45,11 @@ export function buildScheduleNotification(
   error?: string | null,
 ): ScheduleNotificationContent {
   if (outcome === "reminder") {
-    const reminder = buildReminderCopy(name, goal);
-    if (reminder) return { ...reminder, kind: "reminder", href: null };
+    const reminder = buildReminderCopy(name, goal) ?? {
+      title: "Reminder: " + (name.trim() || "MIRADGE reminder").slice(0, 140),
+      body: ("Time to " + (goal.trim() || name.trim()) + ".").slice(0, 2000),
+    };
+    return { ...reminder, kind: "reminder", href: null };
   }
 
   if (outcome === "success") {

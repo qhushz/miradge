@@ -181,11 +181,34 @@ async function runIterativeBrowser(base, token, task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
+      await patchTask(base, token, task.id, "awaiting_user_approval", {
+        result: {
+          executor: "chrome-extension",
+          summary: String(step.summary || "This step needs your approval."),
+          observations: observations.slice(-20),
+          stepCount: stepNumber,
+          verified: false,
+          approvalRequired: true,
+        },
+      });
       await badge("APP", "#eab308");
       await saveStatus("Waiting for approval: " + task.title, task.id);
       return;
     }
     if (step.done && actions.length === 0) {
+      if (observations.length === 0) {
+        throw new Error("MIRADGE reported completion before observing the browser page.");
+      }
+      await patchTask(base, token, task.id, "completed", {
+        result: {
+          executor: "chrome-extension",
+          summary: String(step.summary || "Browser task completed."),
+          observations: observations.slice(-20),
+          stepCount: stepNumber,
+          pendingActions: [],
+          verified: true,
+        },
+      });
       await badge("OK", "#4ade80");
       await saveStatus("Completed: " + task.title, task.id);
       return;

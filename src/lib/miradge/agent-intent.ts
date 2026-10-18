@@ -1,59 +1,39 @@
 import type { ChatMsg } from "@/lib/miradge/driver.server";
+import { resolveOpenUrlCommand } from "./open-url.ts";
 
 export type AgentIntent = {
   kind: "browser" | "desktop";
   title: string;
-  instructions: { actions: Array<Record<string, unknown>> };
+  instructions: { actions: Array<Record<string, unknown>>; goal?: string };
   requiresApproval: boolean;
 };
-
-const COMMON_SITES: Record<string, string> = {
-  youtube: "https://www.youtube.com",
-  "youtube.com": "https://www.youtube.com",
-  vercel: "https://vercel.com",
-  "vercel.com": "https://vercel.com",
-  google: "https://www.google.com",
-  "google.com": "https://www.google.com",
-  gmail: "https://mail.google.com",
-  "gmail.com": "https://mail.google.com",
-  instagram: "https://www.instagram.com",
-  "instagram.com": "https://www.instagram.com",
-  facebook: "https://www.facebook.com",
-  "facebook.com": "https://www.facebook.com",
-  reddit: "https://www.reddit.com",
-  "reddit.com": "https://www.reddit.com",
-  x: "https://x.com",
-  twitter: "https://x.com",
-  linkedin: "https://www.linkedin.com",
-  "linkedin.com": "https://www.linkedin.com",
-};
-
-function normalizeUrl(value: string): string | null {
-  const trimmed = value.trim().replace(/[.,!?]+$/, "");
-  const mapped = COMMON_SITES[trimmed.toLowerCase()];
-  if (mapped) return mapped;
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const url = new URL(withProtocol);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
 
 export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
   const last = [...messages].reverse().find((m) => m.role === "user");
   if (!last || typeof last.content !== "string") return null;
-  const text = last.content.trim();
-  const match = /^(?:please\s+)?(?:open|go\s+to|visit|navigate\s+to|launch)\s+(?:the\s+)?(.+?)\s*$/i.exec(text);
-  if (!match) return null;
-  const url = normalizeUrl(match[1]);
+
+  // Keep chat-driven agent handoff aligned with the direct navigation resolver.
+  // This supports profile/search requests as well as simple site aliases and URLs.
+  const url = resolveOpenUrlCommand(last.content);
   if (!url) return null;
+
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+
+  const searchOrProfileRequest = /\b(profile|search for)\b/i.test(last.content);
+
   return {
     kind: "browser",
-    title: `Open ${new URL(url).hostname.replace(/^www\./, "")}`,
-    instructions: { actions: [{ action: "open", url }] },
+    title: searchOrProfileRequest ? `Find: ${last.content.trim().slice(0, 160)}` : `Open ${hostname}`,
+    // Search/profile tasks must use the iterative planner and verify the result;
+    // a single "open URL" action is not proof that the requested profile was found.
+    instructions: searchOrProfileRequest
+      ? { actions: [], goal: `Open ${url} and complete this request: ${last.content.trim()}` }
+      : { actions: [{ action: "open", url }] },
     requiresApproval: false,
   };
 }
@@ -62,7 +42,7 @@ function isReadOnlyShell(command: string): boolean {
   const normalized = command.trim().replace(/\s+/g, " ");
   // Shell metacharacters and command substitution can turn an apparently read-only
   // command into arbitrary execution, so they always require approval.
-  if (!normalized || /[;&|<>`\n\r]/.test(normalized) || /\$\(|\$\{/.test(normalized)) return false;
+  if (!normalized || /[;&|<>\`\n\r]/.test(normalized) || /\$\(|\$\{/.test(normalized)) return false;
   // Only inspect commands are auto-approvable. Package-manager scripts are
   // deliberately excluded because they may mutate files or execute arbitrary code.
   return /^(pwd|cd|ls|dir|find|rg|grep|cat|type|git (status|diff|log|branch|show|ls-files|rev-parse))(\s|$)/i.test(normalized);
