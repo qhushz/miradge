@@ -561,7 +561,7 @@ export function Sidebar({
                 ["Connected Apps", "Work with your external tools", "apps"],
                 ["Memory", "Keep useful context across chats", "memory"],
                 ["Reminders", "Get notified at the times you choose", "reminders"],
-                ["Schedules", "Run AI tasks automatically", "schedules"],
+                ["Scheduled", "Run AI tasks automatically", "schedules"],
               ].map(([name, description, workspaceTab]) => (
                 <button
                   key={name}
