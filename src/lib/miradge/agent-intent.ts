@@ -1,5 +1,5 @@
 import type { ChatMsg } from "@/lib/miradge/driver.server";
-import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
+import { resolveOpenUrlCommand } from "./open-url.ts";
 
 export type AgentIntent = {
   kind: "browser" | "desktop";
