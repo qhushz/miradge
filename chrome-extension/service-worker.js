@@ -196,6 +196,9 @@ async function runIterativeBrowser(base, token, task) {
       return;
     }
     if (step.done && actions.length === 0) {
+      if (observations.length === 0) {
+        throw new Error("MIRADGE reported completion before observing the browser page.");
+      }
       await patchTask(base, token, task.id, "completed", {
         result: {
           executor: "chrome-extension",
