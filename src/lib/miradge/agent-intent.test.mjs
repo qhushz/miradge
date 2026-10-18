@@ -30,6 +30,13 @@ test("keeps direct site navigation working", () => {
   assert.equal(intent.instructions.actions[0].url, "https://mail.google.com/");
 });
 
+test("keeps explicit URLs as direct navigation even when they have query parameters", () => {
+  const intent = detectAgentIntent(message("open https://example.com/search?q=hello"));
+  assert.ok(intent);
+  assert.deepEqual(intent.instructions.actions, [{ action: "open", url: "https://example.com/search?q=hello" }]);
+  assert.equal(intent.instructions.goal, undefined);
+});
+
 test("does not turn ordinary questions into agent tasks", () => {
   assert.equal(detectAgentIntent(message("Can you explain Instagram search?")), null);
 });
