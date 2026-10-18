@@ -119,7 +119,7 @@ test("extracts all fields needed to persist a scheduled Gmail send", () => {
 });
 
 test("does not misroute a long multi-feature audit prompt as a scheduled email", () => {
-  const prompt = \`MIRADGE, run a systematic end-to-end capability audit. Test chat, browser automation, Gmail, Drive, Calendar, and scheduled tasks one by one. Create a Gmail draft only when explicitly asked, and never send an external message without approval. Test whether a reminder can be scheduled in the background, verify notification delivery, and report failures. Do not claim completion without evidence. Finally, return a table of PASS, FAIL, and BLOCKED results.\`;
+  const prompt = "MIRADGE, run a systematic end-to-end capability audit. Test chat, browser automation, Gmail, Drive, Calendar, and scheduled tasks one by one. Create a Gmail draft only when explicitly asked, and never send an external message without approval. Test whether a reminder can be scheduled in the background, verify notification delivery, and report failures. Do not claim completion without evidence. Finally, return a table of PASS, FAIL, and BLOCKED results.";
   assert.equal(detectGmailCommand(prompt, false), null);
 });
 
