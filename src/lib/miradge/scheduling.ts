@@ -1,10 +1,11 @@
-export type ScheduleFrequency = "hourly" | "daily" | "weekly";
+export type ScheduleFrequency = "once" | "hourly" | "daily" | "weekly";
 
 export type ScheduledRunInput = {
   type: ScheduleFrequency;
   time: string;
   timeZone: string;
   dayOfWeek?: number | null;
+  date?: string | null;
 };
 
 type LocalDateTime = {
@@ -96,6 +97,21 @@ export function nextScheduledRun(input: ScheduledRunInput, from = new Date()): s
     throw new Error("Choose a valid timezone, such as Asia/Kolkata.");
   }
 
+  if (type === "once") {
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(input.date ?? "");
+    if (!match) throw new Error("Choose a date for this one-time task.");
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const calendarDate = new Date(Date.UTC(year, month - 1, day));
+    if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) {
+      throw new Error("Choose a valid date for this one-time task.");
+    }
+    const timestamp = localDateTimeToUtc({ year, month, day, hour, minute }, timeZone);
+    if (timestamp <= from.getTime() + 30_000) throw new Error("Choose a future date and time for this one-time task.");
+    return new Date(timestamp).toISOString();
+  }
+
   if (type === "hourly") {
     const current = localParts(from, timeZone);
     // For hourly schedules, the minute portion of the selected time is used
@@ -125,7 +141,7 @@ export function nextScheduledRun(input: ScheduledRunInput, from = new Date()): s
     return new Date(timestamp).toISOString();
   }
 
-  if (type !== "daily" && type !== "weekly") throw new Error("Choose hourly, daily, or weekly.");
+  if (type !== "daily" && type !== "weekly") throw new Error("Choose once, hourly, daily, or weekly.");
   if (type === "weekly" && (!Number.isInteger(input.dayOfWeek) || (input.dayOfWeek as number) < 0 || (input.dayOfWeek as number) > 6)) {
     throw new Error("Choose a day of the week for a weekly schedule.");
   }
