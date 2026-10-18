@@ -560,7 +560,8 @@ export function Sidebar({
                 ["Computer Agent", "Let MIRADGE operate your computer", "agent"],
                 ["Connected Apps", "Work with your external tools", "apps"],
                 ["Memory", "Keep useful context across chats", "memory"],
-                ["Scheduled Agents", "Run work on a schedule", "schedules"],
+                ["Reminders", "Get notified at the times you choose", "reminders"],
+                ["Scheduled", "Run AI tasks automatically", "schedules"],
               ].map(([name, description, workspaceTab]) => (
                 <button
                   key={name}

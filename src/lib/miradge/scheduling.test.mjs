@@ -43,6 +43,37 @@ test("hourly schedules run at the selected minute every hour", () => {
   );
 });
 
+test("one-time schedules honor the selected timezone and date", () => {
+  assert.equal(
+    nextScheduledRun(
+      { type: "once", date: "2026-10-19", time: "09:30", timeZone: "Asia/Kolkata" },
+      new Date("2026-10-18T10:00:00.000Z"),
+    ),
+    "2026-10-19T04:00:00.000Z",
+  );
+});
+
+test("one-time schedules reject past dates instead of silently moving them", () => {
+  assert.throws(
+    () => nextScheduledRun(
+      { type: "once", date: "2026-10-17", time: "09:00", timeZone: "Asia/Kolkata" },
+      new Date("2026-10-18T10:00:00.000Z"),
+    ),
+    /future date and time/i,
+  );
+});
+
+test("one-time schedules reject missing and invalid dates", () => {
+  assert.throws(
+    () => nextScheduledRun({ type: "once", time: "09:00", timeZone: "UTC" }),
+    /choose a date/i,
+  );
+  assert.throws(
+    () => nextScheduledRun({ type: "once", date: "2026-02-30", time: "09:00", timeZone: "UTC" }),
+    /valid date/i,
+  );
+});
+
 test("invalid time and timezone are rejected rather than silently changed", () => {
   assert.throws(
     () => nextScheduledRun({ type: "daily", time: "25:61", timeZone: "Asia/Kolkata" }),

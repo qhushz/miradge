@@ -22,6 +22,7 @@ type ScheduledAgentRow = {
 };
 
 function scheduleNext(schedule: ScheduledAgentRow, from = new Date()): string {
+  if (schedule.schedule_type === "once") return schedule.next_run_at;
   return nextScheduledRun({
     type: schedule.schedule_type as ScheduleFrequency,
     time: schedule.schedule_time || "00:00",
@@ -193,7 +194,7 @@ export const Route = createFileRoute("/api/cron")({
 
         const { data: schedules, error } = await supabaseAdmin
           .from("scheduled_agents")
-          .select("id,user_id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
+          .select("id,user_id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
           .eq("enabled", true)
           .lte("next_run_at", now.toISOString())
           .order("next_run_at", { ascending: true })
@@ -210,6 +211,7 @@ export const Route = createFileRoute("/api/cron")({
             const { data: claimed } = await supabaseAdmin
               .from("scheduled_agents")
               .update({
+                enabled: schedule.schedule_type === "once" ? false : true,
                 next_run_at: claimedNextRun,
                 last_run_status: "running",
                 last_run_error: null,
@@ -226,7 +228,7 @@ export const Route = createFileRoute("/api/cron")({
 
             // Reminder schedules are alarms, not AI generation jobs. Deliver them
             // without spending user credits or generating an irrelevant report.
-            if (buildReminderCopy(schedule.name, schedule.goal)) {
+            if ((schedule as typeof schedule & { task_kind?: string }).task_kind === "reminder" || (!(schedule as typeof schedule & { task_kind?: string }).task_kind && buildReminderCopy(schedule.name, schedule.goal))) {
               const { error: reminderStatusError } = await supabaseAdmin
                 .from("scheduled_agents")
                 .update({

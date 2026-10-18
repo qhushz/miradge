@@ -672,7 +672,7 @@ function navigateToNotification(href: string) {
     if (target.origin !== window.location.origin) return;
     if (target.pathname === "/workspace") {
       const tab = target.searchParams.get("tab");
-      const validTabs = new Set(["overview", "projects", "research", "files", "data", "artifacts", "agent", "apps", "memory", "schedules", "activity"]);
+      const validTabs = new Set(["overview", "projects", "research", "files", "data", "artifacts", "agent", "apps", "memory", "reminders", "schedules", "activity"]);
       if (tab && validTabs.has(tab)) window.localStorage.setItem("miradge-workspace-tab", tab);
     }
     window.location.assign(target.pathname + target.search + target.hash);

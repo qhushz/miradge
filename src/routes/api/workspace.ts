@@ -5,6 +5,7 @@ import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduli
 
 type Body = {
   action?: unknown;
+  taskKind?: unknown;
   id?: unknown;
   projectId?: unknown;
   name?: unknown;
@@ -19,6 +20,7 @@ type Body = {
   scheduleTime?: unknown;
   scheduleTimezone?: unknown;
   scheduleDay?: unknown;
+  scheduleDate?: unknown;
   enabled?: unknown;
   category?: unknown;
   summary?: unknown;
@@ -119,14 +121,15 @@ export const Route = createFileRoute("/api/workspace")({
           return Response.json({ memories: data ?? [] });
         }
 
-        if (tab === "schedules") {
+        if (tab === "schedules" || tab === "reminders") {
           const { data, error } = await supabaseAdmin
             .from("scheduled_agents")
-            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
+            .select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
             .eq("user_id", uid)
+            .eq("task_kind", tab === "reminders" ? "reminder" : "schedule")
             .order("updated_at", { ascending: false });
-          if (error) return Response.json({ error: "Could not load schedules" }, { status: 500 });
-          return Response.json({ schedules: data ?? [] });
+          if (error) return Response.json({ error: "Could not load " + tab }, { status: 500 });
+          return Response.json(tab === "reminders" ? { reminders: data ?? [] } : { schedules: data ?? [] });
         }
 
         if (tab === "activity") {
@@ -249,12 +252,14 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "schedule") {
           const name = text(body.name, 120);
           const goal = text(body.goal, LIMITS.messageChars);
+          const taskKind = body.taskKind === "reminder" ? "reminder" : "schedule";
           const rawScheduleType = text(body.scheduleType, 20);
-          if (!["hourly", "daily", "weekly"].includes(rawScheduleType)) {
-            return Response.json({ error: "Choose hourly, daily, or weekly scheduling." }, { status: 400 });
+          if (!["once", "hourly", "daily", "weekly"].includes(rawScheduleType)) {
+            return Response.json({ error: "Choose once, hourly, daily, or weekly scheduling." }, { status: 400 });
           }
           const scheduleType = rawScheduleType as ScheduleFrequency;
           const scheduleTime = text(body.scheduleTime, 20) || "09:00";
+          const scheduleDate = text(body.scheduleDate, 10);
           const scheduleTimezone = text(body.scheduleTimezone, 80) || "UTC";
           const scheduleDay = scheduleType === "weekly" ? Number(body.scheduleDay) : null;
           if (!name || !goal) return Response.json({ error: "Schedule name and goal required" }, { status: 400 });
@@ -271,6 +276,7 @@ export const Route = createFileRoute("/api/workspace")({
               time: scheduleTime,
               timeZone: scheduleTimezone,
               dayOfWeek: scheduleDay,
+              date: scheduleDate || null,
             });
           } catch (error) {
             return Response.json({
@@ -282,6 +288,7 @@ export const Route = createFileRoute("/api/workspace")({
             user_id: uid,
             name,
             goal,
+            task_kind: taskKind,
             schedule_type: scheduleType,
             schedule_time: scheduleTime,
             schedule_timezone: scheduleTimezone,
@@ -290,7 +297,7 @@ export const Route = createFileRoute("/api/workspace")({
             next_run_at: nextRunAt,
             last_run_status: "never",
             last_run_error: null,
-          }).select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
+          }).select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (error || !data) return Response.json({ error: "Could not create schedule" }, { status: 500 });
           await logActivity(uid, "schedule", "created", `Scheduled ${name}`, {
             scheduleType,
@@ -322,33 +329,100 @@ export const Route = createFileRoute("/api/workspace")({
 
         if (action === "toggle_schedule" && id) {
           const { data, error } = await supabaseAdmin.from("scheduled_agents")
-            .select("enabled,schedule_type,schedule_time,schedule_timezone,schedule_day")
+            .select("enabled,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
             .eq("id", id).eq("user_id", uid).single();
           if (error || !data) return Response.json({ error: "Schedule not found" }, { status: 404 });
           const next = !data.enabled;
           let nextRunAt = new Date().toISOString();
           if (next) {
-            try {
-              nextRunAt = nextScheduledRun({
-                type: data.schedule_type as ScheduleFrequency,
-                time: data.schedule_time || "00:00",
-                timeZone: data.schedule_timezone || "UTC",
-                dayOfWeek: data.schedule_day,
-              });
-            } catch (error) {
-              return Response.json({
-                error: error instanceof Error ? error.message : "Could not calculate the next run.",
-              }, { status: 400 });
+            if (data.schedule_type === "once") {
+              if (!data.next_run_at || new Date(data.next_run_at).getTime() <= Date.now() + 30_000) {
+                return Response.json({ error: "This one-time task is in the past. Edit it and choose a future date and time." }, { status: 400 });
+              }
+              nextRunAt = data.next_run_at;
+            } else {
+              try {
+                nextRunAt = nextScheduledRun({
+                  type: data.schedule_type as ScheduleFrequency,
+                  time: data.schedule_time || "00:00",
+                  timeZone: data.schedule_timezone || "UTC",
+                  dayOfWeek: data.schedule_day,
+                });
+              } catch (error) {
+                return Response.json({
+                  error: error instanceof Error ? error.message : "Could not calculate the next run.",
+                }, { status: 400 });
+              }
             }
           }
           const { data: updated, error: updateError } = await supabaseAdmin.from("scheduled_agents")
             .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: nextRunAt })
             .eq("id", id).eq("user_id", uid)
-            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
+            .select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (updateError || !updated) return Response.json({ error: "Could not update schedule" }, { status: 500 });
           await logActivity(uid, "schedule", next ? "enabled" : "disabled", `${next ? "Enabled" : "Disabled"} ${updated.name}`);
           return Response.json({ schedule: updated });
         }
+        if (action === "update_schedule" && id) {
+          const name = text(body.name, 120);
+          const goal = text(body.goal, LIMITS.messageChars);
+          const rawScheduleType = text(body.scheduleType, 20);
+          const taskKind = body.taskKind === "reminder" ? "reminder" : "schedule";
+          if (!name || !goal) return Response.json({ error: "A title and instruction are required." }, { status: 400 });
+          if (!["once", "hourly", "daily", "weekly"].includes(rawScheduleType)) {
+            return Response.json({ error: "Choose once, hourly, daily, or weekly scheduling." }, { status: 400 });
+          }
+          const scheduleType = rawScheduleType as ScheduleFrequency;
+          const scheduleTime = text(body.scheduleTime, 20) || "09:00";
+          const scheduleDate = text(body.scheduleDate, 10);
+          const scheduleTimezone = text(body.scheduleTimezone, 80) || "UTC";
+          const scheduleDay = scheduleType === "weekly" ? Number(body.scheduleDay) : null;
+          if (scheduleType === "weekly" &&
+            (body.scheduleDay === undefined || body.scheduleDay === null || body.scheduleDay === "" ||
+              !Number.isInteger(scheduleDay) || (scheduleDay as number) < 0 || (scheduleDay as number) > 6)) {
+            return Response.json({ error: "Choose a day of the week for a weekly schedule." }, { status: 400 });
+          }
+
+          let nextRunAt: string;
+          try {
+            nextRunAt = nextScheduledRun({
+              type: scheduleType,
+              date: scheduleDate || null,
+              time: scheduleTime,
+              timeZone: scheduleTimezone,
+              dayOfWeek: scheduleDay,
+            });
+          } catch (error) {
+            return Response.json({
+              error: error instanceof Error ? error.message : "Invalid schedule time, date, or timezone.",
+            }, { status: 400 });
+          }
+
+          const { data, error } = await supabaseAdmin.from("scheduled_agents")
+            .update({
+              name,
+              goal,
+              schedule_type: scheduleType,
+              schedule_time: scheduleTime,
+              schedule_timezone: scheduleTimezone,
+              schedule_day: scheduleDay,
+              enabled: true,
+              next_run_at: nextRunAt,
+              last_run_at: null,
+              last_run_status: "never",
+              last_run_error: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", id)
+            .eq("user_id", uid)
+            .eq("task_kind", taskKind)
+            .select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
+            .maybeSingle();
+          if (error || !data) return Response.json({ error: "Could not update scheduled task." }, { status: 500 });
+          await logActivity(uid, taskKind, "updated", "Updated scheduled item " + name, { scheduleType, scheduleTime, scheduleTimezone, scheduleDay, nextRunAt });
+          return Response.json({ schedule: data });
+        }
+
         return Response.json({ error: "Unknown workspace update" }, { status: 400 });
       },
 
@@ -363,7 +437,7 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "memory") await supabaseAdmin.from("memories").delete().eq("id", id).eq("user_id", uid);
         else if (action === "artifact") await supabaseAdmin.from("artifacts").delete().eq("id", id).eq("user_id", uid);
         else if (action === "file") await supabaseAdmin.from("project_files").delete().eq("id", id).eq("user_id", uid);
-        else if (action === "schedule") await supabaseAdmin.from("scheduled_agents").delete().eq("id", id).eq("user_id", uid);
+        else if (action === "schedule" || action === "reminder") await supabaseAdmin.from("scheduled_agents").delete().eq("id", id).eq("user_id", uid).eq("task_kind", action === "reminder" ? "reminder" : "schedule");
         else return Response.json({ error: "Unknown delete action" }, { status: 400 });
 
         await logActivity(uid, "workspace", "deleted", `Deleted ${action}`);

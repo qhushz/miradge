@@ -10,7 +10,7 @@ import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 
-type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "schedules" | "activity";
+type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "reminders" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
 type FileRow = { id: string; project_id: string | null; name: string; mime_type: string; size_bytes: number; content: string; updated_at: string };
 type Artifact = { id: string; project_id: string | null; title: string; kind: string; content: string; updated_at: string };
@@ -19,6 +19,7 @@ type Schedule = {
   id: string;
   name: string;
   goal: string;
+  task_kind: "schedule" | "reminder";
   schedule_type: string;
   schedule_time: string;
   schedule_timezone: string;
@@ -30,6 +31,37 @@ type Schedule = {
   next_run_at: string;
 };
 const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const SCHEDULE_SUGGESTIONS = [
+  { title: "Daily research brief", summary: "A source-linked briefing on a topic.", name: "Daily research brief", goal: "Research the latest developments in [topic] using current sources. Cite the sources, summarize what changed, and explain why it matters." },
+  { title: "Weekly planning", summary: "Turn priorities into a realistic weekly plan.", name: "Weekly plan", goal: "Create a realistic weekly plan from these priorities: [add priorities]. Break it into days and identify the most important next action." },
+  { title: "Study session", summary: "Prepare a focused learning session.", name: "Study session", goal: "Create a 25-minute study session for [topic], with a brief explanation, three practice questions, and answers at the end." },
+  { title: "Writing practice", summary: "One useful writing exercise each day.", name: "Daily writing practice", goal: "Generate one daily writing exercise about [subject], including a clear objective and a 10-minute practice prompt." },
+  { title: "Industry watch", summary: "Summarize recent developments with sources.", name: "Industry briefing", goal: "Research recent developments in [industry] and summarize notable changes with source links and dates." },
+  { title: "Project checkpoint", summary: "Review milestones, risks, and next actions.", name: "Project checkpoint", goal: "Create a project checkpoint for [project]. List milestones, risks to review, blockers to ask about, and three next actions." },
+  { title: "Career briefing", summary: "Track role requirements and recurring skills.", name: "Career briefing", goal: "Research recent roles in [industry/location], identify recurring skills, and provide source links and a checklist for this week's applications." },
+  { title: "Weekly review", summary: "Reflect on progress and upcoming priorities.", name: "Weekly review", goal: "Create a weekly review template that helps me assess progress, commitments, blockers, and priorities for the next week." },
+];
+
+function dateKeyForTimeZone(value: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value);
+  const part = (name: string) => parts.find((x) => x.type === name)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function dateTimeInTimeZone(value: string, timeZone: string): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (name: string) => parts.find((x) => x.type === name)?.value ?? "";
+  return {
+    date: part("year") + "-" + part("month") + "-" + part("day"),
+    time: part("hour") + ":" + part("minute"),
+  };
+}
 type Task = { id: string; kind: string; status: string; title: string; error?: string | null; updated_at: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[]; stepCount?: number } | null };
 type ActivityRow = { id: string; category: string; action: string; summary: string; created_at: string };
 type DatasetFile = { name: string; content: string };
@@ -44,7 +76,8 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Sparkles }> = [
   { id: "agent", label: "Computer Agent", icon: Bot },
   { id: "apps", label: "Connected Apps", icon: Mail },
   { id: "memory", label: "Memory", icon: Brain },
-  { id: "schedules", label: "Scheduled Agents", icon: CalendarClock },
+  { id: "reminders", label: "Reminders", icon: CalendarClock },
+  { id: "schedules", label: "Scheduled", icon: CalendarClock },
   { id: "activity", label: "Activity", icon: Activity },
 ];
 
@@ -64,6 +97,7 @@ function WorkspacePage() {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [reminders, setReminders] = useState<Schedule[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projectName, setProjectName] = useState("");
@@ -85,6 +119,8 @@ function WorkspacePage() {
   const [scheduleTime, setScheduleTime] = useState("09:00");
   const [scheduleTimezone, setScheduleTimezone] = useState("UTC");
   const [scheduleDay, setScheduleDay] = useState("1");
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [agentGoal, setAgentGoal] = useState("");
   const [agentStatus, setAgentStatus] = useState("");
   const [google, setGoogle] = useState<{ connected: boolean; email?: string | null }>({ connected: false });
@@ -122,14 +158,18 @@ function WorkspacePage() {
       if (nextTab === "artifacts") setArtifacts(body.artifacts ?? []);
       if (nextTab === "memory") setMemories(body.memories ?? []);
       if (nextTab === "schedules") setSchedules(body.schedules ?? []);
+      if (nextTab === "reminders") setReminders(body.reminders ?? []);
       if (nextTab === "activity") setActivity(body.activity ?? []);
     } catch (e) { setError(e instanceof Error ? e.message : "Workspace request failed"); }
     finally { setLoading(false); }
   }, [token, user]);
 
   useEffect(() => {
-    const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (browserTimezone) setScheduleTimezone(browserTimezone);
+    const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    setScheduleTimezone(browserTimezone);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    setScheduleDate(dateKeyForTimeZone(tomorrow, browserTimezone));
   }, []);
 
   useEffect(() => { localStorage.setItem("miradge-workspace-tab", tab); void loadTab(tab); }, [loadTab, tab]);
@@ -382,27 +422,67 @@ function WorkspacePage() {
     if (kind === "artifact") setArtifacts((p) => p.filter((x) => x.id !== id));
     if (kind === "file") setFiles((p) => p.filter((x) => x.id !== id));
     if (kind === "schedule") setSchedules((p) => p.filter((x) => x.id !== id));
+    if (kind === "reminder") setReminders((p) => p.filter((x) => x.id !== id));
   }
 
-  async function createSchedule() {
+  async function saveScheduledItem(taskKind: "schedule" | "reminder") {
     if (!scheduleName.trim() || !scheduleGoal.trim()) return;
     const t = await token();
+    const editing = Boolean(editingScheduleId);
     const res = await fetch("/api/workspace", {
-      method: "POST",
+      method: editing ? "PATCH" : "POST",
       headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "schedule",
+        action: editing ? "update_schedule" : "schedule",
+        ...(editing ? { id: editingScheduleId } : {}),
+        taskKind,
         name: scheduleName,
         goal: scheduleGoal,
         scheduleType,
+        scheduleDate: scheduleType === "once" ? scheduleDate : null,
         scheduleTime,
         scheduleTimezone,
         scheduleDay: Number(scheduleDay),
       }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not schedule agent");
-    setSchedules((prev) => [body.schedule, ...prev]); setScheduleName(""); setScheduleGoal("");
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Could not save scheduled item.");
+    const saved = body.schedule as Schedule;
+    if (taskKind === "reminder") {
+      setReminders((prev) => editing ? prev.map((item) => item.id === saved.id ? saved : item) : [saved, ...prev]);
+    } else {
+      setSchedules((prev) => editing ? prev.map((item) => item.id === saved.id ? saved : item) : [saved, ...prev]);
+    }
+    setScheduleName("");
+    setScheduleGoal("");
+    setEditingScheduleId(null);
+  }
+
+  function editScheduledItem(item: Schedule) {
+    setEditingScheduleId(item.id);
+    setScheduleName(item.name);
+    setScheduleGoal(item.goal);
+    setScheduleType(item.schedule_type);
+    const zone = item.schedule_timezone || "UTC";
+    setScheduleTimezone(zone);
+    setScheduleDay(String(item.schedule_day ?? 1));
+    if (item.schedule_type === "once") {
+      const scheduledAt = new Date(item.next_run_at).getTime() > Date.now() + 30_000
+        ? item.next_run_at
+        : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const parts = dateTimeInTimeZone(scheduledAt, zone);
+      setScheduleDate(parts.date);
+      setScheduleTime(parts.time);
+    } else {
+      setScheduleTime(item.schedule_time || "09:00");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelScheduleEdit() {
+    setEditingScheduleId(null);
+    setScheduleName("");
+    setScheduleGoal("");
   }
 
   async function toggleSchedule(id: string) {
@@ -410,6 +490,7 @@ function WorkspacePage() {
     const res = await fetch("/api/workspace", { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle_schedule", id }) });
     const body = await res.json(); if (!res.ok) throw new Error(body.error ?? "Could not update schedule");
     setSchedules((prev) => prev.map((s) => s.id === id ? body.schedule : s));
+    setReminders((prev) => prev.map((s) => s.id === id ? body.schedule : s));
   }
 
   async function loadAgent() { const t = await token(); const res = await fetch("/api/agent/tasks", { headers: { Authorization: "Bearer " + t } }); const body = await res.json(); if (res.ok) setTasks(body.tasks ?? []); }
@@ -531,7 +612,98 @@ function WorkspacePage() {
           {tab === "agent" && <Section title="Computer Agent" description="Delegate executable goals to the paired MIRADGE Local Agent."><div className="rounded-3xl border border-border bg-card/55 p-4"><textarea value={agentGoal} onChange={(e) => setAgentGoal(e.target.value)} placeholder="Example: Open YouTube and search for the latest AI news." className="min-h-28 w-full resize-none bg-transparent text-sm outline-none" /><div className="mt-3 flex items-center justify-between gap-3"><button onClick={() => void safeAction(planAgent)} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Plan & delegate</button><span className="text-xs text-muted-foreground">{agentStatus}</span></div></div><div className="mt-4 space-y-2">{tasks.map((t) => <div key={t.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="flex items-center gap-3"><Bot className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><div className="text-sm">{t.title}</div><div className="text-[11px] text-muted-foreground">{t.kind} · {t.status}{t.error ? " · " + t.error : ""}</div>{t.result?.summary && <div className="mt-1 text-xs text-muted-foreground">{t.result.summary}</div>}</div></div>{t.status === "awaiting_user_approval" && <div className="mt-3 rounded-xl border border-primary/30 bg-background/40 p-3"><div className="text-xs font-semibold text-foreground">Review the exact action before MIRADGE continues</div>{Array.isArray(t.result?.pendingActions) && t.result.pendingActions.length > 0 ? <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground">{JSON.stringify(t.result.pendingActions, null, 2)}</pre> : <p className="mt-2 text-xs text-muted-foreground">No action details were saved. Do not approve until the task is inspected.</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void safeAction(() => approveTask(t.id))} className="rounded-full bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground">Approve exact action</button><button onClick={() => void safeAction(() => rejectTask(t.id))} className="rounded-full border border-border px-3 py-1.5 text-[10px] font-semibold text-foreground">Reject / cancel</button></div></div>}</div>)}</div></Section>}
           {tab === "apps" && <Section title="Connected Apps" description="Secure Google connection for Gmail, Drive and Calendar."><div className="rounded-3xl border border-border bg-card/55 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10"><Mail className="h-5 w-5 text-primary" /></div><div className="min-w-0 flex-1"><div className="font-semibold">Google Workspace</div><div className="text-xs text-muted-foreground">{google.connected ? google.email ?? "Connected" : "Gmail · Drive · Calendar"}</div></div>{google.connected ? <button onClick={() => void safeAction(disconnectGoogle)} className="rounded-full border border-border px-4 py-2 text-xs">Disconnect</button> : <button onClick={() => void safeAction(connectGoogle)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Connect Google</button>}</div><div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><select value={googleResource} onChange={(e) => setGoogleResource(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option value="gmail">Gmail · latest messages</option><option value="drive">Drive · recent files</option><option value="calendar">Calendar · upcoming events</option></select><button onClick={() => void safeAction(runGoogleResource)} disabled={googleLoading || !google.connected} className="rounded-2xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">{googleLoading ? "Loading…" : "Load"}</button></div>{googleResult && <pre className="mt-3 max-h-80 overflow-auto rounded-2xl border border-border bg-background/70 p-4 text-xs leading-5">{JSON.stringify(googleResult, null, 2)}</pre>}<div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-2xl border border-border p-4 text-center"><Mail className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Gmail</div></div><div className="rounded-2xl border border-border p-4 text-center"><HardDrive className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Drive</div></div><div className="rounded-2xl border border-border p-4 text-center"><CalendarClock className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Calendar</div></div></div></div></Section>}
           {tab === "memory" && <Section title="Memory" description="Explicit long-term context that you control."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={memoryText} onChange={(e) => setMemoryText(e.target.value)} placeholder="Remember that I prefer..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(addMemory)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Remember</button></div><div className="mt-4 space-y-2">{memories.map((m) => <div key={m.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><Brain className="mt-1 h-4 w-4 text-primary" /><div className="min-w-0 flex-1 text-sm leading-6">{m.content}</div><button onClick={() => void safeAction(() => remove("memory", m.id))} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{memories.length === 0 && <Empty text="No explicit memories yet." />}</Section>}
-          {tab === "schedules" && <Section title="Scheduled Agents" description="Recurring AI jobs saved to MIRADGE. Choose when each run should happen."><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><input value={scheduleName} onChange={(e) => setScheduleName(e.target.value)} placeholder="Schedule name" className="min-w-0 rounded-2xl border border-border bg-background/55 px-3 py-3 text-sm outline-none" /><select value={scheduleType} onChange={(e) => setScheduleType(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-3 text-sm"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="hourly">Every hour</option></select><input type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} aria-label="Schedule time" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm outline-none" />{scheduleType === "weekly" && <select value={scheduleDay} onChange={(e) => setScheduleDay(e.target.value)} aria-label="Day of week" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm">{WEEKDAY_LABELS.map((day, index) => <option key={day} value={String(index)}>{day}</option>)}</select>}<input value={scheduleTimezone} onChange={(e) => setScheduleTimezone(e.target.value)} placeholder="Timezone, e.g. Asia/Kolkata" aria-label="Timezone" className="min-w-0 rounded-2xl border border-border bg-background/55 px-3 py-3 text-sm outline-none" /><input value={scheduleGoal} onChange={(e) => setScheduleGoal(e.target.value)} placeholder="What should MIRADGE do?" className="min-w-0 rounded-2xl border border-border bg-background/55 px-3 py-3 text-sm outline-none" /><button onClick={() => void safeAction(createSchedule)} disabled={!scheduleName.trim() || !scheduleGoal.trim()} className="rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-40">Schedule</button></div><p className="mt-3 text-xs text-muted-foreground">{scheduleType === "hourly" ? "Hourly schedules run at minute " + scheduleTime.split(":")[1] + " of each hour." : scheduleType === "weekly" ? "Runs every " + WEEKDAY_LABELS[Number(scheduleDay)] + " at " + scheduleTime : "Runs every day at " + scheduleTime} · timezone: {scheduleTimezone}</p><div className="mt-4 space-y-2">{schedules.map((s) => { const zone = s.schedule_timezone || "UTC"; const cadence = s.schedule_type === "hourly" ? "Hourly · at :" + (s.schedule_time || "00:00").split(":")[1] : (s.schedule_type === "weekly" ? "Weekly · " + WEEKDAY_LABELS[s.schedule_day ?? 1] + " · " : "Daily · ") + (s.schedule_time || "00:00"); return <div key={s.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><CalendarClock className="mt-1 h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><div className="font-medium">{s.name}</div><div className="mt-1 text-xs text-muted-foreground">{s.goal}</div><div className="mt-2 text-[10px] uppercase tracking-wider text-muted-foreground">{cadence} · {zone} · next {new Date(s.next_run_at).toLocaleString(undefined, { timeZone: zone })}</div><div className="mt-2 text-[10px] uppercase tracking-wider text-muted-foreground">Last run: {s.last_run_at ? new Date(s.last_run_at).toLocaleString(undefined, { timeZone: zone }) : "Not run yet"} · status: {s.last_run_status || "never"}</div>{s.last_run_error && <div className="mt-1 break-words text-xs text-destructive">{s.last_run_error}</div>}</div><button onClick={() => void safeAction(() => toggleSchedule(s.id))} className={"rounded-full px-3 py-1 text-[10px] " + (s.enabled ? "bg-primary text-primary-foreground" : "border border-border")}>{s.enabled ? "On" : "Off"}</button><button onClick={() => void safeAction(() => remove("schedule", s.id))} aria-label={"Delete schedule " + s.name} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>})}</div>{schedules.length === 0 && !loading && <Empty text="No scheduled agents yet. Create one above; MIRADGE will store each result as an artifact and show the last run here." />}</Section>}
+          {(tab === "reminders" || tab === "schedules") && <div className="space-y-5">
+            <section className="rounded-3xl border border-border/70 bg-card/35 p-5 shadow-xl backdrop-blur-xl sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">{tab === "reminders" ? "Create a reminder" : "Schedule a task"}</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{tab === "reminders" ? "Get a notification at a time you choose, even when MIRADGE isn't open." : "Tell MIRADGE what to work on. Scheduled research or AI jobs run on the server, save a result, and record failures."}</p>
+                </div>
+                <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+                  {(tab === "reminders" ? reminders : schedules).filter((item) => item.enabled).length} active
+                </span>
+              </div>
+              <div className="mt-5 space-y-3">
+                <input value={scheduleName} onChange={(e) => setScheduleName(e.target.value)} placeholder={tab === "reminders" ? "Reminder title" : "Task name"} className="w-full rounded-2xl border border-border bg-background/60 px-4 py-3 text-sm outline-none focus:border-primary/60" />
+                <textarea value={scheduleGoal} onChange={(e) => setScheduleGoal(e.target.value)} placeholder={tab === "reminders" ? "What should MIRADGE remind you about?" : "What should MIRADGE do each time it runs?"} rows={3} className="w-full resize-y rounded-2xl border border-border bg-background/60 px-4 py-3 text-sm leading-6 outline-none focus:border-primary/60" />
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <select value={scheduleType} onChange={(e) => setScheduleType(e.target.value)} aria-label="Frequency" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm">
+                    <option value="once">Once</option>
+                    <option value="hourly">Every hour</option>
+                    <option value="daily">Every day</option>
+                    <option value="weekly">Every week</option>
+                  </select>
+                  {scheduleType === "once" && <input type="date" value={scheduleDate} min={dateKeyForTimeZone(new Date(), scheduleTimezone || "UTC")} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Scheduled date" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm" />}
+                  <input type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} aria-label="Time" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm outline-none" />
+                  {scheduleType === "weekly" && <select value={scheduleDay} onChange={(e) => setScheduleDay(e.target.value)} aria-label="Day of week" className="rounded-2xl border border-border bg-background px-3 py-3 text-sm">{WEEKDAY_LABELS.map((day, index) => <option key={day} value={String(index)}>{day}</option>)}</select>}
+                  <input value={scheduleTimezone} onChange={(e) => setScheduleTimezone(e.target.value)} placeholder="Timezone, e.g. Asia/Kolkata" aria-label="Timezone" className="min-w-0 rounded-2xl border border-border bg-background/60 px-3 py-3 text-sm outline-none focus:border-primary/60" />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {scheduleType === "once" ? "Runs once at the selected date and time." : scheduleType === "hourly" ? "Runs at the selected minute of every hour." : scheduleType === "weekly" ? "Runs every " + WEEKDAY_LABELS[Number(scheduleDay)] + " at " + scheduleTime : "Runs every day at " + scheduleTime}
+                  {" · timezone: " + scheduleTimezone}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => void safeAction(() => saveScheduledItem(tab === "reminders" ? "reminder" : "schedule"))} disabled={!scheduleName.trim() || !scheduleGoal.trim() || (scheduleType === "once" && !scheduleDate)} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40">
+                    {editingScheduleId ? "Save changes" : tab === "reminders" ? "Set reminder" : "Schedule task"}
+                  </button>
+                  {editingScheduleId && <button onClick={cancelScheduleEdit} className="rounded-full border border-border px-4 py-2.5 text-sm text-muted-foreground hover:bg-secondary">Cancel edit</button>}
+                </div>
+              </div>
+            </section>
+
+            {tab === "schedules" && <section className="rounded-3xl border border-border/70 bg-card/25 p-5 sm:p-7">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Recommended</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">Choose an idea to prefill the composer, then set when it should run.</p>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {SCHEDULE_SUGGESTIONS.map((suggestion) => <button key={suggestion.title} type="button" onClick={() => { setScheduleName(suggestion.name); setScheduleGoal(suggestion.goal); setEditingScheduleId(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="group flex items-start gap-3 rounded-2xl border border-border/80 bg-background/35 p-3.5 text-left transition hover:border-primary/50 hover:bg-secondary/35">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-primary"><CalendarClock className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{suggestion.title}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{suggestion.summary}</span></span>
+                  <Plus className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition group-hover:text-foreground" />
+                </button>)}
+              </div>
+            </section>}
+
+            <section className="rounded-3xl border border-border/70 bg-card/25 p-5 sm:p-7">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">{tab === "reminders" ? "Your reminders" : "Your scheduled tasks"}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">{tab === "reminders" ? "Notifications scheduled for your account." : "Next run, last result, and controls for each task."}</p>
+                </div>
+                {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              </div>
+              <div className="space-y-2">
+                {(tab === "reminders" ? reminders : schedules).map((item) => {
+                  const zone = item.schedule_timezone || "UTC";
+                  const cadence = item.schedule_type === "once" ? "Once" : item.schedule_type === "hourly" ? "Hourly · at :" + (item.schedule_time || "00:00").split(":")[1] : (item.schedule_type === "weekly" ? "Weekly · " + WEEKDAY_LABELS[item.schedule_day ?? 1] + " · " : "Daily · ") + (item.schedule_time || "00:00");
+                  const oneTimeFinished = item.schedule_type === "once" && ["completed", "failed", "skipped"].includes(item.last_run_status);
+                  const status = item.last_run_status === "running" ? "Running" : item.last_run_status === "failed" ? "Failed" : item.last_run_status === "skipped" ? "Skipped" : item.schedule_type === "once" && item.last_run_status === "completed" ? "Completed" : item.enabled ? "Active" : "Paused";
+                  return <div key={item.id} className="rounded-2xl border border-border/80 bg-background/30 p-4">
+                    <div className="flex flex-wrap items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-primary"><CalendarClock className="h-4 w-4" /></span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{item.name}</h3><span className={"rounded-full px-2 py-0.5 text-[10px] " + (status === "Failed" ? "bg-destructive/10 text-destructive" : "bg-secondary text-muted-foreground")}>{status}</span></div>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-muted-foreground">{item.goal}</p>
+                        <p className="mt-2 text-[11px] text-muted-foreground">{cadence} · {zone} · {item.schedule_type === "once" ? "scheduled for " : "next run "}{new Date(item.next_run_at).toLocaleString(undefined, { timeZone: zone })}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">Last run: {item.last_run_at ? new Date(item.last_run_at).toLocaleString(undefined, { timeZone: zone }) : "Not run yet"} · result: {item.last_run_status || "never"}</p>
+                        {item.last_run_error && <p className="mt-2 break-words text-xs text-destructive">{item.last_run_error}</p>}
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      <button onClick={() => editScheduledItem(item)} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Edit</button>
+                      <button onClick={() => void safeAction(() => toggleSchedule(item.id))} disabled={oneTimeFinished} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40">{item.enabled ? "Pause" : oneTimeFinished ? "Finished" : "Resume"}</button>
+                      <button onClick={() => void safeAction(() => remove(tab === "reminders" ? "reminder" : "schedule", item.id))} aria-label={"Delete " + (tab === "reminders" ? "reminder " : "scheduled task ") + item.name} className="rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground hover:border-destructive/40 hover:text-destructive">Delete</button>
+                    </div>
+                  </div>;
+                })}
+              </div>
+              {(tab === "reminders" ? reminders : schedules).length === 0 && !loading && <Empty text={tab === "reminders" ? "No reminders yet. Create one above and MIRADGE will notify you at the chosen time." : "Nothing scheduled yet. Pick a recommendation or write your own task above."} />}
+            </section>
+          </div>}
+          
           {tab === "activity" && <Section title="Activity Log" description="A visible audit trail for major MIRADGE workspace actions."><div className="space-y-2">{activity.map((a) => <div key={a.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-primary"><span>{a.category} · {a.action}</span><span className="text-muted-foreground">{new Date(a.created_at).toLocaleString()}</span></div><div className="mt-2 text-sm">{a.summary}</div></div>)}</div>{activity.length === 0 && <Empty text="Workspace activity will appear here." />}</Section>}
         </main>
       </div>
