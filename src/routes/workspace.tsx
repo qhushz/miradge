@@ -425,28 +425,64 @@ function WorkspacePage() {
     if (kind === "reminder") setReminders((p) => p.filter((x) => x.id !== id));
   }
 
-  async function createSchedule(taskKind: "schedule" | "reminder" = "schedule") {
+  async function saveScheduledItem(taskKind: "schedule" | "reminder") {
     if (!scheduleName.trim() || !scheduleGoal.trim()) return;
     const t = await token();
+    const editing = Boolean(editingScheduleId);
     const res = await fetch("/api/workspace", {
-      method: "POST",
+      method: editing ? "PATCH" : "POST",
       headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "schedule",
+        action: editing ? "update_schedule" : "schedule",
+        ...(editing ? { id: editingScheduleId } : {}),
         taskKind,
         name: scheduleName,
         goal: scheduleGoal,
         scheduleType,
+        scheduleDate: scheduleType === "once" ? scheduleDate : null,
         scheduleTime,
         scheduleTimezone,
         scheduleDay: Number(scheduleDay),
       }),
     });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not schedule agent");
-    if (taskKind === "reminder") setReminders((prev) => [body.schedule, ...prev]);
-    else setSchedules((prev) => [body.schedule, ...prev]);
-    setScheduleName(""); setScheduleGoal("");
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Could not save scheduled item.");
+    const saved = body.schedule as Schedule;
+    if (taskKind === "reminder") {
+      setReminders((prev) => editing ? prev.map((item) => item.id === saved.id ? saved : item) : [saved, ...prev]);
+    } else {
+      setSchedules((prev) => editing ? prev.map((item) => item.id === saved.id ? saved : item) : [saved, ...prev]);
+    }
+    setScheduleName("");
+    setScheduleGoal("");
+    setEditingScheduleId(null);
+  }
+
+  function editScheduledItem(item: Schedule) {
+    setEditingScheduleId(item.id);
+    setScheduleName(item.name);
+    setScheduleGoal(item.goal);
+    setScheduleType(item.schedule_type);
+    const zone = item.schedule_timezone || "UTC";
+    setScheduleTimezone(zone);
+    setScheduleDay(String(item.schedule_day ?? 1));
+    if (item.schedule_type === "once") {
+      const scheduledAt = new Date(item.next_run_at).getTime() > Date.now() + 30_000
+        ? item.next_run_at
+        : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const parts = dateTimeInTimeZone(scheduledAt, zone);
+      setScheduleDate(parts.date);
+      setScheduleTime(parts.time);
+    } else {
+      setScheduleTime(item.schedule_time || "09:00");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelScheduleEdit() {
+    setEditingScheduleId(null);
+    setScheduleName("");
+    setScheduleGoal("");
   }
 
   async function toggleSchedule(id: string) {
