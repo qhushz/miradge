@@ -22,6 +22,7 @@ type ScheduledAgentRow = {
 };
 
 function scheduleNext(schedule: ScheduledAgentRow, from = new Date()): string {
+  if (schedule.schedule_type === "once") return schedule.next_run_at;
   return nextScheduledRun({
     type: schedule.schedule_type as ScheduleFrequency,
     time: schedule.schedule_time || "00:00",
@@ -210,6 +211,7 @@ export const Route = createFileRoute("/api/cron")({
             const { data: claimed } = await supabaseAdmin
               .from("scheduled_agents")
               .update({
+                enabled: schedule.schedule_type === "once" ? false : true,
                 next_run_at: claimedNextRun,
                 last_run_status: "running",
                 last_run_error: null,
