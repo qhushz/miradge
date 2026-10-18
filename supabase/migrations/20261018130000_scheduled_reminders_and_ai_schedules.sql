@@ -17,3 +17,9 @@ $$;
 
 CREATE INDEX IF NOT EXISTS scheduled_agents_kind_user_due_idx
   ON public.scheduled_agents(task_kind, user_id, enabled, next_run_at);
+
+-- Keep existing natural-language reminder rows in the Reminders section.
+UPDATE public.scheduled_agents
+SET task_kind = 'reminder'
+WHERE task_kind = 'schedule'
+  AND goal ~* '^\\s*(please\\s+)?(remind me (to|about|of)|set (a )?reminder|create (a )?reminder|alarm for|alarm to|wake me|don''t forget to)\\b';
