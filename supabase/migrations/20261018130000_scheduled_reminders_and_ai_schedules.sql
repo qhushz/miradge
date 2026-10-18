@@ -22,4 +22,4 @@ CREATE INDEX IF NOT EXISTS scheduled_agents_kind_user_due_idx
 UPDATE public.scheduled_agents
 SET task_kind = 'reminder'
 WHERE task_kind = 'schedule'
-  AND goal ~* '^\\s*(please\\s+)?(remind me (to|about|of)|set (a )?reminder|create (a )?reminder|alarm for|alarm to|wake me|don''t forget to)\\b';
+  AND goal ~* '^\s*(please\s+)?(remind me (to|about|of)|set (a )?reminder|create (a )?reminder|alarm for|alarm to|wake me|don''t forget to)\b';
