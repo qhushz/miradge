@@ -4,7 +4,7 @@ import { resolveOpenUrlCommand } from "./open-url.ts";
 export type AgentIntent = {
   kind: "browser" | "desktop";
   title: string;
-  instructions: { actions: Array<Record<string, unknown>> };
+  instructions: { actions: Array<Record<string, unknown>>; goal?: string };
   requiresApproval: boolean;
 };
 
@@ -24,10 +24,16 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
     return null;
   }
 
+  const searchOrProfileRequest = /\\b(profile|search for)\\b/i.test(last.content) || new URL(url).search.length > 0;
+
   return {
     kind: "browser",
-    title: `Open ${hostname}`,
-    instructions: { actions: [{ action: "open", url }] },
+    title: searchOrProfileRequest ? `Find: ${last.content.trim().slice(0, 160)}` : `Open ${hostname}`,
+    // Search/profile tasks must use the iterative planner and verify the result;
+    // a single "open URL" action is not proof that the requested profile was found.
+    instructions: searchOrProfileRequest
+      ? { actions: [], goal: `Open ${url} and complete this request: ${last.content.trim()}` }
+      : { actions: [{ action: "open", url }] },
     requiresApproval: false,
   };
 }
