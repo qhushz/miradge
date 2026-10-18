@@ -19,6 +19,7 @@ type Schedule = {
   id: string;
   name: string;
   goal: string;
+  task_kind: "schedule" | "reminder";
   schedule_type: string;
   schedule_time: string;
   schedule_timezone: string;
@@ -30,6 +31,37 @@ type Schedule = {
   next_run_at: string;
 };
 const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const SCHEDULE_SUGGESTIONS = [
+  { title: "Daily research brief", summary: "A source-linked briefing on a topic.", name: "Daily research brief", goal: "Research the latest developments in [topic] using current sources. Cite the sources, summarize what changed, and explain why it matters." },
+  { title: "Weekly planning", summary: "Turn priorities into a realistic weekly plan.", name: "Weekly plan", goal: "Create a realistic weekly plan from these priorities: [add priorities]. Break it into days and identify the most important next action." },
+  { title: "Study session", summary: "Prepare a focused learning session.", name: "Study session", goal: "Create a 25-minute study session for [topic], with a brief explanation, three practice questions, and answers at the end." },
+  { title: "Writing practice", summary: "One useful writing exercise each day.", name: "Daily writing practice", goal: "Generate one daily writing exercise about [subject], including a clear objective and a 10-minute practice prompt." },
+  { title: "Industry watch", summary: "Summarize recent developments with sources.", name: "Industry briefing", goal: "Research recent developments in [industry] and summarize notable changes with source links and dates." },
+  { title: "Project checkpoint", summary: "Review milestones, risks, and next actions.", name: "Project checkpoint", goal: "Create a project checkpoint for [project]. List milestones, risks to review, blockers to ask about, and three next actions." },
+  { title: "Career briefing", summary: "Track role requirements and recurring skills.", name: "Career briefing", goal: "Research recent roles in [industry/location], identify recurring skills, and provide source links and a checklist for this week's applications." },
+  { title: "Weekly review", summary: "Reflect on progress and upcoming priorities.", name: "Weekly review", goal: "Create a weekly review template that helps me assess progress, commitments, blockers, and priorities for the next week." },
+];
+
+function dateKeyForTimeZone(value: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value);
+  const part = (name: string) => parts.find((x) => x.type === name)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function dateTimeInTimeZone(value: string, timeZone: string): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (name: string) => parts.find((x) => x.type === name)?.value ?? "";
+  return {
+    date: part("year") + "-" + part("month") + "-" + part("day"),
+    time: part("hour") + ":" + part("minute"),
+  };
+}
 type Task = { id: string; kind: string; status: string; title: string; error?: string | null; updated_at: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[]; stepCount?: number } | null };
 type ActivityRow = { id: string; category: string; action: string; summary: string; created_at: string };
 type DatasetFile = { name: string; content: string };
@@ -45,7 +77,7 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Sparkles }> = [
   { id: "apps", label: "Connected Apps", icon: Mail },
   { id: "memory", label: "Memory", icon: Brain },
   { id: "reminders", label: "Reminders", icon: CalendarClock },
-  { id: "schedules", label: "Schedules", icon: CalendarClock },
+  { id: "schedules", label: "Scheduled", icon: CalendarClock },
   { id: "activity", label: "Activity", icon: Activity },
 ];
 
@@ -87,6 +119,8 @@ function WorkspacePage() {
   const [scheduleTime, setScheduleTime] = useState("09:00");
   const [scheduleTimezone, setScheduleTimezone] = useState("UTC");
   const [scheduleDay, setScheduleDay] = useState("1");
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [agentGoal, setAgentGoal] = useState("");
   const [agentStatus, setAgentStatus] = useState("");
   const [google, setGoogle] = useState<{ connected: boolean; email?: string | null }>({ connected: false });
@@ -131,8 +165,11 @@ function WorkspacePage() {
   }, [token, user]);
 
   useEffect(() => {
-    const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (browserTimezone) setScheduleTimezone(browserTimezone);
+    const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    setScheduleTimezone(browserTimezone);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    setScheduleDate(dateKeyForTimeZone(tomorrow, browserTimezone));
   }, []);
 
   useEffect(() => { localStorage.setItem("miradge-workspace-tab", tab); void loadTab(tab); }, [loadTab, tab]);
