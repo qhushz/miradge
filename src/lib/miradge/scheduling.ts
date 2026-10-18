@@ -98,7 +98,7 @@ export function nextScheduledRun(input: ScheduledRunInput, from = new Date()): s
   }
 
   if (type === "once") {
-    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(input.date ?? "");
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date ?? "");
     if (!match) throw new Error("Choose a date for this one-time task.");
     const year = Number(match[1]);
     const month = Number(match[2]);
