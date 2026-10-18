@@ -14,6 +14,18 @@ test("turns reminder-style goals into concise alarm messages", () => {
   );
 });
 
+test("delivers a generic reminder even when its text is not phrased as a command", () => {
+  assert.deepEqual(
+    buildScheduleNotification("Take medication", "Take the evening dose", "reminder"),
+    {
+      title: "Reminder: Take medication",
+      body: "Time to Take the evening dose.",
+      kind: "reminder",
+      href: null,
+    },
+  );
+});
+
 test("does not misclassify ordinary scheduled work as a reminder", () => {
   assert.equal(buildReminderCopy("Research", "research reminder apps for AI teams"), null);
   assert.equal(buildReminderCopy("Weekly report", "prepare a weekly sales report"), null);
