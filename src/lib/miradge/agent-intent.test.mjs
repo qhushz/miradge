@@ -11,19 +11,17 @@ test("hands social profile requests to the browser search page", () => {
   const intent = detectAgentIntent(message("open profile of Diljit Dosanjh on Instagram"));
   assert.ok(intent);
   assert.equal(intent.kind, "browser");
-  assert.equal(
-    intent.instructions.actions[0].url,
-    "https://www.instagram.com/explore/search/keyword/?q=Diljit%20Dosanjh",
-  );
+  assert.deepEqual(intent.instructions.actions, []);
+  assert.match(intent.instructions.goal, /https:\/\/www\.instagram\.com\/explore\/search\/keyword\/\?q=Diljit%20Dosanjh/);
+  assert.match(intent.instructions.goal, /Diljit Dosanjh/);
 });
 
 test("hands platform search requests to the browser", () => {
   const intent = detectAgentIntent(message("open Instagram and search for Taylor Swift"));
   assert.ok(intent);
-  assert.equal(
-    intent.instructions.actions[0].url,
-    "https://www.instagram.com/explore/search/keyword/?q=Taylor%20Swift",
-  );
+  assert.deepEqual(intent.instructions.actions, []);
+  assert.match(intent.instructions.goal, /https:\/\/www\.instagram\.com\/explore\/search\/keyword\/\?q=Taylor%20Swift/);
+  assert.match(intent.instructions.goal, /Taylor Swift/);
 });
 
 test("keeps direct site navigation working", () => {
