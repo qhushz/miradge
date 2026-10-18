@@ -5,6 +5,7 @@ import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduli
 
 type Body = {
   action?: unknown;
+  taskKind?: unknown;
   id?: unknown;
   projectId?: unknown;
   name?: unknown;
@@ -119,14 +120,15 @@ export const Route = createFileRoute("/api/workspace")({
           return Response.json({ memories: data ?? [] });
         }
 
-        if (tab === "schedules") {
+        if (tab === "schedules" || tab === "reminders") {
           const { data, error } = await supabaseAdmin
             .from("scheduled_agents")
-            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
+            .select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at")
             .eq("user_id", uid)
+            .eq("task_kind", tab === "reminders" ? "reminder" : "schedule")
             .order("updated_at", { ascending: false });
-          if (error) return Response.json({ error: "Could not load schedules" }, { status: 500 });
-          return Response.json({ schedules: data ?? [] });
+          if (error) return Response.json({ error: "Could not load " + tab }, { status: 500 });
+          return Response.json(tab === "reminders" ? { reminders: data ?? [] } : { schedules: data ?? [] });
         }
 
         if (tab === "activity") {
@@ -249,6 +251,7 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "schedule") {
           const name = text(body.name, 120);
           const goal = text(body.goal, LIMITS.messageChars);
+          const taskKind = body.taskKind === "reminder" ? "reminder" : "schedule";
           const rawScheduleType = text(body.scheduleType, 20);
           if (!["hourly", "daily", "weekly"].includes(rawScheduleType)) {
             return Response.json({ error: "Choose hourly, daily, or weekly scheduling." }, { status: 400 });
@@ -282,6 +285,7 @@ export const Route = createFileRoute("/api/workspace")({
             user_id: uid,
             name,
             goal,
+            task_kind: taskKind,
             schedule_type: scheduleType,
             schedule_time: scheduleTime,
             schedule_timezone: scheduleTimezone,
@@ -290,7 +294,7 @@ export const Route = createFileRoute("/api/workspace")({
             next_run_at: nextRunAt,
             last_run_status: "never",
             last_run_error: null,
-          }).select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
+          }).select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (error || !data) return Response.json({ error: "Could not create schedule" }, { status: 500 });
           await logActivity(uid, "schedule", "created", `Scheduled ${name}`, {
             scheduleType,
@@ -344,7 +348,7 @@ export const Route = createFileRoute("/api/workspace")({
           const { data: updated, error: updateError } = await supabaseAdmin.from("scheduled_agents")
             .update({ enabled: next, updated_at: new Date().toISOString(), next_run_at: nextRunAt })
             .eq("id", id).eq("user_id", uid)
-            .select("id,name,goal,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
+            .select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (updateError || !updated) return Response.json({ error: "Could not update schedule" }, { status: 500 });
           await logActivity(uid, "schedule", next ? "enabled" : "disabled", `${next ? "Enabled" : "Disabled"} ${updated.name}`);
           return Response.json({ schedule: updated });
@@ -363,7 +367,7 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "memory") await supabaseAdmin.from("memories").delete().eq("id", id).eq("user_id", uid);
         else if (action === "artifact") await supabaseAdmin.from("artifacts").delete().eq("id", id).eq("user_id", uid);
         else if (action === "file") await supabaseAdmin.from("project_files").delete().eq("id", id).eq("user_id", uid);
-        else if (action === "schedule") await supabaseAdmin.from("scheduled_agents").delete().eq("id", id).eq("user_id", uid);
+        else if (action === "schedule" || action === "reminder") await supabaseAdmin.from("scheduled_agents").delete().eq("id", id).eq("user_id", uid).eq("task_kind", action === "reminder" ? "reminder" : "schedule");
         else return Response.json({ error: "Unknown delete action" }, { status: 400 });
 
         await logActivity(uid, "workspace", "deleted", `Deleted ${action}`);
