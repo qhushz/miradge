@@ -226,7 +226,7 @@ export const Route = createFileRoute("/api/cron")({
 
             // Reminder schedules are alarms, not AI generation jobs. Deliver them
             // without spending user credits or generating an irrelevant report.
-            if ((schedule as typeof schedule & { task_kind?: string }).task_kind === "reminder" || buildReminderCopy(schedule.name, schedule.goal)) {
+            if ((schedule as typeof schedule & { task_kind?: string }).task_kind === "reminder" || (!(schedule as typeof schedule & { task_kind?: string }).task_kind && buildReminderCopy(schedule.name, schedule.goal))) {
               const { error: reminderStatusError } = await supabaseAdmin
                 .from("scheduled_agents")
                 .update({
