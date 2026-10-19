@@ -104,7 +104,8 @@ async function runAction(action) {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Only HTTP/HTTPS download URLs are allowed.");
     const downloadId = await chrome.downloads.download({ url, saveAs: true, conflictAction: "uniquify" });
-    return await downloadItem(downloadId);
+    const result = await downloadItem(downloadId);
+    return { ...result, action: "download" };
   }
   if (action.action === "check_download") return await downloadItem(action.downloadId);
 
