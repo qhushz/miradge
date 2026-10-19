@@ -124,8 +124,9 @@ export const Route = createFileRoute("/api/autonomous-tasks")({
           return Response.json({ error: "This worker currently supports AI tasks and deep-research tasks only. Browser/desktop/Gmail actions need their dedicated executor." }, { status: 400 });
         }
 
+        const hasRequestedTriggerTime = body.triggerTime !== undefined && body.triggerTime !== null && body.triggerTime !== "";
         let triggerTime = new Date().toISOString();
-        if (body.triggerTime !== undefined && body.triggerTime !== null && body.triggerTime !== "") {
+        if (hasRequestedTriggerTime) {
           if (typeof body.triggerTime !== "string") return Response.json({ error: "triggerTime must be a valid ISO date." }, { status: 400 });
           const parsed = new Date(body.triggerTime);
           if (!Number.isFinite(parsed.getTime())) return Response.json({ error: "triggerTime must be a valid ISO date." }, { status: 400 });
@@ -186,7 +187,7 @@ export const Route = createFileRoute("/api/autonomous-tasks")({
                 existing.task_type === taskType &&
                 existing.project_id === (projectId || null) &&
                 existing.payload?.goal === goal &&
-                existing.trigger_time === triggerTime &&
+                (!hasRequestedTriggerTime || existing.trigger_time === triggerTime) &&
                 existing.requires_approval === requiresApproval;
               if (!sameRequest) {
                 return Response.json({ error: "This idempotency key already belongs to a different task request.", code: "IDEMPOTENCY_KEY_CONFLICT" }, { status: 409 });
