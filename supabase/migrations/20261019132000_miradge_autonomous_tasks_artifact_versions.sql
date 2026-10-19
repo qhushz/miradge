@@ -79,7 +79,7 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS artifacts_user_project_key_unique_idx
   ON public.artifacts (
     user_id,
-    COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    (COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid)),
     artifact_key
   )
   WHERE artifact_key IS NOT NULL;
@@ -87,7 +87,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS artifacts_user_project_key_unique_idx
 CREATE UNIQUE INDEX IF NOT EXISTS artifacts_user_project_path_unique_idx
   ON public.artifacts (
     user_id,
-    COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    (COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid)),
     file_path
   )
   WHERE file_path IS NOT NULL;
