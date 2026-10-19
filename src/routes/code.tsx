@@ -4,6 +4,7 @@ import { ArrowUp, Code2, Copy, Check, Download, GitBranch, Save, Square, Termina
 import { Link } from "@tanstack/react-router";
 import { apiFetch } from "@/lib/miradge/api";
 import { Markdown } from "@/lib/miradge/markdown";
+import { applySearchReplacePatches } from "@/lib/miradge/search-replace-patch";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
 export const Route = createFileRoute("/code")({
@@ -20,6 +21,10 @@ function CodeWorkspace() {
   const [language, setLanguage] = useState("auto-detect");
   const [taskStatus, setTaskStatus] = useState("");
   const [saved, setSaved] = useState(false);
+  const [sourceFile, setSourceFile] = useState("");
+  const [filePath, setFilePath] = useState("src/file.ts");
+  const [patchedSource, setPatchedSource] = useState("");
+  const [patchSaved, setPatchSaved] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   async function run() {
@@ -31,12 +36,14 @@ function CodeWorkspace() {
     setWorking(true);
     setResult("");
     setSaved(false);
+    setPatchedSource("");
+    setPatchSaved(false);
     setTaskStatus("Connecting to MIRADGE's coding model…");
 
     try {
       const response = await apiFetch("/api/code", {
         method: "POST",
-        body: JSON.stringify({ task: value, mode, language }),
+        body: JSON.stringify({ task: value, mode, language, ...(mode === "patch" ? { source: sourceFile, filePath } : {}) }),
         signal: controller.signal,
       });
 
@@ -77,9 +84,21 @@ function CodeWorkspace() {
         throw new Error("The model returned an empty answer. Check the configured model keys and retry.");
       }
       setResult(accumulated);
-      setTaskStatus(provider === "unavailable"
-        ? "No configured AI model is currently available. Check the server's AI provider keys."
-        : "Completed" + (provider ? " · " + provider : "") + ". No repository files were edited and no tests were executed.");
+      if (provider === "unavailable") {
+        setTaskStatus("No AI provider is configured in this deployment. No patch was applied.");
+        return;
+      }
+      if (mode === "patch") {
+        try {
+          setPatchedSource(applySearchReplacePatches(sourceFile, accumulated));
+          setTaskStatus("Patch matched and previewed in a local draft. It has not modified your repository.");
+        } catch (error) {
+          setPatchedSource("");
+          setTaskStatus(error instanceof Error ? "Patch not applied: " + error.message : "Patch not applied. The source draft is unchanged.");
+        }
+      } else {
+        setTaskStatus("Completed" + (provider ? " · " + provider : "") + ". No repository files were edited and no tests were executed.");
+      }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
         setTaskStatus("Stopped.");
@@ -91,6 +110,52 @@ function CodeWorkspace() {
     } finally {
       setWorking(false);
       abortRef.current = null;
+    }
+  }
+
+  function applyPatchToDraft() {
+    if (!patchedSource) return;
+    setSourceFile(patchedSource);
+    setPatchedSource("");
+    setPatchSaved(false);
+    setTaskStatus("Patch applied to the editor draft in this browser only. Download it or save it as an Artifact to keep a copy.");
+  }
+
+  function exportPatchedFile() {
+    if (!patchedSource) return;
+    const filename = (filePath.split(/[\\/]/).pop() || "patched-file.txt")
+      .replace(/[<>:"|?*\\u0000-\\u001F]/g, "-")
+      .slice(0, 180);
+    const blob = new Blob([patchedSource], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function savePatchedFileAsArtifact() {
+    if (!patchedSource) return;
+    setTaskStatus("Saving patched file as an Artifact…");
+    try {
+      const response = await apiFetch("/api/workspace", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "save_artifact",
+          title: "Code file · " + (filePath.trim().slice(0, 170) || "patched-file"),
+          kind: "code",
+          content: patchedSource,
+        }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "Could not save the patched file as an Artifact.");
+      setPatchSaved(true);
+      setTaskStatus("Saved the patched file snapshot to Workspace → Artifacts. The repository itself was not modified.");
+    } catch (error) {
+      setTaskStatus(error instanceof Error ? error.message : "Could not save the patched file.");
     }
   }
 
