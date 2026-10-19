@@ -3,7 +3,6 @@
 -- 2) immutable snapshots for the existing artifacts table
 -- Uses the existing Supabase/PostgreSQL schema; no Prisma/Next.js migration.
 
-BEGIN;
 
 -- ---------------------------------------------------------------------------
 -- Artifact metadata and stable identity
@@ -450,4 +449,3 @@ BEGIN
 END
 $$;
 
-COMMIT;
