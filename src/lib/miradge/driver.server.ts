@@ -11,7 +11,7 @@ export type ChatMsg = {
 };
 
 export type EffortLevel = "low" | "medium" | "smart";
-import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
+import { classifyProviderAvailability, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
 
 type Provider = {
   name: string;
