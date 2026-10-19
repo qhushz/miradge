@@ -835,14 +835,27 @@ function WorkspacePage() {
         const { data } = await supabase.auth.getSession();
         const accessToken = data.session?.access_token;
         if (!accessToken) return;
-        const response = await fetch("/api/agent/tasks", {
-          headers: { Authorization: "Bearer " + accessToken },
-        });
-        if (!response.ok) return;
-        const body = await response.json();
-        if (active) setTasks(body.tasks ?? []);
+        const headers = { Authorization: "Bearer " + accessToken };
+        const [agentResponse, autonomousResponse] = await Promise.all([
+          fetch("/api/agent/tasks", { headers }),
+          fetch("/api/autonomous-tasks", { headers }),
+        ]);
+        if (agentResponse.ok) {
+          const body = await agentResponse.json();
+          if (active) setTasks(body.tasks ?? []);
+        }
+        if (autonomousResponse.ok) {
+          const body = await autonomousResponse.json();
+          if (active) setAutonomousTasks(body.tasks ?? []);
+        }
+        if (!agentResponse.ok || !autonomousResponse.ok) {
+          console.warn("[MIRADGE task refresh]", {
+            agentStatus: agentResponse.status,
+            autonomousStatus: autonomousResponse.status,
+          });
+        }
       } catch (err) {
-        console.error("[MIRADGE agent task refresh]", err);
+        console.error("[MIRADGE task refresh]", err);
       }
     };
     const timer = window.setInterval(() => void refreshTasks(), 4000);
