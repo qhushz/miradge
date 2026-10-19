@@ -629,7 +629,7 @@ export function Chat({
           break;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Computer Agent](/workspace) to review the exact action.");
+          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Agent Tasks](/workspace) to review the exact action.");
           settled = true;
           break;
         }
@@ -929,7 +929,7 @@ export function Chat({
           return;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Computer Agent](/workspace) to review it.");
+          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Agent Tasks](/workspace) to review it.");
           return;
         }
       } catch {
