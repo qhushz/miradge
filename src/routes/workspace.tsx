@@ -73,7 +73,7 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Sparkles }> = [
   { id: "files", label: "Files", icon: FileText },
   { id: "data", label: "Data Analysis", icon: Database },
   { id: "artifacts", label: "Artifacts", icon: Wand2 },
-  { id: "agent", label: "Computer Agent", icon: Bot },
+
   { id: "apps", label: "Connected Apps", icon: Mail },
   { id: "memory", label: "Memory", icon: Brain },
   { id: "reminders", label: "Reminders", icon: CalendarClock },
