@@ -3,7 +3,7 @@
   "name": "MIRADGE Agent",
   "version": "0.4.0",
   "description": "MIRADGE browser execution layer.",
-  "permissions": ["storage","alarms","tabs","scripting"],
+  "permissions": ["storage","alarms","tabs","scripting","downloads"],
   "host_permissions": ["https://*/*","http://*/*"],
   "background": {"service_worker":"service-worker.js","type":"module"},
   "action": {"default_popup":"popup.html","default_title":"MIRADGE Agent"},
