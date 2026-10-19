@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LIMITS } from "@/lib/miradge/validate.server";
 
-type AutonomousStatus = "queued" | "awaiting_approval" | "executing" | "retrying" | "completed" | "failed" | "cancelled";
 type AutonomousTaskType = "ai_task" | "deep_research";
 
 const TASK_SELECT = "id,user_id,project_id,title,task_type,status,trigger_time,run_after,payload,payload_version,result,attempt_count,max_retries,idempotency_key,requires_approval,approved_at,approved_by,last_error,started_at,completed_at,cancelled_at,created_at,updated_at";
@@ -21,10 +20,6 @@ async function authenticatedUserId(request: Request): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-function plainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function insertEvent(
@@ -179,12 +174,25 @@ export const Route = createFileRoute("/api/autonomous-tasks")({
 
         if (error) {
           if (error.code === "23505") {
-            const { data: existing } = await db.from("autonomous_tasks")
+            const { data: existing, error: existingError } = await db.from("autonomous_tasks")
               .select(TASK_SELECT)
               .eq("user_id", userId)
               .eq("idempotency_key", idempotencyKey)
               .maybeSingle();
-            if (existing) return Response.json({ task: existing, deduplicated: true }, { status: 200 });
+            if (existingError) return Response.json({ error: "Could not verify the existing idempotent task." }, { status: 500 });
+            if (existing) {
+              const sameRequest =
+                existing.title === title &&
+                existing.task_type === taskType &&
+                existing.project_id === (projectId || null) &&
+                existing.payload?.goal === goal &&
+                existing.trigger_time === triggerTime &&
+                existing.requires_approval === requiresApproval;
+              if (!sameRequest) {
+                return Response.json({ error: "This idempotency key already belongs to a different task request.", code: "IDEMPOTENCY_KEY_CONFLICT" }, { status: 409 });
+              }
+              return Response.json({ task: existing, deduplicated: true }, { status: 200 });
+            }
           }
           console.error("[MIRADGE autonomous task create]", error.code, error.message);
           return Response.json({ error: "Could not create autonomous task." }, { status: 500 });
