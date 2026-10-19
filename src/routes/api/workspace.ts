@@ -25,6 +25,10 @@ type Body = {
   category?: unknown;
   summary?: unknown;
   metadata?: unknown;
+  expectedVersion?: unknown;
+  versionNumber?: unknown;
+  artifactKey?: unknown;
+  filePath?: unknown;
 };
 
 async function userId(request: Request): Promise<string | null> {
@@ -97,9 +101,50 @@ export const Route = createFileRoute("/api/workspace")({
         }
 
         if (tab === "artifacts") {
-          const { data, error } = await supabaseAdmin
+          const db = supabaseAdmin as any;
+          const artifactId = new URL(request.url).searchParams.get("artifactId")?.trim();
+
+          if (artifactId) {
+            const { data: artifact, error: artifactError } = await db
+              .from("artifacts")
+              .select("id,user_id,project_id,title,kind,content,artifact_key,file_path,mime_type,metadata,current_version,created_at,updated_at")
+              .eq("id", artifactId)
+              .eq("user_id", uid)
+              .maybeSingle();
+            if (artifactError) return Response.json({ error: "Could not load that artifact." }, { status: 500 });
+            if (!artifact) return Response.json({ error: "Artifact not found." }, { status: 404 });
+
+            const { data: versions, error: versionsError } = await db
+              .from("artifact_versions")
+              .select("id,version_number,title,kind,artifact_key,file_path,mime_type,metadata,content_sha256,change_summary,source,author_user_id,created_at")
+              .eq("artifact_id", artifact.id)
+              .order("version_number", { ascending: false })
+              .limit(50);
+            if (versionsError) return Response.json({ error: "Could not load artifact history." }, { status: 500 });
+
+            const rawVersion = new URL(request.url).searchParams.get("versionNumber");
+            let selectedVersion = null;
+            if (rawVersion !== null) {
+              const versionNumber = Number(rawVersion);
+              if (!Number.isSafeInteger(versionNumber) || versionNumber < 1) {
+                return Response.json({ error: "Invalid artifact version number." }, { status: 400 });
+              }
+              const { data, error } = await db
+                .from("artifact_versions")
+                .select("id,version_number,title,kind,artifact_key,file_path,mime_type,metadata,content,content_sha256,change_summary,source,author_user_id,created_at")
+                .eq("artifact_id", artifact.id)
+                .eq("version_number", versionNumber)
+                .maybeSingle();
+              if (error) return Response.json({ error: "Could not load that artifact version." }, { status: 500 });
+              if (!data) return Response.json({ error: "Artifact version not found." }, { status: 404 });
+              selectedVersion = data;
+            }
+            return Response.json({ artifact, versions: versions ?? [], selectedVersion });
+          }
+
+          const { data, error } = await db
             .from("artifacts")
-            .select("id,project_id,title,kind,content,created_at,updated_at")
+            .select("id,project_id,title,kind,content,artifact_key,file_path,mime_type,metadata,current_version,created_at,updated_at")
             .eq("user_id", uid)
             .order("updated_at", { ascending: false })
             .limit(50);
@@ -203,6 +248,41 @@ export const Route = createFileRoute("/api/workspace")({
           return Response.json({ file: data }, { status: 201 });
         }
 
+        if (action === "restore_artifact_version") {
+          const id = text(body.id, 80);
+          const versionNumber = typeof body.versionNumber === "number" ? body.versionNumber : Number(body.versionNumber);
+          const expectedVersion = typeof body.expectedVersion === "number" ? body.expectedVersion : Number(body.expectedVersion);
+          if (!id || !Number.isSafeInteger(versionNumber) || versionNumber < 1
+            || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+            return Response.json({ error: "A valid artifact, version, and expected current version are required." }, { status: 400 });
+          }
+
+          const { data, error } = await (supabaseAdmin as any).rpc("restore_artifact_version", {
+            p_user_id: uid,
+            p_artifact_id: id,
+            p_version_number: versionNumber,
+            p_expected_current_version: expectedVersion,
+          });
+          if (error) {
+            if (error.code === "40001") return Response.json({ error: "This artifact changed since you opened it. Reload its history before restoring.", code: "ARTIFACT_VERSION_CONFLICT" }, { status: 409 });
+            if (error.code === "P0002") return Response.json({ error: "Artifact or version not found." }, { status: 404 });
+            console.error("[MIRADGE artifact restore]", error.code, error.message);
+            return Response.json({ error: "Could not restore that artifact version." }, { status: 500 });
+          }
+
+          const restored = Array.isArray(data) ? data[0] : data;
+          if (!restored?.id) return Response.json({ error: "Artifact restore returned no updated artifact." }, { status: 500 });
+          await logActivity(uid, "artifacts", "restored", "Restored artifact " + restored.title + " from version " + versionNumber, { artifactId: id, restoredFromVersion: versionNumber, currentVersion: restored.current_version });
+          const { data: versions, error: versionsError } = await (supabaseAdmin as any)
+            .from("artifact_versions")
+            .select("id,version_number,title,kind,artifact_key,file_path,mime_type,metadata,content_sha256,change_summary,source,author_user_id,created_at")
+            .eq("artifact_id", id)
+            .order("version_number", { ascending: false })
+            .limit(50);
+          if (versionsError) return Response.json({ error: "Artifact was restored, but its history could not be reloaded. Reopen the artifact." }, { status: 500 });
+          return Response.json({ artifact: restored, versions: versions ?? [] });
+        }
+
         if (action === "save_artifact") {
           const title = text(body.title, 200);
           const content = text(body.content, 1200000);
@@ -211,25 +291,67 @@ export const Route = createFileRoute("/api/workspace")({
           const id = text(body.id, 80);
           const projectId = await ownedProjectId(uid, body.projectId);
           if (projectId === "invalid") return Response.json({ error: "Project not found" }, { status: 404 });
+          const db = supabaseAdmin as any;
           let result;
           if (id) {
-            result = await supabaseAdmin.from("artifacts").update({
+            const expectedVersion = typeof body.expectedVersion === "number" ? body.expectedVersion : Number(body.expectedVersion);
+            if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+              return Response.json({ error: "Reload this artifact before saving so MIRADGE can protect newer edits." }, { status: 400 });
+            }
+            result = await db.from("artifacts").update({
               title,
               kind,
               content,
               project_id: projectId,
               updated_at: new Date().toISOString(),
-            }).eq("id", id).eq("user_id", uid).select("id,project_id,title,kind,content,created_at,updated_at").maybeSingle();
+            })
+              .eq("id", id)
+              .eq("user_id", uid)
+              .eq("current_version", expectedVersion)
+              .select("id,user_id,project_id,title,kind,content,artifact_key,file_path,mime_type,metadata,current_version,created_at,updated_at")
+              .maybeSingle();
+
+            if (result.error) {
+              console.error("[MIRADGE artifact save]", result.error.code, result.error.message);
+              return Response.json({ error: "Could not save artifact." }, { status: 500 });
+            }
+            if (!result.data) {
+              const { data: current, error: lookupError } = await db.from("artifacts")
+                .select("id,current_version")
+                .eq("id", id)
+                .eq("user_id", uid)
+                .maybeSingle();
+              if (lookupError) return Response.json({ error: "Could not verify the latest artifact version." }, { status: 500 });
+              if (!current) return Response.json({ error: "Artifact not found." }, { status: 404 });
+              return Response.json({
+                error: "This artifact was changed in another edit. Your draft was not saved; reload the latest version and reconcile your changes.",
+                code: "ARTIFACT_VERSION_CONFLICT",
+                currentVersion: current.current_version,
+              }, { status: 409 });
+            }
           } else {
-            result = await supabaseAdmin.from("artifacts").insert({
+            const mimeType = text(body.mimeType, 120) || (kind === "code" ? "text/plain" : kind === "data" ? "application/json" : "text/markdown");
+            const artifactKey = text(body.artifactKey, 160) || null;
+            const filePath = text(body.filePath, 512) || null;
+            const metadata = body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
+              ? body.metadata as Record<string, unknown>
+              : {};
+            result = await db.from("artifacts").insert({
               user_id: uid,
-              project_id: text(body.projectId, 80) || null,
+              project_id: projectId,
               title,
               kind,
               content,
-            }).select("id,project_id,title,kind,content,created_at,updated_at").single();
+              artifact_key: artifactKey,
+              file_path: filePath,
+              mime_type: mimeType,
+              metadata,
+            }).select("id,user_id,project_id,title,kind,content,artifact_key,file_path,mime_type,metadata,current_version,created_at,updated_at").single();
+            if (result.error || !result.data) {
+              console.error("[MIRADGE artifact create]", result.error?.code, result.error?.message);
+              return Response.json({ error: "Could not create artifact." }, { status: 500 });
+            }
           }
-          if (result.error || !result.data) return Response.json({ error: "Could not save artifact" }, { status: 500 });
           await logActivity(uid, "artifacts", id ? "updated" : "created", `${id ? "Updated" : "Created"} artifact ${title}`);
           return Response.json({ artifact: result.data });
         }

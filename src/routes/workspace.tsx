@@ -13,7 +13,36 @@ import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "reminders" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
 type FileRow = { id: string; project_id: string | null; name: string; mime_type: string; size_bytes: number; content: string; updated_at: string };
-type Artifact = { id: string; project_id: string | null; title: string; kind: string; content: string; updated_at: string };
+type Artifact = {
+  id: string;
+  project_id: string | null;
+  title: string;
+  kind: string;
+  content: string;
+  artifact_key: string | null;
+  file_path: string | null;
+  mime_type: string;
+  metadata: Record<string, unknown>;
+  current_version: number;
+  created_at: string;
+  updated_at: string;
+};
+type ArtifactVersion = {
+  id: string;
+  version_number: number;
+  title: string;
+  kind: string;
+  artifact_key: string | null;
+  file_path: string | null;
+  mime_type: string;
+  metadata: Record<string, unknown>;
+  content?: string;
+  content_sha256: string;
+  change_summary: string;
+  source: string;
+  author_user_id: string | null;
+  created_at: string;
+};
 type Memory = { id: string; project_id: string | null; scope: string; content: string; tags: string[]; updated_at: string };
 type Schedule = {
   id: string;
@@ -113,6 +142,9 @@ function WorkspacePage() {
   const [datasetFile, setDatasetFile] = useState<DatasetFile | null>(null);
   const datasetInputRef = useRef<HTMLInputElement>(null);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [artifactVersions, setArtifactVersions] = useState<ArtifactVersion[]>([]);
+  const [selectedArtifactVersion, setSelectedArtifactVersion] = useState<ArtifactVersion | null>(null);
+  const [artifactConflictVersion, setArtifactConflictVersion] = useState<number | null>(null);
   const [memoryText, setMemoryText] = useState("");
   const [scheduleName, setScheduleName] = useState("");
   const [scheduleGoal, setScheduleGoal] = useState("");
@@ -388,21 +420,117 @@ function WorkspacePage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
+  async function openArtifact(id: string) {
+    const res = await apiFetch("/api/workspace?tab=artifacts&artifactId=" + encodeURIComponent(id));
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; versions?: ArtifactVersion[]; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not open artifact history.");
+    setArtifact(body.artifact);
+    setArtifactVersions(body.versions ?? []);
+    setSelectedArtifactVersion(null);
+    setArtifactConflictVersion(null);
+  }
+
+  async function loadArtifactVersion(versionNumber: number) {
+    if (!artifact) return;
+    const res = await apiFetch("/api/workspace?tab=artifacts&artifactId=" + encodeURIComponent(artifact.id) + "&versionNumber=" + encodeURIComponent(String(versionNumber)));
+    const body = await res.json().catch(() => ({})) as { selectedVersion?: ArtifactVersion; error?: string };
+    if (!res.ok || !body.selectedVersion) throw new Error(body.error ?? "Could not load that artifact version.");
+    setSelectedArtifactVersion(body.selectedVersion);
+  }
+
   async function saveArtifact() {
     if (!artifact) return;
     const t = await token();
-    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", id: artifact.id, title: artifact.title, kind: artifact.kind, content: artifact.content, projectId: artifact.project_id }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not save artifact");
-    setArtifact(body.artifact); setArtifacts((prev) => prev.map((a) => a.id === body.artifact.id ? body.artifact : a));
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_artifact",
+        id: artifact.id,
+        expectedVersion: artifact.current_version,
+        title: artifact.title,
+        kind: artifact.kind,
+        content: artifact.content,
+        projectId: artifact.project_id,
+        artifactKey: artifact.artifact_key,
+        filePath: artifact.file_path,
+        mimeType: artifact.mime_type,
+        metadata: artifact.metadata,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string; code?: string; currentVersion?: number };
+    if (res.status === 409 && body.code === "ARTIFACT_VERSION_CONFLICT") {
+      setArtifactConflictVersion(body.currentVersion ?? null);
+      throw new Error(body.error ?? "This artifact changed in another edit. Your draft was not saved.");
+    }
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not save artifact.");
+    setArtifact(body.artifact);
+    setArtifacts((prev) => prev.map((a) => a.id === body.artifact!.id ? body.artifact! : a));
+    setArtifactConflictVersion(null);
+    await openArtifact(body.artifact.id);
+  }
+
+  async function restoreArtifactVersion(versionNumber: number) {
+    if (!artifact) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "restore_artifact_version",
+        id: artifact.id,
+        versionNumber,
+        expectedVersion: artifact.current_version,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as {
+      artifact?: Artifact;
+      versions?: ArtifactVersion[];
+      error?: string;
+      code?: string;
+      currentVersion?: number;
+    };
+    if (res.status === 409 && body.code === "ARTIFACT_VERSION_CONFLICT") {
+      setArtifactConflictVersion(body.currentVersion ?? null);
+      throw new Error(body.error ?? "This artifact changed before restore.");
+    }
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not restore artifact version.");
+    setArtifact(body.artifact);
+    setArtifacts((prev) => prev.map((a) => a.id === body.artifact!.id ? body.artifact! : a));
+    setArtifactVersions(body.versions ?? []);
+    setSelectedArtifactVersion(null);
+    setArtifactConflictVersion(null);
+  }
+
+  async function saveArtifactDraftAsCopy() {
+    if (!artifact) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_artifact",
+        title: (artifact.title + " (draft copy)").slice(0, 200),
+        kind: artifact.kind,
+        content: artifact.content,
+        projectId: artifact.project_id,
+        mimeType: artifact.mime_type,
+        metadata: artifact.metadata,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not save this draft as a separate artifact.");
+    setArtifacts((prev) => [body.artifact!, ...prev]);
+    await openArtifact(body.artifact.id);
   }
 
   async function createArtifact() {
     const t = await token();
     const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", title: "Untitled artifact", kind: "document", content: "Start building here." }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not create artifact");
-    setArtifacts((prev) => [body.artifact, ...prev]); setArtifact(body.artifact);
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not create artifact");
+    setArtifacts((prev) => [body.artifact!, ...prev]);
+    await openArtifact(body.artifact.id);
   }
 
   async function addMemory() {
@@ -420,7 +548,15 @@ function WorkspacePage() {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error ?? "Could not delete workspace item.");
     if (kind === "memory") setMemories((p) => p.filter((x) => x.id !== id));
-    if (kind === "artifact") setArtifacts((p) => p.filter((x) => x.id !== id));
+    if (kind === "artifact") {
+      setArtifacts((p) => p.filter((x) => x.id !== id));
+      if (artifact?.id === id) {
+        setArtifact(null);
+        setArtifactVersions([]);
+        setSelectedArtifactVersion(null);
+        setArtifactConflictVersion(null);
+      }
+    }
     if (kind === "file") setFiles((p) => p.filter((x) => x.id !== id));
     if (kind === "schedule") setSchedules((p) => p.filter((x) => x.id !== id));
     if (kind === "reminder") setReminders((p) => p.filter((x) => x.id !== id));
@@ -609,7 +745,89 @@ function WorkspacePage() {
           {tab === "research" && <Section title="Deep Research" description="Multi-pass live research and source synthesis."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={researchQuery} onChange={(e) => setResearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void safeAction(runResearch); }} placeholder="What should MIRADGE investigate?" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(runResearch)} disabled={researching} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{researching ? "Researching…" : "Research"}</button></div>{researching && <p className="mt-3 text-xs text-muted-foreground">{researchStatus}</p>}{research && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-5"><Markdown text={research} /></div>}{research && !researching && researchStatus && <p className="mt-2 text-xs text-muted-foreground">{researchStatus}</p>}</Section>}
           {tab === "files" && <Section title="File Intelligence" description="Persistent readable knowledge attached to your workspace."><label className="flex cursor-pointer items-center justify-center rounded-3xl border border-dashed border-border bg-card/45 p-10 text-sm text-muted-foreground hover:bg-secondary/50"><input type="file" className="hidden" multiple onChange={async (e) => { for (const f of Array.from(e.target.files ?? [])) { try { await uploadFile(f); } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); } } e.currentTarget.value = ""; }} /><FileText className="mr-2 h-4 w-4" />Import text, PDF, Word or spreadsheet files</label><div className="mt-4 space-y-2">{files.map((f) => <div key={f.id} className="flex items-center gap-3 rounded-2xl border border-border bg-card/55 p-4"><FileText className="h-4 w-4 text-primary" /><div className="min-w-0 flex-1"><div className="truncate text-sm">{f.name}</div><div className="text-[11px] text-muted-foreground">{f.mime_type} · {Math.round(f.size_bytes / 1024)} KB</div></div><button onClick={() => void safeAction(() => remove("file", f.id))} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{files.length === 0 && <Empty text="Import notes, CSV, JSON, code or other readable text." />}</Section>}
           {tab === "data" && <Section title="Data Analysis" description="Run code locally and inspect real output."><input ref={datasetInputRef} type="file" accept=".csv,.tsv,.json,.txt" className="hidden" onChange={(e) => { void selectDataset(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ""; }} /><div className="flex flex-wrap items-center gap-2"><select value={dataLanguage} onChange={(e) => setDataLanguage(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option>python</option><option>javascript</option><option>typescript</option></select><button type="button" onClick={() => datasetInputRef.current?.click()} className="rounded-full border border-border px-4 py-2 text-xs font-medium hover:bg-secondary">{datasetFile ? "Replace dataset" : "Attach dataset"}</button><button onClick={() => void safeAction(runData)} disabled={runningData} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{runningData ? "Running…" : "Run"}</button>{datasetFile && <button type="button" onClick={() => setDatasetFile(null)} className="max-w-full truncate rounded-full border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground" title="Remove dataset">{datasetFile.name} ×</button>}</div><textarea value={dataCode} onChange={(e) => setDataCode(e.target.value)} className="mt-3 min-h-72 w-full rounded-3xl border border-border bg-background p-4 font-mono text-sm text-foreground outline-none" spellCheck={false} />{dataOutput && <pre className="mt-3 overflow-auto rounded-3xl border border-border bg-card p-4 text-xs leading-6">{dataOutput}</pre>}</Section>}
-          {tab === "artifacts" && <Section title="Artifacts" description="Durable editable work products independent of chat."><button onClick={() => void safeAction(createArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"><Plus className="mr-1 inline h-3.5 w-3.5" />New artifact</button>{artifact && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-4"><input value={artifact.title} onChange={(e) => setArtifact({ ...artifact, title: e.target.value })} className="w-full bg-transparent text-xl font-semibold outline-none" /><textarea value={artifact.content} onChange={(e) => setArtifact({ ...artifact, content: e.target.value })} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" /><div className="mt-3 flex gap-2"><button onClick={() => void safeAction(saveArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save</button><div className="flex flex-wrap gap-2"><button type="button" onClick={() => downloadArtifact("md")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export .md</button><button type="button" onClick={() => downloadArtifact("pdf")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export PDF</button><button type="button" onClick={() => downloadArtifact("html")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export HTML</button></div></div></div>}<div className="mt-4 grid gap-3 sm:grid-cols-2">{artifacts.map((a) => <div key={a.id} className="rounded-2xl border border-border bg-card/55 p-4"><button type="button" onClick={() => setArtifact(a)} className="w-full text-left"><div className="font-semibold">{a.title}</div><div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{a.kind}</div><div className="mt-2 line-clamp-3 text-xs text-muted-foreground">{a.content}</div></button><button onClick={() => void safeAction(() => remove("artifact", a.id))} className="mt-2 rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div></Section>}
+          {tab === "artifacts" && <Section title="Artifacts" description="Editable work products with immutable version history and safe restore.">
+            <button onClick={() => void safeAction(createArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"><Plus className="mr-1 inline h-3.5 w-3.5" />New artifact</button>
+            {artifact && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <input aria-label="Artifact title" value={artifact.title} onChange={(e) => setArtifact({ ...artifact, title: e.target.value })} className="w-full bg-transparent text-xl font-semibold outline-none" />
+                  <p className="mt-1 text-[11px] text-muted-foreground">Version {artifact.current_version} · {artifact.kind} · {artifact.mime_type || "text/markdown"}{artifact.file_path ? " · " + artifact.file_path : ""}</p>
+                </div>
+                <button type="button" onClick={() => void safeAction(() => openArtifact(artifact.id))} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Reload latest</button>
+              </div>
+              <textarea aria-label="Artifact content" value={artifact.content} onChange={(e) => setArtifact({ ...artifact, content: e.target.value })} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" />
+              {artifactConflictVersion !== null && <div role="alert" className="mt-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-3">
+                <p className="text-sm font-medium">Your save was blocked because this artifact changed elsewhere.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Latest saved version: {artifactConflictVersion}. Your current draft is still in this editor. Reloading replaces this draft; you can also save it separately.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button onClick={() => void safeAction(() => openArtifact(artifact.id))} className="rounded-full border border-border px-3 py-1.5 text-xs">Reload latest (discard draft)</button>
+                  <button onClick={() => void safeAction(saveArtifactDraftAsCopy)} className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Save draft as new artifact</button>
+                </div>
+              </div>}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button onClick={() => void safeAction(saveArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save changes</button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => downloadArtifact("md")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export .md</button>
+                  <button type="button" onClick={() => downloadArtifact("pdf")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export PDF</button>
+                  <button type="button" onClick={() => downloadArtifact("html")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export HTML</button>
+                </div>
+              </div>
+
+              <div className="mt-5 border-t border-border pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Version history</h3>
+                  <span className="text-[10px] text-muted-foreground">{artifactVersions.length} saved versions</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">Every saved content change is retained. Restoring a version creates a new version rather than deleting later history.</p>
+                <div className="mt-3 grid gap-2">
+                  {artifactVersions.map((v) => <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => void safeAction(() => loadArtifactVersion(v.version_number))}
+                    className={"rounded-2xl border p-3 text-left transition " + (selectedArtifactVersion?.version_number === v.version_number ? "border-primary/50 bg-primary/5" : "border-border bg-background/35 hover:bg-secondary/35")}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">Version {v.version_number}</span>
+                      {v.version_number === artifact.current_version && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">Current</span>}
+                      <span className="ml-auto text-[10px] text-muted-foreground">{new Date(v.created_at).toLocaleString()}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">{v.change_summary} · {v.source.replace(/_/g, " ")}</div>
+                    <div className="mt-1 truncate font-mono text-[10px] text-muted-foreground">SHA-256: {v.content_sha256}</div>
+                  </button>)}
+                </div>
+                {artifactVersions.length === 0 && <Empty text="No saved version history was returned for this artifact." />}
+              </div>
+
+              {selectedArtifactVersion && <div className="mt-4 rounded-2xl border border-border bg-background/45 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Version {selectedArtifactVersion.version_number} preview</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">{selectedArtifactVersion.title} · {new Date(selectedArtifactVersion.created_at).toLocaleString()} · {selectedArtifactVersion.source.replace(/_/g, " ")}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void safeAction(() => restoreArtifactVersion(selectedArtifactVersion.version_number))}
+                    disabled={selectedArtifactVersion.version_number === artifact.current_version}
+                    className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  >{selectedArtifactVersion.version_number === artifact.current_version ? "Already current" : "Restore this version"}</button>
+                </div>
+                <pre className="mt-3 max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-background p-3 font-mono text-xs leading-5">{selectedArtifactVersion.content ?? ""}</pre>
+              </div>}
+            </div>}
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {artifacts.map((a) => <div key={a.id} className={"rounded-2xl border p-4 " + (artifact?.id === a.id ? "border-primary/40 bg-primary/5" : "border-border bg-card/55")}>
+                <button type="button" onClick={() => void safeAction(() => openArtifact(a.id))} className="w-full text-left">
+                  <div className="font-semibold">{a.title}</div>
+                  <div className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{a.kind} · v{a.current_version}</div>
+                  <div className="mt-2 line-clamp-3 text-xs text-muted-foreground">{a.content}</div>
+                </button>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-muted-foreground">Updated {new Date(a.updated_at).toLocaleString()}</span>
+                  <button onClick={() => void safeAction(() => remove("artifact", a.id))} aria-label={"Delete artifact " + a.title} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              </div>)}
+            </div>
+          </Section>}
           {tab === "agent" && <Section title="Agent Tasks" description="Review task progress and approve consequential actions. Browser/desktop execution requires a paired MIRADGE local agent or Chrome extension."><div className="rounded-3xl border border-border bg-card/55 p-4"><textarea value={agentGoal} onChange={(e) => setAgentGoal(e.target.value)} placeholder="Example: Open YouTube and search for the latest AI news." className="min-h-28 w-full resize-none bg-transparent text-sm outline-none" /><div className="mt-3 flex items-center justify-between gap-3"><button onClick={() => void safeAction(planAgent)} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Plan & delegate</button><span className="text-xs text-muted-foreground">{agentStatus}</span></div></div><div className="mt-4 space-y-2">{tasks.map((t) => <div key={t.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="flex items-center gap-3"><Bot className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><div className="text-sm">{t.title}</div><div className="text-[11px] text-muted-foreground">{t.kind} · {t.status}{t.error ? " · " + t.error : ""}</div>{t.result?.summary && <div className="mt-1 text-xs text-muted-foreground">{t.result.summary}</div>}</div></div>{t.status === "awaiting_user_approval" && <div className="mt-3 rounded-xl border border-primary/30 bg-background/40 p-3"><div className="text-xs font-semibold text-foreground">Review the exact action before MIRADGE continues</div>{Array.isArray(t.result?.pendingActions) && t.result.pendingActions.length > 0 ? <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground">{JSON.stringify(t.result.pendingActions, null, 2)}</pre> : <p className="mt-2 text-xs text-muted-foreground">No action details were saved. Do not approve until the task is inspected.</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void safeAction(() => approveTask(t.id))} className="rounded-full bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground">Approve exact action</button><button onClick={() => void safeAction(() => rejectTask(t.id))} className="rounded-full border border-border px-3 py-1.5 text-[10px] font-semibold text-foreground">Reject / cancel</button></div></div>}</div>)}</div></Section>}
           {tab === "apps" && <Section title="Connected Apps" description="Secure Google connection for Gmail, Drive and Calendar."><div className="rounded-3xl border border-border bg-card/55 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10"><Mail className="h-5 w-5 text-primary" /></div><div className="min-w-0 flex-1"><div className="font-semibold">Google Workspace</div><div className="text-xs text-muted-foreground">{google.connected ? google.email ?? "Connected" : "Gmail · Drive · Calendar"}</div></div>{google.connected ? <button onClick={() => void safeAction(disconnectGoogle)} className="rounded-full border border-border px-4 py-2 text-xs">Disconnect</button> : <button onClick={() => void safeAction(connectGoogle)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Connect Google</button>}</div><div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><select value={googleResource} onChange={(e) => setGoogleResource(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option value="gmail">Gmail · latest messages</option><option value="drive">Drive · recent files</option><option value="calendar">Calendar · upcoming events</option></select><button onClick={() => void safeAction(runGoogleResource)} disabled={googleLoading || !google.connected} className="rounded-2xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">{googleLoading ? "Loading…" : "Load"}</button></div>{googleResult && <pre className="mt-3 max-h-80 overflow-auto rounded-2xl border border-border bg-background/70 p-4 text-xs leading-5">{JSON.stringify(googleResult, null, 2)}</pre>}<div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-2xl border border-border p-4 text-center"><Mail className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Gmail</div></div><div className="rounded-2xl border border-border p-4 text-center"><HardDrive className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Drive</div></div><div className="rounded-2xl border border-border p-4 text-center"><CalendarClock className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Calendar</div></div></div></div></Section>}
           {tab === "memory" && <Section title="Memory" description="Explicit long-term context that you control."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={memoryText} onChange={(e) => setMemoryText(e.target.value)} placeholder="Remember that I prefer..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(addMemory)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Remember</button></div><div className="mt-4 space-y-2">{memories.map((m) => <div key={m.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><Brain className="mt-1 h-4 w-4 text-primary" /><div className="min-w-0 flex-1 text-sm leading-6">{m.content}</div><button onClick={() => void safeAction(() => remove("memory", m.id))} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{memories.length === 0 && <Empty text="No explicit memories yet." />}</Section>}
