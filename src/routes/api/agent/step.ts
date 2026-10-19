@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { providerUnavailableMessage, streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
@@ -318,7 +318,10 @@ export const Route = createFileRoute("/api/agent/step")({
           { role: "user", content: userContent },
         ];
 
-        const { stream } = await streamMiradge(messages);
+        const { stream, provider, unavailableReason } = await streamMiradge(messages);
+        if (provider === "unavailable") {
+          return Response.json({ error: providerUnavailableMessage(unavailableReason), code: unavailableReason ?? "AI_PROVIDERS_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
         const reader = stream.getReader();
         const decoder = new TextDecoder();
         let output = "";
