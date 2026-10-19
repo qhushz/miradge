@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
-import { providerUnavailableMessage, streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { LIMITS, badRequest, optionalString, readJson, requireString } from "@/lib/miradge/validate.server";
@@ -99,9 +100,7 @@ export const Route = createFileRoute("/api/code")({
             return Response.json(
               {
                 error: providerUnavailableMessage(unavailableReason),
-                code: unavailableReason === "not-configured" ? "AI_PROVIDER_NOT_CONFIGURED"
-                  : unavailableReason === "vision-not-configured" ? "VISION_PROVIDER_NOT_CONFIGURED"
-                  : "AI_PROVIDERS_FAILED",
+                code: providerUnavailableCode(unavailableReason),
               },
               { status: 503, headers: { "Cache-Control": "no-store" } },
             );
