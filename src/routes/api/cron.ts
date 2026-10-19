@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { runDeepResearch } from "@/lib/miradge/research.server";
-import { providerUnavailableMessage, streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
