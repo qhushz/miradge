@@ -182,9 +182,10 @@ DECLARE
   v_source TEXT;
   v_summary TEXT;
 BEGIN
-  IF TG_OP = 'UPDATE'
-     AND NEW.current_version = OLD.current_version THEN
-    RETURN NEW;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.current_version = OLD.current_version THEN
+      RETURN NEW;
+    END IF;
   END IF;
 
   v_source := COALESCE(
