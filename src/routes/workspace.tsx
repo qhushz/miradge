@@ -92,6 +92,49 @@ function dateTimeInTimeZone(value: string, timeZone: string): { date: string; ti
   };
 }
 type Task = { id: string; kind: string; status: string; title: string; error?: string | null; updated_at: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[]; stepCount?: number } | null };
+type AutonomousTask = {
+  id: string;
+  title: string;
+  task_type: "ai_task" | "deep_research" | string;
+  status: "queued" | "awaiting_approval" | "executing" | "retrying" | "completed" | "failed" | "cancelled" | string;
+  trigger_time: string;
+  run_after: string;
+  payload: { goal?: string; outputKind?: string } & Record<string, unknown>;
+  result: {
+    artifactId?: string;
+    artifactVersion?: number;
+    artifactTitle?: string;
+    outputPreview?: string;
+    attemptCount?: number;
+  } | null;
+  attempt_count: number;
+  max_retries: number;
+  requires_approval: boolean;
+  approved_at: string | null;
+  last_error: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+type AutonomousTaskStep = {
+  id: string;
+  attempt_number: number;
+  step_index: number;
+  action_type: string;
+  status: string;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+type AutonomousTaskEvent = {
+  id: number;
+  event_type: string;
+  message: string;
+  data: Record<string, unknown>;
+  created_at: string;
+};
 type ActivityRow = { id: string; category: string; action: string; summary: string; created_at: string };
 type DatasetFile = { name: string; content: string };
 
@@ -130,6 +173,14 @@ function WorkspacePage() {
   const [reminders, setReminders] = useState<Schedule[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [autonomousTasks, setAutonomousTasks] = useState<AutonomousTask[]>([]);
+  const [autonomousTaskTitle, setAutonomousTaskTitle] = useState("");
+  const [autonomousTaskGoal, setAutonomousTaskGoal] = useState("");
+  const [autonomousTaskType, setAutonomousTaskType] = useState<"ai_task" | "deep_research">("ai_task");
+  const [autonomousTaskTrigger, setAutonomousTaskTrigger] = useState("");
+  const [autonomousTaskNeedsApproval, setAutonomousTaskNeedsApproval] = useState(false);
+  const [creatingAutonomousTask, setCreatingAutonomousTask] = useState(false);
+  const [autonomousTaskDetail, setAutonomousTaskDetail] = useState<{ taskId: string; steps: AutonomousTaskStep[]; events: AutonomousTaskEvent[] } | null>(null);
   const [projectName, setProjectName] = useState("");
   const [researchQuery, setResearchQuery] = useState("");
   const [research, setResearch] = useState("");
@@ -678,6 +729,80 @@ function WorkspacePage() {
     await loadAgent();
   }
 
+  async function loadAutonomousTasks() {
+    const res = await apiFetch("/api/autonomous-tasks");
+    const body = await res.json().catch(() => ({})) as { tasks?: AutonomousTask[]; error?: string };
+    if (!res.ok) throw new Error(body.error ?? "Could not load autonomous tasks.");
+    setAutonomousTasks(body.tasks ?? []);
+  }
+
+  async function createAutonomousTask() {
+    const title = autonomousTaskTitle.trim();
+    const goal = autonomousTaskGoal.trim();
+    if (!title || !goal || creatingAutonomousTask) return;
+
+    let triggerTime: string | undefined;
+    if (autonomousTaskTrigger) {
+      const parsed = new Date(autonomousTaskTrigger);
+      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() < Date.now() - 30_000) {
+        throw new Error("Choose a future run time, or leave it empty to run as soon as possible.");
+      }
+      triggerTime = parsed.toISOString();
+    }
+
+    setCreatingAutonomousTask(true);
+    try {
+      const res = await apiFetch("/api/autonomous-tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          goal,
+          taskType: autonomousTaskType,
+          ...(triggerTime ? { triggerTime } : {}),
+          requiresApproval: autonomousTaskNeedsApproval,
+          maxRetries: 3,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const body = await res.json().catch(() => ({})) as { task?: AutonomousTask; error?: string };
+      if (!res.ok || !body.task) throw new Error(body.error ?? "Could not queue the task.");
+      await loadAutonomousTasks();
+      setAutonomousTaskTitle("");
+      setAutonomousTaskGoal("");
+      setAutonomousTaskTrigger("");
+      setAutonomousTaskNeedsApproval(false);
+      setAgentStatus(body.task.status === "awaiting_approval"
+        ? "Task saved and waiting for your approval."
+        : "Task queued. MIRADGE will report its actual result.");
+    } finally {
+      setCreatingAutonomousTask(false);
+    }
+  }
+
+  async function changeAutonomousTask(taskId: string, action: "approve" | "cancel" | "retry") {
+    const res = await apiFetch("/api/autonomous-tasks", {
+      method: "PATCH",
+      body: JSON.stringify({ taskId, action }),
+    });
+    const body = await res.json().catch(() => ({})) as { task?: AutonomousTask; error?: string };
+    if (!res.ok || !body.task) throw new Error(body.error ?? "Could not update the autonomous task.");
+    setAutonomousTasks((previous) => previous.map((task) => task.id === body.task!.id ? body.task! : task));
+    await loadAutonomousTasks();
+    if (autonomousTaskDetail?.taskId === taskId) await loadAutonomousTaskDetail(taskId);
+  }
+
+  async function loadAutonomousTaskDetail(taskId: string) {
+    const res = await apiFetch("/api/autonomous-tasks?id=" + encodeURIComponent(taskId));
+    const body = await res.json().catch(() => ({})) as {
+      task?: AutonomousTask;
+      steps?: AutonomousTaskStep[];
+      events?: AutonomousTaskEvent[];
+      error?: string;
+    };
+    if (!res.ok || !body.task) throw new Error(body.error ?? "Could not load task progress.");
+    setAutonomousTaskDetail({ taskId, steps: body.steps ?? [], events: body.events ?? [] });
+  }
+
   async function loadGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { headers: { Authorization: "Bearer " + t } }); if (res.ok) setGoogle(await res.json()); }
   async function connectGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { method: "POST", headers: { Authorization: "Bearer " + t } }); const body = await res.json(); if (body.url) window.location.assign(body.url); else setError(body.error ?? "Google connection unavailable"); }
   async function disconnectGoogle() { const t = await token(); await fetch("/api/integrations/google", { method: "DELETE", headers: { Authorization: "Bearer " + t } }); setGoogle({ connected: false }); setGoogleResult(null); }
@@ -695,6 +820,7 @@ function WorkspacePage() {
   }
   useEffect(() => {
     if (user && tab === "agent") void safeAction(loadAgent);
+    if (user && tab === "agent") void safeAction(loadAutonomousTasks);
     if (user && tab === "apps") void safeAction(loadGoogle);
   }, [safeAction, tab, user]);
 
