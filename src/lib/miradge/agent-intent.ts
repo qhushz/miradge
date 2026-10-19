@@ -77,7 +77,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       const command = String((raw as { command?: unknown }).command ?? "");
       return !isReadOnlyShell(command);
     }
-    if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "delete_file", "edit_file", "submit_form", "mcp_call"].includes(action)) return true;
+    if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "download", "download_file", "delete_file", "edit_file", "submit_form", "mcp_call"].includes(action)) return true;
     if (["click", "type", "press"].includes(action)) {
       const targetDescription =
         typeof (raw as { targetDescription?: unknown }).targetDescription === "string"

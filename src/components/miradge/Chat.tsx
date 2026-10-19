@@ -629,7 +629,7 @@ export function Chat({
           break;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Computer Agent](/workspace) to review the exact action.");
+          await appendAssistant("MIRADGE Agent is waiting for your approval. Open [Workspace → Agent Tasks](/workspace) to review the exact action.");
           settled = true;
           break;
         }
@@ -929,7 +929,7 @@ export function Chat({
           return;
         }
         if (task.status === "awaiting_user_approval") {
-          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Computer Agent](/workspace) to review it.");
+          await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Agent Tasks](/workspace) to review it.");
           return;
         }
       } catch {
@@ -1017,6 +1017,10 @@ export function Chat({
           setPending("");
           return;
         }
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({})) as { error?: string; message?: string };
+          throw new Error(payload.error ?? payload.message ?? ("MIRADGE request failed (" + res.status + ")."));
+        }
         if (!res.body) throw new Error("no stream");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -1029,7 +1033,7 @@ export function Chat({
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
           console.error("[MIRADGE chat stream]", err);
-          acc = acc || "MIRADGE couldn't complete that response. Please retry.";
+          acc = acc || (err instanceof Error ? err.message : "MIRADGE couldn't complete that response. Please retry.");
         }
       }
       if (acc) {

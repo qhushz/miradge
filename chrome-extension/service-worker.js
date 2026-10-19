@@ -56,7 +56,59 @@ async function currentTab() {
   return tab;
 }
 
+async function downloadItem(downloadId) {
+  const id = Number(downloadId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Invalid Chrome download ID.");
+  const matches = await chrome.downloads.search({ id });
+  let item = matches[0];
+  if (!item) throw new Error("Chrome could not find that download.");
+
+  if (item.state === "in_progress") {
+    await new Promise((resolve) => {
+      let finished = false;
+      let timer;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        chrome.downloads.onChanged.removeListener(onChanged);
+        resolve();
+      };
+      const onChanged = (delta) => {
+        if (delta.id !== id || (!delta.state && !delta.error)) return;
+        if (delta.state?.current === "complete" || delta.state?.current === "interrupted" || delta.error) finish();
+      };
+      timer = setTimeout(finish, 12000);
+      chrome.downloads.onChanged.addListener(onChanged);
+    });
+    const refreshed = await chrome.downloads.search({ id });
+    item = refreshed[0] ?? item;
+  }
+
+  const filename = typeof item.filename === "string"
+    ? item.filename.split(/[\\/]/).pop()
+    : undefined;
+  return {
+    action: "check_download",
+    downloadId: id,
+    state: item.state,
+    filename,
+    bytesReceived: Number(item.bytesReceived || 0),
+    totalBytes: Number(item.totalBytes || 0),
+    error: item.error || null,
+  };
+}
+
 async function runAction(action) {
+  if (action.action === "download") {
+    const url = safeUrl(String(action.url || ""));
+    if (!url) throw new Error("Only HTTP/HTTPS download URLs are allowed.");
+    const downloadId = await chrome.downloads.download({ url, saveAs: true, conflictAction: "uniquify" });
+    const result = await downloadItem(downloadId);
+    return { ...result, action: "download" };
+  }
+  if (action.action === "check_download") return await downloadItem(action.downloadId);
+
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Unsafe navigation URL.");
