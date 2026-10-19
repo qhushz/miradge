@@ -824,6 +824,8 @@ function WorkspacePage() {
     if (user && tab === "apps") void safeAction(loadGoogle);
   }, [safeAction, tab, user]);
 
+  const autonomousDetailTaskId = autonomousTaskDetail?.taskId ?? null;
+
   // Keep task cards synchronized with the server while the Computer Agent tab
   // is open. Without this refresh, a task could finish in the background while
   // the UI kept showing its old "pending" status until the user revisited the tab.
@@ -836,10 +838,14 @@ function WorkspacePage() {
         const accessToken = data.session?.access_token;
         if (!accessToken) return;
         const headers = { Authorization: "Bearer " + accessToken };
-        const [agentResponse, autonomousResponse] = await Promise.all([
+        const requests: Promise<Response>[] = [
           fetch("/api/agent/tasks", { headers }),
           fetch("/api/autonomous-tasks", { headers }),
-        ]);
+        ];
+        if (autonomousDetailTaskId) {
+          requests.push(fetch("/api/autonomous-tasks?id=" + encodeURIComponent(autonomousDetailTaskId), { headers }));
+        }
+        const [agentResponse, autonomousResponse, detailResponse] = await Promise.all(requests);
         if (agentResponse.ok) {
           const body = await agentResponse.json();
           if (active) setTasks(body.tasks ?? []);
@@ -848,10 +854,21 @@ function WorkspacePage() {
           const body = await autonomousResponse.json();
           if (active) setAutonomousTasks(body.tasks ?? []);
         }
-        if (!agentResponse.ok || !autonomousResponse.ok) {
+        if (detailResponse?.ok && autonomousDetailTaskId) {
+          const body = await detailResponse.json();
+          if (active && body.task?.id === autonomousDetailTaskId) {
+            setAutonomousTaskDetail({
+              taskId: autonomousDetailTaskId,
+              steps: body.steps ?? [],
+              events: body.events ?? [],
+            });
+          }
+        }
+        if (!agentResponse.ok || !autonomousResponse.ok || (detailResponse && !detailResponse.ok)) {
           console.warn("[MIRADGE task refresh]", {
             agentStatus: agentResponse.status,
             autonomousStatus: autonomousResponse.status,
+            detailsStatus: detailResponse?.status,
           });
         }
       } catch (err) {
@@ -863,7 +880,7 @@ function WorkspacePage() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [tab, user]);
+  }, [autonomousDetailTaskId, tab, user]);
 
   const header = useMemo(() => TABS.find((x) => x.id === tab) ?? TABS[0], [tab]);
 
