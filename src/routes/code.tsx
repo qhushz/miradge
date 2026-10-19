@@ -325,6 +325,21 @@ function CodeWorkspace() {
                 </div>
               )}
             </div>
+            {mode === "patch" && patchedSource && <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Patched file preview</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Validated against the supplied source. This is still a local draft, not a repository change.</p>
+                </div>
+                <span className="text-[10px] text-muted-foreground">{filePath || "untitled file"}</span>
+              </div>
+              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-3 font-mono text-xs leading-5">{patchedSource}</pre>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={applyPatchToDraft} className="rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">Apply to editor draft</button>
+                <button type="button" onClick={exportPatchedFile} className="rounded-full border border-border px-3 py-2 text-xs">Download patched file</button>
+                <button type="button" onClick={() => void savePatchedFileAsArtifact()} disabled={patchSaved} className="rounded-full border border-border px-3 py-2 text-xs disabled:opacity-40">{patchSaved ? "Saved to Artifacts" : "Save file snapshot to Artifacts"}</button>
+              </div>
+            </div>}
           </section>
         </div>
 
