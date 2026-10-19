@@ -28,7 +28,7 @@ BEGIN
       status = CASE WHEN t.attempt_count <= t.max_retries THEN 'retrying' ELSE 'failed' END,
       run_after = CASE
         WHEN t.attempt_count <= t.max_retries
-          THEN clock_timestamp() + make_interval(secs => LEAST(600, 15 * power(2::numeric, LEAST(t.attempt_count, 5))::integer))
+          THEN clock_timestamp() + make_interval(secs => LEAST(600, 15 * power(2::numeric, GREATEST(0, LEAST(t.attempt_count - 1, 5)))::integer))
         ELSE t.run_after
       END,
       last_error = COALESCE(t.last_error, 'The previous worker lease expired before the task completed.'),
