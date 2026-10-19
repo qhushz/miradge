@@ -537,6 +537,16 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
   }
 }
 
+export function providerUnavailableMessage(reason?: ProviderUnavailableReason): string {
+  if (reason === "not-configured") {
+    return "MIRADGE has no AI provider keys configured in this deployment. Add a supported server-side provider key in Vercel using the exact variable name from docs/ENVIRONMENT.md, then redeploy.";
+  }
+  if (reason === "vision-not-configured") {
+    return "MIRADGE has no configured vision-capable AI provider for this image. Configure a supported vision provider in Vercel and redeploy.";
+  }
+  return "MIRADGE tried the configured AI providers, but all attempts failed. Check provider key validity, current model IDs, quotas, and the Vercel server logs for [MIRADGE provider failure].";
+}
+
 function visionFailureStream(message: string, unavailableReason: ProviderUnavailableReason): {
   stream: ReadableStream<Uint8Array>;
   provider: string;
