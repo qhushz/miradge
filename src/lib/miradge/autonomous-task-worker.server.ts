@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendPushToUser } from "@/lib/miradge/web-push.server";
+import { autonomousRetryDelaySeconds, shouldRetryAutonomousTask } from "@/lib/miradge/autonomous-task-contract";
 
 type CreditResource = "cowork" | "research";
 type CreditOutcome = {
@@ -149,9 +150,10 @@ async function handleFailure(
 
   if (failure.leaseLost) return "leaseLost";
 
-  const terminal = failure.permanent || task.attempt_count > task.max_retries;
+  const retryable = shouldRetryAutonomousTask({ attemptCount: task.attempt_count, maxRetries: task.max_retries, permanentFailure: failure.permanent });
+  const terminal = !retryable;
   const status = terminal ? "failed" : "retrying";
-  const retrySeconds = Math.min(600, 15 * Math.pow(2, Math.max(0, task.attempt_count - 1)));
+  const retrySeconds = autonomousRetryDelaySeconds(task.attempt_count);
   const runAfter = new Date(Date.now() + retrySeconds * 1000).toISOString();
 
   const { data: updated, error: updateError } = await (supabaseAdmin as any)
