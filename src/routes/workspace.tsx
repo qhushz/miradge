@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Activity, ArrowUpRight, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { apiFetch } from "@/lib/miradge/api";
 import { useAuth } from "@/lib/miradge/auth";
@@ -1032,7 +1032,7 @@ function WorkspacePage() {
                         <p className="mt-2 text-[10px] text-muted-foreground">{task.status === "queued" || task.status === "retrying" ? "Run after " + new Date(task.run_after).toLocaleString() : "Triggered " + new Date(task.trigger_time).toLocaleString()} · attempt {task.attempt_count} / {task.max_retries + 1}</p>
                         {task.requires_approval && <p className="mt-1 text-[10px] text-muted-foreground">{task.approved_at ? "Approved " + new Date(task.approved_at).toLocaleString() : "Waiting for your approval"}</p>}
                         {task.last_error && <p className="mt-2 break-words text-xs text-destructive">{task.last_error}</p>}
-                        {task.result?.artifactTitle && <button type="button" onClick={() => setTab("artifacts")} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Open saved Artifact: {task.result.artifactTitle} <icon className="h-3 w-3" /></button>}
+                        {task.result?.artifactTitle && <button type="button" onClick={() => setTab("artifacts")} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Open saved Artifact: {task.result.artifactTitle} <ArrowUpRight className="ml-1 h-3 w-3" /></button>}
                         {task.result?.outputPreview && <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words rounded-xl border border-border bg-background/45 p-2 text-xs text-muted-foreground">{task.result.outputPreview}</p>}
                       </div>
                     </div>
