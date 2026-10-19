@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { resolveOpenUrlCommand } from "./open-url.ts";
+import { requiresAgentApproval } from "./agent-intent.ts";
 
 const supportedCommands = [
   ["open youtube", "https://www.youtube.com/"],
@@ -48,4 +49,14 @@ test("does not treat ordinary conversation as a navigation command", () => {
 test("rejects dangerous or invalid URL targets", () => {
   assert.equal(resolveOpenUrlCommand("open javascript:alert(1)"), null);
   assert.equal(resolveOpenUrlCommand("open https://user:pass@example.com"), null);
+});
+
+
+test("downloads always require explicit user approval", () => {
+  assert.equal(requiresAgentApproval({ actions: [{ action: "download", url: "https://example.com/report.pdf" }] }), true);
+  assert.equal(requiresAgentApproval({ actions: [{ action: "download_file", url: "https://example.com/report.pdf" }] }), true);
+});
+
+test("checking an existing download can proceed without a new approval", () => {
+  assert.equal(requiresAgentApproval({ actions: [{ action: "check_download", downloadId: 17 }] }), false);
 });
