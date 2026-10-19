@@ -34,6 +34,8 @@ type AutonomousTaskRow = {
   approved_at: string | null;
   lease_token: string | null;
   lease_expires_at: string | null;
+  last_error: string | null;
+  completed_at: string | null;
 };
 
 type WorkerSummary = {
@@ -340,7 +342,7 @@ export async function processAutonomousTaskQueue(
   const { data, error } = await (supabaseAdmin as any).rpc("claim_autonomous_tasks", {
     p_worker_id: workerId,
     p_lease_seconds: 600,
-    p_batch_size: 2,
+    p_batch_size: 1,
   });
 
   if (error) {
@@ -348,13 +350,27 @@ export async function processAutonomousTaskQueue(
     return { claimed: 0, completed: 0, retrying: 0, failed: 0, leaseLost: 0, error: "Could not claim autonomous tasks." };
   }
 
-  const claimed = (Array.isArray(data) ? data : []) as AutonomousTaskRow[];
+  const returnedRows = (Array.isArray(data) ? data : []) as AutonomousTaskRow[];
+
+  // The claim RPC also returns tasks that became terminally failed after an
+  // expired lease, so their owners receive a durable notification instead of
+  // only seeing a stale status on the next visit.
+  const recoveredFailures = returnedRows.filter((task) => task.status === "failed" && !task.lease_token);
+  for (const task of recoveredFailures) {
+    await terminalNotification(
+      task,
+      "failure",
+      task.last_error ?? "The previous task worker stopped and the retry budget was exhausted.",
+    );
+  }
+
+  const claimed = returnedRows.filter((task) => task.status === "executing" && Boolean(task.lease_token));
   const outcomes = await Promise.all(claimed.map((task) => executeClaimedTask(task, dependencies)));
   return {
     claimed: claimed.length,
     completed: outcomes.filter((outcome) => outcome === "completed").length,
     retrying: outcomes.filter((outcome) => outcome === "retrying").length,
-    failed: outcomes.filter((outcome) => outcome === "failed").length,
+    failed: recoveredFailures.length + outcomes.filter((outcome) => outcome === "failed").length,
     leaseLost: outcomes.filter((outcome) => outcome === "leaseLost").length,
   };
 }
