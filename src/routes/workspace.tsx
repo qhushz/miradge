@@ -742,12 +742,12 @@ function WorkspacePage() {
             {artifact && <div className="mt-4 rounded-3xl border border-border bg-card/55 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <input aria-label="Artifact title" value={artifact.title} onChange={(e) => { setArtifact({ ...artifact, title: e.target.value }); setArtifactConflictVersion(null); }} className="w-full bg-transparent text-xl font-semibold outline-none" />
+                  <input aria-label="Artifact title" value={artifact.title} onChange={(e) => setArtifact({ ...artifact, title: e.target.value })} className="w-full bg-transparent text-xl font-semibold outline-none" />
                   <p className="mt-1 text-[11px] text-muted-foreground">Version {artifact.current_version} · {artifact.kind} · {artifact.mime_type || "text/markdown"}{artifact.file_path ? " · " + artifact.file_path : ""}</p>
                 </div>
                 <button type="button" onClick={() => void safeAction(() => openArtifact(artifact.id))} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Reload latest</button>
               </div>
-              <textarea aria-label="Artifact content" value={artifact.content} onChange={(e) => { setArtifact({ ...artifact, content: e.target.value }); setArtifactConflictVersion(null); }} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" />
+              <textarea aria-label="Artifact content" value={artifact.content} onChange={(e) => setArtifact({ ...artifact, content: e.target.value })} className="mt-3 min-h-80 w-full rounded-2xl border border-border bg-background/60 p-4 text-sm leading-6 outline-none" />
               {artifactConflictVersion !== null && <div role="alert" className="mt-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-3">
                 <p className="text-sm font-medium">Your save was blocked because this artifact changed elsewhere.</p>
                 <p className="mt-1 text-xs text-muted-foreground">Latest saved version: {artifactConflictVersion}. Your current draft is still in this editor. Reloading replaces this draft; you can also save it separately.</p>
