@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { LIMITS } from "@/lib/miradge/validate.server";
+import { isSupportedAutonomousTaskType } from "@/lib/miradge/autonomous-task-contract";
 
 type AutonomousTaskType = "ai_task" | "deep_research";
 
@@ -120,7 +121,7 @@ export const Route = createFileRoute("/api/autonomous-tasks")({
         if (!goal || goal.length > Math.min(LIMITS.messageChars, 16_000)) {
           return Response.json({ error: "Task instructions must be 1–16,000 characters." }, { status: 400 });
         }
-        if (!["ai_task", "deep_research"].includes(taskType)) {
+        if (!isSupportedAutonomousTaskType(taskType)) {
           return Response.json({ error: "This worker currently supports AI tasks and deep-research tasks only. Browser/desktop/Gmail actions need their dedicated executor." }, { status: 400 });
         }
 
