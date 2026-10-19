@@ -221,9 +221,15 @@ async function executeClaimedTask(
         .eq("lease_token", task.lease_token)
         .select("id")
         .maybeSingle();
-      if (error || !data) leaseLost = true;
-    } catch {
-      leaseLost = true;
+      if (error) {
+        console.warn("[MIRADGE autonomous lease heartbeat]", task.id, error.code, error.message);
+        return;
+      }
+      if (!data) leaseLost = true;
+    } catch (error) {
+      // A transient heartbeat transport error is not proof that the lease was
+      // lost; the atomic completion RPC will make the final ownership decision.
+      console.warn("[MIRADGE autonomous lease heartbeat]", task.id, normalizeError(error));
     }
   }, 45_000);
 
@@ -307,7 +313,13 @@ async function executeClaimedTask(
     );
     return "completed";
   } catch (error) {
-    if (leaseLost) return "leaseLost";
+    if (leaseLost) {
+      if (charged) {
+        try { await dependencies.refundCredits(task.user_id, resource); }
+        catch (refundError) { console.error("[MIRADGE autonomous refund after lease loss]", task.id, normalizeError(refundError)); }
+      }
+      return "leaseLost";
+    }
     return await handleFailure(task, stepId, resource, error, dependencies, charged);
   } finally {
     clearInterval(leaseHeartbeat);
