@@ -13,7 +13,36 @@ import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 type Tab = "overview" | "projects" | "research" | "files" | "data" | "artifacts" | "agent" | "apps" | "memory" | "reminders" | "schedules" | "activity";
 type Project = { id: string; name: string; description: string; instructions: string; updated_at: string };
 type FileRow = { id: string; project_id: string | null; name: string; mime_type: string; size_bytes: number; content: string; updated_at: string };
-type Artifact = { id: string; project_id: string | null; title: string; kind: string; content: string; updated_at: string };
+type Artifact = {
+  id: string;
+  project_id: string | null;
+  title: string;
+  kind: string;
+  content: string;
+  artifact_key: string | null;
+  file_path: string | null;
+  mime_type: string;
+  metadata: Record<string, unknown>;
+  current_version: number;
+  created_at: string;
+  updated_at: string;
+};
+type ArtifactVersion = {
+  id: string;
+  version_number: number;
+  title: string;
+  kind: string;
+  artifact_key: string | null;
+  file_path: string | null;
+  mime_type: string;
+  metadata: Record<string, unknown>;
+  content?: string;
+  content_sha256: string;
+  change_summary: string;
+  source: string;
+  author_user_id: string | null;
+  created_at: string;
+};
 type Memory = { id: string; project_id: string | null; scope: string; content: string; tags: string[]; updated_at: string };
 type Schedule = {
   id: string;
@@ -113,6 +142,9 @@ function WorkspacePage() {
   const [datasetFile, setDatasetFile] = useState<DatasetFile | null>(null);
   const datasetInputRef = useRef<HTMLInputElement>(null);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const [artifactVersions, setArtifactVersions] = useState<ArtifactVersion[]>([]);
+  const [selectedArtifactVersion, setSelectedArtifactVersion] = useState<ArtifactVersion | null>(null);
+  const [artifactConflictVersion, setArtifactConflictVersion] = useState<number | null>(null);
   const [memoryText, setMemoryText] = useState("");
   const [scheduleName, setScheduleName] = useState("");
   const [scheduleGoal, setScheduleGoal] = useState("");
@@ -388,21 +420,117 @@ function WorkspacePage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
+  async function openArtifact(id: string) {
+    const res = await apiFetch("/api/workspace?tab=artifacts&artifactId=" + encodeURIComponent(id));
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; versions?: ArtifactVersion[]; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not open artifact history.");
+    setArtifact(body.artifact);
+    setArtifactVersions(body.versions ?? []);
+    setSelectedArtifactVersion(null);
+    setArtifactConflictVersion(null);
+  }
+
+  async function loadArtifactVersion(versionNumber: number) {
+    if (!artifact) return;
+    const res = await apiFetch("/api/workspace?tab=artifacts&artifactId=" + encodeURIComponent(artifact.id) + "&versionNumber=" + encodeURIComponent(String(versionNumber)));
+    const body = await res.json().catch(() => ({})) as { selectedVersion?: ArtifactVersion; error?: string };
+    if (!res.ok || !body.selectedVersion) throw new Error(body.error ?? "Could not load that artifact version.");
+    setSelectedArtifactVersion(body.selectedVersion);
+  }
+
   async function saveArtifact() {
     if (!artifact) return;
     const t = await token();
-    const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", id: artifact.id, title: artifact.title, kind: artifact.kind, content: artifact.content, projectId: artifact.project_id }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not save artifact");
-    setArtifact(body.artifact); setArtifacts((prev) => prev.map((a) => a.id === body.artifact.id ? body.artifact : a));
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_artifact",
+        id: artifact.id,
+        expectedVersion: artifact.current_version,
+        title: artifact.title,
+        kind: artifact.kind,
+        content: artifact.content,
+        projectId: artifact.project_id,
+        artifactKey: artifact.artifact_key,
+        filePath: artifact.file_path,
+        mimeType: artifact.mime_type,
+        metadata: artifact.metadata,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string; code?: string; currentVersion?: number };
+    if (res.status === 409 && body.code === "ARTIFACT_VERSION_CONFLICT") {
+      setArtifactConflictVersion(body.currentVersion ?? null);
+      throw new Error(body.error ?? "This artifact changed in another edit. Your draft was not saved.");
+    }
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not save artifact.");
+    setArtifact(body.artifact);
+    setArtifacts((prev) => prev.map((a) => a.id === body.artifact!.id ? body.artifact! : a));
+    setArtifactConflictVersion(null);
+    await openArtifact(body.artifact.id);
+  }
+
+  async function restoreArtifactVersion(versionNumber: number) {
+    if (!artifact) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "restore_artifact_version",
+        id: artifact.id,
+        versionNumber,
+        expectedVersion: artifact.current_version,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as {
+      artifact?: Artifact;
+      versions?: ArtifactVersion[];
+      error?: string;
+      code?: string;
+      currentVersion?: number;
+    };
+    if (res.status === 409 && body.code === "ARTIFACT_VERSION_CONFLICT") {
+      setArtifactConflictVersion(body.currentVersion ?? null);
+      throw new Error(body.error ?? "This artifact changed before restore.");
+    }
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not restore artifact version.");
+    setArtifact(body.artifact);
+    setArtifacts((prev) => prev.map((a) => a.id === body.artifact!.id ? body.artifact! : a));
+    setArtifactVersions(body.versions ?? []);
+    setSelectedArtifactVersion(null);
+    setArtifactConflictVersion(null);
+  }
+
+  async function saveArtifactDraftAsCopy() {
+    if (!artifact) return;
+    const t = await token();
+    const res = await fetch("/api/workspace", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_artifact",
+        title: (artifact.title + " (draft copy)").slice(0, 200),
+        kind: artifact.kind,
+        content: artifact.content,
+        projectId: artifact.project_id,
+        mimeType: artifact.mime_type,
+        metadata: artifact.metadata,
+      }),
+    });
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not save this draft as a separate artifact.");
+    setArtifacts((prev) => [body.artifact!, ...prev]);
+    await openArtifact(body.artifact.id);
   }
 
   async function createArtifact() {
     const t = await token();
     const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_artifact", title: "Untitled artifact", kind: "document", content: "Start building here." }) });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error ?? "Could not create artifact");
-    setArtifacts((prev) => [body.artifact, ...prev]); setArtifact(body.artifact);
+    const body = await res.json().catch(() => ({})) as { artifact?: Artifact; error?: string };
+    if (!res.ok || !body.artifact) throw new Error(body.error ?? "Could not create artifact");
+    setArtifacts((prev) => [body.artifact!, ...prev]);
+    await openArtifact(body.artifact.id);
   }
 
   async function addMemory() {
