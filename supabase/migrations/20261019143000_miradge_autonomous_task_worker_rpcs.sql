@@ -22,6 +22,9 @@ BEGIN
 
   -- A crashed invocation must not strand tasks forever. Expired leases return
   -- to retrying while budget remains; exhausted tasks are terminally failed.
+  -- Return terminally failed lease recoveries to the caller so it can send a
+  -- user notification. Retrying lease recoveries remain queued for a future poll.
+  RETURN QUERY
   WITH expired AS (
     UPDATE public.autonomous_tasks AS t
     SET
@@ -40,25 +43,32 @@ BEGIN
     WHERE t.status = 'executing'
       AND t.lease_expires_at IS NOT NULL
       AND t.lease_expires_at <= clock_timestamp()
-    RETURNING t.id, t.user_id, t.status, t.attempt_count, t.last_error
-  )
-  INSERT INTO public.autonomous_task_events (
-    task_id, user_id, event_type, message, data
-  )
-  SELECT
-    expired.id,
-    expired.user_id,
-    expired.status,
-    CASE
-      WHEN expired.status = 'retrying' THEN 'The worker lease expired; the task was queued for retry.'
-      ELSE 'The worker lease expired and the retry budget was exhausted.'
-    END,
-    jsonb_build_object(
-      'attemptCount', expired.attempt_count,
-      'reason', 'lease_expired',
-      'error', expired.last_error
+    RETURNING t.*
+  ),
+  events AS (
+    INSERT INTO public.autonomous_task_events (
+      task_id, user_id, event_type, message, data
     )
-  FROM expired;
+    SELECT
+      expired.id,
+      expired.user_id,
+      expired.status,
+      CASE
+        WHEN expired.status = 'retrying' THEN 'The worker lease expired; the task was queued for retry.'
+        ELSE 'The worker lease expired and the retry budget was exhausted.'
+      END,
+      jsonb_build_object(
+        'attemptCount', expired.attempt_count,
+        'reason', 'lease_expired',
+        'error', expired.last_error
+      )
+    FROM expired
+    RETURNING task_id
+  )
+  SELECT expired.*
+  FROM expired
+  JOIN events ON events.task_id = expired.id
+  WHERE expired.status = 'failed';
 
   RETURN QUERY
   WITH due AS MATERIALIZED (
