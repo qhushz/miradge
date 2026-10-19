@@ -243,9 +243,16 @@ function CodeWorkspace() {
               value={task}
               onChange={(e) => setTask(e.target.value)}
               onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void run(); }}
-              placeholder="Fix the authentication flow and explain the changes…"
+              placeholder={mode === "patch" ? "Describe the focused change, e.g. handle a missing token without changing unrelated logic…" : "Fix the authentication flow and explain the changes…"}
               className="mt-5 min-h-56 w-full resize-y rounded-xl border border-border bg-background/60 p-4 text-sm leading-6 text-foreground outline-none focus:border-primary/60"
             />
+            {mode === "patch" && <div className="mt-4 rounded-xl border border-border bg-background/40 p-3">
+              <label className="block text-xs font-medium text-foreground" htmlFor="miradge-code-file-path">File path / name</label>
+              <input id="miradge-code-file-path" value={filePath} onChange={(e) => setFilePath(e.target.value)} placeholder="src/components/Example.tsx" className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary/60" />
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">Paste the current file below (maximum 40,000 characters). MIRADGE will return exact SEARCH/REPLACE hunks, validate that each match occurs exactly once, and show a preview. It will not edit your GitHub repository.</p>
+              <textarea value={sourceFile} onChange={(e) => { setSourceFile(e.target.value); setPatchedSource(""); setPatchSaved(false); }} spellCheck={false} placeholder="Paste the current file contents here…" className="mt-2 min-h-60 w-full rounded-lg border border-border bg-background p-3 font-mono text-xs leading-5 outline-none focus:border-primary/60" />
+              <div className="mt-2 text-right text-[10px] text-muted-foreground">{sourceFile.length.toLocaleString()} / 40,000 characters</div>
+            </div>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 <select value={mode} onChange={(e) => setMode(e.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground">
@@ -254,6 +261,7 @@ function CodeWorkspace() {
                   <option value="explain">Explain</option>
                   <option value="review">Review</option>
                   <option value="tests">Create tests</option>
+                  <option value="patch">Patch existing file</option>
                 </select>
                 <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground">
                   <option value="auto-detect">Auto language</option>
@@ -270,7 +278,7 @@ function CodeWorkspace() {
                 <button
                   type="button"
                   onClick={() => working ? stop() : void run()}
-                  disabled={!task.trim() && !working}
+                  disabled={(!task.trim() || (mode === "patch" && !sourceFile.trim())) && !working}
                   className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40"
                 >
                   {working ? <Square className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}
