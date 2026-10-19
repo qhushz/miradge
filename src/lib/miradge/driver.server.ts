@@ -11,7 +11,7 @@ export type ChatMsg = {
 };
 
 export type EffortLevel = "low" | "medium" | "smart";
-export type ProviderUnavailableReason = "not-configured" | "vision-not-configured" | "provider-failed";
+import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
 
 type Provider = {
   name: string;
@@ -447,11 +447,11 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
   );
 
   if (usable.length === 0) {
-    const unavailableReason: ProviderUnavailableReason = configured.length === 0
-      ? "not-configured"
-      : needsVision
-        ? "vision-not-configured"
-        : "provider-failed";
+    const unavailableReason: ProviderUnavailableReason = classifyProviderAvailability(
+      configured.length,
+      configured.filter((p) => p.vision).length,
+      needsVision,
+    ) ?? "provider-failed";
     const message = unavailableReason === "not-configured"
       ? "MIRADGE has no AI provider keys configured in this deployment."
       : unavailableReason === "vision-not-configured"
@@ -532,19 +532,14 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
       needsVision
         ? "MIRADGE's vision provider attempts failed. Check configured keys, model IDs, quotas, and server logs."
         : "All configured MIRADGE provider attempts failed. Check provider keys, model IDs, quotas, and server logs.",
-      "provider-failed",
+      classifyProviderAvailability(
+        configured.length,
+        configured.filter((p) => p.vision).length,
+        needsVision,
+        true,
+      ) ?? "provider-failed",
     );
   }
-}
-
-export function providerUnavailableMessage(reason?: ProviderUnavailableReason): string {
-  if (reason === "not-configured") {
-    return "MIRADGE has no AI provider keys configured in this deployment. Add a supported server-side provider key in Vercel using the exact variable name from docs/ENVIRONMENT.md, then redeploy.";
-  }
-  if (reason === "vision-not-configured") {
-    return "MIRADGE has no configured vision-capable AI provider for this image. Configure a supported vision provider in Vercel and redeploy.";
-  }
-  return "MIRADGE tried the configured AI providers, but all attempts failed. Check provider key validity, current model IDs, quotas, and the Vercel server logs for [MIRADGE provider failure].";
 }
 
 function visionFailureStream(message: string, unavailableReason: ProviderUnavailableReason): {
