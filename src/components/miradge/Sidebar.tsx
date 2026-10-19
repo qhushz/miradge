@@ -557,7 +557,7 @@ export function Sidebar({
                 ["File Intelligence", "Ask questions about your files", "files"],
                 ["Artifacts", "Build editable documents and outputs", "artifacts"],
                 ["Data Analysis", "Analyze data and run code", "data"],
-                ["Computer Agent", "Let MIRADGE operate your computer", "agent"],
+
                 ["Connected Apps", "Work with your external tools", "apps"],
                 ["Memory", "Keep useful context across chats", "memory"],
                 ["Reminders", "Get notified at the times you choose", "reminders"],
