@@ -548,7 +548,15 @@ function WorkspacePage() {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error ?? "Could not delete workspace item.");
     if (kind === "memory") setMemories((p) => p.filter((x) => x.id !== id));
-    if (kind === "artifact") setArtifacts((p) => p.filter((x) => x.id !== id));
+    if (kind === "artifact") {
+      setArtifacts((p) => p.filter((x) => x.id !== id));
+      if (artifact?.id === id) {
+        setArtifact(null);
+        setArtifactVersions([]);
+        setSelectedArtifactVersion(null);
+        setArtifactConflictVersion(null);
+      }
+    }
     if (kind === "file") setFiles((p) => p.filter((x) => x.id !== id));
     if (kind === "schedule") setSchedules((p) => p.filter((x) => x.id !== id));
     if (kind === "reminder") setReminders((p) => p.filter((x) => x.id !== id));
@@ -757,7 +765,7 @@ function WorkspacePage() {
                 </div>
               </div>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button onClick={() => void safeAction(saveArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save new version</button>
+                <button onClick={() => void safeAction(saveArtifact)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Save changes</button>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => downloadArtifact("md")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export .md</button>
                   <button type="button" onClick={() => downloadArtifact("pdf")} className="rounded-full border border-border px-4 py-2 text-xs hover:bg-secondary">Export PDF</button>
