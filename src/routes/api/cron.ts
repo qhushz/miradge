@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { runDeepResearch } from "@/lib/miradge/research.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
-import { providerUnavailableMessage } from "@/lib/miradge/provider-status";
+import { providerUnavailableError } from "@/lib/miradge/provider-status";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server";
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
@@ -158,7 +158,7 @@ async function runGeneral(goal: string): Promise<string> {
     { role: "user", content: goal },
   ];
   const { stream, provider, unavailableReason } = await streamMiradge(messages, "smart");
-  if (provider === "unavailable") throw new Error(providerUnavailableMessage(unavailableReason));
+  if (provider === "unavailable") throw providerUnavailableError(unavailableReason);
   return collect(stream);
 }
 

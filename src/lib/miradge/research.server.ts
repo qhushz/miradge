@@ -1,5 +1,6 @@
 import { webContext } from "@/lib/miradge/search.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { providerUnavailableError } from "@/lib/miradge/provider-status";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 type GroundedSource = {
@@ -513,7 +514,8 @@ export async function runDeepResearch(topic: string): Promise<{
     },
   ];
 
-  const { stream } = await streamMiradge(messages);
+  const { stream, provider, unavailableReason } = await streamMiradge(messages);
+  if (provider === "unavailable") throw providerUnavailableError(unavailableReason);
   const report = await collect(stream);
   if (!report.trim()) throw new Error("MIRADGE research synthesis returned no report.");
 

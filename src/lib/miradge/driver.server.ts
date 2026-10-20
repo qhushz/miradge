@@ -11,7 +11,7 @@ export type ChatMsg = {
 };
 
 export type EffortLevel = "low" | "medium" | "smart";
-import { classifyProviderAvailability, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
+import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
 
 type Provider = {
   name: string;
@@ -79,20 +79,20 @@ const PROVIDERS: Provider[] = [
   },
   {
     name: "deepseek",
-    url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-v4-flash",
+    url: "https://api.deepseek.com/chat/completions",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
     name: "deepseek-2",
-    url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-v4-flash",
+    url: "https://api.deepseek.com/chat/completions",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
   {
     name: "deepseek-3",
-    url: "https://api.deepseek.com/v1/chat/completions",
-    model: "deepseek-v4-flash",
+    url: "https://api.deepseek.com/chat/completions",
+    model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_3",
   },
 
@@ -452,12 +452,15 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
       configured.filter((p) => p.vision).length,
       needsVision,
     ) ?? "provider-failed";
-    const message = unavailableReason === "not-configured"
-      ? "MIRADGE has no AI provider keys configured in this deployment."
-      : unavailableReason === "vision-not-configured"
-        ? "MIRADGE has no configured vision-capable provider for this image."
-        : "MIRADGE has configured providers, but none are eligible for this request.";
-    return visionFailureStream(message, unavailableReason);
+    // Server logs contain only counts/classification; never echo provider names,
+    // environment-variable names, keys, model IDs, or user prompts to the client.
+    console.warn("[MIRADGE provider routing unavailable]", {
+      reason: unavailableReason,
+      configuredProviderCount: configured.length,
+      eligibleProviderCount: usable.length,
+      needsVision,
+    });
+    return visionFailureStream(unavailableReason);
   }
 
   // Race a small, diverse set so duplicate API keys from one vendor don't
@@ -529,9 +532,6 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
       }
     }
     return visionFailureStream(
-      needsVision
-        ? "MIRADGE's vision provider attempts failed. Check configured keys, model IDs, quotas, and server logs."
-        : "All configured MIRADGE provider attempts failed. Check provider keys, model IDs, quotas, and server logs.",
       classifyProviderAvailability(
         configured.length,
         configured.filter((p) => p.vision).length,
@@ -542,11 +542,14 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
   }
 }
 
-function visionFailureStream(message: string, unavailableReason: ProviderUnavailableReason): {
+function visionFailureStream(unavailableReason: ProviderUnavailableReason): {
   stream: ReadableStream<Uint8Array>;
   provider: string;
   unavailableReason: ProviderUnavailableReason;
 } {
+  // Keep the fallback stream safe too: every caller, including one that forgets
+  // to inspect provider === "unavailable", receives only a user-safe message.
+  const message = providerUnavailableMessage(unavailableReason);
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(ctrl) {

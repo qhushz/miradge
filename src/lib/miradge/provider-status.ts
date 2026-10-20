@@ -14,18 +14,31 @@ export function classifyProviderAvailability(
   return attemptsFailed ? "provider-failed" : null;
 }
 
+/**
+ * Public-facing text only. Never describe internal vendors, model IDs, keys,
+ * hosting, environment variables, or server logs to a chat user.
+ * Detailed diagnostics belong exclusively in server logs.
+ */
 export function providerUnavailableMessage(reason?: ProviderUnavailableReason): string {
-  if (reason === "not-configured") {
-    return "MIRADGE has no AI provider keys configured in this deployment. Add a supported server-side provider key in Vercel using the exact variable name from docs/ENVIRONMENT.md, then redeploy.";
-  }
   if (reason === "vision-not-configured") {
-    return "MIRADGE has no configured vision-capable AI provider for this image. Configure a supported vision provider in Vercel and redeploy.";
+    return "I couldn't analyze that image right now. Please try again in a moment.";
   }
-  return "MIRADGE tried the configured AI providers, but all attempts failed. Check provider key validity, current model IDs, quotas, and the Vercel server logs for [MIRADGE provider failure].";
+  return "I couldn't generate a response just now. Your message is still here—please try again in a moment.";
 }
 
 export function providerUnavailableCode(reason?: ProviderUnavailableReason): string {
-  if (reason === "not-configured") return "AI_PROVIDER_NOT_CONFIGURED";
-  if (reason === "vision-not-configured") return "VISION_PROVIDER_NOT_CONFIGURED";
-  return "AI_PROVIDERS_FAILED";
+  return reason === "vision-not-configured"
+    ? "IMAGE_REQUEST_TEMPORARILY_UNAVAILABLE"
+    : "AI_REQUEST_TEMPORARILY_UNAVAILABLE";
+}
+
+/** Server-side error that retains structured classification for retries. */
+export function providerUnavailableError(reason?: ProviderUnavailableReason): Error & {
+  code: string;
+  providerUnavailableReason: ProviderUnavailableReason;
+} {
+  return Object.assign(new Error(providerUnavailableMessage(reason)), {
+    code: "MIRADGE_PROVIDER_UNAVAILABLE",
+    providerUnavailableReason: reason ?? "provider-failed",
+  });
 }
