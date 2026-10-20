@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Activity, ArrowUpRight, Bot, CalendarClock, Database, FileText, FolderKanban, HardDrive, Brain, Loader2, Mail, MapPinned, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { apiFetch } from "@/lib/miradge/api";
 import { useAuth } from "@/lib/miradge/auth";
@@ -92,6 +92,49 @@ function dateTimeInTimeZone(value: string, timeZone: string): { date: string; ti
   };
 }
 type Task = { id: string; kind: string; status: string; title: string; error?: string | null; updated_at: string; result?: { summary?: string; observations?: string[]; pendingActions?: unknown[]; stepCount?: number } | null };
+type AutonomousTask = {
+  id: string;
+  title: string;
+  task_type: "ai_task" | "deep_research" | string;
+  status: "queued" | "awaiting_approval" | "executing" | "retrying" | "completed" | "failed" | "cancelled" | string;
+  trigger_time: string;
+  run_after: string;
+  payload: { goal?: string; outputKind?: string } & Record<string, unknown>;
+  result: {
+    artifactId?: string;
+    artifactVersion?: number;
+    artifactTitle?: string;
+    outputPreview?: string;
+    attemptCount?: number;
+  } | null;
+  attempt_count: number;
+  max_retries: number;
+  requires_approval: boolean;
+  approved_at: string | null;
+  last_error: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+type AutonomousTaskStep = {
+  id: string;
+  attempt_number: number;
+  step_index: number;
+  action_type: string;
+  status: string;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+type AutonomousTaskEvent = {
+  id: number;
+  event_type: string;
+  message: string;
+  data: Record<string, unknown>;
+  created_at: string;
+};
 type ActivityRow = { id: string; category: string; action: string; summary: string; created_at: string };
 type DatasetFile = { name: string; content: string };
 
@@ -130,6 +173,14 @@ function WorkspacePage() {
   const [reminders, setReminders] = useState<Schedule[]>([]);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [autonomousTasks, setAutonomousTasks] = useState<AutonomousTask[]>([]);
+  const [autonomousTaskTitle, setAutonomousTaskTitle] = useState("");
+  const [autonomousTaskGoal, setAutonomousTaskGoal] = useState("");
+  const [autonomousTaskType, setAutonomousTaskType] = useState<"ai_task" | "deep_research">("ai_task");
+  const [autonomousTaskTrigger, setAutonomousTaskTrigger] = useState("");
+  const [autonomousTaskNeedsApproval, setAutonomousTaskNeedsApproval] = useState(false);
+  const [creatingAutonomousTask, setCreatingAutonomousTask] = useState(false);
+  const [autonomousTaskDetail, setAutonomousTaskDetail] = useState<{ taskId: string; steps: AutonomousTaskStep[]; events: AutonomousTaskEvent[] } | null>(null);
   const [projectName, setProjectName] = useState("");
   const [researchQuery, setResearchQuery] = useState("");
   const [research, setResearch] = useState("");
@@ -678,6 +729,80 @@ function WorkspacePage() {
     await loadAgent();
   }
 
+  async function loadAutonomousTasks() {
+    const res = await apiFetch("/api/autonomous-tasks");
+    const body = await res.json().catch(() => ({})) as { tasks?: AutonomousTask[]; error?: string };
+    if (!res.ok) throw new Error(body.error ?? "Could not load autonomous tasks.");
+    setAutonomousTasks(body.tasks ?? []);
+  }
+
+  async function createAutonomousTask() {
+    const title = autonomousTaskTitle.trim();
+    const goal = autonomousTaskGoal.trim();
+    if (!title || !goal || creatingAutonomousTask) return;
+
+    let triggerTime: string | undefined;
+    if (autonomousTaskTrigger) {
+      const parsed = new Date(autonomousTaskTrigger);
+      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() < Date.now() - 30_000) {
+        throw new Error("Choose a future run time, or leave it empty to run as soon as possible.");
+      }
+      triggerTime = parsed.toISOString();
+    }
+
+    setCreatingAutonomousTask(true);
+    try {
+      const res = await apiFetch("/api/autonomous-tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          goal,
+          taskType: autonomousTaskType,
+          ...(triggerTime ? { triggerTime } : {}),
+          requiresApproval: autonomousTaskNeedsApproval,
+          maxRetries: 3,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const body = await res.json().catch(() => ({})) as { task?: AutonomousTask; error?: string };
+      if (!res.ok || !body.task) throw new Error(body.error ?? "Could not queue the task.");
+      await loadAutonomousTasks();
+      setAutonomousTaskTitle("");
+      setAutonomousTaskGoal("");
+      setAutonomousTaskTrigger("");
+      setAutonomousTaskNeedsApproval(false);
+      setAgentStatus(body.task.status === "awaiting_approval"
+        ? "Task saved and waiting for your approval."
+        : "Task queued. MIRADGE will report its actual result.");
+    } finally {
+      setCreatingAutonomousTask(false);
+    }
+  }
+
+  async function changeAutonomousTask(taskId: string, action: "approve" | "cancel" | "retry") {
+    const res = await apiFetch("/api/autonomous-tasks", {
+      method: "PATCH",
+      body: JSON.stringify({ taskId, action }),
+    });
+    const body = await res.json().catch(() => ({})) as { task?: AutonomousTask; error?: string };
+    if (!res.ok || !body.task) throw new Error(body.error ?? "Could not update the autonomous task.");
+    setAutonomousTasks((previous) => previous.map((task) => task.id === body.task!.id ? body.task! : task));
+    await loadAutonomousTasks();
+    if (autonomousTaskDetail?.taskId === taskId) await loadAutonomousTaskDetail(taskId);
+  }
+
+  async function loadAutonomousTaskDetail(taskId: string) {
+    const res = await apiFetch("/api/autonomous-tasks?id=" + encodeURIComponent(taskId));
+    const body = await res.json().catch(() => ({})) as {
+      task?: AutonomousTask;
+      steps?: AutonomousTaskStep[];
+      events?: AutonomousTaskEvent[];
+      error?: string;
+    };
+    if (!res.ok || !body.task) throw new Error(body.error ?? "Could not load task progress.");
+    setAutonomousTaskDetail({ taskId, steps: body.steps ?? [], events: body.events ?? [] });
+  }
+
   async function loadGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { headers: { Authorization: "Bearer " + t } }); if (res.ok) setGoogle(await res.json()); }
   async function connectGoogle() { const t = await token(); const res = await fetch("/api/integrations/google", { method: "POST", headers: { Authorization: "Bearer " + t } }); const body = await res.json(); if (body.url) window.location.assign(body.url); else setError(body.error ?? "Google connection unavailable"); }
   async function disconnectGoogle() { const t = await token(); await fetch("/api/integrations/google", { method: "DELETE", headers: { Authorization: "Bearer " + t } }); setGoogle({ connected: false }); setGoogleResult(null); }
@@ -695,8 +820,11 @@ function WorkspacePage() {
   }
   useEffect(() => {
     if (user && tab === "agent") void safeAction(loadAgent);
+    if (user && tab === "agent") void safeAction(loadAutonomousTasks);
     if (user && tab === "apps") void safeAction(loadGoogle);
   }, [safeAction, tab, user]);
+
+  const autonomousDetailTaskId = autonomousTaskDetail?.taskId ?? null;
 
   // Keep task cards synchronized with the server while the Computer Agent tab
   // is open. Without this refresh, a task could finish in the background while
@@ -709,14 +837,42 @@ function WorkspacePage() {
         const { data } = await supabase.auth.getSession();
         const accessToken = data.session?.access_token;
         if (!accessToken) return;
-        const response = await fetch("/api/agent/tasks", {
-          headers: { Authorization: "Bearer " + accessToken },
-        });
-        if (!response.ok) return;
-        const body = await response.json();
-        if (active) setTasks(body.tasks ?? []);
+        const headers = { Authorization: "Bearer " + accessToken };
+        const requests: Promise<Response>[] = [
+          fetch("/api/agent/tasks", { headers }),
+          fetch("/api/autonomous-tasks", { headers }),
+        ];
+        if (autonomousDetailTaskId) {
+          requests.push(fetch("/api/autonomous-tasks?id=" + encodeURIComponent(autonomousDetailTaskId), { headers }));
+        }
+        const [agentResponse, autonomousResponse, detailResponse] = await Promise.all(requests);
+        if (agentResponse.ok) {
+          const body = await agentResponse.json();
+          if (active) setTasks(body.tasks ?? []);
+        }
+        if (autonomousResponse.ok) {
+          const body = await autonomousResponse.json();
+          if (active) setAutonomousTasks(body.tasks ?? []);
+        }
+        if (detailResponse?.ok && autonomousDetailTaskId) {
+          const body = await detailResponse.json();
+          if (active && body.task?.id === autonomousDetailTaskId) {
+            setAutonomousTaskDetail({
+              taskId: autonomousDetailTaskId,
+              steps: body.steps ?? [],
+              events: body.events ?? [],
+            });
+          }
+        }
+        if (!agentResponse.ok || !autonomousResponse.ok || (detailResponse && !detailResponse.ok)) {
+          console.warn("[MIRADGE task refresh]", {
+            agentStatus: agentResponse.status,
+            autonomousStatus: autonomousResponse.status,
+            detailsStatus: detailResponse?.status,
+          });
+        }
       } catch (err) {
-        console.error("[MIRADGE agent task refresh]", err);
+        console.error("[MIRADGE task refresh]", err);
       }
     };
     const timer = window.setInterval(() => void refreshTasks(), 4000);
@@ -724,7 +880,7 @@ function WorkspacePage() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [tab, user]);
+  }, [autonomousDetailTaskId, tab, user]);
 
   const header = useMemo(() => TABS.find((x) => x.id === tab) ?? TABS[0], [tab]);
 
@@ -828,7 +984,119 @@ function WorkspacePage() {
               </div>)}
             </div>
           </Section>}
-          {tab === "agent" && <Section title="Agent Tasks" description="Review task progress and approve consequential actions. Browser/desktop execution requires a paired MIRADGE local agent or Chrome extension."><div className="rounded-3xl border border-border bg-card/55 p-4"><textarea value={agentGoal} onChange={(e) => setAgentGoal(e.target.value)} placeholder="Example: Open YouTube and search for the latest AI news." className="min-h-28 w-full resize-none bg-transparent text-sm outline-none" /><div className="mt-3 flex items-center justify-between gap-3"><button onClick={() => void safeAction(planAgent)} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Plan & delegate</button><span className="text-xs text-muted-foreground">{agentStatus}</span></div></div><div className="mt-4 space-y-2">{tasks.map((t) => <div key={t.id} className="rounded-2xl border border-border bg-card/55 p-4"><div className="flex items-center gap-3"><Bot className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><div className="text-sm">{t.title}</div><div className="text-[11px] text-muted-foreground">{t.kind} · {t.status}{t.error ? " · " + t.error : ""}</div>{t.result?.summary && <div className="mt-1 text-xs text-muted-foreground">{t.result.summary}</div>}</div></div>{t.status === "awaiting_user_approval" && <div className="mt-3 rounded-xl border border-primary/30 bg-background/40 p-3"><div className="text-xs font-semibold text-foreground">Review the exact action before MIRADGE continues</div>{Array.isArray(t.result?.pendingActions) && t.result.pendingActions.length > 0 ? <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground">{JSON.stringify(t.result.pendingActions, null, 2)}</pre> : <p className="mt-2 text-xs text-muted-foreground">No action details were saved. Do not approve until the task is inspected.</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void safeAction(() => approveTask(t.id))} className="rounded-full bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground">Approve exact action</button><button onClick={() => void safeAction(() => rejectTask(t.id))} className="rounded-full border border-border px-3 py-1.5 text-[10px] font-semibold text-foreground">Reject / cancel</button></div></div>}</div>)}</div></Section>}
+          {tab === "agent" && <Section title="Agent Tasks" description="Queue server-run AI jobs, inspect their progress, and review local-agent actions separately.">
+            <div className="rounded-3xl border border-border/80 bg-card/45 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">Autonomous Task Queue</h2>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Queue a one-time AI task or deep-research run. MIRADGE executes it on the server, saves a result Artifact, and records the actual status. This worker does not yet execute browser, desktop, Gmail, or purchase actions.</p>
+                </div>
+                <button type="button" onClick={() => void safeAction(loadAutonomousTasks)} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Refresh</button>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-muted-foreground">Task title
+                  <input value={autonomousTaskTitle} onChange={(e) => setAutonomousTaskTitle(e.target.value)} maxLength={200} placeholder="e.g. Weekly competitor research" className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/60" />
+                </label>
+                <label className="block text-xs font-medium text-muted-foreground">Execution type
+                  <select value={autonomousTaskType} onChange={(e) => setAutonomousTaskType(e.target.value as "ai_task" | "deep_research")} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+                    <option value="ai_task">AI task</option>
+                    <option value="deep_research">Deep research</option>
+                  </select>
+                </label>
+              </div>
+              <label className="mt-3 block text-xs font-medium text-muted-foreground">Instructions
+                <textarea value={autonomousTaskGoal} onChange={(e) => setAutonomousTaskGoal(e.target.value)} maxLength={16000} rows={4} placeholder="Describe the outcome. For example: research the latest developments in a topic, cite sources, explain what changed, and save the report." className="mt-1.5 w-full resize-y rounded-xl border border-border bg-background px-3 py-3 text-sm leading-6 text-foreground outline-none focus:border-primary/60" />
+              </label>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-muted-foreground">Run time (optional)
+                  <input type="datetime-local" value={autonomousTaskTrigger} onChange={(e) => setAutonomousTaskTrigger(e.target.value)} min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0,16)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/60" />
+                  <span className="mt-1 block text-[10px] font-normal">Leave empty to run as soon as the worker polls the queue.</span>
+                </label>
+                <div className="flex flex-col justify-center rounded-xl border border-border bg-background/40 p-3">
+                  <label className="flex items-start gap-2 text-xs text-foreground">
+                    <input type="checkbox" checked={autonomousTaskNeedsApproval} onChange={(e) => setAutonomousTaskNeedsApproval(e.target.checked)} className="mt-0.5" />
+                    <span><span className="font-medium">Require approval before running</span><span className="mt-1 block text-[10px] leading-4 text-muted-foreground">The task remains queued until you approve it in this workspace.</span></span>
+                  </label>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] text-muted-foreground">{autonomousTaskGoal.length.toLocaleString()} / 16,000 characters · worker polls about once per minute</span>
+                <button type="button" onClick={() => void safeAction(createAutonomousTask)} disabled={creatingAutonomousTask || !autonomousTaskTitle.trim() || !autonomousTaskGoal.trim()} className="rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40">{creatingAutonomousTask ? "Queueing…" : "Queue task"}</button>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold">Your autonomous tasks</h2>
+                <span className="text-[10px] text-muted-foreground">{autonomousTasks.length} recent tasks</span>
+              </div>
+              <div className="space-y-2">
+                {autonomousTasks.map((task) => {
+                  const canCancel = ["queued", "retrying", "awaiting_approval"].includes(task.status);
+                  const canRetry = task.status === "failed";
+                  const isExpanded = autonomousTaskDetail?.taskId === task.id;
+                  const statusTone = task.status === "failed" ? "border-destructive/30 text-destructive" : task.status === "completed" ? "border-primary/30 text-primary" : "border-border text-muted-foreground";
+                  return <div key={task.id} className="rounded-2xl border border-border bg-card/35 p-4">
+                    <div className="flex flex-wrap items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-primary"><Bot className="h-4 w-4" /></span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold">{task.title}</h3>
+                          <span className={"rounded-full border px-2 py-0.5 text-[10px] " + statusTone}>{task.status.replace(/_/g, " ")}</span>
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">{task.task_type.replace(/_/g, " ")}</span>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground">{task.payload?.goal ?? ""}</p>
+                        <p className="mt-2 text-[10px] text-muted-foreground">{task.status === "queued" || task.status === "retrying" ? "Run after " + new Date(task.run_after).toLocaleString() : "Triggered " + new Date(task.trigger_time).toLocaleString()} · attempt {task.attempt_count} / {task.max_retries + 1}</p>
+                        {task.requires_approval && <p className="mt-1 text-[10px] text-muted-foreground">{task.approved_at ? "Approved " + new Date(task.approved_at).toLocaleString() : "Waiting for your approval"}</p>}
+                        {task.last_error && <p className="mt-2 break-words text-xs text-destructive">{task.last_error}</p>}
+                        {task.result?.artifactTitle && <button type="button" onClick={() => setTab("artifacts")} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Open saved Artifact: {task.result.artifactTitle} <ArrowUpRight className="ml-1 h-3 w-3" /></button>}
+                        {task.result?.outputPreview && <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words rounded-xl border border-border bg-background/45 p-2 text-xs text-muted-foreground">{task.result.outputPreview}</p>}
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      <button type="button" onClick={() => void safeAction(async () => { if (isExpanded) setAutonomousTaskDetail(null); else await loadAutonomousTaskDetail(task.id); })} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">{isExpanded ? "Hide progress" : "View progress"}</button>
+                      {task.status === "awaiting_approval" && <button type="button" onClick={() => void safeAction(() => changeAutonomousTask(task.id, "approve"))} className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Approve</button>}
+                      {canRetry && <button type="button" onClick={() => void safeAction(() => changeAutonomousTask(task.id, "retry"))} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Retry</button>}
+                      {canCancel && <button type="button" onClick={() => void safeAction(() => changeAutonomousTask(task.id, "cancel"))} className="rounded-full border border-border px-3 py-1.5 text-xs hover:bg-secondary">Cancel</button>}
+                    </div>
+                    {isExpanded && autonomousTaskDetail && <div className="mt-4 border-t border-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-semibold">Execution progress</h4><span className="text-[10px] text-muted-foreground">{autonomousTaskDetail.steps.length} steps · {autonomousTaskDetail.events.length} events</span></div>
+                      <div className="mt-3 space-y-2">
+                        {autonomousTaskDetail.steps.map((step) => <div key={step.id} className="rounded-xl border border-border bg-background/35 p-3">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-medium"><span>Attempt {step.attempt_number} · Step {step.step_index + 1}</span><span className="text-muted-foreground">{step.action_type.replace(/_/g, " ")} · {step.status}</span></div>
+                          {step.error_message && <p className="mt-1 break-words text-xs text-destructive">{step.error_message}</p>}
+                          {step.output && <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[10px] text-muted-foreground">{JSON.stringify(step.output, null, 2)}</pre>}
+                        </div>)}
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        {autonomousTaskDetail.events.slice(-30).reverse().map((event) => <div key={event.id} className="flex items-start gap-2 text-xs">
+                          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                          <div className="min-w-0 flex-1"><div>{event.message}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{event.event_type.replace(/_/g, " ")} · {new Date(event.created_at).toLocaleString()}</div></div>
+                        </div>)}
+                        {autonomousTaskDetail.events.length === 0 && <p className="text-xs text-muted-foreground">No progress events have been recorded yet.</p>}
+                      </div>
+                    </div>}
+                  </div>;
+                })}
+              </div>
+              {autonomousTasks.length === 0 && <Empty text="No autonomous tasks yet. Queue a task above and MIRADGE will save the result and progress history here." />}
+            </div>
+
+            <div className="mt-6 border-t border-border pt-5">
+              <h2 className="text-base font-semibold">Paired local agent</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Browser and desktop tasks below require the local agent or Chrome extension. Tasks waiting on an executor remain visibly pending; they are not marked complete automatically.</p>
+              <div className="mt-3 rounded-3xl border border-border bg-card/55 p-4">
+                <textarea value={agentGoal} onChange={(e) => setAgentGoal(e.target.value)} placeholder="Example: Open YouTube and search for the latest AI news." className="min-h-28 w-full resize-none bg-transparent text-sm outline-none" />
+                <div className="mt-3 flex items-center justify-between gap-3"><button onClick={() => void safeAction(planAgent)} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Plan local task</button><span className="text-xs text-muted-foreground">{agentStatus}</span></div>
+              </div>
+              <div className="mt-4 space-y-2">
+                {tasks.map((t) => <div key={t.id} className="rounded-2xl border border-border bg-card/55 p-4">
+                  <div className="flex items-center gap-3"><Bot className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><div className="text-sm">{t.title}</div><div className="text-[11px] text-muted-foreground">{t.kind} · {t.status}{t.error ? " · " + t.error : ""}</div>{t.result?.summary && <div className="mt-1 text-xs text-muted-foreground">{t.result.summary}</div>}</div></div>
+                  {t.status === "awaiting_user_approval" && <div className="mt-3 rounded-xl border border-primary/30 bg-background/40 p-3"><div className="text-xs font-semibold text-foreground">Review the exact action before MIRADGE continues</div>{Array.isArray(t.result?.pendingActions) && t.result.pendingActions.length > 0 ? <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground">{JSON.stringify(t.result.pendingActions, null, 2)}</pre> : <p className="mt-2 text-xs text-muted-foreground">No action details were saved. Do not approve until the task is inspected.</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void safeAction(() => approveTask(t.id))} className="rounded-full bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground">Approve exact action</button><button onClick={() => void safeAction(() => rejectTask(t.id))} className="rounded-full border border-border px-3 py-1.5 text-[10px] font-semibold text-foreground">Reject / cancel</button></div></div>}
+                </div>)}
+              </div>
+            </div>
+          </Section>}
           {tab === "apps" && <Section title="Connected Apps" description="Secure Google connection for Gmail, Drive and Calendar."><div className="rounded-3xl border border-border bg-card/55 p-5"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10"><Mail className="h-5 w-5 text-primary" /></div><div className="min-w-0 flex-1"><div className="font-semibold">Google Workspace</div><div className="text-xs text-muted-foreground">{google.connected ? google.email ?? "Connected" : "Gmail · Drive · Calendar"}</div></div>{google.connected ? <button onClick={() => void safeAction(disconnectGoogle)} className="rounded-full border border-border px-4 py-2 text-xs">Disconnect</button> : <button onClick={() => void safeAction(connectGoogle)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Connect Google</button>}</div><div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><select value={googleResource} onChange={(e) => setGoogleResource(e.target.value)} className="rounded-2xl border border-border bg-background px-3 py-2 text-sm"><option value="gmail">Gmail · latest messages</option><option value="drive">Drive · recent files</option><option value="calendar">Calendar · upcoming events</option></select><button onClick={() => void safeAction(runGoogleResource)} disabled={googleLoading || !google.connected} className="rounded-2xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">{googleLoading ? "Loading…" : "Load"}</button></div>{googleResult && <pre className="mt-3 max-h-80 overflow-auto rounded-2xl border border-border bg-background/70 p-4 text-xs leading-5">{JSON.stringify(googleResult, null, 2)}</pre>}<div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-2xl border border-border p-4 text-center"><Mail className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Gmail</div></div><div className="rounded-2xl border border-border p-4 text-center"><HardDrive className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Drive</div></div><div className="rounded-2xl border border-border p-4 text-center"><CalendarClock className="mx-auto h-4 w-4" /><div className="mt-2 text-xs">Calendar</div></div></div></div></Section>}
           {tab === "memory" && <Section title="Memory" description="Explicit long-term context that you control."><div className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2"><input value={memoryText} onChange={(e) => setMemoryText(e.target.value)} placeholder="Remember that I prefer..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" /><button onClick={() => void safeAction(addMemory)} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Remember</button></div><div className="mt-4 space-y-2">{memories.map((m) => <div key={m.id} className="flex items-start gap-3 rounded-2xl border border-border bg-card/55 p-4"><Brain className="mt-1 h-4 w-4 text-primary" /><div className="min-w-0 flex-1 text-sm leading-6">{m.content}</div><button onClick={() => void safeAction(() => remove("memory", m.id))} className="rounded-full p-2 hover:bg-secondary"><Trash2 className="h-4 w-4" /></button></div>)}</div>{memories.length === 0 && <Empty text="No explicit memories yet." />}</Section>}
           {(tab === "reminders" || tab === "schedules") && <div className="space-y-5">
