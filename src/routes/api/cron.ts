@@ -8,6 +8,7 @@ import { processScheduledGmailSends } from "@/lib/miradge/scheduled-gmail.server
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
 import { buildReminderCopy, buildScheduleNotification, type ScheduleOutcome } from "@/lib/miradge/scheduled-notifications";
 import { sendPushToUser } from "@/lib/miradge/web-push.server";
+import { processAutonomousTaskQueue } from "@/lib/miradge/autonomous-task-worker.server";
 
 type ScheduledAgentRow = {
   id: string;
@@ -348,7 +349,34 @@ export const Route = createFileRoute("/api/cron")({
           }
         }
 
-        return Response.json({ ok: true, due: schedules?.length ?? 0, completed, scheduledEmails, scheduledEmailError });
+        let autonomousTasks: Awaited<ReturnType<typeof processAutonomousTaskQueue>>;
+        try {
+          autonomousTasks = await processAutonomousTaskQueue({
+            consumeCredits: consumeScheduledCredits,
+            refundCredits: refundScheduledCredits,
+            runGeneral,
+            runDeepResearch,
+          });
+        } catch (error) {
+          console.error("[MIRADGE autonomous task queue]", error instanceof Error ? error.message : error);
+          autonomousTasks = {
+            claimed: 0,
+            completed: 0,
+            retrying: 0,
+            failed: 0,
+            leaseLost: 0,
+            error: "The autonomous task worker could not finish this poll.",
+          };
+        }
+
+        return Response.json({
+          ok: true,
+          due: schedules?.length ?? 0,
+          completed,
+          scheduledEmails,
+          scheduledEmailError,
+          autonomousTasks,
+        });
       },
     },
   },
