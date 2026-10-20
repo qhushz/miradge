@@ -519,16 +519,35 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     );
     return { stream: parseSSE(winner.stream, winner.controller), provider: winner.provider };
   } catch {
-    // Keep recovery bounded: initial providers race, then only two short
-    // fallback attempts. Serially trying every configured key made one slow
-    // message stall for minutes when provider credentials were unhealthy.
-    for (const p of rest.slice(0, 2)) {
+    // Recover across every configured provider, not just the first two fallbacks.
+    // A few stale/exhausted keys must not prevent a healthy later provider from
+    // answering. Probe in small parallel batches to keep latency bounded while
+    // avoiding a burst against every configured vendor at once.
+    for (let offset = 0; offset < rest.length; offset += 3) {
+      const batch = rest.slice(offset, offset + 3);
+      const fallbackAttempts = batch.map((p) =>
+        tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS),
+      );
       try {
-        const att = await tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS);
-        return { stream: parseSSE(att.stream, att.controller), provider: att.provider };
+        const winner = await Promise.any(fallbackAttempts);
+        fallbackAttempts.forEach((attempt) =>
+          attempt.then(
+            (att) => {
+              if (att.provider !== winner.provider) {
+                try {
+                  att.controller.abort();
+                  att.stream.cancel().catch(() => {});
+                } catch {
+                  /* ignore */
+                }
+              }
+            },
+            () => {},
+          ),
+        );
+        return { stream: parseSSE(winner.stream, winner.controller), provider: winner.provider };
       } catch {
-        // Provider details are logged inside tryProvider.
-        continue;
+        // Every provider in this batch failed; continue to the next batch.
       }
     }
     return visionFailureStream(
