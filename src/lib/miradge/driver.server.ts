@@ -79,19 +79,19 @@ const PROVIDERS: Provider[] = [
   },
   {
     name: "deepseek",
-    url: "https://api.deepseek.com/v1/chat/completions",
+    url: "https://api.deepseek.com/chat/completions",
     model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
     name: "deepseek-2",
-    url: "https://api.deepseek.com/v1/chat/completions",
+    url: "https://api.deepseek.com/chat/completions",
     model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
   {
     name: "deepseek-3",
-    url: "https://api.deepseek.com/v1/chat/completions",
+    url: "https://api.deepseek.com/chat/completions",
     model: "deepseek-flash",
     keyEnv: "DEEPSEEK_API_KEY_3",
   },
