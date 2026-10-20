@@ -62,11 +62,18 @@ function normalizeError(error: unknown): string {
 function classifyFailure(error: unknown): { message: string; permanent: boolean; leaseLost: boolean } {
   const message = normalizeError(error);
   const lower = message.toLowerCase();
+  const providerUnavailableReason = typeof error === "object" && error !== null
+    && "providerUnavailableReason" in error
+    ? (error as { providerUnavailableReason?: unknown }).providerUnavailableReason
+    : null;
   return {
     message,
+    // Missing provider/vision configuration will not improve by retrying. A
+    // configured provider failure can be transient (quota/rate-limit/network),
+    // so it follows the normal bounded retry policy.
     permanent: error instanceof PermanentTaskError
-      || lower.includes("no ai provider keys configured")
-      || lower.includes("no configured vision-capable")
+      || providerUnavailableReason === "not-configured"
+      || providerUnavailableReason === "vision-not-configured"
       || lower.includes("allowance exhausted")
       || lower.includes("usage accounting unavailable"),
     leaseLost: typeof error === "object" && error !== null && "code" in error
