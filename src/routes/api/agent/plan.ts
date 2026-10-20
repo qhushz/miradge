@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
@@ -177,7 +178,17 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         let output = "";
         try {
-          const { stream } = await streamMiradge(messages);
+          const { stream, provider, unavailableReason } = await streamMiradge(messages);
+          if (provider === "unavailable") {
+            await refundCredit(request, "requests");
+            return Response.json(
+              {
+                error: providerUnavailableMessage(unavailableReason),
+                code: providerUnavailableCode(unavailableReason),
+              },
+              { status: 503, headers: { "Cache-Control": "no-store" } },
+            );
+          }
           const reader = stream.getReader();
           const decoder = new TextDecoder();
           try {
