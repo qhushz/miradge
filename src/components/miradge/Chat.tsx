@@ -1602,7 +1602,7 @@ export function Chat({
         abortRef.current = null;
       }
     },
-    [appendAssistant, chatMode, thinking, messages, persistent, streaming, threadId],
+    [appendAssistant, chatMode, persona, thinking, messages, persistent, streaming, threadId],
   );
 
   const empty = messages.length === 0 && !pending && !status;
