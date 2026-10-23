@@ -347,6 +347,37 @@ export function Chat({
   }, []);
 
   useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isEditable = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
+      const modifier = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (modifier && event.shiftKey && key === "k") {
+        event.preventDefault();
+        textareaRef.current?.focus();
+        return;
+      }
+      if (modifier && event.shiftKey && key === "o") {
+        event.preventDefault();
+        if (persistent) {
+          void createThread("New Chat")
+            .then((thread) => navigate({ to: "/$threadId", params: { threadId: thread.id } }))
+            .catch((error) => console.error("[MIRADGE shortcut: new chat]", error));
+        } else {
+          navigate({ to: "/$threadId", params: { threadId: "anon-" + crypto.randomUUID() } });
+        }
+        return;
+      }
+      if (event.key === "Escape" && streaming && !isEditable) {
+        abortRef.current?.abort();
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, [navigate, persistent, streaming]);
+
+  useEffect(() => {
     scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, pending]);
 
