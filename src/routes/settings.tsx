@@ -23,7 +23,9 @@ function SettingsPage() {
   const { user } = useAuth();
   const { theme, toggleTheme, accentColor, setAccentColor } = useTheme();
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [contentPreferences, setContentPreferences] = useState("");
   const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -31,7 +33,9 @@ function SettingsPage() {
   useEffect(() => {
     const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
     setDisplayName(String(meta.display_name ?? meta.full_name ?? meta.name ?? ""));
+    setUsername(String(meta.username ?? ""));
     setAvatarUrl(String(meta.avatar_url ?? ""));
+    setContentPreferences(String(meta.content_preferences ?? (typeof window !== "undefined" ? window.localStorage.getItem("miradge-content-preferences") : "") ?? ""));
   }, [user?.id, user?.user_metadata]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -44,6 +48,16 @@ function SettingsPage() {
     const name = displayName.trim();
     if (name.length > 60) {
       setNotice({ kind: "error", text: "Display name must be 60 characters or fewer." });
+      return;
+    }
+    const handle = username.trim().replace(/^@/, "");
+    if (handle && !/^[a-zA-Z0-9_]{3,24}$/.test(handle)) {
+      setNotice({ kind: "error", text: "Username must be 3–24 characters using letters, numbers, or underscores." });
+      return;
+    }
+    const preferences = contentPreferences.trim();
+    if (preferences.length > 1200) {
+      setNotice({ kind: "error", text: "Personalization preferences must be 1,200 characters or fewer." });
       return;
     }
     const avatar = avatarUrl.trim();
@@ -59,10 +73,12 @@ function SettingsPage() {
     setSaving(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        data: { display_name: name || null, full_name: name || null, avatar_url: avatar || null },
+        data: { display_name: name || null, full_name: name || null, username: handle || null, avatar_url: avatar || null, content_preferences: preferences || null },
       });
       if (error) throw error;
-      setNotice({ kind: "success", text: "Profile updated." });
+      window.localStorage.setItem("miradge-content-preferences", preferences);
+      window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: preferences }));
+      setNotice({ kind: "success", text: "Profile and personalization updated." });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "Could not save your profile." });
     } finally {
@@ -105,6 +121,7 @@ function SettingsPage() {
                 <div className="min-w-0"><div className="truncate text-sm font-medium">{displayName || user.email || "MIRADGE user"}</div><div className="truncate text-xs text-muted-foreground">{user.email}</div></div>
               </div>
               <label className="block space-y-1.5"><span className="text-xs font-medium">Display name</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={60} placeholder="How MIRADGE should address you" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /></label>
+              <label className="block space-y-1.5"><span className="text-xs font-medium">Username</span><div className="flex items-center rounded-xl border border-border bg-background px-3"><span className="text-sm text-muted-foreground">@</span><input value={username} onChange={(event) => setUsername(event.target.value.replace(/^@/, ""))} maxLength={24} placeholder="your_handle" className="w-full bg-transparent px-2 py-2.5 text-sm outline-none" /></div><span className="block text-[11px] text-muted-foreground">3–24 letters, numbers, or underscores. Must be unique in your own profile conventions; public handle lookup is not enabled yet.</span></label>
               <label className="block space-y-1.5"><span className="text-xs font-medium">Profile photo URL</span><input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} type="url" placeholder="https://example.com/photo.jpg" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /><span className="block text-[11px] text-muted-foreground">Use a direct HTTPS image URL. Account photo upload is not configured yet.</span></label>
               <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving…" : "Save profile"}</button>{notice && <p role="status" className={"text-xs " + (notice.kind === "error" ? "text-destructive" : "text-primary")}>{notice.text}</p>}</div>
             </form>
@@ -130,6 +147,12 @@ function SettingsPage() {
           <div className="mb-4 flex items-center gap-3"><Info className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Voice</h2><p className="text-xs text-muted-foreground">Choose the default voice for read-aloud generation.</p></div></div>
           <label className="block max-w-md space-y-1.5"><span className="text-xs font-medium">Default voice</span><select value={defaultVoice} onChange={(event) => { const value = event.target.value; if (!VOICE_OPTIONS.some((voice) => voice.id === value)) return; const voice = value as MiradgeVoiceId; setDefaultVoice(voice); window.localStorage.setItem(DEFAULT_VOICE_STORAGE_KEY, voice); window.dispatchEvent(new CustomEvent("miradge-voice-change", { detail: voice })); }} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary">{VOICE_OPTIONS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label>
           <p className="mt-2 text-xs text-muted-foreground">When you ask MIRADGE to create spoken audio, the saved voice appears as a one-tap option. Voice typing remains available from the chat composer.</p>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-4 flex items-center gap-3"><UserRound className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Personalization</h2><p className="text-xs text-muted-foreground">Tell MIRADGE what response style and subject matter helps you.</p></div></div>
+          <label className="block space-y-1.5"><span className="text-xs font-medium">Content & response preferences</span><textarea value={contentPreferences} onChange={(event) => setContentPreferences(event.target.value)} maxLength={1200} rows={4} placeholder="Example: Prefer concise explanations, define technical terms, focus on AI products and business strategy, and separate facts from assumptions." className="w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm leading-6 outline-none focus:border-primary" /><span className="text-[11px] text-muted-foreground">{contentPreferences.length}/1200 characters. These preferences guide response style and context; they do not override safety rules.</span></label>
+          <button type="button" onClick={() => { window.localStorage.setItem("miradge-content-preferences", contentPreferences.trim()); window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: contentPreferences.trim() })); setNotice({ kind: "success", text: "Personalization preferences saved on this device. Save profile to sync them to your account metadata." }); }} className="mt-3 rounded-xl border border-border px-4 py-2 text-sm hover:bg-secondary">Save preferences on this device</button>
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
