@@ -30,7 +30,7 @@ export function ChatBackground() {
 
   if (choice !== "aurora") return null;
 
-  const artwork = theme === "dark" ? "/chat-backgrounds/aurora-dark.svg" : "/chat-backgrounds/aurora-light.svg";
+  const artwork = theme === "dark" ? "/chat-backgrounds/aurora-dark.webp" : "/chat-backgrounds/aurora-light.webp";
   return (
     <div
       aria-hidden="true"
