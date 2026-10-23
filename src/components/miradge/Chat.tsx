@@ -1057,7 +1057,7 @@ export function Chat({
 
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
