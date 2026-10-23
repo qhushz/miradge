@@ -1,0 +1,152 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Cable, CreditCard, Smartphone, Info, Sun, Moon, Check } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/miradge/auth";
+import { useTheme, type AccentColor } from "@/lib/miradge/theme";
+
+export const Route = createFileRoute("/settings")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "Profile & Settings — MIRADGE" }, { name: "description", content: "Manage your MIRADGE profile, appearance, and preferences." }] }),
+  component: SettingsPage,
+});
+
+const ACCENTS: { id: AccentColor; label: string; color: string }[] = [
+  { id: "gold", label: "Premium gold", color: "#C5A85A" },
+  { id: "violet", label: "Violet", color: "#A78BFA" },
+  { id: "teal", label: "Teal", color: "#2DD4BF" },
+  { id: "blue", label: "Blue", color: "#60A5FA" },
+];
+
+function SettingsPage() {
+  const { user } = useAuth();
+  const { theme, toggleTheme, accentColor, setAccentColor } = useTheme();
+  const metadata = (user?.user_metadata ?? {}) as Record<string, unknown>;
+  const [displayName, setDisplayName] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+    setDisplayName(String(meta.display_name ?? meta.full_name ?? meta.name ?? ""));
+    setAvatarUrl(String(meta.avatar_url ?? ""));
+  }, [user?.id, user?.user_metadata]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNotice(null);
+    if (!user) {
+      setNotice({ kind: "error", text: "Sign in to edit your profile." });
+      return;
+    }
+    const name = displayName.trim();
+    if (name.length > 60) {
+      setNotice({ kind: "error", text: "Display name must be 60 characters or fewer." });
+      return;
+    }
+    const avatar = avatarUrl.trim();
+    if (avatar) {
+      try {
+        const parsed = new URL(avatar);
+        if (parsed.protocol !== "https:") throw new Error("Use an HTTPS image URL.");
+      } catch {
+        setNotice({ kind: "error", text: "Enter a valid HTTPS image URL, or leave it blank." });
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: { display_name: name || null, full_name: name || null, avatar_url: avatar || null },
+      });
+      if (error) throw error;
+      setNotice({ kind: "success", text: "Profile updated." });
+    } catch (error) {
+      setNotice({ kind: "error", text: error instanceof Error ? error.message : "Could not save your profile." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const initial = (displayName.trim() || user?.email || "M").slice(0, 1).toUpperCase();
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4 sm:px-6">
+          <Link to="/" className="flex h-9 w-9 items-center justify-center rounded-xl border border-border hover:bg-secondary" aria-label="Back to MIRADGE chat">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">Profile & Settings</h1>
+            <p className="text-xs text-muted-foreground">Make MIRADGE feel like your workspace.</p>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-5 flex items-center gap-3">
+            <UserRound className="h-5 w-5 text-primary" />
+            <div><h2 className="font-semibold">Profile</h2><p className="text-xs text-muted-foreground">Display details shown inside MIRADGE.</p></div>
+          </div>
+          {!user ? (
+            <div className="rounded-xl border border-border p-4 text-sm text-muted-foreground">Sign in to edit your profile. <Link to="/auth" className="font-medium text-primary underline underline-offset-4">Sign in</Link></div>
+          ) : (
+            <form onSubmit={saveProfile} className="space-y-4">
+              <div className="flex items-center gap-4">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="Profile preview" referrerPolicy="no-referrer" className="h-14 w-14 rounded-full border border-border object-cover" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border bg-primary/15 text-lg font-semibold text-primary">{initial}</div>
+                )}
+                <div className="min-w-0"><div className="truncate text-sm font-medium">{displayName || user.email || "MIRADGE user"}</div><div className="truncate text-xs text-muted-foreground">{user.email}</div></div>
+              </div>
+              <label className="block space-y-1.5"><span className="text-xs font-medium">Display name</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={60} placeholder="How MIRADGE should address you" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /></label>
+              <label className="block space-y-1.5"><span className="text-xs font-medium">Profile photo URL</span><input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} type="url" placeholder="https://example.com/photo.jpg" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /><span className="block text-[11px] text-muted-foreground">Use a direct HTTPS image URL. Account photo upload is not configured yet.</span></label>
+              <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving…" : "Save profile"}</button>{notice && <p role="status" className={"text-xs " + (notice.kind === "error" ? "text-destructive" : "text-primary")}>{notice.text}</p>}</div>
+            </form>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-5 flex items-center gap-3"><Palette className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Appearance</h2><p className="text-xs text-muted-foreground">Theme and accent color apply immediately and are saved on this device.</p></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+            <div><div className="text-sm font-medium">Color theme</div><div className="text-xs text-muted-foreground">Dark or light interface</div></div>
+            <button type="button" onClick={toggleTheme} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-secondary">{theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}{theme === "dark" ? "Dark mode" : "Light mode"}</button>
+          </div>
+          <div className="mt-3 rounded-xl border border-border p-3">
+            <div className="text-sm font-medium">Chat accent color</div><div className="mt-1 text-xs text-muted-foreground">Choose the highlight color for primary actions and active states.</div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {ACCENTS.map((accent) => <button key={accent.id} type="button" onClick={() => setAccentColor(accent.id)} aria-pressed={accentColor === accent.id} className={"inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs transition " + (accentColor === accent.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}><span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ backgroundColor: accent.color }}>{accentColor === accent.id && <Check className="h-3 w-3 text-black" />}</span>{accent.label}</button>)}
+            </div>
+          </div>
+          <div className="mt-3 rounded-xl border border-border p-3"><div className="text-sm font-medium">Chat background & personality</div><p className="mt-1 text-xs text-muted-foreground">Open the profile button in the chat sidebar to select Default/Aurora backgrounds and one of the MIRADGE personality modes. Aurora follows the active theme.</p></div>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-4 flex items-center gap-3"><Keyboard className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Keyboard shortcuts</h2><p className="text-xs text-muted-foreground">Use these while a chat is open.</p></div></div>
+          <div className="divide-y divide-border">
+            <div className="flex items-center justify-between gap-3 py-3 text-sm"><span>New chat</span><kbd className="rounded-md border border-border bg-background px-2 py-1 text-xs">Ctrl/⌘ + Shift + O</kbd></div>
+            <div className="flex items-center justify-between gap-3 py-3 text-sm"><span>Focus message composer</span><kbd className="rounded-md border border-border bg-background px-2 py-1 text-xs">Ctrl/⌘ + Shift + K</kbd></div>
+            <div className="flex items-center justify-between gap-3 py-3 text-sm"><span>Stop current response</span><kbd className="rounded-md border border-border bg-background px-2 py-1 text-xs">Esc</kbd></div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-4 flex items-center gap-3"><Info className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">More settings</h2><p className="text-xs text-muted-foreground">Open the dedicated area for each part of MIRADGE.</p></div></div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Link to="/workspace" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><FolderKanban className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Personalization & memory</span><span className="block text-xs text-muted-foreground">Workspace, memories, files</span></span></Link>
+            <Link to="/connectors" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Cable className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Email & connected apps</span><span className="block text-xs text-muted-foreground">Google, Gmail, Drive, Calendar</span></span></Link>
+            <Link to="/security" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><ShieldCheck className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Security & parental controls</span><span className="block text-xs text-muted-foreground">Account and safety settings</span></span></Link>
+            <Link to="/agent" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Smartphone className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Remote control</span><span className="block text-xs text-muted-foreground">Computer agent pairing</span></span></Link>
+            <Link to="/pricing" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><CreditCard className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Usage & credits</span><span className="block text-xs text-muted-foreground">Plan and balance</span></span></Link>
+            <Link to="/privacy" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><ShieldCheck className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Privacy</span><span className="block text-xs text-muted-foreground">How MIRADGE handles data</span></span></Link>
+            <Link to="/terms" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Info className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">About & terms</span><span className="block text-xs text-muted-foreground">Product and legal information</span></span></Link>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
