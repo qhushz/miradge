@@ -37,6 +37,7 @@ import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-intent";
+import { VOICE_OPTIONS as VOICES, readDefaultVoice, isMiradgeVoiceId, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
 import {
   createThread,
   deleteMessagesFrom,
@@ -138,15 +139,6 @@ const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|c
 
 const TTS_INTENT =
   /(text\s*to\s*speech|tts|read\s+(this\s+)?(out\s+)?loud|read\s+it\s+aloud|say\s+this\s+(out\s+)?loud|speak\s+this|convert\s+.*\bto\s+(speech|voice|audio)\b|make\s+(a\s+)?voice\s+(over|note|of)|voice\s*over)/i;
-
-const VOICES = [
-  { id: "aria", label: "Aria · warm female" },
-  { id: "sarah", label: "Sarah · soft female" },
-  { id: "lily", label: "Lily · bright female" },
-  { id: "roger", label: "Roger · deep male" },
-  { id: "george", label: "George · calm male" },
-  { id: "charlie", label: "Charlie · playful male" },
-];
 
 function extractSpeechText(text: string): string {
   const quoted = /["“']([^"”']{2,})["”']/.exec(text);
@@ -292,6 +284,7 @@ export function Chat({
     const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
     return allowed.includes(value as PersonaMode) ? value as PersonaMode : "default";
   });
+  const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
   const navigate = useNavigate();
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -338,11 +331,22 @@ export function Chat({
       const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
       if (allowed.includes(value)) setPersona(value);
     };
+    const handleVoiceChange = (event: Event) => {
+      const value = (event as CustomEvent<MiradgeVoiceId>).detail;
+      if (isMiradgeVoiceId(value)) setDefaultVoice(value);
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === DEFAULT_VOICE_STORAGE_KEY) setDefaultVoice(readDefaultVoice());
+    };
     window.addEventListener("miradge-mode-change", handleModeChange);
     window.addEventListener("miradge-persona-change", handlePersonaChange);
+    window.addEventListener("miradge-voice-change", handleVoiceChange);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("miradge-mode-change", handleModeChange);
       window.removeEventListener("miradge-persona-change", handlePersonaChange);
+      window.removeEventListener("miradge-voice-change", handleVoiceChange);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
@@ -1773,6 +1777,13 @@ export function Chat({
               )}
               {voicePrompt && !streaming && (
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => speak(voicePrompt, defaultVoice)}
+                    className="rounded-full border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-primary/20"
+                  >
+                    Use saved voice · {VOICES.find((voice) => voice.id === defaultVoice)?.label ?? "Aria"}
+                  </button>
                   {VOICES.map((v) => (
                     <button
                       key={v.id}
