@@ -48,6 +48,7 @@ import {
 } from "@/lib/miradge/db";
 
 type ChatMode = "chat" | "cowork";
+type PersonaMode = "default" | "coach" | "businessman-boss" | "flirty-personal" | "brutal-honest" | "best-friend" | "caring-parent" | "ambitious-luminary";
 type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
 function makePrompts(base: string[], endings: string[]): string[] {
@@ -285,6 +286,12 @@ export function Chat({
     if (typeof window === "undefined") return "chat";
     return window.localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat";
   });
+  const [persona, setPersona] = useState<PersonaMode>(() => {
+    if (typeof window === "undefined") return "default";
+    const value = window.localStorage.getItem("miradge-persona");
+    const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+    return allowed.includes(value as PersonaMode) ? value as PersonaMode : "default";
+  });
   const navigate = useNavigate();
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -326,8 +333,17 @@ export function Chat({
       const mode = (event as CustomEvent<ChatMode>).detail;
       if (mode === "chat" || mode === "cowork") setChatMode(mode);
     };
+    const handlePersonaChange = (event: Event) => {
+      const value = (event as CustomEvent<PersonaMode>).detail;
+      const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+      if (allowed.includes(value)) setPersona(value);
+    };
     window.addEventListener("miradge-mode-change", handleModeChange);
-    return () => window.removeEventListener("miradge-mode-change", handleModeChange);
+    window.addEventListener("miradge-persona-change", handlePersonaChange);
+    return () => {
+      window.removeEventListener("miradge-mode-change", handleModeChange);
+      window.removeEventListener("miradge-persona-change", handlePersonaChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -1008,7 +1024,7 @@ export function Chat({
 
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
@@ -1043,7 +1059,7 @@ export function Chat({
       }
       setPending("");
     },
-    [appendAssistant, chatMode, pollCoworkTask, thinking, messages, persistent, threadId],
+    [appendAssistant, chatMode, persona, pollCoworkTask, thinking, messages, persistent, threadId],
   );
 
   const toggleListening = useCallback(() => {
