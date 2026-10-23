@@ -4,6 +4,7 @@ import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Cab
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
 import { useTheme, type AccentColor } from "@/lib/miradge/theme";
+import { VOICE_OPTIONS, readDefaultVoice, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
 
 export const Route = createFileRoute("/settings")({
   ssr: false,
@@ -21,9 +22,9 @@ const ACCENTS: { id: AccentColor; label: string; color: string }[] = [
 function SettingsPage() {
   const { user } = useAuth();
   const { theme, toggleTheme, accentColor, setAccentColor } = useTheme();
-  const metadata = (user?.user_metadata ?? {}) as Record<string, unknown>;
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
@@ -126,6 +127,12 @@ function SettingsPage() {
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="mb-4 flex items-center gap-3"><Info className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Voice</h2><p className="text-xs text-muted-foreground">Choose the default voice for read-aloud generation.</p></div></div>
+          <label className="block max-w-md space-y-1.5"><span className="text-xs font-medium">Default voice</span><select value={defaultVoice} onChange={(event) => { const value = event.target.value; if (!VOICE_OPTIONS.some((voice) => voice.id === value)) return; const voice = value as MiradgeVoiceId; setDefaultVoice(voice); window.localStorage.setItem(DEFAULT_VOICE_STORAGE_KEY, voice); window.dispatchEvent(new CustomEvent("miradge-voice-change", { detail: voice })); }} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary">{VOICE_OPTIONS.map((voice) => <option key={voice.id} value={voice.id}>{voice.label}</option>)}</select></label>
+          <p className="mt-2 text-xs text-muted-foreground">When you ask MIRADGE to create spoken audio, the saved voice appears as a one-tap option. Voice typing remains available from the chat composer.</p>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
           <div className="mb-4 flex items-center gap-3"><Keyboard className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Keyboard shortcuts</h2><p className="text-xs text-muted-foreground">Use these while a chat is open.</p></div></div>
           <div className="divide-y divide-border">
             <div className="flex items-center justify-between gap-3 py-3 text-sm"><span>New chat</span><kbd className="rounded-md border border-border bg-background px-2 py-1 text-xs">Ctrl/⌘ + Shift + O</kbd></div>
@@ -143,7 +150,8 @@ function SettingsPage() {
             <Link to="/agent" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Smartphone className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Remote control</span><span className="block text-xs text-muted-foreground">Computer agent pairing</span></span></Link>
             <Link to="/pricing" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><CreditCard className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Usage & credits</span><span className="block text-xs text-muted-foreground">Plan and balance</span></span></Link>
             <Link to="/privacy" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><ShieldCheck className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Privacy</span><span className="block text-xs text-muted-foreground">How MIRADGE handles data</span></span></Link>
-            <Link to="/terms" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Info className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">About & terms</span><span className="block text-xs text-muted-foreground">Product and legal information</span></span></Link>
+            <Link to="/about" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Info className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">About MIRADGE</span><span className="block text-xs text-muted-foreground">Product overview and current capabilities</span></span></Link>
+            <Link to="/terms" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Info className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Terms & privacy</span><span className="block text-xs text-muted-foreground">Legal and data handling information</span></span></Link>
           </div>
         </section>
       </main>
