@@ -348,8 +348,6 @@ export function Chat({
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const isEditable = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 
@@ -369,7 +367,7 @@ export function Chat({
         }
         return;
       }
-      if (event.key === "Escape" && streaming && !isEditable) {
+      if (event.key === "Escape" && streaming) {
         abortRef.current?.abort();
       }
     };
