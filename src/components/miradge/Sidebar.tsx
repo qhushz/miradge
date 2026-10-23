@@ -60,6 +60,7 @@ export function Sidebar({
   const navigate = useNavigate();
   const { user } = useAuth();
   const profileDisplayName = String(user?.user_metadata?.display_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.email ?? "MIRADGE");
+  const profileUsername = typeof user?.user_metadata?.username === "string" ? user.user_metadata.username : "";
   const profileAvatarUrl = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "";
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadSearch, setThreadSearch] = useState("");
@@ -873,7 +874,7 @@ export function Sidebar({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-foreground">{profileDisplayName}</div>
-                  <div className="truncate text-[10px] text-muted-foreground">{user.email}</div>
+                  <div className="truncate text-[10px] text-muted-foreground">{profileUsername ? "@" + profileUsername + " · " : ""}{user.email}</div>
                 </div>
                 <ChevronUp className={"h-4 w-4 shrink-0 text-muted-foreground transition-transform " + (profileMenuOpen ? "rotate-180" : "")} />
               </button>
