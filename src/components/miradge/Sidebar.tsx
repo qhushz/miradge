@@ -59,6 +59,8 @@ export function Sidebar({
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const profileDisplayName = String(user?.user_metadata?.display_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.email ?? "MIRADGE");
+  const profileAvatarUrl = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "";
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadSearch, setThreadSearch] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -862,12 +864,16 @@ export function Sidebar({
                 aria-label="Open profile and settings"
                 className="flex w-full items-center gap-2 rounded-xl border border-border/70 px-3 py-2 text-left transition hover:bg-secondary/60"
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
-                  {(user.email ?? "?").slice(0, 1).toUpperCase()}
-                </div>
+                {profileAvatarUrl ? (
+                  <img src={profileAvatarUrl} alt="" referrerPolicy="no-referrer" className="h-8 w-8 shrink-0 rounded-full border border-border object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                ) : (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
+                    {profileDisplayName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-medium text-foreground">{user.email}</div>
-                  <div className="mt-0.5 truncate text-[9px] uppercase tracking-wider text-muted-foreground">Profile · Settings · Work mode</div>
+                  <div className="truncate text-xs font-medium text-foreground">{profileDisplayName}</div>
+                  <div className="truncate text-[10px] text-muted-foreground">{user.email}</div>
                 </div>
                 <ChevronUp className={"h-4 w-4 shrink-0 text-muted-foreground transition-transform " + (profileMenuOpen ? "rotate-180" : "")} />
               </button>
