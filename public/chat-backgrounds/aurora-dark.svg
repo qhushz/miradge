@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 691 1536" width="691" height="1536" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="purple"><stop offset="0" stop-color="#9200c8" stop-opacity=".96"/><stop offset=".38" stop-color="#7100a7" stop-opacity=".62"/><stop offset="1" stop-color="#4b006e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gold"><stop offset="0" stop-color="#d99a00" stop-opacity=".85"/><stop offset=".42" stop-color="#a36e00" stop-opacity=".48"/><stop offset="1" stop-color="#6c4900" stop-opacity="0"/></radialGradient>
+    <radialGradient id="teal"><stop offset="0" stop-color="#00b7a9" stop-opacity=".8"/><stop offset=".43" stop-color="#007f78" stop-opacity=".42"/><stop offset="1" stop-color="#004c48" stop-opacity="0"/></radialGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="32"/></filter>
+  </defs>
+  <rect width="691" height="1536" fill="#050505"/>
+  <g filter="url(#soft)">
+    <ellipse cx="-35" cy="700" rx="265" ry="330" fill="url(#purple)"/>
+    <ellipse cx="635" cy="1080" rx="300" ry="220" fill="url(#gold)"/>
+    <ellipse cx="350" cy="1510" rx="300" ry="180" fill="url(#teal)"/>
+  </g>
+  <rect width="691" height="1536" fill="#000" opacity=".12"/>
+</svg>

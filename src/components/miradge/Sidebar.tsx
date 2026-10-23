@@ -35,6 +35,7 @@ import {
   ChevronUp,
   Settings2,
   CreditCard,
+  Palette,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -80,11 +81,23 @@ export function Sidebar({
   const [projectDeleteError, setProjectDeleteError] = useState<string | null>(null);
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
+  const [selectedChatBackground, setSelectedChatBackground] = useState<"default" | "aurora">(() =>
+    typeof window !== "undefined" && window.localStorage.getItem("miradge-chat-background") === "aurora" ? "aurora" : "default",
+  );
+  const [personaPickerOpen, setPersonaPickerOpen] = useState(false);
+  const [selectedPersona, setSelectedPersona] = useState("default");
   const [preferredMode, setPreferredMode] = useState<"chat" | "cowork">(() =>
     typeof window !== "undefined" && localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat",
   );
   const { installed, install, isIOS } = useInstallPrompt();
   const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("miradge-persona");
+    const allowed = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+    setSelectedPersona(stored && allowed.includes(stored) ? stored : "default");
+  }, []);
 
   const normalizedThreadSearch = threadSearch.trim().toLowerCase();
   const visibleThreads = threads.filter((thread) =>
@@ -684,12 +697,57 @@ export function Sidebar({
           {user ? (
             <div className="relative">
               {profileMenuOpen && (
-                <div className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-2xl border border-border bg-card/95 p-2 shadow-2xl backdrop-blur-xl">
+                <div className="absolute bottom-full left-0 right-0 z-50 mb-2 max-h-[min(75vh,640px)] overflow-y-auto rounded-2xl border border-border bg-card/95 p-2 shadow-2xl backdrop-blur-xl">
                   <div className="border-b border-border px-3 py-2">
                     <div className="text-xs font-semibold text-foreground">Your MIRADGE</div>
                     <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{user.email}</div>
                     <div className="mt-1 text-[10px] text-muted-foreground">Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}</div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setPersonaPickerOpen((value) => !value)}
+                    aria-expanded={personaPickerOpen}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary"
+                  >
+                    <Settings2 className="h-4 w-4 text-primary" />
+                    <span className="flex-1">MIRADGE personality</span>
+                    <span className="text-[10px] text-muted-foreground">{({
+                      "default": "Default", "coach": "Coach", "businessman-boss": "Business Boss",
+                      "flirty-personal": "Personal", "brutal-honest": "Brutal Honest",
+                      "best-friend": "Best Friend", "caring-parent": "Caring Parent",
+                      "ambitious-luminary": "Ambitious",
+                    } as Record<string, string>)[selectedPersona] ?? "Default"}</span>
+                  </button>
+                  {personaPickerOpen && (
+                    <div className="mb-2 rounded-xl border border-border bg-background/70 p-2">
+                      {[
+                        ["default", "Default", "Balanced, natural assistant"],
+                        ["coach", "Coach", "Goals, accountability, next steps"],
+                        ["businessman-boss", "Businessman Boss", "Direct, strategic, business-first"],
+                        ["flirty-personal", "Flirty / Personal", "Warm, playful, personable"],
+                        ["brutal-honest", "Brutal Honest", "Blunt, candid, still respectful"],
+                        ["best-friend", "Best Friend", "Casual, loyal, conversational"],
+                        ["caring-parent", "Caring Like Parents", "Patient, caring, grounded"],
+                        ["ambitious-luminary", "Ambitious Luminary", "Visionary, high standards, practical"],
+                      ].map(([value, label, description]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selectedPersona === value}
+                          onClick={() => {
+                            setSelectedPersona(value);
+                            window.localStorage.setItem("miradge-persona", value);
+                            window.dispatchEvent(new CustomEvent("miradge-persona-change", { detail: value }));
+                          }}
+                          className={"mb-1 flex w-full flex-col rounded-lg border px-3 py-2 text-left transition last:mb-0 " + (selectedPersona === value ? "border-primary/50 bg-primary/10" : "border-transparent hover:bg-secondary")}
+                        >
+                          <span className="text-xs font-medium text-foreground">{label}</span>
+                          <span className="mt-0.5 text-[10px] text-muted-foreground">{description}</span>
+                        </button>
+                      ))}
+                      <p className="px-1 pt-2 text-[10px] leading-relaxed text-muted-foreground">Changes the style of new AI replies; it does not change model access or safety rules.</p>
+                    </div>
+                  )}
                   <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Work mode</div>
                   <div className="grid grid-cols-2 gap-1 px-1 pb-2">
                     {(["chat", "cowork"] as const).map((mode) => (
@@ -708,6 +766,62 @@ export function Sidebar({
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setBackgroundPickerOpen(false);
+                      navigate({ to: "/$threadId", params: { threadId: "anon-" + crypto.randomUUID() } });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary"
+                  >
+                    <img src="/incognito-knot.svg" alt="" className="h-5 w-5 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">Temporary chat</span>
+                      <span className="mt-0.5 block text-[10px] text-muted-foreground">Not saved to conversation history</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBackgroundPickerOpen((value) => !value)}
+                    aria-expanded={backgroundPickerOpen}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary"
+                  >
+                    <Palette className="h-4 w-4 text-primary" />
+                    <span className="flex-1">Chat background</span>
+                    <span className="text-[10px] text-muted-foreground">{selectedChatBackground === "aurora" ? "Aurora" : "Default"}</span>
+                  </button>
+                  {backgroundPickerOpen && (
+                    <div className="mb-2 rounded-xl border border-border bg-background/70 p-2">
+                      <button
+                        type="button"
+                        aria-pressed={selectedChatBackground === "default"}
+                        onClick={() => {
+                          setSelectedChatBackground("default");
+                          window.localStorage.setItem("miradge-chat-background", "default");
+                          window.dispatchEvent(new CustomEvent("miradge-chat-background-change", { detail: "default" }));
+                        }}
+                        className={"mb-2 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs transition " + (selectedChatBackground === "default" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
+                      >
+                        <span>Default background</span>
+                        <span aria-hidden="true" className="h-4 w-4 rounded-full border border-border bg-background" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={selectedChatBackground === "aurora"}
+                        onClick={() => {
+                          setSelectedChatBackground("aurora");
+                          window.localStorage.setItem("miradge-chat-background", "aurora");
+                          window.dispatchEvent(new CustomEvent("miradge-chat-background-change", { detail: "aurora" }));
+                        }}
+                        className={"flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs transition " + (selectedChatBackground === "aurora" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
+                      >
+                        <span>Aurora · {theme === "dark" ? "Dark" : "Light"}</span>
+                        <span aria-hidden="true" className="h-5 w-8 rounded-md border border-border" style={{ background: theme === "dark" ? "radial-gradient(ellipse at 5% 50%, #7b00b4, transparent 55%), radial-gradient(ellipse at 90% 75%, #a97800, transparent 42%), radial-gradient(ellipse at 50% 100%, #008b80, transparent 42%), #050505" : "radial-gradient(ellipse at 5% 50%, #d9a0ef, transparent 55%), radial-gradient(ellipse at 90% 75%, #e7c57e, transparent 42%), radial-gradient(ellipse at 50% 100%, #78d7cb, transparent 42%), #f8f7f5" }} />
+                      </button>
+                      <p className="px-1 pt-2 text-[10px] leading-relaxed text-muted-foreground">Aurora automatically uses the dark artwork in dark mode and the light artwork in light mode. Your choice is saved on this device.</p>
+                    </div>
+                  )}
                   <Link to="/workspace" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <FolderKanban className="h-4 w-4 text-primary" /> Workspace & memory
                   </Link>

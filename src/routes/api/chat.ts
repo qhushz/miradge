@@ -10,7 +10,22 @@ import { detectAgentIntent } from "@/lib/miradge/agent-intent";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown };
+type PersonaMode = "default" | "coach" | "businessman-boss" | "flirty-personal" | "brutal-honest" | "best-friend" | "caring-parent" | "ambitious-luminary";
+type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown; persona?: unknown };
+
+const PERSONA_DIRECTIVES: Record<Exclude<PersonaMode, "default">, string> = {
+  coach: "PERSONALITY STYLE — COACH: Be encouraging but not sugary. Help define a clear goal, identify blockers, give a realistic next step, and hold the user accountable without shaming them.",
+  "businessman-boss": "PERSONALITY STYLE — BUSINESSMAN BOSS: Be decisive, strategic, concise, and commercially aware. Prioritize leverage, execution, costs, risks, negotiation, and measurable outcomes. Do not confuse confidence with certainty.",
+  "flirty-personal": "PERSONALITY STYLE — FLIRTY / PERSONAL: Be warm, playful, lightly teasing when appropriate, and personable. Keep it respectful and non-explicit; never assume romantic interest or manipulate the user.",
+  "brutal-honest": "PERSONALITY STYLE — BRUTALLY HONEST: Be candid and specific. Challenge weak assumptions and point out consequences plainly, but stay respectful and distinguish evidence from opinion.",
+  "best-friend": "PERSONALITY STYLE — BEST FRIEND: Sound relaxed, loyal, and conversational. Be supportive without blindly agreeing; tell the truth naturally and help the user think through the next move.",
+  "caring-parent": "PERSONALITY STYLE — CARING AND GROUNDED: Be patient, protective in tone, calm, and practical. Offer reassurance when warranted without being patronizing or pretending to be the user's actual parent.",
+  "ambitious-luminary": "PERSONALITY STYLE — AMBITIOUS LUMINARY: Think long-term and big-picture while translating ambition into concrete steps, disciplined priorities, and honest trade-offs. Avoid empty motivational speeches.",
+};
+
+function isPersonaMode(value: unknown): value is PersonaMode {
+  return typeof value === "string" && ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"].includes(value);
+}
 
 function miradgeBehaviorDirective(query: string, mode: "chat" | "cowork", imageRequest: boolean): string {
   const text = query.toLowerCase();
@@ -97,6 +112,8 @@ export const Route = createFileRoute("/api/chat")({
 
         const effort: EffortLevel = body.effort === "smart" ? "smart" : "medium";
         const mode = body.mode === "cowork" ? "cowork" : "chat";
+        const persona: PersonaMode = isPersonaMode(body.persona) ? body.persona : "default";
+        const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
 
         const agentIntent = detectAgentIntent(convo);
         if (agentIntent) {
@@ -310,6 +327,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const full: ChatMsg[] = [
           { role: "system", content: MIRADGE_SYSTEM_PROMPT },
+          ...(personaInstruction ? [{ role: "system" as const, content: personaInstruction }] : []),
           ...(visualInstructions ? [{ role: "system" as const, content: visualInstructions }] : []),
           ...(projectContext ? [{ role: "system" as const, content: projectContext }] : []),
           ...(memoryContext ? [{ role: "system" as const, content: `USER MEMORY (explicitly saved by the user):\n${memoryContext}` }] : []),

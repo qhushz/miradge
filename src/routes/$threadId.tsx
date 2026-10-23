@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Sidebar } from "@/components/miradge/Sidebar";
 import { Chat } from "@/components/miradge/Chat";
+import { ChatBackground } from "@/components/miradge/ChatBackground";
 import { useAuth } from "@/lib/miradge/auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -44,14 +45,17 @@ function ThreadPage() {
         onOpenChange={setSidebarOpen}
         isMobile={isMobile}
       />
-      <main className="relative flex-1 overflow-hidden">
-        <Chat
-          key={threadId}
-          threadId={threadId}
-          persistent={persistent}
-          onThreadUpdated={() => setRefreshKey((n) => n + 1)}
-          onOpenSidebar={sidebarOpen ? undefined : () => setSidebarOpen(true)}
-        />
+      <main className="relative isolate flex-1 overflow-hidden">
+        <ChatBackground />
+        <div className="relative z-10 h-full">
+          <Chat
+            key={threadId}
+            threadId={threadId}
+            persistent={persistent}
+            onThreadUpdated={() => setRefreshKey((n) => n + 1)}
+            onOpenSidebar={sidebarOpen ? undefined : () => setSidebarOpen(true)}
+          />
+        </div>
       </main>
     </div>
   );
