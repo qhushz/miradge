@@ -49,7 +49,7 @@ import {
 } from "@/lib/miradge/db";
 
 type ChatMode = "chat" | "cowork";
-type PersonaMode = "default" | "coach" | "businessman-boss" | "flirty-personal" | "brutal-honest" | "best-friend" | "caring-parent" | "ambitious-luminary";
+type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
 type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
 function makePrompts(base: string[], endings: string[]): string[] {
@@ -281,7 +281,7 @@ export function Chat({
   const [persona, setPersona] = useState<PersonaMode>(() => {
     if (typeof window === "undefined") return "default";
     const value = window.localStorage.getItem("miradge-persona");
-    const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+    const allowed: PersonaMode[] = ["default", "coach", "sprinter", "operator", "analyst", "mirror", "scholar", "closer", "realist"];
     return allowed.includes(value as PersonaMode) ? value as PersonaMode : "default";
   });
   const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
@@ -328,7 +328,7 @@ export function Chat({
     };
     const handlePersonaChange = (event: Event) => {
       const value = (event as CustomEvent<PersonaMode>).detail;
-      const allowed: PersonaMode[] = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+      const allowed: PersonaMode[] = ["default", "coach", "sprinter", "operator", "analyst", "mirror", "scholar", "closer", "realist"];
       if (allowed.includes(value)) setPersona(value);
     };
     const handleVoiceChange = (event: Event) => {

@@ -100,7 +100,7 @@ export function Sidebar({
 
   useEffect(() => {
     const stored = window.localStorage.getItem("miradge-persona");
-    const allowed = ["default", "coach", "businessman-boss", "flirty-personal", "brutal-honest", "best-friend", "caring-parent", "ambitious-luminary"];
+    const allowed = ["default", "coach", "sprinter", "operator", "analyst", "mirror", "scholar", "closer", "realist"];
     setSelectedPersona(stored && allowed.includes(stored) ? stored : "default");
   }, []);
 
@@ -720,23 +720,23 @@ export function Sidebar({
                     <Settings2 className="h-4 w-4 text-primary" />
                     <span className="flex-1">MIRADGE personality</span>
                     <span className="text-[10px] text-muted-foreground">{({
-                      "default": "Default", "coach": "Coach", "businessman-boss": "Business Boss",
-                      "flirty-personal": "Personal", "brutal-honest": "Brutal Honest",
-                      "best-friend": "Best Friend", "caring-parent": "Caring Parent",
-                      "ambitious-luminary": "Ambitious",
+                      "default": "MIRADGE Classic", "coach": "The Coach", "sprinter": "The Sprinter",
+                      "operator": "The Operator", "analyst": "The Analyst", "mirror": "The Mirror",
+                      "scholar": "The Scholar", "closer": "The Closer", "realist": "The Realist",
                     } as Record<string, string>)[selectedPersona] ?? "Default"}</span>
                   </button>
                   {personaPickerOpen && (
                     <div className="mb-2 rounded-xl border border-border bg-background/70 p-2">
                       {[
-                        ["default", "Default", "Balanced, natural assistant"],
-                        ["coach", "Coach", "Goals, accountability, next steps"],
-                        ["businessman-boss", "Businessman Boss", "Direct, strategic, business-first"],
-                        ["flirty-personal", "Flirty / Personal", "Warm, playful, personable"],
-                        ["brutal-honest", "Brutal Honest", "Blunt, candid, still respectful"],
-                        ["best-friend", "Best Friend", "Casual, loyal, conversational"],
-                        ["caring-parent", "Caring Like Parents", "Patient, caring, grounded"],
-                        ["ambitious-luminary", "Ambitious Luminary", "Visionary, high standards, practical"],
+                        ["default", "MIRADGE Classic", "Balanced, sharp, natural all-purpose assistant"],
+                        ["coach", "The Coach", "Goals, accountability, measurable progress"],
+                        ["sprinter", "The Sprinter", "Concise answers, action first"],
+                        ["operator", "The Operator", "Execution, workflows, verification"],
+                        ["analyst", "The Analyst", "Evidence, logic, trade-offs, decisions"],
+                        ["mirror", "The Mirror", "Socratic questions, clearer thinking"],
+                        ["scholar", "The Scholar", "Research, context, evidence synthesis"],
+                        ["closer", "The Closer", "Persuasive communication and ethical negotiation"],
+                        ["realist", "The Realist", "Risks, constraints, downside, practical alternatives"],
                       ].map(([value, label, description]) => (
                         <button
                           key={value}
@@ -753,7 +753,7 @@ export function Sidebar({
                           <span className="mt-0.5 text-[10px] text-muted-foreground">{description}</span>
                         </button>
                       ))}
-                      <p className="px-1 pt-2 text-[10px] leading-relaxed text-muted-foreground">Changes the style of new AI replies; it does not change model access or safety rules.</p>
+                      <p className="px-1 pt-2 text-[10px] leading-relaxed text-muted-foreground">Each persona changes the response approach and structure for new replies; it does not change model access or safety rules.</p>
                     </div>
                   )}
                   <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Work mode</div>
