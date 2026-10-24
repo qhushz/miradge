@@ -720,10 +720,9 @@ export function Sidebar({
                     <Settings2 className="h-4 w-4 text-primary" />
                     <span className="flex-1">MIRADGE personality</span>
                     <span className="text-[10px] text-muted-foreground">{({
-                      "default": "Default", "coach": "Coach", "businessman-boss": "Business Boss",
-                      "flirty-personal": "Personal", "brutal-honest": "Brutal Honest",
-                      "best-friend": "Best Friend", "caring-parent": "Caring Parent",
-                      "ambitious-luminary": "Ambitious",
+                      "default": "MIRADGE Classic", "coach": "The Coach", "sprinter": "The Sprinter",
+                      "operator": "The Operator", "analyst": "The Analyst", "mirror": "The Mirror",
+                      "scholar": "The Scholar", "closer": "The Closer", "realist": "The Realist",
                     } as Record<string, string>)[selectedPersona] ?? "Default"}</span>
                   </button>
                   {personaPickerOpen && (
