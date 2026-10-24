@@ -777,7 +777,7 @@ export function Sidebar({
                     onClick={() => {
                       setProfileMenuOpen(false);
                       setBackgroundPickerOpen(false);
-                      navigate({ to: "/$threadId", params: { threadId: "anon-" + crypto.randomUUID() } });
+                      navigate({ to: "/$threadId", params: { threadId: "temp-" + crypto.randomUUID() } });
                     }}
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary"
                   >
