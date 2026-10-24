@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "@/lib/miradge/theme";
 
-type ChatBackgroundChoice = "default" | "aurora";
+type ChatBackgroundChoice = "default" | "ember" | "forest" | "crimson" | "aurora" | "redcream" | "incognito";
 
 function readChoice(): ChatBackgroundChoice {
   if (typeof window === "undefined") return "default";
-  return window.localStorage.getItem("miradge-chat-background") === "aurora" ? "aurora" : "default";
+  const stored = window.localStorage.getItem("miradge-chat-background");
+  return stored === "ember" || stored === "forest" || stored === "crimson" || stored === "aurora" || stored === "redcream" || stored === "incognito" ? stored : "default";
 }
 
 export function ChatBackground() {
@@ -15,7 +16,7 @@ export function ChatBackground() {
   useEffect(() => {
     const onChange = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail;
-      setChoice(detail === "aurora" ? "aurora" : "default");
+      setChoice(detail === "ember" || detail === "forest" || detail === "crimson" || detail === "aurora" || detail === "redcream" || detail === "incognito" ? detail : "default");
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === "miradge-chat-background") setChoice(readChoice());
@@ -28,9 +29,9 @@ export function ChatBackground() {
     };
   }, []);
 
-  if (choice !== "aurora") return null;
+  if (choice === "default") return null;
 
-  const artwork = theme === "dark" ? "/chat-backgrounds/aurora-dark.webp" : "/chat-backgrounds/aurora-light.webp";
+  const artwork = `/chat-backgrounds/${choice}-${theme}.svg`;
   return (
     <div
       aria-hidden="true"
