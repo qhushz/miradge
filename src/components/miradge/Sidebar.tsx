@@ -85,9 +85,11 @@ export function Sidebar({
   const [usage, setUsage] = useState<QuotaInfo | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
-  const [selectedChatBackground, setSelectedChatBackground] = useState<"default" | "aurora">(() =>
-    typeof window !== "undefined" && window.localStorage.getItem("miradge-chat-background") === "aurora" ? "aurora" : "default",
-  );
+  const [selectedChatBackground, setSelectedChatBackground] = useState<"default" | "ember" | "forest" | "crimson" | "aurora" | "redcream" | "incognito">(() => {
+    if (typeof window === "undefined") return "default";
+    const stored = window.localStorage.getItem("miradge-chat-background");
+    return stored === "ember" || stored === "forest" || stored === "crimson" || stored === "aurora" || stored === "redcream" || stored === "incognito" ? stored : "default";
+  });
   const [personaPickerOpen, setPersonaPickerOpen] = useState(false);
   const [selectedPersona, setSelectedPersona] = useState("default");
   const [preferredMode, setPreferredMode] = useState<"chat" | "cowork">(() =>
@@ -795,37 +797,35 @@ export function Sidebar({
                   >
                     <Palette className="h-4 w-4 text-primary" />
                     <span className="flex-1">Chat background</span>
-                    <span className="text-[10px] text-muted-foreground">{selectedChatBackground === "aurora" ? "Aurora" : "Default"}</span>
+                    <span className="text-[10px] text-muted-foreground">{selectedChatBackground === "default" ? "Default" : selectedChatBackground.charAt(0).toUpperCase() + selectedChatBackground.slice(1)}</span>
                   </button>
                   {backgroundPickerOpen && (
                     <div className="mb-2 rounded-xl border border-border bg-background/70 p-2">
-                      <button
-                        type="button"
-                        aria-pressed={selectedChatBackground === "default"}
-                        onClick={() => {
-                          setSelectedChatBackground("default");
-                          window.localStorage.setItem("miradge-chat-background", "default");
-                          window.dispatchEvent(new CustomEvent("miradge-chat-background-change", { detail: "default" }));
-                        }}
-                        className={"mb-2 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs transition " + (selectedChatBackground === "default" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
-                      >
-                        <span>Default background</span>
-                        <span aria-hidden="true" className="h-4 w-4 rounded-full border border-border bg-background" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={selectedChatBackground === "aurora"}
-                        onClick={() => {
-                          setSelectedChatBackground("aurora");
-                          window.localStorage.setItem("miradge-chat-background", "aurora");
-                          window.dispatchEvent(new CustomEvent("miradge-chat-background-change", { detail: "aurora" }));
-                        }}
-                        className={"flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs transition " + (selectedChatBackground === "aurora" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
-                      >
-                        <span>Aurora · {theme === "dark" ? "Dark" : "Light"}</span>
-                        <span aria-hidden="true" className="h-5 w-8 rounded-md border border-border" style={{ background: theme === "dark" ? "radial-gradient(ellipse at 5% 50%, #7b00b4, transparent 55%), radial-gradient(ellipse at 90% 75%, #a97800, transparent 42%), radial-gradient(ellipse at 50% 100%, #008b80, transparent 42%), #050505" : "radial-gradient(ellipse at 5% 50%, #d9a0ef, transparent 55%), radial-gradient(ellipse at 90% 75%, #e7c57e, transparent 42%), radial-gradient(ellipse at 50% 100%, #78d7cb, transparent 42%), #f8f7f5" }} />
-                      </button>
-                      <p className="px-1 pt-2 text-[10px] leading-relaxed text-muted-foreground">Aurora automatically uses the dark artwork in dark mode and the light artwork in light mode. Your choice is saved on this device.</p>
+                      {([
+                        { id: "default", label: "Default", swatch: "var(--background)" },
+                        { id: "ember", label: "Ember", swatch: "radial-gradient(ellipse at 10% 80%, #e66a3a, transparent 65%), #100b09" },
+                        { id: "forest", label: "Forest", swatch: "radial-gradient(ellipse at 80% 55%, #9bbd85, transparent 60%), #08130f" },
+                        { id: "crimson", label: "Crimson", swatch: "radial-gradient(ellipse at 50% 100%, #d43d42, transparent 65%), #100809" },
+                        { id: "aurora", label: "Aurora", swatch: "radial-gradient(ellipse at 5% 50%, #8b38bd, transparent 55%), radial-gradient(ellipse at 90% 75%, #d59b45, transparent 42%), #080812" },
+                        { id: "redcream", label: "Redcream", swatch: "radial-gradient(ellipse at 15% 100%, #9f1727, transparent 65%), #160b0b" },
+                        { id: "incognito", label: "Incognito", swatch: "radial-gradient(ellipse at 50% 75%, #626baf, transparent 65%), #0a0b19" },
+                      ] as const).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={selectedChatBackground === item.id}
+                          onClick={() => {
+                            setSelectedChatBackground(item.id);
+                            window.localStorage.setItem("miradge-chat-background", item.id);
+                            window.dispatchEvent(new CustomEvent("miradge-chat-background-change", { detail: item.id }));
+                          }}
+                          className={"mb-1.5 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs transition " + (selectedChatBackground === item.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-secondary")}
+                        >
+                          <span>{item.label}{item.id !== "default" ? ` · ${theme === "dark" ? "Dark" : "Light"}` : ""}</span>
+                          <span aria-hidden="true" className="h-5 w-9 rounded-md border border-border" style={{ background: item.id === "default" ? (theme === "dark" ? "#101010" : "#f8f8f8") : item.swatch }} />
+                        </button>
+                      ))}
+                      <p className="px-1 pt-1 text-[10px] leading-relaxed text-muted-foreground">Smooth, scalable artwork follows your MIRADGE theme. Your choice is saved on this device. Incognito artwork is used only in temporary chats.</p>
                     </div>
                   )}
                   <Link to="/workspace" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
