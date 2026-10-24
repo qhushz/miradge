@@ -1667,7 +1667,18 @@ export function Chat({
         <div className="mx-auto max-w-3xl px-4 pb-44 pt-20 sm:px-6">
           {empty ? (
             <div className="flex flex-col items-center justify-center py-8 text-center sm:py-20">
-              <BrandMark size={112} motion="idle" tile className="mb-4 sm:h-32 sm:w-32" />
+              {threadId.startsWith("temp-") ? (
+                <img
+                  src="/incognito-knot.svg"
+                  alt="Incognito temporary chat"
+                  className="mb-4 h-28 w-28 sm:h-32 sm:w-32"
+                  width={128}
+                  height={128}
+                  draggable={false}
+                />
+              ) : (
+                <BrandMark size={112} motion="idle" tile className="mb-4 sm:h-32 sm:w-32" />
+              )}
               <h1 className="text-3xl font-medium text-foreground">{opener}</h1>
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
