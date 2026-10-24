@@ -1683,7 +1683,7 @@ export function Chat({
               <p className="mt-3 max-w-md text-sm text-muted-foreground">{opener}</p>
               {!persistent && (
                 <p className="mt-6 text-[11px] uppercase tracking-widest text-muted-foreground/70">
-                  Guest mode · history not saved
+                  {threadId.startsWith("temp-") ? "Incognito mode · history not saved" : "Guest mode · history not saved"}
                 </p>
               )}
             </div>
