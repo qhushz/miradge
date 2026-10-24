@@ -25,7 +25,7 @@ function ThreadPage() {
   const isMobile = useIsMobile();
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const persistent = !!user && !threadId.startsWith("anon-");
+  const persistent = !!user && !threadId.startsWith("anon-") && !threadId.startsWith("temp-");
 
   useEffect(() => {
     setSidebarOpen(!isMobile);
