@@ -219,3 +219,53 @@ export async function webContext(query: string): Promise<string | null> {
 ${lines.join("\n")}
 WEB_RESULTS>>>`;
 }
+
+
+export type InternetImage = { title: string; imageUrl: string; sourceUrl: string; credit?: string };
+
+function decodeHtml(value: string): string {
+  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+
+/** Search Wikimedia Commons for relevant, source-attributed images without requiring a secret API key. */
+export async function searchInternetImages(query: string): Promise<InternetImage[]> {
+  const cleaned = query.trim().slice(0, 180);
+  if (!cleaned) return [];
+  const params = new URLSearchParams({
+    action: "query",
+    generator: "search",
+    gsrsearch: cleaned,
+    gsrnamespace: "6",
+    gsrlimit: "4",
+    prop: "imageinfo",
+    iiprop: "url|extmetadata",
+    iiurlwidth: "720",
+    format: "json",
+    origin: "*",
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
+      signal: controller.signal,
+      headers: { "User-Agent": "MIRADGE/1.0 (image search; contact: support@miradge.in)" },
+    });
+    if (!response.ok) return [];
+    const data = await response.json() as {
+      query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }> }> };
+    };
+    return Object.values(data.query?.pages ?? {}).flatMap((page) => {
+      const info = page.imageinfo?.[0];
+      const imageUrl = info?.thumburl ?? info?.url;
+      const sourceUrl = info?.descriptionurl;
+      if (!imageUrl || !sourceUrl || !/^https:\/\//i.test(imageUrl) || !/^https:\/\//i.test(sourceUrl)) return [];
+      const rawCredit = info?.extmetadata?.Artist?.value ?? info?.extmetadata?.Credit?.value ?? "";
+      const credit = rawCredit ? stripTags(rawCredit).slice(0, 120) : undefined;
+      return [{ title: stripTags(page.title?.replace(/^File:/, "") ?? cleaned).slice(0, 120), imageUrl, sourceUrl, credit }];
+    }).slice(0, 4);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
