@@ -253,8 +253,13 @@ export async function searchInternetImages(query: string): Promise<InternetImage
     };
     return Object.values(data.query?.pages ?? {}).flatMap((page) => {
       const info = page.imageinfo?.[0];
-      const imageUrl = info?.thumburl ?? info?.url;
       const sourceUrl = info?.descriptionurl;
+      const fileName = page.title?.replace(/^File:/, "");
+      // Use Wikimedia's public redirect endpoint rather than hotlinking upload.wikimedia.org
+      // thumbnail URLs directly; direct thumbnail URLs can fail for external clients.
+      const imageUrl = fileName
+        ? `https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/${encodeURIComponent(fileName)}&width=720`
+        : info?.url;
       if (!imageUrl || !sourceUrl || !/^https:\/\//i.test(imageUrl) || !/^https:\/\//i.test(sourceUrl)) return [];
       const rawCredit = info?.extmetadata?.Artist?.value ?? info?.extmetadata?.Credit?.value ?? "";
       const credit = rawCredit ? stripTags(rawCredit).slice(0, 120) : undefined;
