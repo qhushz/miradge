@@ -64,10 +64,19 @@ function miradgeBehaviorDirective(query: string, mode: "chat" | "cowork", imageR
 function shouldSearchImages(query: string): boolean {
   const text = query.trim().toLowerCase();
   if (!text || text.length < 4 || text.length > 500) return false;
-  if (/\b(show|find|get|search for|give me|display|send me)\b.{0,35}\b(images?|pictures?|photos?|wallpapers?|portraits?)\b/.test(text)) return true;
-  if (/\b(what does .{2,80} look like|how does .{2,80} look|show me what .{2,80} looks like)\b/.test(text)) return true;
-  if (/^\s*(who is|who was)\s+.{2,100}/.test(text)) return true;
-  if (/^\s*what is\s+.{2,70}/.test(text) && !/\b(math|\d+\s*[+*/-]\s*\d+|meaning of life|love|sadness|anxiety|photosynthesis|gravity|democracy|algorithm|javascript|typescript|api)\b/.test(text)) return true;
+
+  // Explicit image intent always wins, regardless of the rest of the sentence.
+  if (/\b(show|find|get|search for|give me|display|send me|fetch)\b.{0,60}\b(images?|pics?|pictures?|photos?|wallpapers?|portraits?)\b/.test(text)) return true;
+  if (/\b(what does .{2,100} look like|how does .{2,100} look|show me what .{2,100} looks like)\b/.test(text)) return true;
+
+  // People and visually identifiable entities should get relevant pictures
+  // without requiring the user to append "show me pics".
+  if (/^\s*(who is|who was|who's)\s+.{2,120}/.test(text)) return true;
+  if (/^\s*(what is|what's|tell me about)\s+.{2,100}/.test(text)) {
+    // Keep abstract concepts, calculations, and language/API questions text-only.
+    if (/\b(math|meaning of life|love|sadness|anxiety|photosynthesis|gravity|democracy|algorithm|javascript|typescript|api|programming|equation|\d+\s*[+*/-]\s*\d+)\b/.test(text)) return false;
+    return true;
+  }
   return false;
 }
 
@@ -383,8 +392,25 @@ export const Route = createFileRoute("/api/chat")({
           ...convo,
         ];
         const { stream, provider, unavailableReason } = await streamMiradge(full, effort);
+        const imageAppendix = formatImageResults(internetImages);
         if (provider === "unavailable") {
           await refundCredit(request, "requests");
+          // An AI-provider outage must not discard successfully retrieved images.
+          // Preserve the structured 503 for ordinary chat failures; if image results
+          // exist, return a readable fallback plus those results instead.
+          if (imageAppendix) {
+            return new Response(
+              `I couldn't generate the text response just now, but I found these pictures for you. Please retry your message for the explanation.\n${imageAppendix}`,
+              {
+                status: 200,
+                headers: {
+                  "Content-Type": "text/plain; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "X-Miradge-Provider": "unavailable",
+                },
+              },
+            );
+          }
           return Response.json(
             {
               error: providerUnavailableMessage(unavailableReason),
@@ -393,7 +419,6 @@ export const Route = createFileRoute("/api/chat")({
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        const imageAppendix = formatImageResults(internetImages);
         const responseStream = imageAppendix
           ? stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
               transform(chunk, controller) { controller.enqueue(chunk); },
