@@ -64,10 +64,10 @@ function miradgeBehaviorDirective(query: string, mode: "chat" | "cowork", imageR
 function shouldSearchImages(query: string): boolean {
   const text = query.trim().toLowerCase();
   if (!text || text.length < 4 || text.length > 500) return false;
-  if (/\\b(show|find|get|search for|give me|display|send me)\\b.{0,35}\\b(images?|pictures?|photos?|wallpapers?|portraits?)\\b/.test(text)) return true;
-  if (/\\b(what does .{2,80} look like|how does .{2,80} look|show me what .{2,80} looks like)\\b/.test(text)) return true;
-  if (/^\\s*(who is|who was)\\s+.{2,100}/.test(text)) return true;
-  if (/^\\s*what is\\s+.{2,70}/.test(text) && !/\\b(math|\\d+\\s*[+*/-]\\s*\\d+|meaning of life|love|sadness|anxiety|photosynthesis|gravity|democracy|algorithm|javascript|typescript|api)\\b/.test(text)) return true;
+  if (/\b(show|find|get|search for|give me|display|send me)\b.{0,35}\b(images?|pictures?|photos?|wallpapers?|portraits?)\b/.test(text)) return true;
+  if (/\b(what does .{2,80} look like|how does .{2,80} look|show me what .{2,80} looks like)\b/.test(text)) return true;
+  if (/^\s*(who is|who was)\s+.{2,100}/.test(text)) return true;
+  if (/^\s*what is\s+.{2,70}/.test(text) && !/\b(math|\\d+\s*[+*/-]\s*\\d+|meaning of life|love|sadness|anxiety|photosynthesis|gravity|democracy|algorithm|javascript|typescript|api)\b/.test(text)) return true;
   return false;
 }
 
