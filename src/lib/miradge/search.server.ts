@@ -223,9 +223,6 @@ WEB_RESULTS>>>`;
 
 export type InternetImage = { title: string; imageUrl: string; sourceUrl: string; credit?: string };
 
-function decodeHtml(value: string): string {
-  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-}
 
 /** Search Wikimedia Commons for relevant, source-attributed images without requiring a secret API key. */
 export async function searchInternetImages(query: string): Promise<InternetImage[]> {
