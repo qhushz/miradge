@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
-import { needsSearch, webContext } from "@/lib/miradge/search.server";
+import { needsSearch, searchInternetImages, webContext, type InternetImage } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
@@ -59,6 +59,24 @@ function miradgeBehaviorDirective(query: string, mode: "chat" | "cowork", imageR
   ].filter(Boolean);
 
   return lines.join("\n");
+}
+
+function shouldSearchImages(query: string): boolean {
+  const text = query.trim().toLowerCase();
+  if (!text || text.length < 4 || text.length > 500) return false;
+  if (/\\b(show|find|get|search for|give me|display|send me)\\b.{0,35}\\b(images?|pictures?|photos?|wallpapers?|portraits?)\\b/.test(text)) return true;
+  if (/\\b(what does .{2,80} look like|how does .{2,80} look|show me what .{2,80} looks like)\\b/.test(text)) return true;
+  if (/^\\s*(who is|who was)\\s+.{2,100}/.test(text)) return true;
+  if (/^\\s*what is\\s+.{2,70}/.test(text) && !/\\b(math|\\d+\\s*[+*/-]\\s*\\d+|meaning of life|love|sadness|anxiety|photosynthesis|gravity|democracy|algorithm|javascript|typescript|api)\\b/.test(text)) return true;
+  return false;
+}
+
+function formatImageResults(images: InternetImage[]): string {
+  if (!images.length) return "";
+  const cards = images.map((image) =>
+    `[![${image.title.replace(/[\\[\\]\\n]/g, " ").slice(0, 100)}](${image.imageUrl})](${image.sourceUrl})\\n[Image source: ${image.title.replace(/[\\[\\]\\n]/g, " ").slice(0, 100)}](${image.sourceUrl})${image.credit ? ` · Credit: ${image.credit.replace(/[\\[\\]\\n]/g, " ")}` : ""}`
+  );
+  return `\\n\\n---\\n\\n**Pictures from the internet**\\n\\n${cards.join("\\n\\n")}\\n\\n*Tap a picture or its source to open the original Wikimedia Commons page.*\\n`;
 }
 
 function plainText(content: ChatMsg["content"]): string {
@@ -318,6 +336,11 @@ export const Route = createFileRoute("/api/chat")({
           try { context = await webContext(searchQuery); } catch { context = null; }
         }
 
+        let internetImages: InternetImage[] = [];
+        if (query && shouldSearchImages(query) && !imageRequest) {
+          try { internetImages = await searchInternetImages(query); } catch { internetImages = []; }
+        }
+
         const visualInstructions = imageRequest
           ? [
               "VISION MODE IS ACTIVE.",
@@ -367,7 +390,14 @@ export const Route = createFileRoute("/api/chat")({
             { status: 503, headers: { "Cache-Control": "no-store" } },
           );
         }
-        return new Response(stream, {
+        const imageAppendix = formatImageResults(internetImages);
+        const responseStream = imageAppendix
+          ? stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+              transform(chunk, controller) { controller.enqueue(chunk); },
+              flush(controller) { controller.enqueue(new TextEncoder().encode(imageAppendix)); },
+            }))
+          : stream;
+        return new Response(responseStream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
             "X-Miradge-Provider": provider,
