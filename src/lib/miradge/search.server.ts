@@ -245,7 +245,7 @@ export async function searchInternetImages(query: string): Promise<InternetImage
   try {
     const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
       signal: controller.signal,
-      headers: { "User-Agent": "MIRADGE/1.0 (image search; contact: support@miradge.in)" },
+      headers: { "User-Agent": "MIRADGE/1.0 (image search)" },
     });
     if (!response.ok) return [];
     const data = await response.json() as {
