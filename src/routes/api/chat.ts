@@ -73,10 +73,12 @@ function shouldSearchImages(query: string): boolean {
 
 function formatImageResults(images: InternetImage[]): string {
   if (!images.length) return "";
-  const cards = images.map((image) =>
-    `[![${image.title.replace(/[\\[\\]\\n]/g, " ").slice(0, 100)}](${image.imageUrl})](${image.sourceUrl})\\n[Image source: ${image.title.replace(/[\\[\\]\\n]/g, " ").slice(0, 100)}](${image.sourceUrl})${image.credit ? ` · Credit: ${image.credit.replace(/[\\[\\]\\n]/g, " ")}` : ""}`
-  );
-  return `\\n\\n---\\n\\n**Pictures from the internet**\\n\\n${cards.join("\\n\\n")}\\n\\n*Tap a picture or its source to open the original Wikimedia Commons page.*\\n`;
+  const cards = images.map((image) => {
+    const title = image.title.replace(/[\[\]\n]/g, " ").slice(0, 100);
+    const credit = image.credit ? ` · Credit: ${image.credit.replace(/[\[\]\n]/g, " ")}` : "";
+    return `![${title}](${image.imageUrl})\n[Open original image and source: ${title}](${image.sourceUrl})${credit}`;
+  });
+  return `\n\n---\n\n**Pictures from the internet**\n\n${cards.join("\n\n")}\n\n*Tap the source link to open the original Wikimedia Commons page.*\n`;
 }
 
 function plainText(content: ChatMsg["content"]): string {
