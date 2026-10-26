@@ -7,7 +7,7 @@ create table if not exists public.miradge_vault_credentials (
   provider text not null check (provider in ('openai','gemini','deepseek','mistral','groq','openrouter','cerebras')),
   secret_id uuid not null unique,
   key_hint text not null check (length(key_hint) <= 4),
-  verified_at timestamptz not null default now(),
+  verified_at timestamptz not null default pg_catalog.now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, provider)
@@ -25,18 +25,20 @@ create or replace function public.miradge_vault_save(
 ) returns jsonb
 language plpgsql
 security definer
-set search_path = pg_catalog, public, vault
+set search_path = ''
 as $$
 declare
   _old_secret_id uuid;
   _new_secret_id uuid;
   _saved public.miradge_vault_credentials%rowtype;
 begin
-  if _user_id is null or _provider not in ('openai','gemini','deepseek','mistral','groq','openrouter','cerebras')
-     or _api_key is null or length(_api_key) < 8 or length(_api_key) > 4096
-     or _key_hint is null or length(_key_hint) > 4 then
+  if _user_id is null or _provider is null or _provider not in ('openai','gemini','deepseek','mistral','groq','openrouter','cerebras')
+     or _api_key is null or pg_catalog.length(_api_key) < 8 or pg_catalog.length(_api_key) > 4096
+     or _key_hint is null or pg_catalog.length(_key_hint) > 4 then
     raise exception 'Invalid vault credential input' using errcode = '22023';
   end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(_user_id::text || ':' || _provider, 0));
 
   select secret_id into _old_secret_id
   from public.miradge_vault_credentials
@@ -63,7 +65,7 @@ begin
     delete from vault.secrets where id = _old_secret_id;
   end if;
 
-  return jsonb_build_object(
+  return pg_catalog.jsonb_build_object(
     'id', _saved.id,
     'provider', _saved.provider,
     'key_hint', _saved.key_hint,
@@ -81,7 +83,7 @@ create or replace function public.miradge_vault_get_secret(
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, vault
+set search_path = ''
 as $$
   select ds.decrypted_secret
   from public.miradge_vault_credentials c
@@ -96,7 +98,7 @@ create or replace function public.miradge_vault_delete(
 ) returns boolean
 language plpgsql
 security definer
-set search_path = pg_catalog, public, vault
+set search_path = ''
 as $$
 declare
   _secret_id uuid;
@@ -109,7 +111,6 @@ begin
     return false;
   end if;
 
-  delete from vault.secrets where id = _secret_id;
   return true;
 end;
 $$;
@@ -118,7 +119,7 @@ create or replace function public.miradge_vault_cleanup_secret()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public, vault
+set search_path = ''
 as $$
 begin
   delete from vault.secrets where id = old.secret_id;
