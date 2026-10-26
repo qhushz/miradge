@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { authenticatedVaultUser } from "@/lib/miradge/vault.server";
@@ -64,7 +65,7 @@ export const Route = createFileRoute("/api/byo/checkout")({
               currency: "INR",
               accept_partial: false,
               description: config.description,
-              reference_id: `${user.id.slice(0, 8)}-${Date.now().toString(36)}`,
+              reference_id: randomUUID().replace(/-/g, ""),
               customer: user.email ? { email: user.email } : undefined,
               notify: { sms: false, email: false },
               reminder_enable: false,
