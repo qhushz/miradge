@@ -140,7 +140,7 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
 
   const admin = supabaseAdmin as any;
   const { data: subscription, error } = await admin
-    .from("subscriptions")
+    .from("miradge_byo_passes")
     .select("status,plan,current_period_end")
     .eq("user_id", user.id)
     .maybeSingle();
