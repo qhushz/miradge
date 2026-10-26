@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import {
   ShieldCheck, ShieldAlert, ArrowLeft, KeyRound, LockKeyhole,
   Trash2, LoaderCircle, CheckCircle2, Eye, EyeOff,
@@ -93,7 +94,7 @@ function SafetyVault() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [navigate, loadCredentials]);
 
-  async function saveKey(event: React.FormEvent<HTMLFormElement>) {
+  async function saveKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const key = apiKey.trim();
     if (!key) {
