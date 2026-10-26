@@ -50,7 +50,7 @@ export const Route = createFileRoute("/api/byo/checkout")({
               currency: "INR",
               accept_partial: false,
               description: config.description,
-              reference_id: user.id,
+              reference_id: `${user.id.slice(0, 8)}-${Date.now().toString(36)}`,
               customer: user.email ? { email: user.email } : undefined,
               notify: { sms: false, email: false },
               reminder_enable: false,
