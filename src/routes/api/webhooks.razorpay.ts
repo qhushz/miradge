@@ -1,0 +1,78 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { createFileRoute } from "@tanstack/react-router";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+type RazorpayWebhook = {
+  event?: unknown;
+  payload?: {
+    payment_link?: { entity?: { id?: unknown; status?: unknown; amount?: unknown; amount_paid?: unknown; currency?: unknown } };
+    payment?: { entity?: { id?: unknown; payment_link_id?: unknown; status?: unknown; amount?: unknown; currency?: unknown } };
+  };
+};
+
+function validSignature(rawBody: string, signature: string, secret: string): boolean {
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest();
+  const received = Buffer.from(signature, "hex");
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+export const Route = createFileRoute("/api/webhooks/razorpay")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+        if (!secret) {
+          console.error("[MIRADGE BYO webhook] Webhook secret is not configured.");
+          return Response.json({ error: "Webhook is not configured." }, { status: 503 });
+        }
+
+        let rawBody: string;
+        try {
+          rawBody = await request.text();
+          if (rawBody.length > 256_000) return Response.json({ error: "Payload too large." }, { status: 413 });
+        } catch {
+          return Response.json({ error: "Invalid webhook body." }, { status: 400 });
+        }
+
+        const signature = request.headers.get("x-razorpay-signature") ?? "";
+        if (!validSignature(rawBody, signature, secret)) {
+          return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
+        }
+
+        let event: RazorpayWebhook;
+        try {
+          event = JSON.parse(rawBody) as RazorpayWebhook;
+        } catch {
+          return Response.json({ error: "Invalid webhook payload." }, { status: 400 });
+        }
+
+        if (event.event !== "payment_link.paid") return Response.json({ received: true });
+
+        const link = event.payload?.payment_link?.entity;
+        const payment = event.payload?.payment?.entity;
+        const linkId = typeof link?.id === "string" ? link.id : null;
+        const paymentId = typeof payment?.id === "string" ? payment.id : null;
+        const amount = typeof link?.amount_paid === "number" ? link.amount_paid : typeof payment?.amount === "number" ? payment.amount : null;
+        const currency = typeof link?.currency === "string" ? link.currency : typeof payment?.currency === "string" ? payment.currency : null;
+        if (!linkId || !paymentId || link?.status !== "paid" || amount === null || currency !== "INR") {
+          return Response.json({ error: "Payment details are incomplete or inconsistent." }, { status: 400 });
+        }
+
+        const admin = supabaseAdmin as any;
+        const { data, error } = await admin.rpc("miradge_activate_byo_pass", {
+          _payment_link_id: linkId,
+          _payment_id: paymentId,
+          _amount_paid: amount,
+          _currency: currency,
+        });
+        if (error || !data?.ok) {
+          console.error("[MIRADGE BYO webhook] Verified payment could not activate pass.", { code: error?.code ?? "no-result" });
+          return Response.json({ error: "Verified payment could not be applied yet." }, { status: 503 });
+        }
+
+        return Response.json({ received: true, activated: true });
+      },
+    },
+  },
+});
