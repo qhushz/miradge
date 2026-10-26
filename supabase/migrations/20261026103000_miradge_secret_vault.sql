@@ -191,7 +191,9 @@ begin
   end if;
 
   if _payment.status <> 'pending'
+     or _amount_paid is null
      or _amount_paid <> _payment.amount_paise
+     or _currency is null
      or _currency <> _payment.currency
      or _payment_id is null or pg_catalog.length(_payment_id) < 5 then
     raise exception 'BYO payment details do not match the pending checkout' using errcode = '22023';
