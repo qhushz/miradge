@@ -13,8 +13,8 @@ export const Route = createFileRoute("/api/byo/checkout")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (process.env.MIRADGE_BYO_ENABLED !== "true") {
-          return Response.json({ error: "BYO checkout is not enabled yet. No payment has been started." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true" || process.env.MIRADGE_BYO_ENABLED !== "true") {
+          return Response.json({ error: "BYO checkout is not ready yet. No payment has been started." }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
         const user = await authenticatedVaultUser(request);
         if (!user) {
