@@ -10,6 +10,12 @@ export const Route = createFileRoute("/api/vault/verify")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
+          return Response.json({ error: "Safety Vault secure storage is not ready. Your key was not verified or saved." }, {
+            status: 503,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
         const user = await authenticatedVaultUser(request);
         if (!user) {
           return Response.json({ error: "Sign in to manage your Safety Vault." }, {
