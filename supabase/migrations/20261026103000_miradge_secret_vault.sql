@@ -149,11 +149,6 @@ create table if not exists public.miradge_byo_payments (
   plan text not null check (plan in ('byo_daily','byo_weekly','byo_monthly')),
   amount_paise integer not null,
   currency text not null default 'INR' check (currency = 'INR'),
-  check (
-    (plan = 'byo_daily' and amount_paise = 300) or
-    (plan = 'byo_weekly' and amount_paise = 2100) or
-    (plan = 'byo_monthly' and amount_paise = 8400)
-  ),
   razorpay_payment_link_id text not null unique,
   razorpay_payment_id text unique,
   short_url text not null,
@@ -161,7 +156,12 @@ create table if not exists public.miradge_byo_payments (
   paid_at timestamptz,
   expires_at timestamptz,
   created_at timestamptz not null default pg_catalog.now(),
-  updated_at timestamptz not null default pg_catalog.now()
+  updated_at timestamptz not null default pg_catalog.now(),
+  check (
+    (plan = 'byo_daily' and amount_paise = 300) or
+    (plan = 'byo_weekly' and amount_paise = 2100) or
+    (plan = 'byo_monthly' and amount_paise = 8400)
+  )
 );
 
 alter table public.miradge_byo_payments enable row level security;
