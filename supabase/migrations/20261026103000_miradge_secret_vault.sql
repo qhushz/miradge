@@ -210,13 +210,13 @@ begin
     raise exception 'BYO rate-limit user is required' using errcode = '22023';
   end if;
 
-  insert into public.miradge_byo_rate_limits (user_id, window_start, request_count, updated_at)
+  insert into public.miradge_byo_rate_limits as current_limit (user_id, window_start, request_count, updated_at)
   values (_user_id, _window, 1, pg_catalog.now())
   on conflict (user_id) do update
     set window_start = excluded.window_start,
         request_count = case
-          when public.miradge_byo_rate_limits.window_start = excluded.window_start
-            then public.miradge_byo_rate_limits.request_count + 1
+          when current_limit.window_start = excluded.window_start
+            then current_limit.request_count + 1
           else 1
         end,
         updated_at = excluded.updated_at
