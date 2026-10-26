@@ -35,6 +35,17 @@ function Pricing() {
   const [authReady, setAuthReady] = useState(false);
   const [mode, setMode] = useState<"normal" | "byo">("normal");
   const [checkoutPlanId, setCheckoutPlanId] = useState<string | null>(null);
+  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("byo") === "success") {
+      setCheckoutNotice("Payment return received. Your BYO pass activates after Razorpay's signed confirmation arrives.");
+      params.delete("byo");
+      const query = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -97,6 +108,8 @@ function Pricing() {
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
           Choose standard MIRADGE credits or bring your own AI provider API key for a lower-cost access pass.
         </p>
+
+        {checkoutNotice && <div role="status" className="mt-5 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm text-muted-foreground">{checkoutNotice}</div>}
 
         <div className="mt-8 inline-flex rounded-xl border border-border bg-card p-1" role="group" aria-label="Pricing type">
           <button type="button" onClick={() => setMode("normal")} aria-pressed={mode === "normal"} className={`rounded-lg px-5 py-2.5 text-sm font-medium transition ${mode === "normal" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>Normal plans</button>
