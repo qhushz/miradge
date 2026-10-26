@@ -51,7 +51,8 @@ export const Route = createFileRoute("/api/byo/checkout")({
         }
         const keyId = process.env.RAZORPAY_KEY_ID;
         const keySecret = process.env.RAZORPAY_KEY_SECRET;
-        if (!keyId || !keySecret) {
+        const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+        if (!keyId || !keySecret || !webhookSecret) {
           return Response.json({ error: "Secure BYO checkout is not configured yet. No payment has been started." }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
 
