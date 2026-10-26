@@ -52,7 +52,7 @@ export const Route = createFileRoute("/api/byo/checkout")({
               description: config.description,
               reference_id: user.id,
               customer: user.email ? { email: user.email } : undefined,
-              notify: { sms: false, email: Boolean(user.email) },
+              notify: { sms: false, email: false },
               reminder_enable: false,
               expire_by: Math.floor(Date.now() / 1000) + 30 * 60,
               callback_url: "https://miradge.in/pricing?byo=success",
