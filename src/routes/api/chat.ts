@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
-import { resolveByoAccess } from "@/lib/miradge/vault.server";
+import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
@@ -174,8 +174,10 @@ export const Route = createFileRoute("/api/chat")({
           });
         }
 
-        const quota = await consumeQuota(request);
-        if (!quota.allowed && byoAccess.kind !== "active") return quotaResponse(quota);
+        const quota = byoAccess.kind === "active"
+          ? { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" }
+          : await consumeQuota(request);
+        if (!quota.allowed) return quotaResponse(quota);
 
         let projectContext: string | null = null;
         let memoryContext: string | null = null;
@@ -366,10 +368,22 @@ export const Route = createFileRoute("/api/chat")({
           ...convo,
         ];
         if (byoAccess.kind === "active") {
+          const byoRateAllowed = await consumeByoRateLimit(byoAccess.userId);
+          if (byoRateAllowed === null) {
+            return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, {
+              status: 503,
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          if (!byoRateAllowed) {
+            return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, {
+              status: 429,
+              headers: { "Retry-After": "60", "Cache-Control": "no-store" },
+            });
+          }
           try {
             const result = await streamMiradgeWithUserKey(byoAccess.provider, byoAccess.apiKey, full, effort);
-            // BYO access uses the user's provider billing, not MIRADGE task credits.
-            if (quota.allowed) await refundCredit(request, "requests");
+            // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             return new Response(result.stream, {
               headers: {
                 "Content-Type": "text/plain; charset=utf-8",
@@ -381,7 +395,6 @@ export const Route = createFileRoute("/api/chat")({
               },
             });
           } catch (error) {
-            if (quota.allowed) await refundCredit(request, "requests");
             const message = error instanceof Error && error.message.includes("does not support image")
               ? "Your saved BYO provider does not support image input. Save a vision-capable provider key to send images."
               : "Your saved provider key could not complete this request. Check the key, provider availability, and account limits. MIRADGE did not fall back to its own API keys.";
