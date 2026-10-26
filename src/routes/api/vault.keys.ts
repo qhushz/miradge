@@ -6,6 +6,9 @@ export const Route = createFileRoute("/api/vault/keys")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
+          return Response.json({ error: "Safety Vault is not ready yet. No credentials were loaded." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
         const user = await authenticatedVaultUser(request);
         if (!user) {
           return Response.json({ error: "Sign in to manage your Safety Vault." }, { status: 401, headers: { "Cache-Control": "no-store" } });
@@ -23,6 +26,9 @@ export const Route = createFileRoute("/api/vault/keys")({
         return Response.json({ credentials: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
       },
       DELETE: async ({ request }) => {
+        if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
+          return Response.json({ error: "Safety Vault is not ready yet. No credentials were changed." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
         const user = await authenticatedVaultUser(request);
         if (!user) {
           return Response.json({ error: "Sign in to manage your Safety Vault." }, { status: 401, headers: { "Cache-Control": "no-store" } });
