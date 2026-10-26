@@ -118,7 +118,21 @@ export const Route = createFileRoute("/api/chat")({
         const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
         const userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
 
+        const byoAccess = await resolveByoAccess(request);
+        if (byoAccess.kind === "blocked") {
+          return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, {
+            status: byoAccess.status,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
+
         const agentIntent = detectAgentIntent(convo);
+        if (agentIntent && byoAccess.kind === "active") {
+          return Response.json({
+            error: "The current BYO pass covers chat requests only. Use a standard MIRADGE plan for browser/desktop agent tasks.",
+            code: "BYO_AGENT_NOT_INCLUDED",
+          }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
         if (agentIntent) {
           // Agent task creation is billable too. Without this reservation,
           // an authenticated client could enqueue unlimited browser tasks
@@ -164,14 +178,6 @@ export const Route = createFileRoute("/api/chat")({
             return new Response("I couldn’t hand that to the local agent. Make sure the agent is connected.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
           }
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
-        }
-
-        const byoAccess = await resolveByoAccess(request);
-        if (byoAccess.kind === "blocked") {
-          return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, {
-            status: byoAccess.status,
-            headers: { "Cache-Control": "no-store" },
-          });
         }
 
         const quota = byoAccess.kind === "active"
@@ -313,7 +319,7 @@ export const Route = createFileRoute("/api/chat")({
           /\b(what is this|what's this|identify|which (bike|car|vehicle|phone|laptop|product|model|brand)|what (bike|car|vehicle|phone|laptop|product|model) is this|model (is|of)|price|cost|specs?|specifications|compare|comparison|similar|alternative|where|location|damage|broken|read|text|translate|logo|brand)\b/i.test(query);
 
         let visualBrief: string | null = null;
-        if (visualResearchIntent && lastUser) {
+        if (visualResearchIntent && lastUser && byoAccess.kind !== "active") {
           try {
             visualBrief = await analyzeImageForSearch([lastUser], query);
           } catch {
