@@ -15,7 +15,7 @@ export const VAULT_PROVIDERS = {
   deepseek: {
     label: "DeepSeek",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-v4-flash",
   },
   mistral: {
     label: "Mistral",
