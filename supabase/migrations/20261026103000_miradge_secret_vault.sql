@@ -200,7 +200,7 @@ create or replace function public.miradge_consume_byo_rate(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   _count integer;
   _window timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
@@ -224,7 +224,7 @@ begin
 
   return _count <= _safe_limit;
 end;
-$;
+$$;
 
 revoke all on function public.miradge_consume_byo_rate(uuid, integer) from public, anon, authenticated;
 grant execute on function public.miradge_consume_byo_rate(uuid, integer) to service_role;
