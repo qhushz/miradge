@@ -181,6 +181,54 @@ alter table public.miradge_byo_passes enable row level security;
 revoke all on table public.miradge_byo_passes from public, anon, authenticated;
 grant all on table public.miradge_byo_passes to service_role;
 
+-- Atomic per-user BYO rate limiter: one rolling minute window per user.
+create table if not exists public.miradge_byo_rate_limits (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  window_start timestamptz not null,
+  request_count integer not null default 0 check (request_count >= 0),
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.miradge_byo_rate_limits enable row level security;
+revoke all on table public.miradge_byo_rate_limits from public, anon, authenticated;
+grant all on table public.miradge_byo_rate_limits to service_role;
+
+create or replace function public.miradge_consume_byo_rate(
+  _user_id uuid,
+  _limit integer default 20
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  _count integer;
+  _window timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
+  _safe_limit integer := greatest(1, least(coalesce(_limit, 20), 60));
+begin
+  if _user_id is null then
+    raise exception 'BYO rate-limit user is required' using errcode = '22023';
+  end if;
+
+  insert into public.miradge_byo_rate_limits (user_id, window_start, request_count, updated_at)
+  values (_user_id, _window, 1, pg_catalog.now())
+  on conflict (user_id) do update
+    set window_start = excluded.window_start,
+        request_count = case
+          when public.miradge_byo_rate_limits.window_start = excluded.window_start
+            then public.miradge_byo_rate_limits.request_count + 1
+          else 1
+        end,
+        updated_at = excluded.updated_at
+  returning request_count into _count;
+
+  return _count <= _safe_limit;
+end;
+$;
+
+revoke all on function public.miradge_consume_byo_rate(uuid, integer) from public, anon, authenticated;
+grant execute on function public.miradge_consume_byo_rate(uuid, integer) to service_role;
+
 create or replace function public.miradge_activate_byo_pass(
   _payment_link_id text,
   _payment_id text,
