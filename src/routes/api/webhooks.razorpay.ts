@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 type RazorpayWebhook = {
   event?: unknown;
   payload?: {
-    payment_link?: { entity?: { id?: unknown; status?: unknown; amount?: unknown; amount_paid?: unknown; currency?: unknown } };
+    payment_link?: { entity?: { id?: unknown; status?: unknown; amount?: unknown; amount_paid?: unknown; currency?: unknown; payments?: Array<{ payment_id?: unknown; amount?: unknown; status?: unknown; plink_id?: unknown }> | null } };
     payment?: { entity?: { id?: unknown; payment_link_id?: unknown; status?: unknown; amount?: unknown; currency?: unknown } };
   };
 };
