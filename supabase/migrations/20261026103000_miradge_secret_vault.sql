@@ -168,6 +168,19 @@ alter table public.miradge_byo_payments enable row level security;
 revoke all on table public.miradge_byo_payments from public, anon, authenticated;
 grant all on table public.miradge_byo_payments to service_role;
 
+-- Keep BYO entitlements separate from standard subscriptions/credit plans.
+create table if not exists public.miradge_byo_passes (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  status text not null default 'inactive' check (status in ('active','inactive','expired')),
+  plan text not null check (plan in ('byo_daily','byo_weekly','byo_monthly')),
+  current_period_end timestamptz,
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.miradge_byo_passes enable row level security;
+revoke all on table public.miradge_byo_passes from public, anon, authenticated;
+grant all on table public.miradge_byo_passes to service_role;
+
 create or replace function public.miradge_activate_byo_pass(
   _payment_link_id text,
   _payment_id text,
@@ -215,7 +228,7 @@ begin
     raise exception 'Unsupported BYO pass plan' using errcode = '22023';
   end if;
 
-  insert into public.subscriptions (user_id, status, plan, current_period_end, updated_at)
+  insert into public.miradge_byo_passes (user_id, status, plan, current_period_end, updated_at)
   values (_payment.user_id, 'active', _payment.plan, _end, pg_catalog.now())
   on conflict (user_id) do update
     set status = 'active',
