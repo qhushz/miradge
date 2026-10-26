@@ -55,7 +55,8 @@ export const Route = createFileRoute("/api/webhooks/razorpay")({
         const paymentId = typeof payment?.id === "string" ? payment.id : null;
         const amount = typeof link?.amount_paid === "number" ? link.amount_paid : typeof payment?.amount === "number" ? payment.amount : null;
         const currency = typeof link?.currency === "string" ? link.currency : typeof payment?.currency === "string" ? payment.currency : null;
-        if (!linkId || !paymentId || link?.status !== "paid" || amount === null || currency !== "INR") {
+        const paymentLinkId = typeof payment?.payment_link_id === "string" ? payment.payment_link_id : null;
+        if (!linkId || !paymentId || (paymentLinkId && paymentLinkId !== linkId) || link?.status !== "paid" || amount === null || currency !== "INR") {
           return Response.json({ error: "Payment details are incomplete or inconsistent." }, { status: 400 });
         }
 
