@@ -31,6 +31,20 @@ export const Route = createFileRoute("/api/byo/checkout")({
         }
         const plan = body.plan as keyof typeof BYO_PLANS;
         const config = BYO_PLANS[plan];
+        const admin = supabaseAdmin as any;
+        const { data: savedCredential, error: credentialError } = await admin
+          .from("miradge_vault_credentials")
+          .select("id")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle();
+        if (credentialError) {
+          console.error("[MIRADGE BYO checkout] Saved-key check failed.", { code: credentialError.code ?? "unknown" });
+          return Response.json({ error: "The Safety Vault could not be checked. Verify and save your provider key, then retry." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+        if (!savedCredential) {
+          return Response.json({ error: "Verify and save a provider API key in Safety Vault before purchasing a BYO pass." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+        }
         const keyId = process.env.RAZORPAY_KEY_ID;
         const keySecret = process.env.RAZORPAY_KEY_SECRET;
         if (!keyId || !keySecret) {
@@ -70,7 +84,6 @@ export const Route = createFileRoute("/api/byo/checkout")({
             return Response.json({ error: "Checkout could not be verified. No payment has been started." }, { status: 502, headers: { "Cache-Control": "no-store" } });
           }
 
-          const admin = supabaseAdmin as any;
           const { error: insertError } = await admin.from("miradge_byo_payments").insert({
             user_id: user.id,
             plan,
