@@ -396,8 +396,14 @@ export async function analyzeImageForSearch(
   }
 }
 
-async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel, timeoutMs = FIRST_TOKEN_TIMEOUT_MS): Promise<Attempt> {
-  const key = process.env[p.keyEnv];
+async function tryProvider(
+  p: Provider,
+  messages: ChatMsg[],
+  effort: EffortLevel,
+  timeoutMs = FIRST_TOKEN_TIMEOUT_MS,
+  apiKeyOverride?: string,
+): Promise<Attempt> {
+  const key = apiKeyOverride ?? process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
   const controller = new AbortController();
   const started = Date.now();
@@ -428,6 +434,46 @@ async function tryProvider(p: Provider, messages: ChatMsg[], effort: EffortLevel
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Use a single verified, user-owned provider credential.
+ * Deliberately has no fallback to MIRADGE's platform keys: BYO requests must
+ * never silently incur charges on a different account.
+ */
+export async function streamMiradgeWithUserKey(
+  providerName: string,
+  apiKey: string,
+  messages: ChatMsg[],
+  effort: EffortLevel = "medium",
+): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
+  const settings: Record<string, { url: string; model: string; vision?: boolean }> = {
+    openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", vision: true },
+    gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash", vision: true },
+    deepseek: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-flash" },
+    mistral: { url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-large-latest" },
+    groq: { url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b" },
+    openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemini-3.8-flash", vision: true },
+    cerebras: { url: "https://api.cerebras.ai/v1/chat/completions", model: "gpt-oss-120b" },
+  };
+  const config = settings[providerName];
+  if (!config || !apiKey.trim()) throw new Error("BYO credential unavailable");
+  if (hasVision(messages) && !config.vision) {
+    throw new Error("The saved BYO provider does not support image input.");
+  }
+
+  const provider: Provider = {
+    name: providerName,
+    url: config.url,
+    model: config.model,
+    keyEnv: "",
+    vision: config.vision,
+    ...(providerName === "openrouter" ? {
+      extraHeaders: () => ({ "HTTP-Referer": "https://miradge.in", "X-Title": "MIRADGE" }),
+    } : {}),
+  };
+  const attempt = await tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey);
+  return { stream: parseSSE(attempt.stream, attempt.controller), provider: attempt.provider };
 }
 
 /**

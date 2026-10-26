@@ -147,7 +147,7 @@ create table if not exists public.miradge_byo_payments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   plan text not null check (plan in ('byo_daily','byo_weekly','byo_monthly')),
-  amount_paise integer not null check (amount_paise in (300,2100,8400)),
+  amount_paise integer not null,
   currency text not null default 'INR' check (currency = 'INR'),
   razorpay_payment_link_id text not null unique,
   razorpay_payment_id text unique,
@@ -156,12 +156,78 @@ create table if not exists public.miradge_byo_payments (
   paid_at timestamptz,
   expires_at timestamptz,
   created_at timestamptz not null default pg_catalog.now(),
-  updated_at timestamptz not null default pg_catalog.now()
+  updated_at timestamptz not null default pg_catalog.now(),
+  check (
+    (plan = 'byo_daily' and amount_paise = 300) or
+    (plan = 'byo_weekly' and amount_paise = 2100) or
+    (plan = 'byo_monthly' and amount_paise = 8400)
+  )
 );
 
 alter table public.miradge_byo_payments enable row level security;
 revoke all on table public.miradge_byo_payments from public, anon, authenticated;
 grant all on table public.miradge_byo_payments to service_role;
+
+-- Keep BYO entitlements separate from standard subscriptions/credit plans.
+create table if not exists public.miradge_byo_passes (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  status text not null default 'inactive' check (status in ('active','inactive','expired')),
+  plan text not null check (plan in ('byo_daily','byo_weekly','byo_monthly')),
+  current_period_end timestamptz,
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.miradge_byo_passes enable row level security;
+revoke all on table public.miradge_byo_passes from public, anon, authenticated;
+grant all on table public.miradge_byo_passes to service_role;
+
+-- Atomic per-user BYO rate limiter: one rolling minute window per user.
+create table if not exists public.miradge_byo_rate_limits (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  window_start timestamptz not null,
+  request_count integer not null default 0 check (request_count >= 0),
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table public.miradge_byo_rate_limits enable row level security;
+revoke all on table public.miradge_byo_rate_limits from public, anon, authenticated;
+grant all on table public.miradge_byo_rate_limits to service_role;
+
+create or replace function public.miradge_consume_byo_rate(
+  _user_id uuid,
+  _limit integer default 20
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  _count integer;
+  _window timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
+  _safe_limit integer := greatest(1, least(coalesce(_limit, 20), 60));
+begin
+  if _user_id is null then
+    raise exception 'BYO rate-limit user is required' using errcode = '22023';
+  end if;
+
+  insert into public.miradge_byo_rate_limits as current_limit (user_id, window_start, request_count, updated_at)
+  values (_user_id, _window, 1, pg_catalog.now())
+  on conflict (user_id) do update
+    set window_start = excluded.window_start,
+        request_count = case
+          when current_limit.window_start = excluded.window_start
+            then current_limit.request_count + 1
+          else 1
+        end,
+        updated_at = excluded.updated_at
+  returning request_count into _count;
+
+  return _count <= _safe_limit;
+end;
+$;
+
+revoke all on function public.miradge_consume_byo_rate(uuid, integer) from public, anon, authenticated;
+grant execute on function public.miradge_consume_byo_rate(uuid, integer) to service_role;
 
 create or replace function public.miradge_activate_byo_pass(
   _payment_link_id text,
@@ -191,7 +257,9 @@ begin
   end if;
 
   if _payment.status <> 'pending'
+     or _amount_paid is null
      or _amount_paid <> _payment.amount_paise
+     or _currency is null
      or _currency <> _payment.currency
      or _payment_id is null or pg_catalog.length(_payment_id) < 5 then
     raise exception 'BYO payment details do not match the pending checkout' using errcode = '22023';
@@ -208,7 +276,7 @@ begin
     raise exception 'Unsupported BYO pass plan' using errcode = '22023';
   end if;
 
-  insert into public.subscriptions (user_id, status, plan, current_period_end, updated_at)
+  insert into public.miradge_byo_passes (user_id, status, plan, current_period_end, updated_at)
   values (_payment.user_id, 'active', _payment.plan, _end, pg_catalog.now())
   on conflict (user_id) do update
     set status = 'active',
@@ -230,54 +298,3 @@ $$;
 
 revoke all on function public.miradge_activate_byo_pass(text, text, integer, text) from public, anon, authenticated;
 grant execute on function public.miradge_activate_byo_pass(text, text, integer, text) to service_role;
-
-
--- BYO requests use a separate rate limiter and do not consume/refund standard MIRADGE credits.
-create table if not exists public.miradge_byo_rate_limits (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  window_start timestamptz not null default pg_catalog.now(),
-  request_count integer not null default 0 check (request_count >= 0),
-  updated_at timestamptz not null default pg_catalog.now()
-);
-
-alter table public.miradge_byo_rate_limits enable row level security;
-revoke all on table public.miradge_byo_rate_limits from public, anon, authenticated;
-grant all on table public.miradge_byo_rate_limits to service_role;
-
-create or replace function public.miradge_consume_byo_rate(
-  _user_id uuid,
-  _limit integer default 20
-) returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  _count integer;
-begin
-  if _user_id is null or _limit < 1 or _limit > 120 then
-    raise exception 'Invalid BYO rate limit input' using errcode = '22023';
-  end if;
-
-  insert into public.miradge_byo_rate_limits (user_id, window_start, request_count, updated_at)
-  values (_user_id, pg_catalog.now(), 1, pg_catalog.now())
-  on conflict (user_id) do update
-    set window_start = case
-          when public.miradge_byo_rate_limits.window_start <= pg_catalog.now() - interval '1 minute'
-          then pg_catalog.now()
-          else public.miradge_byo_rate_limits.window_start
-        end,
-        request_count = case
-          when public.miradge_byo_rate_limits.window_start <= pg_catalog.now() - interval '1 minute'
-          then 1
-          else public.miradge_byo_rate_limits.request_count + 1
-        end,
-        updated_at = pg_catalog.now()
-  returning request_count into _count;
-
-  return _count <= _limit;
-end;
-$$;
-
-revoke all on function public.miradge_consume_byo_rate(uuid, integer) from public, anon, authenticated;
-grant execute on function public.miradge_consume_byo_rate(uuid, integer) to service_role;

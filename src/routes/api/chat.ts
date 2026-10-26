@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
-import { analyzeImageForSearch, streamMiradge, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
+import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
+import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
@@ -117,7 +118,21 @@ export const Route = createFileRoute("/api/chat")({
         const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
         const userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
 
+        const byoAccess = await resolveByoAccess(request);
+        if (byoAccess.kind === "blocked") {
+          return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, {
+            status: byoAccess.status,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
+
         const agentIntent = detectAgentIntent(convo);
+        if (agentIntent && byoAccess.kind === "active") {
+          return Response.json({
+            error: "The current BYO pass covers chat requests only. Use a standard MIRADGE plan for browser/desktop agent tasks.",
+            code: "BYO_AGENT_NOT_INCLUDED",
+          }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
         if (agentIntent) {
           // Agent task creation is billable too. Without this reservation,
           // an authenticated client could enqueue unlimited browser tasks
@@ -165,7 +180,9 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
 
-        const quota = await consumeQuota(request);
+        const quota = byoAccess.kind === "active"
+          ? { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" }
+          : await consumeQuota(request);
         if (!quota.allowed) return quotaResponse(quota);
 
         let projectContext: string | null = null;
@@ -297,12 +314,18 @@ export const Route = createFileRoute("/api/chat")({
             Array.isArray(lastUser.content) &&
             lastUser.content.some((part) => part.type === "image_url"),
         );
+        if (byoAccess.kind === "active" && imageRequest && !["openai", "gemini", "openrouter"].includes(byoAccess.provider)) {
+          return Response.json({
+            error: "Your saved BYO provider does not support image input. Save an OpenAI, Gemini, or OpenRouter key to send images.",
+            code: "BYO_VISION_UNSUPPORTED",
+          }, { status: 422, headers: { "Cache-Control": "no-store" } });
+        }
         const visualResearchIntent =
           imageRequest &&
           /\b(what is this|what's this|identify|which (bike|car|vehicle|phone|laptop|product|model|brand)|what (bike|car|vehicle|phone|laptop|product|model) is this|model (is|of)|price|cost|specs?|specifications|compare|comparison|similar|alternative|where|location|damage|broken|read|text|translate|logo|brand)\b/i.test(query);
 
         let visualBrief: string | null = null;
-        if (visualResearchIntent && lastUser) {
+        if (visualResearchIntent && lastUser && byoAccess.kind !== "active") {
           try {
             visualBrief = await analyzeImageForSearch([lastUser], query);
           } catch {
@@ -356,9 +379,47 @@ export const Route = createFileRoute("/api/chat")({
           ].join("\n") },
           ...convo,
         ];
+        if (byoAccess.kind === "active") {
+          const byoRateAllowed = await consumeByoRateLimit(byoAccess.userId);
+          if (byoRateAllowed === null) {
+            return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, {
+              status: 503,
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          if (!byoRateAllowed) {
+            return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, {
+              status: 429,
+              headers: { "Retry-After": "60", "Cache-Control": "no-store" },
+            });
+          }
+          try {
+            const result = await streamMiradgeWithUserKey(byoAccess.provider, byoAccess.apiKey, full, effort);
+            // BYO requests are separately rate-limited and do not consume MIRADGE credits.
+            return new Response(result.stream, {
+              headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                "X-Miradge-Provider": `byo-${result.provider}`,
+                "X-Miradge-Access": "byo",
+                "X-Miradge-Used": "0",
+                "X-Miradge-Limit": "BYO pass",
+                "Cache-Control": "no-cache, no-transform",
+              },
+            });
+          } catch (error) {
+            const message = error instanceof Error && error.message.includes("does not support image")
+              ? "Your saved BYO provider does not support image input. Save a vision-capable provider key to send images."
+              : "Your saved provider key could not complete this request. Check the key, provider availability, and account limits. MIRADGE did not fall back to its own API keys.";
+            return Response.json({ error: message, code: "BYO_PROVIDER_FAILED" }, {
+              status: 502,
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+        }
+
         const { stream, provider, unavailableReason } = await streamMiradge(full, effort);
         if (provider === "unavailable") {
-          await refundCredit(request, "requests");
+          if (quota.allowed) await refundCredit(request, "requests");
           return Response.json(
             {
               error: providerUnavailableMessage(unavailableReason),
