@@ -132,7 +132,7 @@ export async function saveVerifiedVaultKey(userId: string, provider: VaultProvid
 export type ByoAccess =
   | { kind: "none" }
   | { kind: "blocked"; status: number; message: string }
-  | { kind: "active"; provider: VaultProvider; apiKey: string };
+  | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string };
 
 export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
   const user = await authenticatedVaultUser(request);
@@ -185,5 +185,24 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
     return { kind: "blocked", status: 503, message: "Your saved provider key could not be decrypted safely. Please contact support." };
   }
 
-  return { kind: "active", provider: credential.provider, apiKey };
+  return { kind: "active", userId: user.id, provider: credential.provider, apiKey };
+}
+
+
+export async function consumeByoRateLimit(userId: string): Promise<boolean | null> {
+  const admin = supabaseAdmin as any;
+  try {
+    const { data, error } = await admin.rpc("miradge_consume_byo_rate", {
+      _user_id: userId,
+      _limit: 20,
+    });
+    if (error || typeof data !== "boolean") {
+      console.error("[MIRADGE vault] BYO rate-limit check failed.", { code: error?.code ?? "no-result" });
+      return null;
+    }
+    return data;
+  } catch {
+    console.error("[MIRADGE vault] BYO rate-limit check failed.");
+    return null;
+  }
 }
