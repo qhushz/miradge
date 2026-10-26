@@ -38,6 +38,7 @@ function SafetyVault() {
   const navigate = useNavigate();
   const [signedIn, setSignedIn] = useState(false);
   const [ready, setReady] = useState(false);
+  const [vaultAvailable, setVaultAvailable] = useState<boolean | null>(null);
   const [provider, setProvider] = useState<Provider>("openai");
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -57,9 +58,13 @@ function SafetyVault() {
       const result = await response.json() as { credentials?: Credential[]; error?: string };
       if (!response.ok) {
         setCredentials([]);
+        if (response.status === 503 && result.error?.includes("Safety Vault is not ready yet")) {
+          setVaultAvailable(false);
+        }
         setNotice({ kind: "error", text: result.error ?? "Saved credentials are temporarily unavailable." });
         return;
       }
+      setVaultAvailable(true);
       setCredentials(result.credentials ?? []);
     } catch {
       setNotice({ kind: "error", text: "Could not reach the Safety Vault. Check your connection and retry." });
@@ -175,13 +180,20 @@ function SafetyVault() {
           <div className="mt-8 space-y-5">
             <section className="rounded-2xl border border-border bg-card/50 p-5">
               <div className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" /> Vault status</div>
-              <p className="mt-2 text-sm text-muted-foreground">Provider keys are verified by the provider before being stored using Supabase Vault encryption. Only masked metadata is returned to this page.</p>
+              {vaultAvailable === false ? (
+                <p role="status" className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-200">
+                  Safety Vault is not activated on this deployment yet. Do not enter or submit an API key here; secure storage is currently unavailable.
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">Provider keys are verified by the provider before being stored using Supabase Vault encryption. Only masked metadata is returned to this page.</p>
+              )}
               <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" /><div><p className="text-sm font-medium">Keep your key private</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Never share API keys in chat or screenshots. Provider usage may incur charges on your provider account. BYO chat routing is only enabled for a valid, active BYO pass and will not silently fall back to MIRADGE's provider keys.</p></div></div>
             </section>
 
             <section className="rounded-2xl border border-border bg-card/50 p-5">
               <div className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4 text-primary" /> Add or replace a provider key</div>
               <p className="mt-2 text-sm text-muted-foreground">Choose a provider, enter its key, and verify it with a small live request. If verification fails, the key will not be saved.</p>
+              {vaultAvailable === false && <p className="mt-3 text-sm text-amber-200">Key entry is disabled until the encrypted database schema is installed and verified.</p>}
               <form onSubmit={saveKey} className="mt-5 space-y-4">
                 <label className="block text-sm font-medium">Provider
                   <select value={provider} onChange={(event) => setProvider(event.target.value as Provider)} className="mt-2 block w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground outline-none focus:border-primary">
@@ -208,7 +220,7 @@ function SafetyVault() {
                     </button>
                   </div>
                 </label>
-                <button type="submit" disabled={busy || !apiKey.trim()} className="inline-flex w-full items-center justify-center gap-2 border border-primary bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="submit" disabled={busy || !apiKey.trim() || vaultAvailable === false} className="inline-flex w-full items-center justify-center gap-2 border border-primary bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
                   {busy ? <><LoaderCircle className="h-4 w-4 animate-spin" /> Verifying securely…</> : <><ShieldCheck className="h-4 w-4" /> Verify & Save Key</>}
                 </button>
               </form>
