@@ -11,9 +11,9 @@ const NORMAL_PLANS = [
   { name: "MAX", price: "₹799", detail: "per month", description: "Maximum launch access for heavy users.", items: ["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/1EbGY30" },
 ];
 const BYO_PLANS = [
-  { name: "BYO DAILY", price: "₹3", detail: "24 hours", description: "Bring your own supported AI provider API key.", items: ["Use your own provider key", "Pass expires after 24 hours", "Key stays separate from MIRADGE credits", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/wntw3oAf" },
-  { name: "BYO WEEKLY", price: "₹21", detail: "7 days", description: "Your provider account, with MIRADGE access.", items: ["Use your own provider key", "Pass expires after 7 days", "Manage key in Safety Vault", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/qJhXnbx" },
-  { name: "BYO MONTHLY", price: "₹84", detail: "one calendar month", description: "A lower-cost access pass using your own API key.", items: ["Use your own provider key", "Expires one calendar month after activation", "Manage key in Safety Vault", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/6Uwr6JL" },
+  { id: "byo_daily", name: "BYO DAILY", price: "₹3", detail: "24 hours", description: "Bring your own supported AI provider API key.", items: ["Use your own provider key", "Pass expires after 24 hours", "Key stays separate from MIRADGE credits", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/wntw3oAf" },
+  { id: "byo_weekly", name: "BYO WEEKLY", price: "₹21", detail: "7 days", description: "Your provider account, with MIRADGE access.", items: ["Use your own provider key", "Pass expires after 7 days", "Manage key in Safety Vault", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/qJhXnbx" },
+  { id: "byo_monthly", name: "BYO MONTHLY", price: "₹84", detail: "one calendar month", description: "A lower-cost access pass using your own API key.", items: ["Use your own provider key", "Expires one calendar month after activation", "Manage key in Safety Vault", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/6Uwr6JL" },
 ];
 
 export const Route = createFileRoute("/pricing")({
@@ -34,6 +34,7 @@ function Pricing() {
   const [signedIn, setSignedIn] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [mode, setMode] = useState<"normal" | "byo">("normal");
+  const [checkoutPlanId, setCheckoutPlanId] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -48,9 +49,37 @@ function Pricing() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  function choosePlan(href: string) {
+  async function choosePlan(href: string, planId?: string) {
     if (!signedIn) {
       navigate({ to: "/auth", search: { next: "/pricing", mode: "signup" } as never });
+      return;
+    }
+    if (mode === "byo" && planId) {
+      setCheckoutPlanId(planId);
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) {
+          alert("Your session expired. Sign in again before checkout.");
+          return;
+        }
+        const response = await fetch("/api/byo/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ plan: planId }),
+          cache: "no-store",
+        });
+        const result = await response.json() as { checkoutUrl?: string; error?: string };
+        if (!response.ok || !result.checkoutUrl || !/^https:\/\/rzp\.io\//i.test(result.checkoutUrl) && !/^https:\/\/checkout\.razorpay\.com\//i.test(result.checkoutUrl)) {
+          alert(result.error ?? "Secure checkout could not be prepared. No payment has been started.");
+          return;
+        }
+        window.location.assign(result.checkoutUrl);
+      } catch {
+        alert("Could not prepare secure checkout. No payment has been started.");
+      } finally {
+        setCheckoutPlanId(null);
+      }
       return;
     }
     window.open(href, "_blank", "noopener,noreferrer");
@@ -104,9 +133,9 @@ function Pricing() {
   );
 }
 
-function Plan({ name, price, detail, description, items, href, cta, onCheckout, authReady }: {
-  name: string; price: string; detail: string; description: string; items: string[]; href: string;
-  cta: string; onCheckout: (href: string) => void; authReady: boolean;
+function Plan({ id, planId, name, price, detail, description, items, href, cta, onCheckout, authReady, checkoutBusy, checkoutPlanId }: {
+  id?: string; planId?: string; name: string; price: string; detail: string; description: string; items: string[]; href: string;
+  cta: string; onCheckout: (href: string, planId?: string) => void; authReady: boolean; checkoutBusy: boolean; checkoutPlanId: string | null;
 }) {
   return (
     <div className="flex min-h-[390px] flex-col rounded-2xl border border-border bg-card/40 p-6">
@@ -117,8 +146,8 @@ function Plan({ name, price, detail, description, items, href, cta, onCheckout, 
       <ul className="mt-6 flex-1 space-y-3 text-sm text-muted-foreground">
         {items.map((item) => <li key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /><span>{item}</span></li>)}
       </ul>
-      <button type="button" disabled={!authReady} onClick={() => onCheckout(href)} className="mt-7 block w-full border border-primary bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60">
-        {!authReady ? "Checking account…" : cta}
+      <button type="button" disabled={!authReady || checkoutBusy} onClick={() => onCheckout(href, planId ?? id)} className="mt-7 block w-full border border-primary bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60">
+        {!authReady ? "Checking account…" : checkoutPlanId === (planId ?? id) ? "Preparing secure checkout…" : checkoutBusy ? "Please wait…" : cta}
       </button>
     </div>
   );
