@@ -135,9 +135,10 @@ export type ByoAccess =
   | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string };
 
 export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
-  // Keep existing MIRADGE chat unchanged until the database migration and
-  // Razorpay webhook have been configured and the feature is explicitly enabled.
-  if (process.env.MIRADGE_BYO_ENABLED !== "true") return { kind: "none" };
+  // This flag is set only after the Vault schema is applied and verified.
+  // Keep routing existing paid BYO passes even if checkout is temporarily disabled;
+  // MIRADGE_BYO_ENABLED gates new purchases, not already-paid entitlements.
+  if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") return { kind: "none" };
 
   const user = await authenticatedVaultUser(request);
   if (!user) return { kind: "none" };
