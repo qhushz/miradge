@@ -83,7 +83,7 @@ function safeProviderErrorCode(payload: unknown): string | null {
   return candidate;
 }
 
-function providerFailureMessage(provider: VaultProvider, status: number, code: string | null): string {
+function providerFailureMessage(provider: VaultProvider, status: number): string {
   if (status === 401 || status === 403) {
     return "The provider rejected this API key or its permissions. Check the key and that it is enabled for API access.";
   }
@@ -148,7 +148,7 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       return {
         ok: false,
         status,
-        message: providerFailureMessage(provider, response.status, code),
+        message: providerFailureMessage(provider, response.status),
       };
     }
 
