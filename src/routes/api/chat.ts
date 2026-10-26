@@ -314,6 +314,12 @@ export const Route = createFileRoute("/api/chat")({
             Array.isArray(lastUser.content) &&
             lastUser.content.some((part) => part.type === "image_url"),
         );
+        if (byoAccess.kind === "active" && imageRequest && !["openai", "gemini", "openrouter"].includes(byoAccess.provider)) {
+          return Response.json({
+            error: "Your saved BYO provider does not support image input. Save an OpenAI, Gemini, or OpenRouter key to send images.",
+            code: "BYO_VISION_UNSUPPORTED",
+          }, { status: 422, headers: { "Cache-Control": "no-store" } });
+        }
         const visualResearchIntent =
           imageRequest &&
           /\b(what is this|what's this|identify|which (bike|car|vehicle|phone|laptop|product|model|brand)|what (bike|car|vehicle|phone|laptop|product|model) is this|model (is|of)|price|cost|specs?|specifications|compare|comparison|similar|alternative|where|location|damage|broken|read|text|translate|logo|brand)\b/i.test(query);
