@@ -85,6 +85,12 @@ function SafetyVault() {
       } else if (session.access_token) {
         void loadCredentials(session.access_token);
       }
+    }).catch(() => {
+      if (!alive) return;
+      setSignedIn(false);
+      setReady(true);
+      setNotice({ kind: "error", text: "Could not verify your sign-in session. Please sign in again and retry." });
+      navigate({ to: "/auth", search: { next: "/vault", mode: "login" } as never });
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!alive) return;

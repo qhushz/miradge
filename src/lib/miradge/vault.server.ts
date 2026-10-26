@@ -63,6 +63,45 @@ export async function authenticatedVaultUser(request: Request) {
   }
 }
 
+type ProviderErrorPayload = {
+  error?: {
+    code?: unknown;
+    status?: unknown;
+    type?: unknown;
+    message?: unknown;
+  };
+  message?: unknown;
+};
+
+function safeProviderErrorCode(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const value = payload as ProviderErrorPayload;
+  const candidate = value.error && typeof value.error === "object"
+    ? value.error.code ?? value.error.status ?? value.error.type
+    : undefined;
+  if (typeof candidate !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(candidate)) return null;
+  return candidate;
+}
+
+function providerFailureMessage(provider: VaultProvider, status: number): string {
+  if (status === 401 || status === 403) {
+    return "The provider rejected this API key or its permissions. Check the key and that it is enabled for API access.";
+  }
+  if (status === 429) {
+    return "The provider rate-limited or quota-limited verification. Check your provider quota and retry later.";
+  }
+  if (status === 400 || status === 404 || status === 422) {
+    if (provider === "gemini") {
+      return "Google Gemini rejected the verification request. The configured model or request may not be available for this key. No key was saved.";
+    }
+    return "The provider rejected the verification request. Its configured model may be unavailable to this key. No key was saved.";
+  }
+  if (status >= 500) {
+    return "The provider is temporarily unavailable. No key was saved; retry later.";
+  }
+  return "The provider could not verify this key. No key was saved.";
+}
+
 export async function verifyProviderKey(provider: VaultProvider, apiKey: string): Promise<
   { ok: true } | { ok: false; status: number; message: string }
 > {
@@ -90,24 +129,55 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       }),
     });
 
-    if (response.status === 401 || response.status === 403) {
-      return { ok: false, status: 422, message: "The provider rejected this API key. Check the key and its permissions." };
-    }
-    if (response.status === 429) {
-      return { ok: false, status: 429, message: "The provider rate-limited the verification request. Wait a moment and retry." };
-    }
     if (!response.ok) {
-      return { ok: false, status: 502, message: "The provider could not verify this key right now. Check provider status and try again." };
+      // Read only a small, sanitized error identifier for server diagnostics.
+      // Never log or return the raw provider body, request headers, or API key.
+      let code: string | null = null;
+      try {
+        const payload = await response.json() as unknown;
+        code = safeProviderErrorCode(payload);
+      } catch {
+        // Provider may return non-JSON errors; status-based handling still applies.
+      }
+      console.warn("[MIRADGE vault] Provider key verification rejected.", {
+        provider,
+        httpStatus: response.status,
+        providerErrorCode: code ?? "unavailable",
+      });
+      const status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 422 : 502;
+      return {
+        ok: false,
+        status,
+        message: providerFailureMessage(provider, response.status),
+      };
     }
 
     // A successful HTTP status alone is not enough; ensure the provider returned a valid completion payload.
-    const payload = await response.json() as { choices?: unknown[] };
+    let payload: { choices?: unknown[] };
+    try {
+      payload = await response.json() as { choices?: unknown[] };
+    } catch {
+      console.warn("[MIRADGE vault] Provider verification returned invalid JSON.", { provider, httpStatus: response.status });
+      return { ok: false, status: 502, message: "The provider returned an unreadable response. This key was not saved." };
+    }
     if (!Array.isArray(payload.choices) || payload.choices.length === 0) {
+      console.warn("[MIRADGE vault] Provider verification returned an unexpected payload.", { provider, httpStatus: response.status });
       return { ok: false, status: 502, message: "The provider response was not in the expected format. This key was not saved." };
     }
     return { ok: true };
-  } catch {
-    return { ok: false, status: 502, message: "Could not reach the provider to verify this key. This key was not saved." };
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "AbortError";
+    console.warn("[MIRADGE vault] Provider verification request failed.", {
+      provider,
+      failure: timedOut ? "timeout" : "network_or_fetch_error",
+    });
+    return {
+      ok: false,
+      status: 502,
+      message: timedOut
+        ? "Provider verification timed out after 12 seconds. Check provider status and retry; no key was saved."
+        : "Could not reach the provider to verify this key. Check your connection or provider status; no key was saved.",
+    };
   } finally {
     clearTimeout(timer);
   }
