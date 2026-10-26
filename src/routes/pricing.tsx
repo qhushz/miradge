@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, ShieldCheck, Wallet } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { BrandMark } from "@/components/miradge/BrandMark";
@@ -107,7 +107,7 @@ function Pricing() {
           <div className="mt-5 flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-              <div><p className="text-sm font-semibold">Your API key belongs in the Safety Vault</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Vault controls are being prepared. Do not paste an API key into this page yet; secure encrypted storage and payment verification must be enabled before BYO can be activated.</p></div>
+              <div><p className="text-sm font-semibold">Your API key belongs in the Safety Vault</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Verify and save your provider key in Safety Vault. Each BYO checkout is tied to your MIRADGE account, and access activates only after Razorpay confirms payment.</p></div>
             </div>
             <Link to="/vault" className="inline-flex shrink-0 items-center justify-center gap-2 border border-primary px-4 py-2 text-sm font-semibold hover:bg-primary/10"><ShieldCheck className="h-4 w-4" /> Open Safety Vault</Link>
           </div>
@@ -115,11 +115,11 @@ function Pricing() {
 
         <div className={`mt-8 grid gap-4 ${mode === "normal" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"}`}>
           {plans.map((plan) => (
-            <Plan key={plan.name} {...plan} onCheckout={choosePlan} authReady={authReady} cta={signedIn ? `Get ${plan.name}` : "Sign up to continue"} />
+            <Plan key={plan.name} {...plan} onCheckout={choosePlan} authReady={authReady} checkoutBusy={checkoutPlanId !== null} checkoutPlanId={checkoutPlanId} cta={signedIn ? `Get ${plan.name}` : "Sign up to continue"} />
           ))}
         </div>
 
-        {mode === "byo" && <p className="mt-6 text-center text-xs text-muted-foreground">BYO passes shown here are the planned checkout options. Access is not activated until secure payment confirmation and API-key verification are connected.</p>}
+        {mode === "byo" && <p className="mt-6 text-center text-xs text-muted-foreground">BYO checkout is generated for your account. Access activates only after the signed Razorpay payment confirmation is received.</p>}
         <p className="mt-8 text-center text-[11px] uppercase tracking-widest text-muted-foreground/60">Create and verify your MIRADGE account before checkout. Payments are handled by Razorpay.</p>
         <div className="mt-14 flex flex-wrap gap-6 border-t border-border pt-6 text-xs text-muted-foreground">
           <Link to="/" className="hover:text-foreground">← Back to chat</Link>
