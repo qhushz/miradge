@@ -52,8 +52,16 @@ export const Route = createFileRoute("/api/webhooks/razorpay")({
         const link = event.payload?.payment_link?.entity;
         const payment = event.payload?.payment?.entity;
         const linkId = typeof link?.id === "string" ? link.id : null;
-        const paymentId = typeof payment?.id === "string" ? payment.id : null;
-        const amount = typeof link?.amount_paid === "number" ? link.amount_paid : typeof payment?.amount === "number" ? payment.amount : null;
+        const linkedPayment = Array.isArray(link?.payments)
+          ? link.payments.find((item) => item.status === "captured" && typeof item.payment_id === "string")
+          : null;
+        const paymentId = typeof payment?.id === "string"
+          ? payment.id
+          : typeof linkedPayment?.payment_id === "string" ? linkedPayment.payment_id : null;
+        const amount = typeof link?.amount_paid === "number"
+          ? link.amount_paid
+          : typeof payment?.amount === "number" ? payment.amount
+          : typeof linkedPayment?.amount === "number" ? linkedPayment.amount : null;
         const currency = typeof link?.currency === "string" ? link.currency : typeof payment?.currency === "string" ? payment.currency : null;
         const paymentLinkId = typeof payment?.payment_link_id === "string" ? payment.payment_link_id : null;
         if (!linkId || !paymentId || (paymentLinkId && paymentLinkId !== linkId) || link?.status !== "paid" || amount === null || currency !== "INR") {
