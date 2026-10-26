@@ -80,19 +80,19 @@ const PROVIDERS: Provider[] = [
   {
     name: "deepseek",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-v4-flash",
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
     name: "deepseek-2",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-v4-flash",
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
   {
     name: "deepseek-3",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-v4-flash",
     keyEnv: "DEEPSEEK_API_KEY_3",
   },
 
@@ -450,7 +450,7 @@ export async function streamMiradgeWithUserKey(
   const settings: Record<string, { url: string; model: string; vision?: boolean }> = {
     openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", vision: true },
     gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash", vision: true },
-    deepseek: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-flash" },
+    deepseek: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-v4-flash" },
     mistral: { url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-large-latest" },
     groq: { url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b" },
     openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemini-3.8-flash", vision: true },
