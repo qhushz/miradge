@@ -6,12 +6,26 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("BYO chat mode is explicit and never silently falls back to platform chat", async () => {
   const route = await read("../../routes/api/chat.ts");
-  assert.match(route, /body\.aiMode === "byo"/);
+  // Server-side profile state, not a browser-supplied mode, selects credentials.
+  assert.match(route, /\.select\("ai_mode"\)/);
+  assert.match(route, /aiMode = profile\.ai_mode === "byo" \? "byo" : "normal"/);
+  assert.doesNotMatch(route, /body\.aiMode/);
   assert.match(route, /BYO_ACCESS_REQUIRED/);
+  const limiterPosition = route.indexOf("const allowed = await consumeByoRateLimit(authenticatedUserId)");
+  const vaultResolutionPosition = route.indexOf('const byoAccess = aiMode === "byo" ? await resolveByoAccess(request)');
+  assert.ok(limiterPosition >= 0 && vaultResolutionPosition >= 0 && limiterPosition < vaultResolutionPosition,
+    "BYO rate limiting must run before vault entitlement/key resolution");
   assert.match(route, /BYO_RATE_LIMIT_UNAVAILABLE/);
   assert.match(route, /streamMiradgeWithUserKey\(byoAccess\.provider, byoAccess\.apiKey/);
   assert.match(route, /if \(byoAccess\.kind === "active"\)[\s\S]*?streamMiradgeWithUserKey/);
   assert.match(route, /BYO_PROVIDER_FAILED/);
+});
+
+test("Profile AI Mode preference is persisted server-side for both modes", async () => {
+  const settings = await read("../../routes/settings.tsx");
+  assert.match(settings, /\.from\("profiles"\)\.update\(\{ ai_mode: "normal"/);
+  assert.match(settings, /\.from\("profiles"\)\.update\(\{ ai_mode: "byo"/);
+  assert.match(settings, /\.select\("ai_mode"\)/);
 });
 
 test("Vault endpoints authenticate users and scope credential operations to that user", async () => {
