@@ -122,7 +122,7 @@ export const Route = createFileRoute("/api/chat")({
         // The database preference is authoritative. Never trust a client-supplied mode
         // or LocalStorage to choose which credentials the server uses.
         const authHeaderForMode = request.headers.get("authorization") ?? "";
-        const bearerForMode = /^Bearer\\s+(.+)$/i.exec(authHeaderForMode.trim())?.[1];
+        const bearerForMode = /^Bearer\s+(.+)$/i.exec(authHeaderForMode.trim())?.[1];
         let authenticatedUserId: string | null = null;
         let aiMode: "normal" | "byo" = "normal";
         if (bearerForMode) {
