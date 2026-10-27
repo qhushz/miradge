@@ -23,9 +23,14 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
 
 test("Profile AI Mode preference is persisted server-side for both modes", async () => {
   const settings = await read("../../routes/settings.tsx");
+  const migration = await read("../../../supabase/migrations/20261027140000_profiles_ai_mode.sql");
   assert.match(settings, /\.from\("profiles"\)\.update\(\{ ai_mode: "normal"/);
   assert.match(settings, /\.from\("profiles"\)\.update\(\{ ai_mode: "byo"/);
-  assert.match(settings, /\.select\("ai_mode"\)/);
+  assert.match(settings, /\.select\("ai_mode"\)\.single\(\)/);
+  assert.match(migration, /add column if not exists ai_mode text not null default 'normal'/i);
+  assert.match(migration, /insert into public\.profiles \(id, email\)[\s\S]*?from auth\.users as u[\s\S]*?on conflict \(id\) do nothing/i);
+  assert.match(migration, /create trigger miradge_on_auth_user_created_profile[\s\S]*?after insert on auth\.users/i);
+  assert.match(migration, /security definer[\s\S]*?set search_path = ''/i);
 });
 
 test("Vault endpoints authenticate users and scope credential operations to that user", async () => {
