@@ -123,7 +123,6 @@ export const Route = createFileRoute("/api/chat")({
         // or LocalStorage to choose which credentials the server uses.
         const authHeaderForMode = request.headers.get("authorization") ?? "";
         const bearerForMode = /^Bearer\s+(.+)$/i.exec(authHeaderForMode.trim())?.[1];
-        let authenticatedUserId: string | null = null;
         let aiMode: "normal" | "byo" = "normal";
         if (bearerForMode) {
           try {
@@ -132,7 +131,6 @@ export const Route = createFileRoute("/api/chat")({
             if (authError || !authData.user) {
               return Response.json({ error: "Your session is invalid. Please sign in again.", code: "UNAUTHENTICATED" }, { status: 401, headers: { "Cache-Control": "no-store" } });
             }
-            authenticatedUserId = authData.user.id;
             const { data: profile, error: profileError } = await userClient
               .from("profiles")
               .select("ai_mode")
@@ -146,7 +144,7 @@ export const Route = createFileRoute("/api/chat")({
             // Apply BYO request limiting immediately after verified identity and mode lookup,
             // before checking entitlements, decrypting the saved key, or starting agent/search/image work.
             if (aiMode === "byo") {
-              const allowed = await consumeByoRateLimit(authenticatedUserId);
+              const allowed = await consumeByoRateLimit(authData.user.id);
               if (allowed === null) return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
               if (!allowed) return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
             }
