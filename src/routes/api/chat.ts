@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
+import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
@@ -118,8 +119,34 @@ export const Route = createFileRoute("/api/chat")({
         const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
         const userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
 
-        const aiMode = body.aiMode === "byo" ? "byo" : body.aiMode === "normal" || body.aiMode == null ? "normal" : null;
-        if (!aiMode) return Response.json({ error: "Choose a valid AI mode.", code: "INVALID_AI_MODE" }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        // The database preference is authoritative. Never trust a client-supplied mode
+        // or LocalStorage to choose which credentials the server uses.
+        const authHeaderForMode = request.headers.get("authorization") ?? "";
+        const bearerForMode = /^Bearer\\s+(.+)$/i.exec(authHeaderForMode.trim())?.[1];
+        let authenticatedUserId: string | null = null;
+        let aiMode: "normal" | "byo" = "normal";
+        if (bearerForMode) {
+          try {
+            const userClient = createUserSupabaseClient(bearerForMode);
+            const { data: authData, error: authError } = await userClient.auth.getUser();
+            if (authError || !authData.user) {
+              return Response.json({ error: "Your session is invalid. Please sign in again.", code: "UNAUTHENTICATED" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+            }
+            authenticatedUserId = authData.user.id;
+            const { data: profile, error: profileError } = await userClient
+              .from("profiles")
+              .select("ai_mode")
+              .eq("id", authData.user.id)
+              .maybeSingle();
+            if (profileError) {
+              console.error("[MIRADGE chat] AI mode lookup failed.", { code: profileError.code ?? "unknown" });
+              return Response.json({ error: "Your AI Mode preference could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+            }
+            aiMode = profile?.ai_mode === "byo" ? "byo" : "normal";
+          } catch {
+            return Response.json({ error: "Your account settings could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+          }
+        }
         const byoAccess = aiMode === "byo" ? await resolveByoAccess(request) : { kind: "none" as const };
         if (aiMode === "byo" && byoAccess.kind === "none") return Response.json({ error: "BYO Mode requires an authenticated account with an active BYO pass and a verified saved provider key. Normal Mode was not used.", code: "BYO_ACCESS_REQUIRED" }, { status: 403, headers: { "Cache-Control": "no-store" } });
         if (byoAccess.kind === "blocked") {
@@ -130,10 +157,17 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         const agentIntent = detectAgentIntent(convo);
+        // Reserve the applicable limit before agent creation, image analysis, or web search.
+        // Fail closed: if the limiter cannot verify the request, no costly work starts.
+        let quota: Awaited<ReturnType<typeof consumeQuota>> | { allowed: true; used: 0; limit: 20; remaining: 20; unlimited: false; plan: string };
         if (aiMode === "byo" && byoAccess.kind === "active") {
           const allowed = await consumeByoRateLimit(byoAccess.userId);
           if (allowed === null) return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
           if (!allowed) return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
+          quota = { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" };
+        } else {
+          quota = await consumeQuota(request);
+          if (!quota.allowed) return quotaResponse(quota);
         }
         if (agentIntent && byoAccess.kind === "active") {
           return Response.json({
@@ -145,9 +179,6 @@ export const Route = createFileRoute("/api/chat")({
           // Agent task creation is billable too. Without this reservation,
           // an authenticated client could enqueue unlimited browser tasks
           // without consuming request credits.
-          const quota = await consumeQuota(request);
-          if (!quota.allowed) return quotaResponse(quota);
-
           const auth = request.headers.get("authorization") ?? "";
           const token = /^Bearer\s+(.+)$/i.exec(auth.trim())?.[1];
           if (!token) {
@@ -187,11 +218,6 @@ export const Route = createFileRoute("/api/chat")({
           }
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
-
-        const quota = byoAccess.kind === "active"
-          ? { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" }
-          : await consumeQuota(request);
-        if (!quota.allowed) return quotaResponse(quota);
 
         let projectContext: string | null = null;
         let memoryContext: string | null = null;
