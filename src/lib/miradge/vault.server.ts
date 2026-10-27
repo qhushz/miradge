@@ -221,10 +221,11 @@ export async function saveVerifiedVaultKey(userId: string, provider: VaultProvid
   return data;
 }
 
+export type ByoCredential = { provider: VaultProvider; apiKey: string };
 export type ByoAccess =
   | { kind: "none" }
   | { kind: "blocked"; status: number; message: string }
-  | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string };
+  | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string; credentials: ByoCredential[] };
 
 export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
   // This flag is set only after the Vault schema is applied and verified.
@@ -257,32 +258,36 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
     return { kind: "blocked", status: 402, message: "Your BYO pass is inactive or expired. Renew it before using your saved provider key." };
   }
 
-  const { data: credential, error: credentialError } = await admin
+  const { data: credentials, error: credentialError } = await admin
     .from("miradge_vault_credentials")
-    .select("provider")
+    .select("provider,updated_at")
     .eq("user_id", user.id)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order("updated_at", { ascending: false });
 
   if (credentialError) {
     console.error("[MIRADGE vault] Credential lookup failed.", { code: credentialError.code ?? "unknown" });
-    return { kind: "blocked", status: 503, message: "Your saved provider key could not be loaded safely. Please retry." };
+    return { kind: "blocked", status: 503, message: "Your saved provider keys could not be loaded safely. Please retry." };
   }
-  if (!credential || !isVaultProvider(credential.provider)) {
-    return { kind: "blocked", status: 400, message: "Please add an API key or switch to Normal Mode." };
-  }
+  const valid = (credentials ?? []).filter((item: { provider: string }) => isVaultProvider(item.provider));
+  if (!valid.length) return { kind: "blocked", status: 400, message: "Please add a verified API key or switch to Normal Mode." };
 
-  const { data: apiKey, error: keyError } = await admin.rpc("miradge_vault_get_secret", {
-    _user_id: user.id,
-    _provider: credential.provider,
-  });
-  if (keyError || typeof apiKey !== "string" || !apiKey) {
-    console.error("[MIRADGE vault] Credential decryption failed.", { code: keyError?.code ?? "no-result" });
-    return { kind: "blocked", status: 503, message: "Your saved provider key could not be decrypted safely. Please contact support." };
+  const resolved: ByoCredential[] = [];
+  for (const credential of valid) {
+    const { data: apiKey, error: keyError } = await admin.rpc("miradge_vault_get_secret", {
+      _user_id: user.id,
+      _provider: credential.provider,
+    });
+    if (!keyError && typeof apiKey === "string" && apiKey) {
+      resolved.push({ provider: credential.provider, apiKey });
+    } else {
+      console.warn("[MIRADGE vault] A saved credential could not be decrypted.", { provider: credential.provider, code: keyError?.code ?? "no-result" });
+    }
   }
-
-  return { kind: "active", userId: user.id, provider: credential.provider, apiKey };
+  if (!resolved.length) {
+    console.error("[MIRADGE vault] No saved credentials could be decrypted safely.");
+    return { kind: "blocked", status: 503, message: "Your saved provider keys could not be decrypted safely. Please contact support." };
+  }
+  return { kind: "active", userId: user.id, provider: resolved[0].provider, apiKey: resolved[0].apiKey, credentials: resolved };;
 }
 
 

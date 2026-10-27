@@ -19,6 +19,7 @@ const PROVIDERS = [
 ] as const;
 
 type Provider = typeof PROVIDERS[number]["value"];
+type ProviderHealth = { provider: Provider; status: "healthy" | "unavailable"; latencyMs: number | null; checkedAt: string; reason: string | null };
 type Credential = {
   id: string;
   provider: Provider;
@@ -43,6 +44,8 @@ function SafetyVault() {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [health, setHealth] = useState<Record<string, ProviderHealth>>({});
+  const [checkingHealth, setCheckingHealth] = useState(false);
   const [loadingCredentials, setLoadingCredentials] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Provider | null>(null);
@@ -84,6 +87,7 @@ function SafetyVault() {
         navigate({ to: "/auth", search: { next: "/vault", mode: "login" } as never });
       } else if (session.access_token) {
         void loadCredentials(session.access_token);
+        void checkHealth(session.access_token);
       }
     }).catch(() => {
       if (!alive) return;
@@ -103,7 +107,18 @@ function SafetyVault() {
       }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
-  }, [navigate, loadCredentials]);
+  }, [navigate, loadCredentials, checkHealth]);
+
+  const checkHealth = useCallback(async (token: string) => {
+    setCheckingHealth(true);
+    try {
+      const response = await fetch("/api/vault/health", { method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const result = await response.json() as { results?: ProviderHealth[]; error?: string };
+      if (!response.ok) { setNotice({ kind: "error", text: result.error ?? "Health check failed." }); return; }
+      setHealth(Object.fromEntries((result.results ?? []).map((item) => [item.provider, item])));
+    } catch { setNotice({ kind: "error", text: "Could not reach the Vault health checker." }); }
+    finally { setCheckingHealth(false); }
+  }, []);
 
   async function saveKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -237,12 +252,12 @@ function SafetyVault() {
             </section>
 
             <section className="rounded-2xl border border-border bg-card/50 p-5">
-              <div className="flex items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="h-4 w-4 text-primary" /> Saved credentials</div><p className="mt-1 text-xs text-muted-foreground">Only provider name, masked key suffix, and verification time are displayed. BYO chat uses the most recently updated saved provider key.</p></div><button type="button" disabled={loadingCredentials} onClick={async () => { const { data } = await supabase.auth.getSession(); if (data.session?.access_token) await loadCredentials(data.session.access_token); }} className="text-xs text-primary hover:underline disabled:opacity-50">{loadingCredentials ? "Refreshing…" : "Refresh"}</button></div>
+              <div className="flex items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="h-4 w-4 text-primary" /> Saved credentials</div><p className="mt-1 text-xs text-muted-foreground">Check provider availability and response latency. API keys are never shown.</p></div><div className="flex gap-3"><button type="button" disabled={checkingHealth || credentials.length === 0} onClick={async () => { const { data } = await supabase.auth.getSession(); if (data.session?.access_token) await checkHealth(data.session.access_token); }} className="text-xs text-primary hover:underline disabled:opacity-50">{checkingHealth ? "Checking…" : "Check health"}</button><button type="button" disabled={loadingCredentials} onClick={async () => { const { data } = await supabase.auth.getSession(); if (data.session?.access_token) { await loadCredentials(data.session.access_token); await checkHealth(data.session.access_token); } }} className="text-xs text-primary hover:underline disabled:opacity-50">{loadingCredentials ? "Refreshing…" : "Refresh"}</button></div></div>
               {loadingCredentials && credentials.length === 0 ? <div className="mt-5 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading saved keys…</div> : credentials.length === 0 ? <p className="mt-5 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No saved credentials yet.</p> : (
                 <ul className="mt-4 divide-y divide-border">
                   {credentials.map((credential) => (
                     <li key={credential.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0"><p className="text-sm font-medium">{PROVIDERS.find((item) => item.value === credential.provider)?.label ?? credential.provider}</p><p className="mt-1 font-mono text-xs text-muted-foreground">•••• {credential.key_hint}</p><p className="mt-1 text-[11px] text-muted-foreground">Verified {new Date(credential.verified_at).toLocaleString()}</p></div>
+                      <div className="min-w-0"><p className="text-sm font-medium">{PROVIDERS.find((item) => item.value === credential.provider)?.label ?? credential.provider}</p><p className="mt-1 font-mono text-xs text-muted-foreground">•••• {credential.key_hint}</p><p className="mt-1 text-[11px] text-muted-foreground">Verified {new Date(credential.verified_at).toLocaleString()}</p><div className="mt-2 flex flex-wrap gap-2 text-[11px]">{health[credential.provider] ? <><span className={health[credential.provider].status === "healthy" ? "text-emerald-400" : "text-red-300"}>{health[credential.provider].status === "healthy" ? "● Healthy" : "● Unavailable"}</span>{health[credential.provider].latencyMs !== null && <span className="text-muted-foreground">{health[credential.provider].latencyMs} ms</span>}<span className="text-muted-foreground">Checked {new Date(health[credential.provider].checkedAt).toLocaleTimeString()}</span></> : <span className="text-muted-foreground">{checkingHealth ? "Checking…" : "Health not checked"}</span>}</div>{health[credential.provider]?.reason && <p className="mt-1 max-w-lg text-xs text-red-300">{health[credential.provider].reason}</p>}</div>
                       <button type="button" disabled={deleting === credential.provider} onClick={() => void deleteKey(credential.provider)} className="inline-flex items-center justify-center gap-2 self-start border border-red-500/30 px-3 py-2 text-xs text-red-300 hover:bg-red-500/10 disabled:opacity-50 sm:self-center">
                         {deleting === credential.provider ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Delete key
                       </button>

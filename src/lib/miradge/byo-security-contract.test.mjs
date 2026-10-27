@@ -16,8 +16,8 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
   assert.ok(limiterPosition >= 0 && vaultResolutionPosition >= 0 && limiterPosition < vaultResolutionPosition,
     "BYO rate limiting must run before vault entitlement/key resolution");
   assert.match(route, /BYO_RATE_LIMIT_UNAVAILABLE/);
-  assert.match(route, /streamMiradgeWithUserKey\(byoAccess\.provider, byoAccess\.apiKey/);
-  assert.match(route, /if \(byoAccess\.kind === "active"\)[\s\S]*?streamMiradgeWithUserKey/);
+  assert.match(route, /streamMiradgeWithUserKeys\(byoAccess\.credentials/);
+  assert.match(route, /if \(byoAccess\.kind === "active"\)[\s\S]*?streamMiradgeWithUserKeys/);
   assert.match(route, /BYO_PROVIDER_FAILED/);
 });
 
@@ -62,4 +62,25 @@ test("Vault verification limiter migration denies direct client access and limit
   assert.match(migration, /revoke all on function public\.miradge_consume_vault_verify_rate\(uuid,integer\) from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.miradge_consume_vault_verify_rate\(uuid,integer\) to service_role/i);
   assert.match(migration, /greatest\(1, least\(coalesce\(_limit, 5\), 10\)\)/);
+});
+
+test("Vault health endpoint checks only the authenticated user's saved credentials", async () => {
+  const route = await read("../../routes/api/vault.health.ts");
+  assert.match(route, /authenticatedVaultUser\(request\)/);
+  assert.match(route, /consumeVaultVerifyRateLimit\(user\.id\)/);
+  assert.match(route, /\.eq\("user_id", user\.id\)/);
+  assert.match(route, /miradge_vault_get_secret/);
+  assert.match(route, /verifyProviderKey\(provider, apiKey\)/);
+  assert.match(route, /Cache-Control.*no-store/);
+  assert.doesNotMatch(route, /console\.(log|warn|error).*apiKey/i);
+});
+
+test("BYO failover is restricted to user-saved credentials and never platform keys", async () => {
+  const driver = await read("./driver.server.ts");
+  const vault = await read("./vault.server.ts");
+  assert.match(driver, /streamMiradgeWithUserKeys/);
+  assert.match(driver, /streamMiradgeWithUserKey\(credential\.provider, credential\.apiKey/);
+  assert.match(driver, /MIRADGE did not fall back to its own API keys/);
+  assert.match(vault, /credentials: ByoCredential\[\]/);
+  assert.match(vault, /\.order\("updated_at", \{ ascending: false \}\)/);
 });
