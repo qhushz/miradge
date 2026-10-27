@@ -1617,6 +1617,7 @@ export function Chat({
             threadId: persistent ? threadId : null,
             effort: thinking ? "smart" : "medium",
             mode: chatMode,
+            aiMode,
           }),
           signal: ctrl.signal,
         });
@@ -1646,7 +1647,7 @@ export function Chat({
         abortRef.current = null;
       }
     },
-    [appendAssistant, chatMode, persona, thinking, messages, persistent, streaming, threadId],
+    [appendAssistant, chatMode, aiMode, persona, thinking, messages, persistent, streaming, threadId],
   );
 
   const empty = messages.length === 0 && !pending && !status;
