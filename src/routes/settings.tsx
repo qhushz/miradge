@@ -37,7 +37,7 @@ function SettingsPage() {
     setUsername(String(meta.username ?? ""));
     setAvatarUrl(String(meta.avatar_url ?? ""));
     setContentPreferences(String(meta.content_preferences ?? (typeof window !== "undefined" ? window.localStorage.getItem("miradge-content-preferences") : "") ?? ""));
-    setAiMode(window.localStorage.getItem("miradge-ai-mode") === "byo" ? "byo" : "normal");
+    setAiMode(meta.ai_mode === "byo" || (meta.ai_mode == null && window.localStorage.getItem("miradge-ai-mode") === "byo") ? "byo" : "normal");
   }, [user?.id, user?.user_metadata]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -75,7 +75,7 @@ function SettingsPage() {
     setSaving(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        data: { display_name: name || null, full_name: name || null, username: handle || null, avatar_url: avatar || null, content_preferences: preferences || null },
+        data: { display_name: name || null, full_name: name || null, username: handle || null, avatar_url: avatar || null, content_preferences: preferences || null, ai_mode: aiMode },
       });
       if (error) throw error;
       window.localStorage.setItem("miradge-content-preferences", preferences);
@@ -130,7 +130,7 @@ function SettingsPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="mb-4 flex items-center gap-3"><ShieldCheck className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">AI Mode</h2><p className="text-xs text-muted-foreground">Choose the provider path used for chat.</p></div></div><div className="grid gap-3 sm:grid-cols-2"><button type="button" aria-pressed={aiMode === "normal"} onClick={() => { setAiMode("normal"); window.localStorage.setItem("miradge-ai-mode", "normal"); window.dispatchEvent(new Event("miradge-ai-mode-change")); }} className={"rounded-xl border p-4 text-left " + (aiMode === "normal" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">Normal Mode</div><p className="mt-1 text-xs text-muted-foreground">MIRADGE provider access and normal plan limits.</p></button><button type="button" aria-pressed={aiMode === "byo"} onClick={() => { setAiMode("byo"); window.localStorage.setItem("miradge-ai-mode", "byo"); window.dispatchEvent(new Event("miradge-ai-mode-change")); }} className={"rounded-xl border p-4 text-left " + (aiMode === "byo" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">BYO Mode</div><p className="mt-1 text-xs text-muted-foreground">Only your verified key and active BYO pass; no fallback.</p></button></div><p className="mt-3 text-xs text-muted-foreground">The server independently checks BYO access on every request.</p></section>
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="mb-4 flex items-center gap-3"><ShieldCheck className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">AI Mode</h2><p className="text-xs text-muted-foreground">Choose the provider path used for chat.</p></div></div><div className="grid gap-3 sm:grid-cols-2"><button type="button" aria-pressed={aiMode === "normal"} onClick={() => { setAiMode("normal"); window.localStorage.setItem("miradge-ai-mode", "normal"); window.dispatchEvent(new Event("miradge-ai-mode-change")); void supabase.auth.updateUser({ data: { ai_mode: "normal" } }).then(({ error }) => { if (error) setNotice({ kind: "error", text: "Mode selected on this device, but account sync failed. Save profile or retry." }); }); }} className={"rounded-xl border p-4 text-left " + (aiMode === "normal" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">Normal Mode</div><p className="mt-1 text-xs text-muted-foreground">MIRADGE provider access and normal plan limits.</p></button><button type="button" aria-pressed={aiMode === "byo"} onClick={() => { setAiMode("byo"); window.localStorage.setItem("miradge-ai-mode", "byo"); window.dispatchEvent(new Event("miradge-ai-mode-change")); void supabase.auth.updateUser({ data: { ai_mode: "byo" } }).then(({ error }) => { if (error) setNotice({ kind: "error", text: "Mode selected on this device, but account sync failed. Save profile or retry." }); }); }} className={"rounded-xl border p-4 text-left " + (aiMode === "byo" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">BYO Mode</div><p className="mt-1 text-xs text-muted-foreground">Only your verified key and active BYO pass; no fallback.</p></button></div><p className="mt-3 text-xs text-muted-foreground">The server independently checks BYO access on every request.</p></section>
 
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
           <div className="mb-5 flex items-center gap-3"><Palette className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Appearance</h2><p className="text-xs text-muted-foreground">Theme and accent color apply immediately and are saved on this device.</p></div></div>
