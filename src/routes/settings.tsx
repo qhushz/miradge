@@ -46,8 +46,8 @@ function SettingsPage() {
         .eq("id", user.id)
         .maybeSingle();
       if (!cancelled) {
-        if (error) setNotice({ kind: "error", text: "Could not load your saved AI Mode. Chat will use the server-side account setting." });
-        else setAiMode(data?.ai_mode === "byo" ? "byo" : "normal");
+        if (error || !data) setNotice({ kind: "error", text: "Could not load your saved AI Mode. Chat requests will be blocked if the account mode cannot be verified." });
+        else setAiMode(data.ai_mode === "byo" ? "byo" : "normal");
       }
     }
     void loadAiMode();
@@ -151,8 +151,8 @@ function SettingsPage() {
               if (authError || !authData.user || authData.user.id !== user.id) {
                 setNotice({ kind: "error", text: "Your session could not be verified. Please sign in again." }); setSaving(false); return;
               }
-              const { error } = await (supabase as any).from("profiles").update({ ai_mode: "normal", updated_at: new Date().toISOString() }).eq("id", authData.user.id);
-              if (error) setNotice({ kind: "error", text: "Could not save AI Mode to your account. The previous server setting remains active." });
+              const { data: savedMode, error } = await (supabase as any).from("profiles").update({ ai_mode: "normal", updated_at: new Date().toISOString() }).eq("id", authData.user.id).select("ai_mode").single();
+              if (error || savedMode?.ai_mode !== "normal") setNotice({ kind: "error", text: "Could not confirm Normal Mode was saved to your account. The previous server setting remains active." });
               else {
                 setAiMode("normal");
                 window.dispatchEvent(new CustomEvent("miradge-ai-mode-change", { detail: "normal" }));
@@ -166,8 +166,8 @@ function SettingsPage() {
               if (authError || !authData.user || authData.user.id !== user.id) {
                 setNotice({ kind: "error", text: "Your session could not be verified. Please sign in again." }); setSaving(false); return;
               }
-              const { error } = await (supabase as any).from("profiles").update({ ai_mode: "byo", updated_at: new Date().toISOString() }).eq("id", authData.user.id);
-              if (error) setNotice({ kind: "error", text: "Could not save AI Mode to your account. The previous server setting remains active." });
+              const { data: savedMode, error } = await (supabase as any).from("profiles").update({ ai_mode: "byo", updated_at: new Date().toISOString() }).eq("id", authData.user.id).select("ai_mode").single();
+              if (error || savedMode?.ai_mode !== "byo") setNotice({ kind: "error", text: "Could not confirm BYO Mode was saved to your account. The previous server setting remains active." });
               else {
                 setAiMode("byo");
                 window.dispatchEvent(new CustomEvent("miradge-ai-mode-change", { detail: "byo" }));
