@@ -49,6 +49,9 @@ import {
 } from "@/lib/miradge/db";
 
 type ChatMode = "chat" | "cowork";
+type AiMode = "normal" | "byo";
+const AI_MODE_STORAGE_KEY = "miradge-ai-mode";
+function readAiMode(): AiMode { return typeof window !== "undefined" && window.localStorage.getItem(AI_MODE_STORAGE_KEY) === "byo" ? "byo" : "normal"; }
 type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
 type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
@@ -278,6 +281,7 @@ export function Chat({
     if (typeof window === "undefined") return "chat";
     return window.localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat";
   });
+  const [aiMode, setAiMode] = useState<AiMode>(readAiMode);
   const [persona, setPersona] = useState<PersonaMode>(() => {
     if (typeof window === "undefined") return "default";
     const value = window.localStorage.getItem("miradge-persona");
@@ -320,6 +324,13 @@ export function Chat({
   useEffect(() => {
     window.localStorage.setItem("miradge-mode", chatMode);
   }, [chatMode]);
+
+  useEffect(() => {
+    const syncAiMode = () => setAiMode(readAiMode());
+    window.addEventListener("storage", syncAiMode);
+    window.addEventListener("miradge-ai-mode-change", syncAiMode);
+    return () => { window.removeEventListener("storage", syncAiMode); window.removeEventListener("miradge-ai-mode-change", syncAiMode); };
+  }, []);
 
   useEffect(() => {
     const handleModeChange = (event: Event) => {
@@ -1057,7 +1068,7 @@ export function Chat({
 
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, aiMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
@@ -1092,7 +1103,7 @@ export function Chat({
       }
       setPending("");
     },
-    [appendAssistant, chatMode, persona, pollCoworkTask, thinking, messages, persistent, threadId],
+    [appendAssistant, chatMode, aiMode, persona, pollCoworkTask, thinking, messages, persistent, threadId],
   );
 
   const toggleListening = useCallback(() => {
