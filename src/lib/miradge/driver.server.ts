@@ -477,6 +477,29 @@ export async function streamMiradgeWithUserKey(
 }
 
 /**
+ * BYO routing is strictly limited to the current user's saved credentials.
+ * Race distinct saved providers so an unavailable key does not block the turn.
+ * No platform environment keys are ever consulted by this path.
+ */
+export async function streamMiradgeWithUserKeys(
+  credentials: Array<{ provider: string; apiKey: string }>,
+  messages: ChatMsg[],
+  effort: EffortLevel = "medium",
+): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
+  if (!credentials.length) throw new Error("BYO credential unavailable");
+  const attempts = credentials.map((credential) =>
+    streamMiradgeWithUserKey(credential.provider, credential.apiKey, messages, effort)
+      .then((result) => ({ ...result, credentialProvider: credential.provider })),
+  );
+  try {
+    const winner = await Promise.any(attempts);
+    return { stream: winner.stream, provider: winner.provider };
+  } catch {
+    throw new Error("All saved provider keys failed. Check Vault health, provider model access, and account limits. MIRADGE did not fall back to its own API keys.");
+  }
+}
+
+/**
  * Race the currently-fastest providers in parallel; first byte wins.
  * Losers get aborted. If all fail, cascade the rest sequentially.
  */
