@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
-import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
+import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, streamMiradgeWithUserKeys, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
@@ -417,7 +417,7 @@ export const Route = createFileRoute("/api/chat")({
         ];
         if (byoAccess.kind === "active") {
           try {
-            const result = await streamMiradgeWithUserKey(byoAccess.provider, byoAccess.apiKey, full, effort);
+            const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             return new Response(result.stream, {
               headers: {
