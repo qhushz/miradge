@@ -306,6 +306,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          ai_mode: string
           created_at: string
           date_of_birth: string | null
           email: string | null
@@ -314,6 +315,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          ai_mode?: string
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
@@ -322,6 +324,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          ai_mode?: string
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
