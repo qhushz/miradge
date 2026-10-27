@@ -15,7 +15,7 @@ export const VAULT_PROVIDERS = {
   deepseek: {
     label: "DeepSeek",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-v4-flash",
+    model: "deepseek-flash",
   },
   mistral: {
     label: "Mistral",
@@ -116,7 +116,7 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
 > {
   const config = VAULT_PROVIDERS[provider];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12_000);
+  const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -126,24 +126,31 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       headers["HTTP-Referer"] = "https://miradge.in";
       headers["X-Title"] = "MIRADGE";
     }
-    const response = await fetch(config.url, {
-      method: "POST",
+
+    // Credential verification should test whether the provider accepts the key,
+    // not whether a tiny billable completion succeeds. Exhausted credits or a
+    // temporary model outage must not make a valid credential impossible to save.
+    // Keep the existing live completion probe for Groq and OpenRouter unchanged.
+    const useModelListProbe = provider !== "groq" && provider !== "openrouter";
+    const endpoint = useModelListProbe
+      ? config.url.replace(/\/chat\/completions\/?$/, "/models")
+      : config.url;
+    const response = await fetch(endpoint, {
+      method: useModelListProbe ? "GET" : "POST",
       headers,
       signal: controller.signal,
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: "user", content: "Reply with OK." }],
-        stream: false,
-        max_tokens: 8,
-        // Gemini 3.x can spend substantial time in default thinking mode even for a tiny
-        // verification prompt. Keep the probe deliberately low-latency.
-        ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
+      ...(useModelListProbe ? {} : {
+        body: JSON.stringify({
+          model: config.model,
+          messages: [{ role: "user", content: "Reply with OK." }],
+          stream: false,
+          max_tokens: 8,
+          ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
+        }),
       }),
     });
 
     if (!response.ok) {
-      // Read only a small, sanitized error identifier for server diagnostics.
-      // Never log or return the raw provider body, request headers, or API key.
       let code: string | null = null;
       try {
         const payload = await response.json() as unknown;
@@ -164,15 +171,18 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       };
     }
 
-    // A successful HTTP status alone is not enough; ensure the provider returned a valid completion payload.
-    let payload: { choices?: unknown[] };
+    let payload: { choices?: unknown[]; data?: unknown[]; models?: unknown[] };
     try {
-      payload = await response.json() as { choices?: unknown[] };
+      payload = await response.json() as typeof payload;
     } catch {
       console.warn("[MIRADGE vault] Provider verification returned invalid JSON.", { provider, httpStatus: response.status });
       return { ok: false, status: 502, message: "The provider returned an unreadable response. This key was not saved." };
     }
-    if (!Array.isArray(payload.choices) || payload.choices.length === 0) {
+
+    const validResponse = useModelListProbe
+      ? Array.isArray(payload.data) || Array.isArray(payload.models)
+      : Array.isArray(payload.choices) && payload.choices.length > 0;
+    if (!validResponse) {
       console.warn("[MIRADGE vault] Provider verification returned an unexpected payload.", { provider, httpStatus: response.status });
       return { ok: false, status: 502, message: "The provider response was not in the expected format. This key was not saved." };
     }
@@ -187,7 +197,7 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       ok: false,
       status: 502,
       message: timedOut
-        ? "Provider verification timed out after 12 seconds. Check provider status and retry; no key was saved."
+        ? "Provider verification timed out after 15 seconds. Check provider status and retry; no key was saved."
         : "Could not reach the provider to verify this key. Check your connection or provider status; no key was saved.",
     };
   } finally {
