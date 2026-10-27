@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
-type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown; persona?: unknown; userPreferences?: unknown };
+type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown; aiMode?: unknown; persona?: unknown; userPreferences?: unknown };
 
 const PERSONA_DIRECTIVES: Record<Exclude<PersonaMode, "default">, string> = {
   coach: "PERSONA CONTRACT — THE COACH: Identify the goal, real blocker, and one realistic next action. Use focused accountability without shame; ask only questions that unblock progress.",
@@ -118,7 +118,10 @@ export const Route = createFileRoute("/api/chat")({
         const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
         const userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
 
-        const byoAccess = await resolveByoAccess(request);
+        const aiMode = body.aiMode === "byo" ? "byo" : body.aiMode === "normal" || body.aiMode == null ? "normal" : null;
+        if (!aiMode) return Response.json({ error: "Choose a valid AI mode.", code: "INVALID_AI_MODE" }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        const byoAccess = aiMode === "byo" ? await resolveByoAccess(request) : { kind: "none" as const };
+        if (aiMode === "byo" && byoAccess.kind === "none") return Response.json({ error: "BYO Mode requires an authenticated account with an active BYO pass and a verified saved provider key. Normal Mode was not used.", code: "BYO_ACCESS_REQUIRED" }, { status: 403, headers: { "Cache-Control": "no-store" } });
         if (byoAccess.kind === "blocked") {
           return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, {
             status: byoAccess.status,
@@ -127,6 +130,11 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         const agentIntent = detectAgentIntent(convo);
+        if (aiMode === "byo" && byoAccess.kind === "active") {
+          const allowed = await consumeByoRateLimit(byoAccess.userId);
+          if (allowed === null) return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+          if (!allowed) return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
+        }
         if (agentIntent && byoAccess.kind === "active") {
           return Response.json({
             error: "The current BYO pass covers chat requests only. Use a standard MIRADGE plan for browser/desktop agent tasks.",
@@ -380,19 +388,6 @@ export const Route = createFileRoute("/api/chat")({
           ...convo,
         ];
         if (byoAccess.kind === "active") {
-          const byoRateAllowed = await consumeByoRateLimit(byoAccess.userId);
-          if (byoRateAllowed === null) {
-            return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, {
-              status: 503,
-              headers: { "Cache-Control": "no-store" },
-            });
-          }
-          if (!byoRateAllowed) {
-            return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, {
-              status: 429,
-              headers: { "Retry-After": "60", "Cache-Control": "no-store" },
-            });
-          }
           try {
             const result = await streamMiradgeWithUserKey(byoAccess.provider, byoAccess.apiKey, full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
