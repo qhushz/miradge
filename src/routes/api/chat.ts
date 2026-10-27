@@ -13,7 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
-type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown; aiMode?: unknown; persona?: unknown; userPreferences?: unknown };
+type Body = { messages?: unknown; threadId?: unknown; effort?: unknown; mode?: unknown; persona?: unknown; userPreferences?: unknown };
 
 const PERSONA_DIRECTIVES: Record<Exclude<PersonaMode, "default">, string> = {
   coach: "PERSONA CONTRACT — THE COACH: Identify the goal, real blocker, and one realistic next action. Use focused accountability without shame; ask only questions that unblock progress.",
@@ -138,11 +138,18 @@ export const Route = createFileRoute("/api/chat")({
               .select("ai_mode")
               .eq("id", authData.user.id)
               .maybeSingle();
-            if (profileError) {
-              console.error("[MIRADGE chat] AI mode lookup failed.", { code: profileError.code ?? "unknown" });
+            if (profileError || !profile) {
+              console.error("[MIRADGE chat] AI mode lookup failed.", { code: profileError?.code ?? (profile ? "unknown" : "profile-missing") });
               return Response.json({ error: "Your AI Mode preference could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
             }
-            aiMode = profile?.ai_mode === "byo" ? "byo" : "normal";
+            aiMode = profile.ai_mode === "byo" ? "byo" : "normal";
+            // Apply BYO request limiting immediately after verified identity and mode lookup,
+            // before checking entitlements, decrypting the saved key, or starting agent/search/image work.
+            if (aiMode === "byo") {
+              const allowed = await consumeByoRateLimit(authenticatedUserId);
+              if (allowed === null) return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
+              if (!allowed) return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
+            }
           } catch {
             return Response.json({ error: "Your account settings could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
           }
@@ -161,9 +168,6 @@ export const Route = createFileRoute("/api/chat")({
         // Fail closed: if the limiter cannot verify the request, no costly work starts.
         let quota: Awaited<ReturnType<typeof consumeQuota>> | { allowed: true; used: 0; limit: 20; remaining: 20; unlimited: false; plan: string };
         if (aiMode === "byo" && byoAccess.kind === "active") {
-          const allowed = await consumeByoRateLimit(byoAccess.userId);
-          if (allowed === null) return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503, headers: { "Cache-Control": "no-store" } });
-          if (!allowed) return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
           quota = { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" };
         } else {
           quota = await consumeQuota(request);
