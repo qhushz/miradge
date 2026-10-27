@@ -26,6 +26,7 @@ function SettingsPage() {
   const [username, setUsername] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [contentPreferences, setContentPreferences] = useState("");
+  const [aiMode, setAiMode] = useState<"normal" | "byo">("normal");
   const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -36,6 +37,21 @@ function SettingsPage() {
     setUsername(String(meta.username ?? ""));
     setAvatarUrl(String(meta.avatar_url ?? ""));
     setContentPreferences(String(meta.content_preferences ?? (typeof window !== "undefined" ? window.localStorage.getItem("miradge-content-preferences") : "") ?? ""));
+    let cancelled = false;
+    async function loadAiMode() {
+      if (!user?.id) { setAiMode("normal"); return; }
+      const { data, error } = await (supabase as any)
+        .from("profiles")
+        .select("ai_mode")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (!cancelled) {
+        if (error || !data) setNotice({ kind: "error", text: "Could not load your saved AI Mode. Chat requests will be blocked if the account mode cannot be verified." });
+        else setAiMode(data.ai_mode === "byo" ? "byo" : "normal");
+      }
+    }
+    void loadAiMode();
+    return () => { cancelled = true; };
   }, [user?.id, user?.user_metadata]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -127,6 +143,38 @@ function SettingsPage() {
             </form>
           )}
         </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="mb-4 flex items-center gap-3"><ShieldCheck className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">AI Mode</h2><p className="text-xs text-muted-foreground">Choose the provider path used for chat.</p></div></div><div className="grid gap-3 sm:grid-cols-2"><button type="button" aria-pressed={aiMode === "normal"} onClick={async () => {
+              if (!user) { setNotice({ kind: "error", text: "Sign in to save your AI Mode across devices." }); return; }
+              setSaving(true); setNotice(null);
+              const { data: authData, error: authError } = await supabase.auth.getUser();
+              if (authError || !authData.user || authData.user.id !== user.id) {
+                setNotice({ kind: "error", text: "Your session could not be verified. Please sign in again." }); setSaving(false); return;
+              }
+              const { data: savedMode, error } = await (supabase as any).from("profiles").update({ ai_mode: "normal", updated_at: new Date().toISOString() }).eq("id", authData.user.id).select("ai_mode").single();
+              if (error || savedMode?.ai_mode !== "normal") setNotice({ kind: "error", text: "Could not confirm Normal Mode was saved to your account. The previous server setting remains active." });
+              else {
+                setAiMode("normal");
+                window.dispatchEvent(new CustomEvent("miradge-ai-mode-change", { detail: "normal" }));
+                setNotice({ kind: "success", text: "Normal Mode saved to your account." });
+              }
+              setSaving(false);
+            }} className={"rounded-xl border p-4 text-left " + (aiMode === "normal" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">Normal Mode</div><p className="mt-1 text-xs text-muted-foreground">MIRADGE provider access and normal plan limits.</p></button><button type="button" aria-pressed={aiMode === "byo"} onClick={async () => {
+              if (!user) { setNotice({ kind: "error", text: "Sign in to save your AI Mode across devices." }); return; }
+              setSaving(true); setNotice(null);
+              const { data: authData, error: authError } = await supabase.auth.getUser();
+              if (authError || !authData.user || authData.user.id !== user.id) {
+                setNotice({ kind: "error", text: "Your session could not be verified. Please sign in again." }); setSaving(false); return;
+              }
+              const { data: savedMode, error } = await (supabase as any).from("profiles").update({ ai_mode: "byo", updated_at: new Date().toISOString() }).eq("id", authData.user.id).select("ai_mode").single();
+              if (error || savedMode?.ai_mode !== "byo") setNotice({ kind: "error", text: "Could not confirm BYO Mode was saved to your account. The previous server setting remains active." });
+              else {
+                setAiMode("byo");
+                window.dispatchEvent(new CustomEvent("miradge-ai-mode-change", { detail: "byo" }));
+                setNotice({ kind: "success", text: "BYO Mode saved to your account." });
+              }
+              setSaving(false);
+            }} className={"rounded-xl border p-4 text-left " + (aiMode === "byo" ? "border-primary bg-primary/10" : "border-border")}><div className="font-medium">BYO Mode</div><p className="mt-1 text-xs text-muted-foreground">Only your verified key and active BYO pass; no fallback.</p></button></div><p className="mt-3 text-xs text-muted-foreground">The server independently checks BYO access on every request.</p></section>
 
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
           <div className="mb-5 flex items-center gap-3"><Palette className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Appearance</h2><p className="text-xs text-muted-foreground">Theme and accent color apply immediately and are saved on this device.</p></div></div>
