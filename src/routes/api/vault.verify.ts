@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   authenticatedVaultUser,
+  consumeVaultVerifyRateLimit,
   isVaultProvider,
   saveVerifiedVaultKey,
   verifyProviderKey,
@@ -41,6 +42,21 @@ export const Route = createFileRoute("/api/vault/verify")({
         const apiKey = body.apiKey.trim();
         if (apiKey.length < 8 || apiKey.length > 4096 || /[\r\n]/.test(apiKey)) {
           return Response.json({ error: "The API key format or length is invalid." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        }
+
+        // Verification may call billable provider endpoints. Limit it before any outbound request.
+        const rateAllowed = await consumeVaultVerifyRateLimit(user.id);
+        if (rateAllowed === null) {
+          return Response.json({ error: "Credential verification protection is temporarily unavailable. No provider request was started." }, {
+            status: 503,
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
+        if (!rateAllowed) {
+          return Response.json({ error: "Too many key verification attempts. Wait a minute before retrying." }, {
+            status: 429,
+            headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+          });
         }
 
         const verification = await verifyProviderKey(body.provider, apiKey);
