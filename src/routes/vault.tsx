@@ -19,6 +19,7 @@ const PROVIDERS = [
 ] as const;
 
 type Provider = typeof PROVIDERS[number]["value"];
+type ProviderHealth = { provider: Provider; status: "healthy" | "unavailable"; latencyMs: number | null; checkedAt: string; reason: string | null };
 type Credential = {
   id: string;
   provider: Provider;
@@ -43,6 +44,8 @@ function SafetyVault() {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [health, setHealth] = useState<Record<string, ProviderHealth>>({});
+  const [checkingHealth, setCheckingHealth] = useState(false);
   const [loadingCredentials, setLoadingCredentials] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Provider | null>(null);
@@ -84,6 +87,7 @@ function SafetyVault() {
         navigate({ to: "/auth", search: { next: "/vault", mode: "login" } as never });
       } else if (session.access_token) {
         void loadCredentials(session.access_token);
+        void checkHealth(session.access_token);
       }
     }).catch(() => {
       if (!alive) return;
@@ -103,7 +107,18 @@ function SafetyVault() {
       }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
-  }, [navigate, loadCredentials]);
+  }, [navigate, loadCredentials, checkHealth]);
+
+  const checkHealth = useCallback(async (token: string) => {
+    setCheckingHealth(true);
+    try {
+      const response = await fetch("/api/vault/health", { method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const result = await response.json() as { results?: ProviderHealth[]; error?: string };
+      if (!response.ok) { setNotice({ kind: "error", text: result.error ?? "Health check failed." }); return; }
+      setHealth(Object.fromEntries((result.results ?? []).map((item) => [item.provider, item])));
+    } catch { setNotice({ kind: "error", text: "Could not reach the Vault health checker." }); }
+    finally { setCheckingHealth(false); }
+  }, []);
 
   async function saveKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
