@@ -270,7 +270,7 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
     return { kind: "blocked", status: 503, message: "Your saved provider key could not be loaded safely. Please retry." };
   }
   if (!credential || !isVaultProvider(credential.provider)) {
-    return { kind: "blocked", status: 409, message: "Your BYO pass is active, but no verified provider key is saved. Open Safety Vault to add one." };
+    return { kind: "blocked", status: 400, message: "Please add an API key or switch to Normal Mode." };
   }
 
   const { data: apiKey, error: keyError } = await admin.rpc("miradge_vault_get_secret", {
