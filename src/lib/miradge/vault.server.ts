@@ -286,6 +286,24 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
 }
 
 
+export async function consumeVaultVerifyRateLimit(userId: string): Promise<boolean | null> {
+  const admin = supabaseAdmin as any;
+  try {
+    const { data, error } = await admin.rpc("miradge_consume_vault_verify_rate", {
+      _user_id: userId,
+      _limit: 5,
+    });
+    if (error || typeof data !== "boolean") {
+      console.error("[MIRADGE vault] Verification rate-limit check failed.", { code: error?.code ?? "no-result" });
+      return null;
+    }
+    return data;
+  } catch {
+    console.error("[MIRADGE vault] Verification rate-limit check failed.");
+    return null;
+  }
+}
+
 export async function consumeByoRateLimit(userId: string): Promise<boolean | null> {
   const admin = supabaseAdmin as any;
   try {
