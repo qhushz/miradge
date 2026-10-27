@@ -83,9 +83,18 @@ function safeProviderErrorCode(payload: unknown): string | null {
   return candidate;
 }
 
-function providerFailureMessage(provider: VaultProvider, status: number): string {
+function providerFailureMessage(provider: VaultProvider, status: number, code: string | null): string {
+  if (status === 401 && code === "invalid_api_key") {
+    return "The provider rejected this API key as invalid. Check that it is copied completely and belongs to the selected provider. No key was saved.";
+  }
   if (status === 401 || status === 403) {
-    return "The provider rejected this API key or its permissions. Check the key and that it is enabled for API access.";
+    return "The provider rejected this API key or its permissions. Check the key and that it is enabled for API access. No key was saved.";
+  }
+  if (status === 402) {
+    if (provider === "cerebras") {
+      return "Cerebras requires an active subscription or available credits for this account or organization. Check Cerebras billing and confirm the key belongs to the account you funded. No key was saved.";
+    }
+    return "The provider requires billing or available credits before this key can be used. Check the provider account. No key was saved.";
   }
   if (status === 429) {
     return "The provider rate-limited or quota-limited verification. Check your provider quota and retry later.";
@@ -125,7 +134,10 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
         model: config.model,
         messages: [{ role: "user", content: "Reply with OK." }],
         stream: false,
-        max_tokens: 2,
+        max_tokens: 8,
+        // Gemini 3.x can spend substantial time in default thinking mode even for a tiny
+        // verification prompt. Keep the probe deliberately low-latency.
+        ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
       }),
     });
 
@@ -144,11 +156,11 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
         httpStatus: response.status,
         providerErrorCode: code ?? "unavailable",
       });
-      const status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 422 : 502;
+      const status = response.status === 429 ? 429 : response.status === 402 ? 402 : response.status === 401 || response.status === 403 ? 422 : 502;
       return {
         ok: false,
         status,
-        message: providerFailureMessage(provider, response.status),
+        message: providerFailureMessage(provider, response.status, code),
       };
     }
 
