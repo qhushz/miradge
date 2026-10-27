@@ -11,7 +11,7 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
   assert.match(route, /aiMode = profile\.ai_mode === "byo" \? "byo" : "normal"/);
   assert.doesNotMatch(route, /body\.aiMode/);
   assert.match(route, /BYO_ACCESS_REQUIRED/);
-  const limiterPosition = route.indexOf("const allowed = await consumeByoRateLimit(authenticatedUserId)");
+  const limiterPosition = route.indexOf("const allowed = await consumeByoRateLimit(authData.user.id)");
   const vaultResolutionPosition = route.indexOf('const byoAccess = aiMode === "byo" ? await resolveByoAccess(request)');
   assert.ok(limiterPosition >= 0 && vaultResolutionPosition >= 0 && limiterPosition < vaultResolutionPosition,
     "BYO rate limiting must run before vault entitlement/key resolution");
