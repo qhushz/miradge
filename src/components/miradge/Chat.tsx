@@ -247,6 +247,7 @@ export function Chat({
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [lastResponseProvider, setLastResponseProvider] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [liveVoice, setLiveVoice] = useState(false);
   const [liveVoiceStatus, setLiveVoiceStatus] = useState<string | null>(null);
@@ -1070,6 +1071,23 @@ export function Chat({
           const payload = await res.json().catch(() => ({})) as { error?: string; message?: string };
           throw new Error(payload.error ?? payload.message ?? ("MIRADGE request failed (" + res.status + ")."));
         }
+        // Only show BYO status when the server explicitly confirms it in response headers.
+        const accessMode = res.headers.get("X-Miradge-Access");
+        const providerHeader = res.headers.get("X-Miradge-Provider") ?? "";
+        const byoProviderLabels: Record<string, string> = {
+          "byo-openai": "OpenAI",
+          "byo-gemini": "Gemini",
+          "byo-deepseek": "DeepSeek",
+          "byo-mistral": "Mistral",
+          "byo-groq": "Groq",
+          "byo-openrouter": "OpenRouter",
+          "byo-cerebras": "Cerebras",
+        };
+        setLastResponseProvider(
+          accessMode === "byo" && byoProviderLabels[providerHeader]
+            ? `BYO · ${byoProviderLabels[providerHeader]}`
+            : null,
+        );
         if (!res.body) throw new Error("no stream");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -1825,6 +1843,17 @@ export function Chat({
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
+          {lastResponseProvider && (
+            <div className="mb-2 flex justify-end" aria-live="polite">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[10px] font-medium tracking-wide text-foreground"
+                title="Provider confirmed by the server for the most recent successful reply"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                {lastResponseProvider}
+              </span>
+            </div>
+          )}
           {attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {attachments.map((a) => (
