@@ -494,7 +494,7 @@ export async function streamMiradgeWithUserKeys(
         // Normalize failures that occur before an HTTP status is available
         // (for example network errors or timeouts). Never forward upstream text.
         const raw = error instanceof Error ? error.message : "";
-        if (/^[a-zA-Z0-9_-]+:(no-key|empty|\\d{3}|timeout|request-failed)$/.test(raw)) throw error;
+        if (/^[a-zA-Z0-9_-]+:(no-key|empty|\d{3}|timeout|request-failed)$/.test(raw)) throw error;
         const reason = error instanceof Error && error.name === "AbortError" ? "timeout" : "request-failed";
         throw new Error(`${credential.provider}:${reason}`);
       }),
@@ -508,7 +508,7 @@ export async function streamMiradgeWithUserKeys(
     const failures = error instanceof AggregateError ? error.errors : [];
     const safeReasons = failures.map((failure) => {
       const raw = failure instanceof Error ? failure.message : "";
-      const match = /^([a-zA-Z0-9_-]+):(no-key|empty|\d{3})$/.exec(raw);
+      const match = /^([a-zA-Z0-9_-]+):(no-key|empty|timeout|request-failed|\d{3})$/.exec(raw);
       if (!match) return null;
       const [, providerName, reason] = match;
       const provider = credentials.find((item) => item.provider === providerName)?.provider;
