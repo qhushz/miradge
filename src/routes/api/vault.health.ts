@@ -52,9 +52,9 @@ export const Route = createFileRoute("/api/vault/health")({
             return {
               provider,
               status: check.ok ? "healthy" : "unavailable",
-              latencyMs: Date.now() - started,
+              latencyMs: check.latencyMs,
               checkedAt: new Date().toISOString(),
-              reason: check.ok ? null : check.message,
+              reason: check.ok ? "Model generated a test reply successfully." : check.message,
             };
           } catch {
             return { provider, status: "unavailable", latencyMs: Date.now() - started, checkedAt: new Date().toISOString(), reason: "Health check failed unexpectedly" };
