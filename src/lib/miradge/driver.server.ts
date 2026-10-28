@@ -494,8 +494,32 @@ export async function streamMiradgeWithUserKeys(
   try {
     const winner = await Promise.any(attempts);
     return { stream: winner.stream, provider: winner.provider };
-  } catch {
-    throw new Error("All saved provider keys failed. Check Vault health, provider model access, and account limits. MIRADGE did not fall back to its own API keys.");
+  } catch (error) {
+    // Promise.any aggregates each provider failure. Expose only provider names and
+    // normalized status categories; never return upstream bodies, prompts, or keys.
+    const failures = error instanceof AggregateError ? error.errors : [];
+    const safeReasons = failures.map((failure) => {
+      const raw = failure instanceof Error ? failure.message : "";
+      const match = /^([a-zA-Z0-9_-]+):(no-key|empty|\\d{3})$/.exec(raw);
+      if (!match) return null;
+      const [, providerName, reason] = match;
+      const provider = credentials.find((item) => item.provider === providerName)?.provider;
+      if (!provider) return null;
+      const label = VAULT_PROVIDERS[provider as VaultProvider].label;
+      if (reason === "no-key") return `${label}: credential unavailable`;
+      if (reason === "empty") return `${label}: no usable reply`;
+      const status = Number(reason);
+      const category = status === 401 || status === 403 ? "key/permissions rejected"
+        : status === 402 ? "billing required"
+        : status === 429 ? "quota/rate limit"
+        : status === 400 || status === 404 || status === 422 ? "model/request rejected"
+        : status >= 500 ? "provider server error"
+        : `HTTP ${status}`;
+      return `${label}: ${category}`;
+    }).filter((item): item is string => Boolean(item));
+    const uniqueReasons = [...new Set(safeReasons)].slice(0, 7);
+    const detail = uniqueReasons.length ? uniqueReasons.join("; ") : "No provider returned a usable reply";
+    throw new Error(`BYO_DIAGNOSTIC: ${detail}. MIRADGE did not use its own API keys.`);
   }
 }
 
