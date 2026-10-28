@@ -76,6 +76,17 @@ function SafetyVault() {
     }
   }, []);
 
+  const checkHealth = useCallback(async (token: string) => {
+    setCheckingHealth(true);
+    try {
+      const response = await fetch("/api/vault/health", { method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const result = await response.json() as { results?: ProviderHealth[]; error?: string };
+      if (!response.ok) { setNotice({ kind: "error", text: result.error ?? "Health check failed." }); return; }
+      setHealth(Object.fromEntries((result.results ?? []).map((item) => [item.provider, item])));
+    } catch { setNotice({ kind: "error", text: "Could not reach the Vault health checker." }); }
+    finally { setCheckingHealth(false); }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     supabase.auth.getSession().then(({ data }) => {
@@ -108,17 +119,6 @@ function SafetyVault() {
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [navigate, loadCredentials, checkHealth]);
-
-  const checkHealth = useCallback(async (token: string) => {
-    setCheckingHealth(true);
-    try {
-      const response = await fetch("/api/vault/health", { method: "POST", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-      const result = await response.json() as { results?: ProviderHealth[]; error?: string };
-      if (!response.ok) { setNotice({ kind: "error", text: result.error ?? "Health check failed." }); return; }
-      setHealth(Object.fromEntries((result.results ?? []).map((item) => [item.provider, item])));
-    } catch { setNotice({ kind: "error", text: "Could not reach the Vault health checker." }); }
-    finally { setCheckingHealth(false); }
-  }, []);
 
   async function saveKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
