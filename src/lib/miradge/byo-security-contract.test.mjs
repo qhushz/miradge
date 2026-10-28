@@ -67,7 +67,7 @@ test("Vault verification limiter migration denies direct client access and limit
 test("Vault health endpoint checks only the authenticated user's saved credentials", async () => {
   const route = await read("../../routes/api/vault.health.ts");
   assert.match(route, /authenticatedVaultUser\(request\)/);
-  assert.match(route, /consumeVaultVerifyRateLimit\(user\.id\)/);
+  assert.match(route, /consumeVaultVerifyRateLimit\(user\.id, providerCount, 10\)/);
   assert.match(route, /\.eq\("user_id", user\.id\)/);
   assert.match(route, /miradge_vault_get_secret/);
   assert.match(route, /verifyProviderKey\(provider, apiKey\)/);
