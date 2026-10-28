@@ -84,3 +84,12 @@ test("BYO failover is restricted to user-saved credentials and never platform ke
   assert.match(vault, /credentials: ByoCredential\[\]/);
   assert.match(vault, /\.order\("updated_at", \{ ascending: false \}\)/);
 });
+
+
+test("Vault health verifies real model generation instead of model-list access", async () => {
+  const vault = await read("./vault.server.ts");
+  assert.match(vault, /model: config\.model/);
+  assert.match(vault, /stream: false/);
+  assert.match(vault, /configured model did not generate a usable reply/);
+  assert.doesNotMatch(vault, /useModelListProbe/);
+});
