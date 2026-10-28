@@ -489,7 +489,15 @@ export async function streamMiradgeWithUserKeys(
   if (!credentials.length) throw new Error("BYO credential unavailable");
   const attempts = credentials.map((credential) =>
     streamMiradgeWithUserKey(credential.provider, credential.apiKey, messages, effort)
-      .then((result) => ({ ...result, credentialProvider: credential.provider })),
+      .then((result) => ({ ...result, credentialProvider: credential.provider }))
+      .catch((error) => {
+        // Normalize failures that occur before an HTTP status is available
+        // (for example network errors or timeouts). Never forward upstream text.
+        const raw = error instanceof Error ? error.message : "";
+        if (/^[a-zA-Z0-9_-]+:(no-key|empty|\\d{3}|timeout|request-failed)$/.test(raw)) throw error;
+        const reason = error instanceof Error && error.name === "AbortError" ? "timeout" : "request-failed";
+        throw new Error(`${credential.provider}:${reason}`);
+      }),
   );
   try {
     const winner = await Promise.any(attempts);
@@ -508,6 +516,8 @@ export async function streamMiradgeWithUserKeys(
       const label = VAULT_PROVIDERS[provider as VaultProvider].label;
       if (reason === "no-key") return `${label}: credential unavailable`;
       if (reason === "empty") return `${label}: no usable reply`;
+      if (reason === "timeout") return `${label}: request timed out`;
+      if (reason === "request-failed") return `${label}: network/request failure`;
       const status = Number(reason);
       const category = status === 401 || status === 403 ? "key/permissions rejected"
         : status === 402 ? "billing required"
