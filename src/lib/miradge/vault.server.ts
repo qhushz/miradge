@@ -10,12 +10,12 @@ export const VAULT_PROVIDERS = {
   gemini: {
     label: "Google Gemini",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    model: "gemini-3.8-flash",
+    model: "gemini-2.5-flash",
   },
   deepseek: {
     label: "DeepSeek",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-chat",
   },
   mistral: {
     label: "Mistral",
@@ -30,7 +30,7 @@ export const VAULT_PROVIDERS = {
   openrouter: {
     label: "OpenRouter",
     url: "https://openrouter.ai/api/v1/chat/completions",
-    model: "google/gemini-3.8-flash",
+    model: "google/gemini-2.5-flash",
   },
   cerebras: {
     label: "Cerebras",
@@ -112,10 +112,11 @@ function providerFailureMessage(provider: VaultProvider, status: number, code: s
 }
 
 export async function verifyProviderKey(provider: VaultProvider, apiKey: string): Promise<
-  { ok: true } | { ok: false; status: number; message: string }
+  { ok: true; latencyMs: number } | { ok: false; status: number; message: string; latencyMs: number }
 > {
   const config = VAULT_PROVIDERS[provider];
   const controller = new AbortController();
+  const started = Date.now();
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const headers: Record<string, string> = {
@@ -127,69 +128,61 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       headers["X-Title"] = "MIRADGE";
     }
 
-    // Credential verification should test whether the provider accepts the key,
-    // not whether a tiny billable completion succeeds. Exhausted credits or a
-    // temporary model outage must not make a valid credential impossible to save.
-    // Keep the existing live completion probe for Groq and OpenRouter unchanged.
-    const useModelListProbe = provider !== "groq" && provider !== "openrouter";
-    const endpoint = useModelListProbe
-      ? config.url.replace(/\/chat\/completions\/?$/, "/models")
-      : config.url;
-    const response = await fetch(endpoint, {
-      method: useModelListProbe ? "GET" : "POST",
+    // A key is healthy only when the exact model and request format used by BYO
+    // can produce real content. Listing models alone does not prove chat works.
+    const response = await fetch(config.url, {
+      method: "POST",
       headers,
       signal: controller.signal,
-      ...(useModelListProbe ? {} : {
-        body: JSON.stringify({
-          model: config.model,
-          messages: [{ role: "user", content: "Reply with OK." }],
-          stream: false,
-          max_tokens: 8,
-          ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
-        }),
+      body: JSON.stringify({
+        model: config.model,
+        messages: [{ role: "user", content: "Reply with only OK." }],
+        stream: false,
+        max_tokens: 12,
+        ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
       }),
     });
 
     if (!response.ok) {
       let code: string | null = null;
       try {
-        const payload = await response.json() as unknown;
-        code = safeProviderErrorCode(payload);
+        code = safeProviderErrorCode(await response.json() as unknown);
       } catch {
-        // Provider may return non-JSON errors; status-based handling still applies.
+        // Status-only diagnostics are safer and still useful.
       }
-      console.warn("[MIRADGE vault] Provider key verification rejected.", {
+      console.warn("[MIRADGE vault] Provider generation probe rejected.", {
         provider,
         httpStatus: response.status,
         providerErrorCode: code ?? "unavailable",
       });
-      const status = response.status === 429 ? 429 : response.status === 402 ? 402 : response.status === 401 || response.status === 403 ? 422 : 502;
       return {
         ok: false,
-        status,
+        status: response.status === 429 ? 429 : response.status === 402 ? 402 : response.status === 401 || response.status === 403 ? 422 : 502,
         message: providerFailureMessage(provider, response.status, code),
+        latencyMs: Date.now() - started,
       };
     }
 
-    let payload: { choices?: unknown[]; data?: unknown[]; models?: unknown[] };
+    let payload: { choices?: Array<{ message?: { content?: unknown } }> };
     try {
       payload = await response.json() as typeof payload;
     } catch {
-      console.warn("[MIRADGE vault] Provider verification returned invalid JSON.", { provider, httpStatus: response.status });
-      return { ok: false, status: 502, message: "The provider returned an unreadable response. This key was not saved." };
+      console.warn("[MIRADGE vault] Provider generation probe returned invalid JSON.", { provider, httpStatus: response.status });
+      return { ok: false, status: 502, message: "The provider returned an unreadable generation response.", latencyMs: Date.now() - started };
     }
 
-    const validResponse = useModelListProbe
-      ? Array.isArray(payload.data) || Array.isArray(payload.models)
-      : Array.isArray(payload.choices) && payload.choices.length > 0;
-    if (!validResponse) {
-      console.warn("[MIRADGE vault] Provider verification returned an unexpected payload.", { provider, httpStatus: response.status });
-      return { ok: false, status: 502, message: "The provider response was not in the expected format. This key was not saved." };
+    const content = payload.choices?.[0]?.message?.content;
+    const hasContent = typeof content === "string"
+      ? content.trim().length > 0
+      : Array.isArray(content) && content.some((part) => Boolean(part && typeof part === "object" && "text" in part && typeof (part as {text?: unknown}).text === "string" && (part as {text: string}).text.trim()));
+    if (!hasContent) {
+      console.warn("[MIRADGE vault] Provider generation probe returned no content.", { provider, httpStatus: response.status });
+      return { ok: false, status: 502, message: "The key was accepted, but the configured model did not generate a usable reply.", latencyMs: Date.now() - started };
     }
-    return { ok: true };
+    return { ok: true, latencyMs: Date.now() - started };
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
-    console.warn("[MIRADGE vault] Provider verification request failed.", {
+    console.warn("[MIRADGE vault] Provider generation probe failed.", {
       provider,
       failure: timedOut ? "timeout" : "network_or_fetch_error",
     });
@@ -197,8 +190,9 @@ export async function verifyProviderKey(provider: VaultProvider, apiKey: string)
       ok: false,
       status: 502,
       message: timedOut
-        ? "Provider verification timed out after 15 seconds. Check provider status and retry; no key was saved."
-        : "Could not reach the provider to verify this key. Check your connection or provider status; no key was saved.",
+        ? "The model generation test timed out after 15 seconds. Retry later."
+        : "Could not complete a model generation test. Check provider status and network access.",
+      latencyMs: Date.now() - started,
     };
   } finally {
     clearTimeout(timer);
