@@ -500,7 +500,7 @@ export async function streamMiradgeWithUserKeys(
     const failures = error instanceof AggregateError ? error.errors : [];
     const safeReasons = failures.map((failure) => {
       const raw = failure instanceof Error ? failure.message : "";
-      const match = /^([a-zA-Z0-9_-]+):(no-key|empty|\\d{3})$/.exec(raw);
+      const match = /^([a-zA-Z0-9_-]+):(no-key|empty|\d{3})$/.exec(raw);
       if (!match) return null;
       const [, providerName, reason] = match;
       const provider = credentials.find((item) => item.provider === providerName)?.provider;
