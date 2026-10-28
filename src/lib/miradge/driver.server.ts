@@ -481,14 +481,45 @@ export async function streamMiradgeWithUserKey(
  * Race distinct saved providers so an unavailable key does not block the turn.
  * No platform environment keys are ever consulted by this path.
  */
+function boundByoConversation(messages: ChatMsg[]): ChatMsg[] {
+  // Keep provider requests within practical payload limits. A long chat history
+  // can otherwise make some providers reject every request with HTTP 413.
+  const recent = messages.slice(-16);
+  let remainingChars = 32_000;
+  const bounded: ChatMsg[] = [];
+  for (let i = recent.length - 1; i >= 0 && remainingChars > 0; i--) {
+    const message = recent[i];
+    if (typeof message.content === "string") {
+      const content = message.content.slice(-Math.min(8_000, remainingChars));
+      remainingChars -= content.length;
+      bounded.unshift({ ...message, content });
+      continue;
+    }
+    const parts: ContentPart[] = [];
+    for (let j = message.content.length - 1; j >= 0 && remainingChars > 0; j--) {
+      const part = message.content[j];
+      if (part.type === "text") {
+        const text = part.text.slice(-Math.min(8_000, remainingChars));
+        remainingChars -= text.length;
+        parts.unshift({ type: "text", text });
+      } else if (part.image_url.url.length <= 2_500_000) {
+        parts.unshift(part);
+      }
+    }
+    if (parts.length) bounded.unshift({ ...message, content: parts });
+  }
+  return bounded;
+}
+
 export async function streamMiradgeWithUserKeys(
   credentials: Array<{ provider: string; apiKey: string }>,
   messages: ChatMsg[],
   effort: EffortLevel = "medium",
 ): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
   if (!credentials.length) throw new Error("BYO credential unavailable");
+  const byoMessages = boundByoConversation(messages);
   const attempts = credentials.map((credential) =>
-    streamMiradgeWithUserKey(credential.provider, credential.apiKey, messages, effort)
+    streamMiradgeWithUserKey(credential.provider, credential.apiKey, byoMessages, effort)
       .then((result) => ({ ...result, credentialProvider: credential.provider }))
       .catch((error) => {
         // Normalize failures that occur before an HTTP status is available
