@@ -19,14 +19,6 @@ export const Route = createFileRoute("/api/vault/health")({
           return Response.json({ error: "Sign in to check saved provider keys." }, { status: 401, headers: { "Cache-Control": "no-store" } });
         }
 
-        const allowed = await consumeVaultVerifyRateLimit(user.id);
-        if (allowed === null) {
-          return Response.json({ error: "Health checks are temporarily unavailable. No provider requests were started." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-        }
-        if (!allowed) {
-          return Response.json({ error: "Too many health checks. Wait a minute before checking again." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
-        }
-
         const admin = supabaseAdmin as any;
         const { data: credentials, error } = await admin
           .from("miradge_vault_credentials")
@@ -37,6 +29,17 @@ export const Route = createFileRoute("/api/vault/health")({
         if (error) {
           console.error("[MIRADGE vault] Health-check credential listing failed.", { code: error.code ?? "unknown" });
           return Response.json({ error: "Saved credentials could not be loaded safely." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+
+        // Count provider probes, not just button presses: one health request can
+        // trigger multiple billable upstream generations. Fail closed before any provider call.
+        const providerCount = Math.max(1, Math.min((credentials ?? []).length, 10));
+        const allowed = await consumeVaultVerifyRateLimit(user.id, providerCount, 10);
+        if (allowed === null) {
+          return Response.json({ error: "Health checks are temporarily unavailable. No provider requests were started." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+        if (!allowed) {
+          return Response.json({ error: "Provider health-check budget reached. Wait a minute before checking again." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
         }
 
         const results = await Promise.all((credentials ?? []).map(async (credential: { provider: string; updated_at: string }) => {
