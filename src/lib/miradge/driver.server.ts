@@ -511,9 +511,11 @@ export async function streamMiradgeWithUserKeys(
       const match = /^([a-zA-Z0-9_-]+):(no-key|empty|timeout|request-failed|\d{3})$/.exec(raw);
       if (!match) return null;
       const [, providerName, reason] = match;
-      const provider = credentials.find((item) => item.provider === providerName)?.provider;
-      if (!provider) return null;
-      const label = VAULT_PROVIDERS[provider as VaultProvider].label;
+      const credential = credentials.find((item) => item.provider === providerName);
+      if (!credential || !isVaultProvider(credential.provider)) return null;
+      // Guard diagnostic formatting itself: an unexpected provider value must
+      // never throw here and collapse all useful diagnostics into a generic error.
+      const label = VAULT_PROVIDERS[credential.provider].label;
       if (reason === "no-key") return `${label}: credential unavailable`;
       if (reason === "empty") return `${label}: no usable reply`;
       if (reason === "timeout") return `${label}: request timed out`;
