@@ -59,40 +59,40 @@ const PROVIDERS: Provider[] = [
   {
     name: "gemini",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    model: "gemini-3.8-flash",
+    model: "gemini-2.5-flash",
     keyEnv: "GEMINI_API_KEY",
     vision: true,
   },
   {
     name: "gemini-2",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    model: "gemini-3.8-flash",
+    model: "gemini-2.5-flash",
     keyEnv: "GEMINI_API_KEY_2",
     vision: true,
   },
   {
     name: "gemini-3",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    model: "gemini-3.8-flash",
+    model: "gemini-2.5-flash",
     keyEnv: "GEMINI_API_KEY_3",
     vision: true,
   },
   {
     name: "deepseek",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-chat",
     keyEnv: "DEEPSEEK_API_KEY",
   },
   {
     name: "deepseek-2",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-chat",
     keyEnv: "DEEPSEEK_API_KEY_2",
   },
   {
     name: "deepseek-3",
     url: "https://api.deepseek.com/chat/completions",
-    model: "deepseek-flash",
+    model: "deepseek-chat",
     keyEnv: "DEEPSEEK_API_KEY_3",
   },
 
@@ -132,7 +132,7 @@ const PROVIDERS: Provider[] = [
   {
     name: "openrouter",
     url: "https://openrouter.ai/api/v1/chat/completions",
-    model: "google/gemini-3.8-flash",
+    model: "google/gemini-2.5-flash",
     keyEnv: "OPENROUTER_API_KEY",
     vision: true,
     extraHeaders: () => ({
@@ -143,7 +143,7 @@ const PROVIDERS: Provider[] = [
   {
     name: "openrouter-2",
     url: "https://openrouter.ai/api/v1/chat/completions",
-    model: "google/gemini-3.8-flash",
+    model: "google/gemini-2.5-flash",
     keyEnv: "OPENROUTER_API_KEY_2",
     vision: true,
     extraHeaders: () => ({
@@ -154,7 +154,7 @@ const PROVIDERS: Provider[] = [
   {
     name: "openrouter-3",
     url: "https://openrouter.ai/api/v1/chat/completions",
-    model: "google/gemini-3.8-flash",
+    model: "google/gemini-2.5-flash",
     keyEnv: "OPENROUTER_API_KEY_3",
     vision: true,
     extraHeaders: () => ({
@@ -449,11 +449,11 @@ export async function streamMiradgeWithUserKey(
 ): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
   const settings: Record<string, { url: string; model: string; vision?: boolean }> = {
     openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", vision: true },
-    gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash", vision: true },
-    deepseek: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-flash" },
+    gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-2.5-flash", vision: true },
+    deepseek: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-chat" },
     mistral: { url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-large-latest" },
     groq: { url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b" },
-    openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemini-3.8-flash", vision: true },
+    openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemini-2.5-flash", vision: true },
     cerebras: { url: "https://api.cerebras.ai/v1/chat/completions", model: "gpt-oss-120b" },
   };
   const config = settings[providerName];
