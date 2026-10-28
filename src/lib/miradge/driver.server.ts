@@ -512,7 +512,7 @@ export async function streamMiradgeWithUserKeys(
       if (!match) return null;
       const [, providerName, reason] = match;
       const credential = credentials.find((item) => item.provider === providerName);
-      if (!credential || !isVaultProvider(credential.provider)) return null;
+      if (!credential || !Object.prototype.hasOwnProperty.call(VAULT_PROVIDERS, credential.provider)) return null;
       // Guard diagnostic formatting itself: an unexpected provider value must
       // never throw here and collapse all useful diagnostics into a generic error.
       const label = VAULT_PROVIDERS[credential.provider].label;
