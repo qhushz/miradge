@@ -248,6 +248,16 @@ export function Chat({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [lastResponseProvider, setLastResponseProvider] = useState<string | null>(null);
+  const [hideProviderIndicatorOnce, setHideProviderIndicatorOnce] = useState(false);
+  const [hideProviderIndicatorPermanently, setHideProviderIndicatorPermanently] = useState(false);
+
+  useEffect(() => {
+    try {
+      setHideProviderIndicatorPermanently(window.localStorage.getItem("miradge:hide-byo-provider-indicator") === "true");
+    } catch {
+      // Keep the indicator visible if browser storage is unavailable.
+    }
+  }, []);
   const [listening, setListening] = useState(false);
   const [liveVoice, setLiveVoice] = useState(false);
   const [liveVoiceStatus, setLiveVoiceStatus] = useState<string | null>(null);
@@ -1088,6 +1098,7 @@ export function Chat({
             ? `BYO · ${byoProviderLabels[providerHeader]}`
             : null,
         );
+        setHideProviderIndicatorOnce(false);
         if (!res.body) throw new Error("no stream");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -1843,8 +1854,27 @@ export function Chat({
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
-          {lastResponseProvider && (
-            <div className="mb-2 flex justify-end" aria-live="polite">
+          {lastResponseProvider && hideProviderIndicatorPermanently && (
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem("miradge:hide-byo-provider-indicator");
+                  } catch {
+                    // The preference can still be changed for this session.
+                  }
+                  setHideProviderIndicatorPermanently(false);
+                }}
+                className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                aria-label="Show BYO provider indicator again"
+              >
+                BYO provider hidden · Show
+              </button>
+            </div>
+          )}
+          {lastResponseProvider && !hideProviderIndicatorPermanently && !hideProviderIndicatorOnce && (
+            <div className="mb-2 flex items-center justify-end gap-2" aria-live="polite">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[10px] font-medium tracking-wide text-foreground"
                 title="Provider confirmed by the server for the most recent successful reply"
@@ -1852,6 +1882,29 @@ export function Chat({
                 <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                 {lastResponseProvider}
               </span>
+              <button
+                type="button"
+                onClick={() => setHideProviderIndicatorOnce(true)}
+                className="text-[10px] text-muted-foreground hover:text-foreground"
+                title="Hide this indicator until the next successful reply"
+              >
+                Hide once
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.setItem("miradge:hide-byo-provider-indicator", "true");
+                  } catch {
+                    // The preference can still be changed for this session.
+                  }
+                  setHideProviderIndicatorPermanently(true);
+                }}
+                className="text-[10px] text-muted-foreground hover:text-foreground"
+                title="Hide this indicator on this browser until you choose to show it again"
+              >
+                Hide permanently
+              </button>
             </div>
           )}
           {attachments.length > 0 && (
