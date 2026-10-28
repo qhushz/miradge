@@ -80,7 +80,7 @@ test("BYO failover is restricted to user-saved credentials and never platform ke
   const vault = await read("./vault.server.ts");
   assert.match(driver, /streamMiradgeWithUserKeys/);
   assert.match(driver, /streamMiradgeWithUserKey\(credential\.provider, credential\.apiKey/);
-  assert.match(driver, /MIRADGE did not fall back to its own API keys/);
+  assert.match(driver, /MIRADGE did not (?:fall back to|use) its own API keys/);
   assert.match(vault, /credentials: ByoCredential\[\]/);
   assert.match(vault, /\.order\("updated_at", \{ ascending: false \}\)/);
 });

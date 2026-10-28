@@ -430,9 +430,13 @@ export const Route = createFileRoute("/api/chat")({
               },
             });
           } catch (error) {
-            const message = error instanceof Error && error.message.includes("does not support image")
+            const rawMessage = error instanceof Error ? error.message : "";
+            const message = rawMessage.includes("does not support image")
               ? "Your saved BYO provider does not support image input. Save a vision-capable provider key to send images."
-              : "Your saved provider key could not complete this request. Check the key, provider availability, and account limits. MIRADGE did not fall back to its own API keys.";
+              : rawMessage.startsWith("BYO_DIAGNOSTIC:")
+                ? rawMessage.slice("BYO_DIAGNOSTIC:".length).trim()
+                : "Your saved provider key could not complete this request. Check Vault health and provider account limits. MIRADGE did not use its own API keys.";
+            console.warn("[MIRADGE BYO] Chat generation failed.", { diagnosticAvailable: rawMessage.startsWith("BYO_DIAGNOSTIC:") });
             return Response.json({ error: message, code: "BYO_PROVIDER_FAILED" }, {
               status: 502,
               headers: { "Cache-Control": "no-store" },
