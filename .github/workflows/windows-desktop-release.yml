@@ -47,6 +47,26 @@ jobs:
           try {
             & $nodeExe --input-type=module -e "await import('zod'); const { mouse, screen } = await import('@computer-use/nut-js'); const width = await screen.width(); const height = await screen.height(); if (width < 2 || height < 2) throw new Error('Screen dimensions are unavailable.'); const target = { x: Math.min(80, width - 1), y: Math.min(80, height - 1) }; await mouse.setPosition(target); const actual = await mouse.getPosition(); if (Math.abs(actual.x - target.x) > 2 || Math.abs(actual.y - target.y) > 2) throw new Error('Native cursor position did not match requested coordinates: ' + JSON.stringify(actual)); console.log('Bundled Node, automation imports, and native cursor movement passed.')"
             if ($LASTEXITCODE -ne 0) { throw "The bundled Node runtime could not load or execute desktop automation (exit $LASTEXITCODE)." }
+
+            $keyboardFile = Join-Path $env:RUNNER_TEMP "miradge-native-keyboard-smoke.txt"
+            Remove-Item $keyboardFile -Force -ErrorAction SilentlyContinue
+            $notepad = Start-Process -FilePath (Join-Path $env:WINDIR "System32\notepad.exe") -ArgumentList @($keyboardFile) -PassThru
+            try {
+              Start-Sleep -Seconds 2
+              $shell = New-Object -ComObject WScript.Shell
+              if (-not $shell.AppActivate($notepad.Id)) { throw "Could not focus Notepad for the native keyboard smoke test." }
+              Start-Sleep -Milliseconds 500
+              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); await keyboard.type(Key.LeftControl, Key.S); console.log('Native keyboard typing and Ctrl+S sent.')"
+              if ($LASTEXITCODE -ne 0) { throw "Native keyboard input failed (exit $LASTEXITCODE)." }
+              Start-Sleep -Seconds 2
+              if (-not (Test-Path $keyboardFile)) { throw "Native keyboard smoke test did not save its output file." }
+              $typedText = Get-Content -Raw $keyboardFile
+              if ($typedText -notmatch "MIRADGE_NATIVE_KEYBOARD_SMOKE") { throw "Saved Notepad output did not contain the typed sentinel." }
+              Write-Host "Native keyboard typing and shortcut were verified by reading back the saved file."
+            } finally {
+              if ($notepad -and -not $notepad.HasExited) { Stop-Process -Id $notepad.Id -Force -ErrorAction SilentlyContinue }
+              Remove-Item $keyboardFile -Force -ErrorAction SilentlyContinue
+            }
           } finally {
             Pop-Location
           }
