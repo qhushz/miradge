@@ -78,6 +78,20 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       return !isReadOnlyShell(command);
     }
     if (["send_message", "send_email", "purchase", "payment", "enter_otp", "use_credentials", "captcha", "book", "download", "download_file", "delete_file", "edit_file", "submit_form", "mcp_call"].includes(action)) return true;
+    if (action === "fill_form") {
+      const fields = Array.isArray((raw as { fields?: unknown }).fields) ? (raw as { fields: unknown[] }).fields : [];
+      if (fields.length === 0 || fields.length > 20) return true;
+      return fields.some((item) => {
+        if (!item || typeof item !== "object") return true;
+        const field = item as { selector?: unknown; targetDescription?: unknown; type?: unknown };
+        const context = [field.selector, field.targetDescription, field.type].map(String).join(" ");
+        return /\b(password|passcode|credential|secret|api[-_ ]?key|access[-_ ]?token|one[- ]time code|verification code|\botp\b|captcha|security answer|cvv|card number|bank account|social security|\bssn\b)\b/i.test(context);
+      });
+    }
+    if (action === "move") {
+      return typeof (raw as { targetDescription?: unknown }).targetDescription !== "string" ||
+        !String((raw as { targetDescription: string }).targetDescription).trim();
+    }
     if (["click", "type", "press"].includes(action)) {
       const targetDescription =
         typeof (raw as { targetDescription?: unknown }).targetDescription === "string"

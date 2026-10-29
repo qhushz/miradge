@@ -23,6 +23,7 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open_app"), app: z.enum(["chrome", "notepad", "calculator", "explorer"]) }),
   z.object({ action: z.literal("type"), text: z.string().max(10000) }),
   z.object({ action: z.literal("press"), key: z.string().min(1).max(50) }),
+  z.object({ action: z.literal("move"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000), targetDescription: z.string().min(1).max(200) }),
   z.object({ action: z.literal("click"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000) }),
   z.object({ action: z.literal("screenshot") }),
 ]);
@@ -56,13 +57,28 @@ async function updateTask(taskId:string,status:string,extra:Record<string,unknow
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
 }
 
-function desktopKey(key:string):Key {
-  const map:Record<string,Key>={ENTER:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,CTRL:Key.LeftControl,ALT:Key.LeftAlt,SHIFT:Key.LeftShift};
-  const mapped=map[key.toUpperCase()];
-  if(mapped) return mapped;
-  const single=(Key as unknown as Record<string,Key>)[key.toUpperCase()];
-  if(single) return single;
-  throw new Error("Unsupported desktop key: "+key);
+function desktopKeys(input:string):Key[] {
+  const aliases:Record<string,Key>={
+    ENTER:Key.Enter,RETURN:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,ESCAPE:Key.Escape,
+    BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,
+    CTRL:Key.LeftControl,CONTROL:Key.LeftControl,ALT:Key.LeftAlt,SHIFT:Key.LeftShift,
+    CMD:Key.LeftSuper,COMMAND:Key.LeftSuper,WIN:Key.LeftSuper,WINDOWS:Key.LeftSuper,
+    LEFT:Key.Left,RIGHT:Key.Right,UP:Key.Up,DOWN:Key.Down,
+    HOME:Key.Home,END:Key.End,PAGEUP:Key.PageUp,PAGEDOWN:Key.PageDown,
+  };
+  const names=input.split("+").map((part)=>part.trim().toUpperCase());
+  if(!names.length || names.length>4 || names.some((name)=>!name)) throw new Error("Use a supported key or shortcut such as CTRL+L.");
+  const keys=names.map((name)=>aliases[name]??(Key as unknown as Record<string,Key>)[name]);
+  if(keys.some((key)=>key===undefined)) throw new Error("Unsupported desktop key or shortcut: "+input);
+  return keys;
+}
+
+async function moveCursor(x:number,y:number) {
+  const [width,height]=await Promise.all([screen.width(),screen.height()]);
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=width||y>=height) {
+    throw new Error("Cursor coordinates are outside the current screen.");
+  }
+  await mouse.setPosition({x,y});
 }
 
 const CODE_WORKSPACE = path.resolve(process.env.MIRADGE_CODE_WORKSPACE || process.cwd());
@@ -234,8 +250,9 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.type(desktopKey(action.key)); results.push({action:"press",key:action.key}); break;
-      case "click": await mouse.setPosition({x:action.x,y:action.y}); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
+      case "press": await keyboard.type(...desktopKeys(action.key)); results.push({action:"press",key:action.key}); break;
+      case "move": await moveCursor(action.x,action.y); results.push({action:"move",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
+      case "click": await moveCursor(action.x,action.y); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
       case "screenshot": results.push({action:"screenshot",data:await screen.capture().then((image)=>image.toDataURL())}); break;
     }
   }

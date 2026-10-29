@@ -155,9 +155,13 @@ async function runAction(action) {
           text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
           id:e.id||"",
           name:e.getAttribute("name")||"",
-          type:e.getAttribute("type")||"",
+          type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",
           disabled:Boolean(e.disabled),
+          readOnly:Boolean(e.readOnly),
+          required:Boolean(e.required),
+          checked:e instanceof HTMLInputElement ? e.checked : undefined,
+          options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,
           selector:selectorFor(e)
         }))
       };
@@ -194,16 +198,76 @@ async function runAction(action) {
       return {tag:el.tagName,length:value.length};
     },[action.selector,action.text]);
   }
+  if (action.action === "fill_form") {
+    const fields = action.fields;
+    if (!Array.isArray(fields) || fields.length < 1 || fields.length > 20) {
+      throw new Error("Form fill requires between 1 and 20 observed fields.");
+    }
+    return executeInPage(tab.id,(definitions)=>{
+      const targets = definitions.map((field)=>{
+        if (!field || typeof field.selector !== "string" || typeof field.targetDescription !== "string") {
+          throw new Error("Every form field must include its observed selector and description.");
+        }
+        let el;
+        try { el = document.querySelector(field.selector); }
+        catch { throw new Error("Invalid selector for " + field.targetDescription); }
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
+          throw new Error("Form control not found for " + field.targetDescription);
+        }
+        const actualType = el instanceof HTMLInputElement ? el.type : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
+        if (typeof field.type !== "string" || field.type.toLowerCase() !== actualType) {
+          throw new Error("The observed field type changed for " + field.targetDescription + "; inspect the page again.");
+        }
+        if (el instanceof HTMLInputElement && el.type === "file") {
+          throw new Error("Browser security does not allow MIRADGE to set file picker contents.");
+        }
+        if (el instanceof HTMLInputElement && ["button","submit","reset","image"].includes(el.type)) {
+          throw new Error("MIRADGE fills data fields only; it does not change form action buttons.");
+        }
+        if (el.disabled || ("readOnly" in el && el.readOnly) || el.getClientRects().length === 0) {
+          throw new Error("Form control is disabled, read-only, or not visible: " + field.targetDescription);
+        }
+        return { field, el };
+      });
+      const results = [];
+      for (const {field,el} of targets) {
+        el.scrollIntoView({block:"center",inline:"center"});
+        el.focus();
+        if (el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type)) {
+          if (typeof field.checked !== "boolean") {
+            throw new Error("Checkbox/radio needs an explicit checked value: " + field.targetDescription);
+          }
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"checked")?.set?.call(el,field.checked);
+        } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+          if (typeof field.value !== "string") throw new Error("Text/select controls need a string value: " + field.targetDescription);
+          const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLSelectElement.prototype;
+          Object.getOwnPropertyDescriptor(proto,"value")?.set?.call(el,field.value);
+        } else {
+          if (typeof field.value !== "string") throw new Error("Editable text requires a string value: " + field.targetDescription);
+          el.textContent = field.value;
+        }
+        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:typeof field.value==="string"?field.value:null}));
+        el.dispatchEvent(new Event("change",{bubbles:true}));
+        const matches = el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type)
+          ? el.checked === field.checked
+          : typeof field.value === "string" && (el instanceof HTMLElement && el.isContentEditable ? el.textContent === field.value : "value" in el && el.value === field.value);
+        results.push({
+          targetDescription:field.targetDescription,
+          kind:el instanceof HTMLSelectElement ? "select" : el instanceof HTMLInputElement ? el.type : el instanceof HTMLTextAreaElement ? "textarea" : "contenteditable",
+          length:typeof field.value==="string" ? field.value.length : 0,
+          verified:matches,
+          ...(el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type) ? {checked:el.checked} : {})
+        });
+      }
+      return {action:"fill_form",filled:results.length,fields:results,submitted:false};
+    },[fields]);
+  }
   if (action.action === "press") {
     return executeInPage(tab.id,(key)=>{
       const target=document.activeElement instanceof HTMLElement?document.activeElement:document.body;
       target.dispatchEvent(new KeyboardEvent("keydown",{key,code:key,bubbles:true,cancelable:true}));
       target.dispatchEvent(new KeyboardEvent("keyup",{key,code:key,bubbles:true}));
-      if(key==="Enter"){
-        if(target instanceof HTMLButtonElement) target.click();
-        if(target instanceof HTMLInputElement) target.form?.requestSubmit();
-      }
-      return {target:target.tagName,key};
+      return {target:target.tagName,key,submitted:false};
     },[action.key]);
   }
   throw new Error("Unsupported browser action.");
