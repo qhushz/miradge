@@ -78,7 +78,21 @@ jobs:
             $target = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $targetScript) -PassThru
             try {
               Start-Sleep -Seconds 2
-              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 5; await keyboard.type('SHOULD_BE_REPLACED'); await keyboard.type(Key.LeftControl, Key.A); await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
+              $target.Refresh()
+              $windowHandle = $target.MainWindowHandle
+              if ($windowHandle -eq 0) { throw "Keyboard smoke target did not expose a window handle." }
+              Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class MiradgeKeyboardSmokeWindow {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+"@
+              [MiradgeKeyboardSmokeWindow]::ShowWindow($windowHandle, 5) | Out-Null
+              [MiradgeKeyboardSmokeWindow]::SetForegroundWindow($windowHandle) | Out-Null
+              Start-Sleep -Milliseconds 500
+              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await keyboard.type('SHOULD_BE_REPLACED'); await keyboard.type(Key.LeftControl, Key.A); await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
               if ($LASTEXITCODE -ne 0) { throw "Native keyboard input failed (exit $LASTEXITCODE)." }
               Wait-Process -Id $target.Id -Timeout 20
               if (-not (Test-Path $keyboardFile)) { throw "Native keyboard smoke target did not capture its text." }
