@@ -155,7 +155,7 @@ async function runAction(action) {
           text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
           id:e.id||"",
           name:e.getAttribute("name")||"",
-          type:e.getAttribute("type")||"",
+          type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",
           disabled:Boolean(e.disabled),
           readOnly:Boolean(e.readOnly),
@@ -213,6 +213,10 @@ async function runAction(action) {
         catch { throw new Error("Invalid selector for " + field.targetDescription); }
         if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
           throw new Error("Form control not found for " + field.targetDescription);
+        }
+        const actualType = el instanceof HTMLInputElement ? el.type : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
+        if (typeof field.type !== "string" || field.type.toLowerCase() !== actualType) {
+          throw new Error("The observed field type changed for " + field.targetDescription + "; inspect the page again.");
         }
         if (el instanceof HTMLInputElement && el.type === "file") {
           throw new Error("Browser security does not allow MIRADGE to set file picker contents.");
