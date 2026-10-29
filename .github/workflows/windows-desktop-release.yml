@@ -82,13 +82,13 @@ jobs:
               $windowHandle = $target.MainWindowHandle
               if ($windowHandle -eq 0) { throw "Keyboard smoke target did not expose a window handle." }
               Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class MiradgeKeyboardSmokeWindow {
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-}
-"@
+              using System;
+              using System.Runtime.InteropServices;
+              public static class MiradgeKeyboardSmokeWindow {
+                [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+                [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+              }
+              "@
               [MiradgeKeyboardSmokeWindow]::ShowWindow($windowHandle, 5) | Out-Null
               [MiradgeKeyboardSmokeWindow]::SetForegroundWindow($windowHandle) | Out-Null
               Start-Sleep -Milliseconds 500
