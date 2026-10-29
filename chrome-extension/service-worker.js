@@ -217,6 +217,9 @@ async function runAction(action) {
         if (el instanceof HTMLInputElement && el.type === "file") {
           throw new Error("Browser security does not allow MIRADGE to set file picker contents.");
         }
+        if (el instanceof HTMLInputElement && ["button","submit","reset","image"].includes(el.type)) {
+          throw new Error("MIRADGE fills data fields only; it does not change form action buttons.");
+        }
         if (el.disabled || ("readOnly" in el && el.readOnly) || el.getClientRects().length === 0) {
           throw new Error("Form control is disabled, read-only, or not visible: " + field.targetDescription);
         }
@@ -227,13 +230,10 @@ async function runAction(action) {
         el.scrollIntoView({block:"center",inline:"center"});
         el.focus();
         if (el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type)) {
-          if (typeof field.checked === "boolean") {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"checked")?.set?.call(el,field.checked);
-          } else if (typeof field.value === "string") {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set?.call(el,field.value);
-          } else {
-            throw new Error("Checkbox/radio needs a checked value: " + field.targetDescription);
+          if (typeof field.checked !== "boolean") {
+            throw new Error("Checkbox/radio needs an explicit checked value: " + field.targetDescription);
           }
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"checked")?.set?.call(el,field.checked);
         } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
           if (typeof field.value !== "string") throw new Error("Text/select controls need a string value: " + field.targetDescription);
           const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLSelectElement.prototype;
@@ -244,10 +244,14 @@ async function runAction(action) {
         }
         el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:typeof field.value==="string"?field.value:null}));
         el.dispatchEvent(new Event("change",{bubbles:true}));
+        const matches = el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type)
+          ? el.checked === field.checked
+          : typeof field.value === "string" && (el instanceof HTMLElement && el.isContentEditable ? el.textContent === field.value : "value" in el && el.value === field.value);
         results.push({
           targetDescription:field.targetDescription,
           kind:el instanceof HTMLSelectElement ? "select" : el instanceof HTMLInputElement ? el.type : el instanceof HTMLTextAreaElement ? "textarea" : "contenteditable",
           length:typeof field.value==="string" ? field.value.length : 0,
+          verified:matches,
           ...(el instanceof HTMLInputElement && ["checkbox","radio"].includes(el.type) ? {checked:el.checked} : {})
         });
       }
