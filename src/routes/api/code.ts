@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/code")({
           return Response.json({ error: "Patch mode supports files up to 40,000 characters. Split this file into smaller sections." }, { status: 413 });
         }
 
-        const quota = await consumeQuota(request);
+        const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
 
         const messages: ChatMsg[] = [
