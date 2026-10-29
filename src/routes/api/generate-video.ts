@@ -165,7 +165,7 @@ export const Route = createFileRoute("/api/generate-video")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const quota = await consumeQuota(request);
+        const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
 
         let prompt: string;
