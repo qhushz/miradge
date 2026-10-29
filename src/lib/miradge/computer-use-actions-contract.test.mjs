@@ -21,6 +21,7 @@ test("Chrome agent can fill observed form controls without submitting them", asy
   const planner = await read("../../routes/api/agent/plan.ts");
   assert.ok(serviceWorker.includes('if (action.action === "fill_form")'), "extension must execute fill_form");
   assert.ok(serviceWorker.includes("submitted:false"), "form fill and key press must not submit implicitly");
+  assert.ok(serviceWorker.includes("verified:matches"), "form fill must report field-state verification without returning field values");
   assert.ok(serviceWorker.includes("el.dispatchEvent(new Event(\"change\",{bubbles:true}))"), "controlled fields must receive change events");
   assert.ok(route.includes('if (name === "fill_form")'), "server must validate fill fields");
   assert.ok(planner.includes('"action":"fill_form"'), "planner must know the form-fill action");
