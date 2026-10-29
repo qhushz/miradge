@@ -111,8 +111,8 @@ test("Razorpay payment replay is accepted only for the original captured payment
 test("BYO vision uses any saved vision-capable credential and cancels losing provider requests", async () => {
   const route = await read("../../routes/api/chat.ts");
   const driver = await read("./driver.server.ts");
-  assert.match(route, /byoAccess\\.credentials\\.some\\(\\(credential\\) => \\[\\"openai\\", \\"gemini\\", \\"openrouter\\"\\]\\.includes\\(credential\\.provider\\)\\)/);
-  assert.match(driver, /const controllers = credentials\\.map\\(\\(\\) => new AbortController\\(\\)\\)/);
-  assert.match(driver, /controller !== winner\\.controller/);
-  assert.match(driver, /tryProvider\\(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller\\)/);
+  assert.ok(route.includes('byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))'));
+  assert.ok(driver.includes("const controllers = credentials.map(() => new AbortController())"));
+  assert.ok(driver.includes("controller !== winner.controller"));
+  assert.ok(driver.includes("tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller)"));
 });
