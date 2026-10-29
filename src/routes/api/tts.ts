@@ -106,7 +106,7 @@ export const Route = createFileRoute("/api/tts")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const quota = await consumeQuota(request);
+        const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
         let audioUnits = 1;
 
