@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { BadRequest, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
 // Server-side throttle for credential endpoints: 5 attempts per 2 minutes,
-// keyed on the target email + calling device. Blocks password spraying and
-// reset-email bombing before the request ever reaches the auth provider.
+// keyed on the target email + Vercel-normalized source IP. Never key a security
+// control solely on a device ID supplied by the caller.
 const MAX_ATTEMPTS = 5;
 const WINDOW_SECONDS = 120;
 
@@ -28,8 +28,11 @@ export const Route = createFileRoute("/api/auth-guard")({
           }
           const email = requireString(body.email, 255, "email").toLowerCase();
 
-          const device = (request.headers.get("x-miradge-device") ?? "unknown").slice(0, 64);
-          const subject = `auth:${action}:${await hash(`${email}|${device}`)}`;
+          // Vercel overwrites x-real-ip from the connecting client IP. Unlike
+          // x-miradge-device, this cannot be rotated by changing a request body/header.
+          // Only the hash is stored in the quota key; the raw email/IP are not persisted here.
+          const sourceIp = (request.headers.get("x-real-ip") ?? "unknown").trim().slice(0, 64) || "unknown";
+          const subject = `auth:${action}:${await hash(`${email}|${sourceIp}`)}`;
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { data, error } = await supabaseAdmin.rpc("consume_auth_attempt_quota", {
