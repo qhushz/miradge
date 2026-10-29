@@ -47,7 +47,7 @@ export const Route = createFileRoute("/api/run-code")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const quota = await consumeQuota(request);
+        const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
 
         let language: string;
