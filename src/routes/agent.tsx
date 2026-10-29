@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/agent")({
@@ -11,6 +11,21 @@ function AgentConnect() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [installerUrl, setInstallerUrl] = useState<string | null>(null);
+  const [installerLoading, setInstallerLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/downloads/windows-installer.json", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const url = typeof data?.url === "string" ? data.url : null;
+        if (active && url && url.startsWith("https://") && url.includes("vercel-storage.com")) setInstallerUrl(url);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setInstallerLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   async function pair() {
     setBusy(true);
@@ -68,18 +83,29 @@ function AgentConnect() {
         <div className="mt-5 rounded-2xl border border-border bg-card p-6">
           <h2 className="text-lg font-semibold">MIRADGE for Windows</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            The Windows installer is being prepared. The finished installer will bundle the local runtime so you do not need GitHub source code, Node.js, or PowerShell commands. Google and AI provider secrets remain on MIRADGE's servers.
+            Install MIRADGE Desktop on Windows to connect this computer to your MIRADGE account. The installer bundles its local runtime; you do not need GitHub source code, Node.js, or PowerShell commands. Google and AI provider secrets remain on MIRADGE's servers.
           </p>
-          <a
-            href="https://github.com/qhushz/miradge/actions/runs/40877777671"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
-          >
-            Download Windows preview installer
-          </a>
+          {installerUrl ? (
+            <a
+              href={installerUrl}
+              className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
+              download
+            >
+              Download MIRADGE for Windows
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
+            >
+              {installerLoading ? "Checking installer…" : "Windows installer not published yet"}
+            </button>
+          )}
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            Preview build for the MIRADGE repository owner and collaborators: open the workflow run, scroll to Artifacts, and download “MIRADGE-Windows-Installer”. GitHub sign-in and repository access are required. This is an owner-only test build, not a public customer release; native keyboard verification and full account pairing are still being validated.
+            {installerUrl
+              ? "Public installer download. After installing, open this page again to pair the desktop agent with your account."
+              : "The public download becomes available after a tagged Windows release is published. We will not send you to a private GitHub artifact that other users cannot access."}
           </p>
         </div>
       </div>
