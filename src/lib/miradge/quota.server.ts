@@ -73,14 +73,29 @@ export async function resolveSubject(
 }
 
 /**
- * Reserve one request credit for chat/agent work.
- * Keep the original MIRADGE behavior: if the quota backend itself is
- * temporarily unavailable, do not take the entire chat offline.
+ * Reserve one request credit before starting billable work.
+ * The default retains legacy availability behavior for existing non-critical callers.
+ * Cost-bearing endpoints should pass failClosed:true so a metering outage cannot
+ * trigger unmetered work against MIRADGE's provider accounts.
  */
-export async function consumeQuota(request: Request): Promise<QuotaResult> {
+export async function consumeQuota(
+  request: Request,
+  options: { failClosed?: boolean } = {},
+): Promise<QuotaResult> {
   const requestCredit = await consumeCredit(request, "requests");
 
   if (requestCredit.reason === "service_unavailable") {
+    if (options.failClosed) {
+      return {
+        allowed: false,
+        reason: "service_unavailable",
+        used: 0,
+        limit: 0,
+        remaining: 0,
+        resource: "requests",
+        plan: "unavailable",
+      };
+    }
     return {
       allowed: true,
       used: 0,
