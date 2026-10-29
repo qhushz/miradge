@@ -24,6 +24,7 @@ test("Chrome agent can fill observed form controls without submitting them", asy
   assert.ok(serviceWorker.includes("verified:matches"), "form fill must report field-state verification without returning field values");
   assert.ok(serviceWorker.includes("el.dispatchEvent(new Event(\"change\",{bubbles:true}))"), "controlled fields must receive change events");
   assert.ok(route.includes('if (name === "fill_form")'), "server must validate fill fields");
+  assert.ok(route.includes('if (!isText(type, 30)) return false'), "every field must carry its actual observed type for sensitive-field checks");
   assert.ok(planner.includes('"action":"fill_form"'), "planner must know the form-fill action");
 });
 
