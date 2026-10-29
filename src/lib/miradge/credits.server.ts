@@ -1,5 +1,7 @@
+import { createHmac } from "node:crypto";
+
 export type CreditResource = "requests" | "images" | "videos" | "audio_minutes" | "research" | "cowork";
-export type CreditReason = "credit_exhausted" | "service_unavailable" | "invalid";
+export type CreditReason = "credit_exhausted" | "service_unavailable" | "invalid" | "rate";
 export type CreditResult = {
   allowed: boolean;
   reason?: CreditReason | null;
@@ -60,6 +62,87 @@ function unavailable(resource: CreditResource): CreditResult {
   return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0, resource };
 }
 
+type GuestIpLimitResult = {
+  allowed: boolean;
+  reason: "rate" | "service_unavailable" | null;
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
+const guestIpLimitCache = new WeakMap<Request, Promise<GuestIpLimitResult>>();
+
+/**
+ * Add a shared abuse ceiling for guests so changing X-MIRADGE-DEVICE cannot
+ * create unlimited independent request buckets. Only Vercel's normalized
+ * x-real-ip is used and the IP is HMACed before it is stored as a quota subject.
+ * Signed-in users and paired agents keep their account-level limits.
+ */
+async function consumeGuestIpLimit(request: Request): Promise<GuestIpLimitResult> {
+  const cached = guestIpLimitCache.get(request);
+  if (cached) return cached;
+
+  const pending = (async (): Promise<GuestIpLimitResult> => {
+    const sourceIp = (request.headers.get("x-real-ip") ?? "").trim().slice(0, 64);
+    if (!sourceIp) {
+      // Vercel sets x-real-ip in production. Local development keeps the existing
+      // device limiter; deployed requests fail closed if the trusted IP is missing.
+      if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+        return { allowed: true, reason: null, used: 0, limit: 600, remaining: 600 };
+      }
+      return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0 };
+    }
+
+    const hmacKey =
+      process.env.SUPABASE_SECRET_KEY_2 ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY_2 ||
+      process.env.SUPABASE_SECRET_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!hmacKey) {
+      return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0 };
+    }
+
+    const ipHash = createHmac("sha256", hmacKey).update(sourceIp).digest("hex").slice(0, 32);
+    const subject = "guest-ip:" + ipHash;
+
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data, error } = await (supabaseAdmin as any).rpc("consume_quota", {
+        _subject: subject,
+        _per_minute: 60,
+        _free_limit: 600,
+        _lock_seconds: 600,
+      });
+      if (error || !data) {
+        return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0 };
+      }
+
+      const result = data as Record<string, unknown>;
+      const used = Number(result.used ?? 0);
+      const limit = Number(result.limit ?? 600);
+      const allowed = Boolean(result.allowed);
+      const reason = allowed
+        ? null
+        : result.reason === "rate" || result.reason === "locked"
+          ? "rate"
+          : "service_unavailable";
+
+      return {
+        allowed,
+        reason,
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+      };
+    } catch {
+      return { allowed: false, reason: "service_unavailable", used: 0, limit: 0, remaining: 0 };
+    }
+  })();
+
+  guestIpLimitCache.set(request, pending);
+  return pending;
+}
+
 async function legacyConsume(request: Request, id: { subject: string }, units: number, resource: CreditResource) {
   // Keep MIRADGE usable on the existing Lovable-managed Supabase backend while
   // the newer credit RPCs are absent. This is intentionally fail-closed except
@@ -101,6 +184,18 @@ export async function consumeCredit(
   units = 1,
 ): Promise<CreditResult> {
   const id = await resolve(request);
+
+  // Apply the guest IP bucket once per HTTP request, even when a route reserves
+  // multiple resource credits. Authenticated users retain per-account metering.
+  if (id.userId === null) {
+    const guestLimit = await consumeGuestIpLimit(request);
+    if (!guestLimit.allowed) {
+      return {
+        ...guestLimit,
+        resource,
+      };
+    }
+  }
 
   // Chat must stay compatible with the original Lovable-managed Supabase quota.
   // Prefer the legacy request bucket first; it is the backend that powered the
