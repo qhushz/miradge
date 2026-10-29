@@ -71,9 +71,9 @@ Allowed browser actions:
 {"action":"scroll","amount":500}
 {"action":"inspect"}
 {"action":"screenshot"}
-{"action":"fill_form","fields":[{"selector":"#name","value":"Example","targetDescription":"Name field"}]}
+{"action":"fill_form","fields":[{"selector":"#name","type":"text","value":"Example","targetDescription":"Name field"}]}
 
-fill_form fills up to 20 observed ordinary form controls and never submits the form. Use observed selectors and select option values.
+fill_form fills up to 20 observed ordinary form controls and never submits the form. Include each control's actual inspected type (text, email, password, select, checkbox, radio, textarea, etc.), observed selector and target description. Use observed select option values.
 
 Allowed desktop actions:
 {"action":"open_app","app":"chrome|notepad|calculator|explorer"}
