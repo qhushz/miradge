@@ -35,3 +35,14 @@ test("Sensitive form fills require approval and file inputs cannot be scripted",
   assert.ok(intent.includes("api[-_ ]?key"), "API-key fields must be treated as sensitive");
   assert.ok(serviceWorker.includes('el.type === "file"'), "extension must refuse to fake a file upload");
 });
+
+test("Desktop and Chrome workers prevent overlapping task polls", async () => {
+  const desktopRuntime = await read("../../../agent/src/index.ts");
+  const serviceWorker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(desktopRuntime.includes("let pollInFlight = false;"), "desktop runtime must guard concurrent polls");
+  assert.ok(serviceWorker.includes("let pollInFlight = false;"), "Chrome worker must guard concurrent polls");
+  assert.ok(desktopRuntime.includes("if (pollInFlight) return;"), "desktop runtime must skip overlapping polls");
+  assert.ok(serviceWorker.includes("if (pollInFlight) return;"), "Chrome worker must skip overlapping polls");
+  assert.ok(desktopRuntime.includes("finally {\n    pollInFlight = false;\n  }"), "desktop poll guard must reset after success or failure");
+  assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n  }"), "Chrome poll guard must reset after success or failure");
+});
