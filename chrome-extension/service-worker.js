@@ -381,19 +381,29 @@ async function executeTask(base, token, task) {
   }
 }
 
+let pollInFlight = false;
+
 async function poll(){
-  const value=await config();
-  if(!value.agentToken){await badge("");return;}
-  const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
-  try{
-    const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
-    if(!res.ok){await badge("!","#ef4444");return;}
-    const data=await res.json();
-    const tasks=Array.isArray(data.tasks)?data.tasks.filter(task=>task?.kind==="browser"&&task?.status==="pending"):[];
-    if(!tasks.length){await badge("•","#737373");return;}
-    await badge(String(Math.min(9,tasks.length)));
-    for(const task of tasks.slice(0,3)) await executeTask(base,value.agentToken,task);
-  }catch(error){await badge("!","#ef4444");console.debug("[MIRADGE Agent]",error);}
+  // Alarm and manual polls can overlap while a multi-step task is running.
+  // Keep one worker active so the same pending task is not claimed twice.
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    const value=await config();
+    if(!value.agentToken){await badge("");return;}
+    const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
+    try{
+      const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
+      if(!res.ok){await badge("!","#ef4444");return;}
+      const data=await res.json();
+      const tasks=Array.isArray(data.tasks)?data.tasks.filter(task=>task?.kind==="browser"&&task?.status==="pending"):[];
+      if(!tasks.length){await badge("•","#737373");return;}
+      await badge(String(Math.min(9,tasks.length)));
+      for(const task of tasks.slice(0,3)) await executeTask(base,value.agentToken,task);
+    }catch(error){await badge("!","#ef4444");console.debug("[MIRADGE Agent]",error);}
+  } finally {
+    pollInFlight = false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
