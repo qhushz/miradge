@@ -380,22 +380,32 @@ async function execute(task:Task) {
   }
 }
 
+let pollInFlight = false;
+
 async function poll() {
-  // Browser tasks belong exclusively to chrome-extension/service-worker.js.
-  // The local process claims only desktop and code tasks to avoid racing the
-  // extension and opening duplicate or unintended browser sessions.
-  const [desktopData, codeData] = await Promise.all([
-    api("/api/agent/tasks?status=pending&kind=desktop"),
-    api("/api/agent/tasks?status=pending&kind=code"),
-  ]);
-  const tasks = [
-    ...((desktopData.tasks ?? []) as Task[]),
-    ...((codeData.tasks ?? []) as Task[]),
-  ].filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
-  if (tasks.length === 0) return;
-  // Prefer the oldest pending task across both queues.
-  tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
-  await execute(tasks[0]);
+  // Polling must be single-flight: computer-use tasks can take longer than
+  // the interval, and overlapping polls waste requests while racing to claim.
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    // Browser tasks belong exclusively to chrome-extension/service-worker.js.
+    // The local process claims only desktop and code tasks to avoid racing the
+    // extension and opening duplicate or unintended browser sessions.
+    const [desktopData, codeData] = await Promise.all([
+      api("/api/agent/tasks?status=pending&kind=desktop"),
+      api("/api/agent/tasks?status=pending&kind=code"),
+    ]);
+    const tasks = [
+      ...((desktopData.tasks ?? []) as Task[]),
+      ...((codeData.tasks ?? []) as Task[]),
+    ].filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
+    if (tasks.length === 0) return;
+    // Prefer the oldest pending task across both queues.
+    tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
+    await execute(tasks[0]);
+  } finally {
+    pollInFlight = false;
+  }
 }
 
 console.log("MIRADGE local agent connected to "+BASE_URL);
