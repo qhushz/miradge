@@ -32,6 +32,44 @@ jobs:
       - name: Build MIRADGE installer
         working-directory: desktop
         run: npm run dist
+      - name: Smoke-test bundled Node and desktop automation dependencies
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $appRoot = Join-Path $PWD "dist\win-unpacked"
+          $nodeExe = Join-Path $appRoot "resources\node\node.exe"
+          $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
+          $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          foreach ($path in @($nodeExe, $unpacked, $loader)) {
+            if (-not (Test-Path $path)) { throw "Required packaged runtime file is missing: $path" }
+          }
+          Push-Location $unpacked
+          try {
+            & $nodeExe --input-type=module -e "await import('zod'); await import('@computer-use/nut-js'); console.log('Bundled Node and desktop automation imports passed.')"
+            if ($LASTEXITCODE -ne 0) { throw "The bundled Node runtime could not load desktop automation dependencies (exit $LASTEXITCODE)." }
+          } finally {
+            Pop-Location
+          }
+      - name: Install and launch smoke test
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.0.exe"
+          if (-not (Test-Path $installer)) { throw "Installer executable was not produced." }
+          $installDir = Join-Path $env:RUNNER_TEMP "miradge-installed-smoke"
+          $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer exited with code $($install.ExitCode)." }
+          $appExe = Join-Path $installDir "MIRADGE.exe"
+          if (-not (Test-Path $appExe)) { throw "Installed MIRADGE.exe is missing." }
+          $app = Start-Process -FilePath $appExe -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $app.Refresh()
+            if ($app.HasExited) { throw "Installed MIRADGE desktop app exited during startup (code $($app.ExitCode))." }
+            Write-Host "Installed MIRADGE desktop app remained running for the startup smoke test."
+          } finally {
+            Get-Process -Name "MIRADGE" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
