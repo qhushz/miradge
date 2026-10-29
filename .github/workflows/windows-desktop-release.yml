@@ -52,28 +52,29 @@ jobs:
             $targetScript = Join-Path $env:RUNNER_TEMP "miradge-keyboard-target.ps1"
             Remove-Item $keyboardFile -Force -ErrorAction SilentlyContinue
             $env:MIRADGE_KEYBOARD_SMOKE_OUTPUT = $keyboardFile
-            @'
-Add-Type -AssemblyName System.Windows.Forms
-$form = New-Object System.Windows.Forms.Form
-$form.Text = "MIRADGE Keyboard Smoke"
-$form.StartPosition = "CenterScreen"
-$form.Width = 640
-$form.Height = 180
-$textBox = New-Object System.Windows.Forms.TextBox
-$textBox.Multiline = $true
-$textBox.Dock = "Fill"
-$form.Controls.Add($textBox)
-$form.Add_Shown({ $textBox.Focus() })
-$timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 15000
-$timer.Add_Tick({
-  $timer.Stop()
-  [System.IO.File]::WriteAllText($env:MIRADGE_KEYBOARD_SMOKE_OUTPUT, $textBox.Text)
-  $form.Close()
-})
-$timer.Start()
-[void]$form.ShowDialog()
-'@ | Set-Content -Path $targetScript -Encoding utf8
+            $formLines = @(
+              'Add-Type -AssemblyName System.Windows.Forms'
+              '$form = New-Object System.Windows.Forms.Form'
+              '$form.Text = "MIRADGE Keyboard Smoke"'
+              '$form.StartPosition = "CenterScreen"'
+              '$form.Width = 640'
+              '$form.Height = 180'
+              '$textBox = New-Object System.Windows.Forms.TextBox'
+              '$textBox.Multiline = $true'
+              '$textBox.Dock = "Fill"'
+              '$form.Controls.Add($textBox)'
+              '$form.Add_Shown({ $textBox.Focus() })'
+              '$timer = New-Object System.Windows.Forms.Timer'
+              '$timer.Interval = 15000'
+              '$timer.Add_Tick({'
+              '  $timer.Stop()'
+              '  [System.IO.File]::WriteAllText($env:MIRADGE_KEYBOARD_SMOKE_OUTPUT, $textBox.Text)'
+              '  $form.Close()'
+              '})'
+              '$timer.Start()'
+              '[void]$form.ShowDialog()'
+            )
+            Set-Content -Path $targetScript -Value ($formLines -join [Environment]::NewLine) -Encoding utf8
             $target = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $targetScript) -PassThru
             try {
               Start-Sleep -Seconds 2
