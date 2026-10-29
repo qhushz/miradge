@@ -20,7 +20,7 @@ function AgentConnect() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const url = typeof data?.url === "string" ? data.url : null;
-        if (active && url && url.startsWith("https://") && url.includes("vercel-storage.com")) setInstallerUrl(url);
+        if (active && url && url.startsWith("https://") && url.includes("github.com/qhushz/miradge/releases/download/") || url.includes("vercel-storage.com")) setInstallerUrl(url);
       })
       .catch(() => {})
       .finally(() => { if (active) setInstallerLoading(false); });
