@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
+import { checkPwnedPassword } from "@/lib/miradge/pwned-password";
 import logoAsset from "@/assets/miradge-logo.asset.json";
 
 export const Route = createFileRoute("/reset-password")({
@@ -43,6 +44,13 @@ function ResetPasswordPage() {
     }
     setLoading(true);
     try {
+      const breachCheck = await checkPwnedPassword(password);
+      if (breachCheck.status === "pwned") {
+        throw new Error("This password appears in known breach data. Choose a different password.");
+      }
+      if (breachCheck.status === "unavailable") {
+        throw new Error("MIRADGE couldn't verify this password against breach data. Please retry; your password was not changed.");
+      }
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       setInfo("Password updated. Redirecting…");
