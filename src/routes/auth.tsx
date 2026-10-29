@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
+import { checkPwnedPassword } from "@/lib/miradge/pwned-password";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -125,6 +126,13 @@ function AuthPage() {
         if (!dateOfBirth || !isAtLeast18(dateOfBirth)) throw new Error("MIRADGE is currently available only to users 18 or older.");
         if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
         if (!pwCheck.ok) throw new Error(`Password too weak: ${pwCheck.failed.join(", ")}.`);
+        const breachCheck = await checkPwnedPassword(password);
+        if (breachCheck.status === "pwned") {
+          throw new Error("This password appears in known breach data. Choose a different password.");
+        }
+        if (breachCheck.status === "unavailable") {
+          throw new Error("MIRADGE couldn't verify this password against breach data. Please retry; your password was not submitted.");
+        }
         await guardAuthAttempt("signup", email);
         const { error } = await supabase.auth.signUp({
           email,
