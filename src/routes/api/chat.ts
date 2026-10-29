@@ -168,7 +168,7 @@ export const Route = createFileRoute("/api/chat")({
         if (aiMode === "byo" && byoAccess.kind === "active") {
           quota = { allowed: true, used: 0, limit: 20, remaining: 20, unlimited: false, plan: "byo" };
         } else {
-          quota = await consumeQuota(request);
+          quota = await consumeQuota(request, { failClosed: true });
           if (!quota.allowed) return quotaResponse(quota);
         }
         if (agentIntent && byoAccess.kind === "active") {

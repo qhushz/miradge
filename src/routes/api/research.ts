@@ -111,7 +111,7 @@ export const Route = createFileRoute("/api/research")({
           return Response.json({ error: "query too long" }, { status: 400 });
         }
 
-        const quota = await consumeQuota(request);
+        const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
         const credit = await consumeCredit(request, "research");
         if (!credit.allowed) {
