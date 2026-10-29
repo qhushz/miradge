@@ -13,6 +13,8 @@ function AgentConnect() {
   const [error, setError] = useState<string | null>(null);
   const [installerUrl, setInstallerUrl] = useState<string | null>(null);
   const [installerLoading, setInstallerLoading] = useState(true);
+  const [chromeExtensionUrl, setChromeExtensionUrl] = useState<string | null>(null);
+  const [chromeExtensionLoading, setChromeExtensionLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -24,6 +26,19 @@ function AgentConnect() {
       })
       .catch(() => {})
       .finally(() => { if (active) setInstallerLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/downloads/chrome-extension.json", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const url = typeof data?.url === "string" ? data.url : null;
+        if (active && url === "/downloads/MIRADGE-Chrome-Agent.zip") setChromeExtensionUrl(url);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setChromeExtensionLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -78,6 +93,35 @@ function AgentConnect() {
             </div>
           )}
           {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-border bg-card p-6">
+          <h2 className="text-lg font-semibold">MIRADGE Chrome Agent</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Download the Chrome extension ZIP, extract it, then open chrome://extensions, enable Developer mode, and choose Load unpacked. Select the extracted folder containing manifest.json. Keep the extension updated when a new version is published.
+          </p>
+          {chromeExtensionUrl ? (
+            <a
+              href={chromeExtensionUrl}
+              className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
+              download
+            >
+              Download Chrome extension
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
+            >
+              {chromeExtensionLoading ? "Checking Chrome extension…" : "Chrome extension package not published yet"}
+            </button>
+          )}
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">
+            {chromeExtensionUrl
+              ? "ZIP package published on MIRADGE’s website. Chrome may still require loading it as an unpacked extension."
+              : "The download activates after the package workflow publishes and verifies the ZIP."}
+          </p>
         </div>
 
         <div className="mt-5 rounded-2xl border border-border bg-card p-6">
