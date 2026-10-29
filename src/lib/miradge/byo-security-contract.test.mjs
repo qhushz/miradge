@@ -107,3 +107,12 @@ test("Razorpay payment replay is accepted only for the original captured payment
   assert.match(migration, /revoke all on function public\.miradge_activate_byo_pass\(text, text, integer, text\)[\s\S]*?from public, anon, authenticated/i);
   assert.match(migration, /grant execute on function public\.miradge_activate_byo_pass\(text, text, integer, text\)[\s\S]*?to service_role/i);
 });
+
+test("BYO vision uses any saved vision-capable credential and cancels losing provider requests", async () => {
+  const route = await read("../../routes/api/chat.ts");
+  const driver = await read("./driver.server.ts");
+  assert.ok(route.includes('byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))'));
+  assert.ok(driver.includes("const controllers = credentials.map(() => new AbortController())"));
+  assert.ok(driver.includes("controller !== winner.controller"));
+  assert.ok(driver.includes("tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller)"));
+});
