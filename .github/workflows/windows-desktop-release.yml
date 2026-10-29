@@ -48,6 +48,59 @@ jobs:
           try {
             & $nodeExe --input-type=module -e "await import('zod'); const { mouse, screen } = await import('@computer-use/nut-js'); const width = await screen.width(); const height = await screen.height(); if (width < 2 || height < 2) throw new Error('Screen dimensions are unavailable.'); const target = { x: Math.min(80, width - 1), y: Math.min(80, height - 1) }; await mouse.setPosition(target); const actual = await mouse.getPosition(); if (Math.abs(actual.x - target.x) > 2 || Math.abs(actual.y - target.y) > 2) throw new Error('Native cursor position did not match requested coordinates: ' + JSON.stringify(actual)); console.log('Bundled Node, automation imports, and native cursor movement passed.')"
             if ($LASTEXITCODE -ne 0) { throw "The bundled Node runtime could not load or execute desktop automation (exit $LASTEXITCODE)." }
+
+            $keyboardFile = Join-Path $env:RUNNER_TEMP "miradge-native-keyboard-smoke.txt"
+            $targetScript = Join-Path $env:RUNNER_TEMP "miradge-keyboard-target.ps1"
+            Remove-Item $keyboardFile -Force -ErrorAction SilentlyContinue
+            $env:MIRADGE_KEYBOARD_SMOKE_OUTPUT = $keyboardFile
+            $formLines = @(
+              'Add-Type -AssemblyName System.Windows.Forms'
+              '$form = New-Object System.Windows.Forms.Form'
+              '$form.Text = "MIRADGE Keyboard Smoke"'
+              '$form.StartPosition = "CenterScreen"'
+              '$form.Width = 640'
+              '$form.Height = 180'
+              '$textBox = New-Object System.Windows.Forms.TextBox'
+              '$textBox.Multiline = $true'
+              '$textBox.Dock = "Fill"'
+              '$form.Controls.Add($textBox)'
+              '$form.Add_Shown({ $textBox.Focus() })'
+              '$timer = New-Object System.Windows.Forms.Timer'
+              '$timer.Interval = 15000'
+              '$timer.Add_Tick({'
+              '  $timer.Stop()'
+              '  [System.IO.File]::WriteAllText($env:MIRADGE_KEYBOARD_SMOKE_OUTPUT, $textBox.Text)'
+              '  $form.Close()'
+              '})'
+              '$timer.Start()'
+              '[void]$form.ShowDialog()'
+            )
+            Set-Content -Path $targetScript -Value ($formLines -join [Environment]::NewLine) -Encoding utf8
+            $target = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $targetScript) -PassThru
+            try {
+              $windowHandle = [IntPtr]::Zero
+              for ($attempt = 0; $attempt -lt 20 -and $windowHandle -eq [IntPtr]::Zero; $attempt++) {
+                Start-Sleep -Milliseconds 500
+                $target.Refresh()
+                $windowHandle = $target.MainWindowHandle
+              }
+              if ($windowHandle -eq [IntPtr]::Zero) { throw "Keyboard smoke target did not expose a window handle after waiting for its UI." }
+              Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class MiradgeKeyboardSmokeWindow { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); }'
+              [MiradgeKeyboardSmokeWindow]::ShowWindow($windowHandle, 5) | Out-Null
+              [MiradgeKeyboardSmokeWindow]::SetForegroundWindow($windowHandle) | Out-Null
+              Start-Sleep -Milliseconds 500
+              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await keyboard.type('SHOULD_BE_REPLACED'); await keyboard.type(Key.LeftControl, Key.A); await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
+              if ($LASTEXITCODE -ne 0) { throw "Native keyboard input failed (exit $LASTEXITCODE)." }
+              Wait-Process -Id $target.Id -Timeout 20
+              if (-not (Test-Path $keyboardFile)) { throw "Native keyboard smoke target did not capture its text." }
+              $typedText = Get-Content -Raw $keyboardFile
+              if ($typedText.Trim() -ne "MIRADGE_NATIVE_KEYBOARD_SMOKE") { throw "Native keyboard text/shortcut verification failed. Captured: $typedText" }
+              Write-Host "Native keyboard typing and Ctrl+A were verified by reading back a real Windows text field."
+            } finally {
+              if ($target -and -not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue }
+              Remove-Item $keyboardFile, $targetScript -Force -ErrorAction SilentlyContinue
+              Remove-Item Env:MIRADGE_KEYBOARD_SMOKE_OUTPUT -ErrorAction SilentlyContinue
+            }
           } finally {
             Pop-Location
           }
