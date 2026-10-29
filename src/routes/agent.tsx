@@ -70,15 +70,16 @@ function AgentConnect() {
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             The Windows installer is being prepared. The finished installer will bundle the local runtime so you do not need GitHub source code, Node.js, or PowerShell commands. Google and AI provider secrets remain on MIRADGE's servers.
           </p>
-          <button
-            type="button"
-            disabled
-            className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
+          <a
+            href="https://github.com/qhushz/miradge/actions/runs/40877777671"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
           >
-            Windows installer — validation in progress
-          </button>
+            Download Windows preview installer
+          </a>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            The Windows installer now builds in CI. We are keeping downloads disabled until installation, pairing, and real desktop task execution are verified on a clean Windows PC. The public download will be hosted on miradge.in, not a private GitHub release.
+            Preview build for the MIRADGE repository owner and collaborators: open the workflow run, scroll to Artifacts, and download “MIRADGE-Windows-Installer”. GitHub sign-in and repository access are required. This is an owner-only test build, not a public customer release; native keyboard verification and full account pairing are still being validated.
           </p>
         </div>
       </div>
