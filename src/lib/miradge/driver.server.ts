@@ -402,10 +402,11 @@ async function tryProvider(
   effort: EffortLevel,
   timeoutMs = FIRST_TOKEN_TIMEOUT_MS,
   apiKeyOverride?: string,
+  controllerOverride?: AbortController,
 ): Promise<Attempt> {
   const key = apiKeyOverride ?? process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
-  const controller = new AbortController();
+  const controller = controllerOverride ?? new AbortController();
   const started = Date.now();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -446,7 +447,8 @@ export async function streamMiradgeWithUserKey(
   apiKey: string,
   messages: ChatMsg[],
   effort: EffortLevel = "medium",
-): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
+  controller = new AbortController(),
+): Promise<{ stream: ReadableStream<Uint8Array>; provider: string; controller: AbortController }> {
   const settings: Record<string, { url: string; model: string; vision?: boolean }> = {
     openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", vision: true },
     gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-2.5-flash", vision: true },
@@ -472,8 +474,8 @@ export async function streamMiradgeWithUserKey(
       extraHeaders: () => ({ "HTTP-Referer": "https://miradge.in", "X-Title": "MIRADGE" }),
     } : {}),
   };
-  const attempt = await tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey);
-  return { stream: parseSSE(attempt.stream, attempt.controller), provider: attempt.provider };
+  const attempt = await tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller);
+  return { stream: parseSSE(attempt.stream, attempt.controller), provider: attempt.provider, controller: attempt.controller };
 }
 
 /**
@@ -518,8 +520,12 @@ export async function streamMiradgeWithUserKeys(
 ): Promise<{ stream: ReadableStream<Uint8Array>; provider: string }> {
   if (!credentials.length) throw new Error("BYO credential unavailable");
   const byoMessages = boundByoConversation(messages);
-  const attempts = credentials.map((credential) =>
-    streamMiradgeWithUserKey(credential.provider, credential.apiKey, byoMessages, effort)
+  // Make each in-flight provider attempt abortable before it wins the race.
+  // Once one provider produces a real first token, stop every competing request
+  // immediately so the user's own accounts do not keep paying for losing streams.
+  const controllers = credentials.map(() => new AbortController());
+  const attempts = credentials.map((credential, index) =>
+    streamMiradgeWithUserKey(credential.provider, credential.apiKey, byoMessages, effort, controllers[index])
       .then((result) => ({ ...result, credentialProvider: credential.provider }))
       .catch((error) => {
         // Normalize failures that occur before an HTTP status is available
@@ -532,6 +538,9 @@ export async function streamMiradgeWithUserKeys(
   );
   try {
     const winner = await Promise.any(attempts);
+    controllers.forEach((controller) => {
+      if (controller !== winner.controller) controller.abort();
+    });
     return { stream: winner.stream, provider: winner.provider };
   } catch (error) {
     // Promise.any aggregates each provider failure. Expose only provider names and
