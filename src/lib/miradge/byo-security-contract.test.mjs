@@ -88,11 +88,22 @@ test("BYO failover is restricted to user-saved credentials and never platform ke
   assert.match(vault, /\.order\("updated_at", \{ ascending: false \}\)/);
 });
 
-
 test("Vault health verifies real model generation instead of model-list access", async () => {
   const vault = await read("./vault.server.ts");
   assert.match(vault, /model: config\.model/);
   assert.match(vault, /stream: false/);
   assert.match(vault, /configured model did not generate a usable reply/);
   assert.doesNotMatch(vault, /useModelListProbe/);
+});
+
+test("Razorpay payment replay is accepted only for the original captured payment", async () => {
+  const migration = await read("../../../supabase/migrations/20261029114000_miradge_payment_webhook_replay_integrity.sql");
+  assert.match(migration, /create or replace function public\.miradge_activate_byo_pass/i);
+  assert.match(migration, /if _payment\.status = 'paid' then[\s\S]*?_payment\.razorpay_payment_id is distinct from _payment_id/i);
+  assert.match(migration, /_amount_paid is distinct from _payment\.amount_paise/i);
+  assert.match(migration, /_currency is distinct from _payment\.currency/i);
+  assert.match(migration, /BYO payment replay does not match the original payment/i);
+  assert.match(migration, /'already_activated', true[\s\S]*?'expires_at', _payment\.expires_at/i);
+  assert.match(migration, /revoke all on function public\.miradge_activate_byo_pass\(text, text, integer, text\)[\s\S]*?from public, anon, authenticated/i);
+  assert.match(migration, /grant execute on function public\.miradge_activate_byo_pass\(text, text, integer, text\)[\s\S]*?to service_role/i);
 });
