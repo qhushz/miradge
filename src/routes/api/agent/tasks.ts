@@ -36,6 +36,7 @@ async function authContext(request: Request): Promise<{
   userId: string;
   client: SupabaseClient<Database>;
   device: boolean;
+  deviceId?: string;
 } | null> {
   const token = bearer(request);
   if (!token) return null;
@@ -49,7 +50,7 @@ async function authContext(request: Request): Promise<{
       .select("id,user_id,revoked_at,expires_at")
       .eq("token_hash", hash(token)).maybeSingle();
     if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return { userId: device.user_id, client: supabaseAdmin, device: true };
+    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
   }
 
   const client = authenticatedSupabase(request);
@@ -66,7 +67,7 @@ async function authContext(request: Request): Promise<{
     .select("id,user_id,revoked_at,expires_at")
     .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-  return { userId: device.user_id, client: supabaseAdmin, device: true };
+  return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
@@ -75,6 +76,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
       GET: async ({ request }) => {
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (auth.device && auth.deviceId) {
+          await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
+        }
 
         const url = new URL(request.url);
         const requestedStatus = url.searchParams.get("status");
