@@ -115,6 +115,12 @@ test("Plain YouTube searches finish on verified results without another planner 
   assert.ok(worker.includes('searchUrl.pathname === "/results"'), "completion must require the actual YouTube results route");
 });
 
+test("Chrome agent recovers when no normal web page is active", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('const activeTabs = await chrome.tabs.query({active:true})'), "tab recovery must search active tabs across Chrome windows");
+  assert.ok(worker.includes('chrome.tabs.create({url:"https://www.google.com/",active:true})'), "tab recovery must open a safe web page when no normal tab exists");
+});
+
 test("Browser and desktop step parsing recover from empty non-final model steps", async () => {
   const step = await read("../../routes/api/agent/step.ts");
   assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
