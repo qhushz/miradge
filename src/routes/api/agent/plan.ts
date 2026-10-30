@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
-import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
+import { detectAgentIntent, requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
@@ -172,48 +172,64 @@ export const Route = createFileRoute("/api/agent/plan")({
           return Response.json({ error: "goal required" }, { status: 400 });
         }
 
-        const mcpContext = await mcpPlannerContext(uid);
-        // This is a constrained machine-planning call, not a user-facing chat
-        // turn. The dedicated planner prompt already contains its safety rules;
-        // sending the full conversational persona adds tokens and latency.
-        const messages: ChatMsg[] = [
-          { role: "system", content: PLAN_PROMPT },
-          { role: "system", content: mcpContext },
-          { role: "user", content: goal },
-        ];
-
-        let output = "";
-        try {
-          const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
-          if (provider === "unavailable") {
-            await refundCredit(request, "requests");
-            return Response.json(
-              {
-                error: providerUnavailableMessage(unavailableReason),
-                code: providerUnavailableCode(unavailableReason),
-              },
-              { status: 503, headers: { "Cache-Control": "no-store" } },
-            );
-          }
-          const reader = stream.getReader();
-          const decoder = new TextDecoder();
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              output += decoder.decode(value, { stream: true });
-              if (output.length > 30000) break;
+        // Route clear browser/desktop requests deterministically before invoking
+        // the model planner. This prevents a YouTube or website task from being
+        // mislabeled as "desktop" and sitting forever outside the Chrome queue.
+        const detectedIntent = detectAgentIntent([{ role: "user", content: goal }]);
+        let planned: PlannedTask | null = detectedIntent
+          ? {
+              kind: detectedIntent.kind,
+              title: detectedIntent.title,
+              instructions: { actions: detectedIntent.instructions.actions },
             }
-          } finally {
-            reader.releaseLock();
-          }
-        } catch (error) {
-          await refundCredit(request, "requests");
-          console.error("[MIRADGE agent plan]", error);
-          return Response.json({ error: "MIRADGE Agent planning is temporarily unavailable." }, { status: 503 });
-        }
+          : null;
 
-        const planned = extractJson(output);
+        // Keep model planning for requests that cannot be classified safely by
+        // the existing deterministic intent detector.
+        if (!planned) {
+          const mcpContext = await mcpPlannerContext(uid);
+          // This is a constrained machine-planning call, not a user-facing chat
+          // turn. The dedicated planner prompt already contains its safety rules;
+          // sending the full conversational persona adds tokens and latency.
+          const messages: ChatMsg[] = [
+            { role: "system", content: PLAN_PROMPT },
+            { role: "system", content: mcpContext },
+            { role: "user", content: goal },
+          ];
+
+          let output = "";
+          try {
+            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
+            if (provider === "unavailable") {
+              await refundCredit(request, "requests");
+              return Response.json(
+                {
+                  error: providerUnavailableMessage(unavailableReason),
+                  code: providerUnavailableCode(unavailableReason),
+                },
+                { status: 503, headers: { "Cache-Control": "no-store" } },
+              );
+            }
+            const reader = stream.getReader();
+            const decoder = new TextDecoder();
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                output += decoder.decode(value, { stream: true });
+                if (output.length > 30000) break;
+              }
+            } finally {
+              reader.releaseLock();
+            }
+          } catch (error) {
+            await refundCredit(request, "requests");
+            console.error("[MIRADGE agent plan]", error);
+            return Response.json({ error: "MIRADGE Agent planning is temporarily unavailable." }, { status: 503 });
+          }
+
+          planned = extractJson(output);
+        }
         if (!planned) {
           await refundCredit(request, "requests");
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
