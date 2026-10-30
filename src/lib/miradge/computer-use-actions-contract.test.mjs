@@ -195,10 +195,10 @@ test("Approval pauses preserve the active Chrome tab for safe resume", async () 
 });
 
 
-test("Chrome page execution activates and retains the intended ready web tab", async () => {
+test("Chrome page execution retains the task tab without stealing focus", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must activate the intended tab");
   assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "readiness must require a completed HTTP/HTTPS document");
   assert.ok(worker.includes("if (Number.isInteger(result?.tabId)) activeTabId = result.tabId"), "observed actions must retain their tab ID");
   assert.ok(worker.includes("failedAt: new Date().toISOString()"), "failed tasks must retain diagnostic execution context");
+  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must not steal focus or race concurrent tasks");
 });
