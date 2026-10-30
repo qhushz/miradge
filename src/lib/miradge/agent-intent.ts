@@ -54,7 +54,7 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
 
   // YouTube search requests start at the actual results page, not the homepage.
   // Keep the task iterative so the worker can inspect results and open the first match.
-  const youtubeSearch = /^(?:please\\s+)?(?:search|find)\\s+(?:on\\s+)?youtube\\s+(?:for\\s+)?(.+?)\\s*$/i.exec(text);
+  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)\s*$/i.exec(text);
   if (youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) return {
