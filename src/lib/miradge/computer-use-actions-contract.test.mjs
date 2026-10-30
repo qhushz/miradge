@@ -171,3 +171,11 @@ test("Chrome waits for a newly opened tab to finish loading before injecting pag
   assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
   assert.ok(worker.includes("chrome.tabs.onUpdated.removeListener(onUpdated)"), "readiness listeners must be cleaned up");
 });
+
+
+test("Approval pauses preserve the active Chrome tab for safe resume", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(step.includes("tabId?: number"), "task result must type the persisted Chrome tab ID");
+  assert.ok(step.includes("...(taskResult ?? {})"), "approval and completion updates must retain existing task execution state");
+  assert.ok(step.includes("pendingActions: requiresApproval ? step.actions : []"), "only approval-gated actions may be stored for resume");
+});
