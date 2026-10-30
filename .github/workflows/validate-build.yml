@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/MIRADGE-Chrome-Agent"
+          OUT="$RUNNER_TEMP/package/MIRADGE-Chrome-Agent"
           mkdir -p "$OUT"
           cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js "$OUT/"
           cat > "$OUT/INSTALL.txt" <<'EOF'
@@ -59,7 +59,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import path from 'node:path';
-          const dir = process.env.RUNNER_TEMP + '/MIRADGE-Chrome-Agent';
+          const dir = process.env.RUNNER_TEMP + '/package/MIRADGE-Chrome-Agent';
           const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
           const refs = [
             manifest.background?.service_worker,
@@ -84,6 +84,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MIRADGE-Chrome-Agent-0.5.1
-          path: ${{ runner.temp }}/MIRADGE-Chrome-Agent/
+          path: ${{ runner.temp }}/package/
           if-no-files-found: error
           retention-days: 30
