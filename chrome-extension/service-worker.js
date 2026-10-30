@@ -19,9 +19,11 @@ async function badge(text, color = "#c5a85a") {
 }
 
 async function saveStatus(message, taskId = "") {
-  await chrome.storage.local.set({
-    lastTask: { message, taskId, at: new Date().toISOString() },
-  });
+  await chrome.storage.local.set({ lastTask: { message, taskId, at: new Date().toISOString() } });
+}
+
+async function saveConnection(state, message) {
+  await chrome.storage.local.set({ connectionHealth: { state, message, checkedAt: new Date().toISOString() } });
 }
 
 async function patchTask(base, token, taskId, status, extra = {}) {
@@ -390,7 +392,7 @@ async function poll(){
   pollInFlight = true;
   try {
     const value=await config();
-    if(!value.agentToken){await badge("");return;}
+    if(!value.agentToken){await badge("");await saveConnection("disconnected","No pairing token saved.");return;}
     const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
     try{
       const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
@@ -400,7 +402,7 @@ async function poll(){
       if(!tasks.length){await badge("•","#737373");return;}
       await badge(String(Math.min(9,tasks.length)));
       for(const task of tasks.slice(0,3)) await executeTask(base,value.agentToken,task);
-    }catch(error){await badge("!","#ef4444");console.debug("[MIRADGE Agent]",error);}
+    }catch(error){const message=error instanceof Error?error.message:"Network request failed.";await badge("!","#ef4444");await saveConnection("error",message);console.debug("[MIRADGE Agent]",error);}
   } finally {
     pollInFlight = false;
   }
@@ -416,5 +418,8 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
   }
 });
 chrome.alarms.onAlarm.addListener((alarm)=>{if(alarm.name==="miradge-poll")void poll();});
-chrome.runtime.onInstalled.addListener(()=>{chrome.alarms.create("miradge-poll",{periodInMinutes:0.5});});
+async function ensurePollAlarm(){await chrome.alarms.create("miradge-poll",{periodInMinutes:0.5});}
+chrome.runtime.onInstalled.addListener(()=>{void ensurePollAlarm();});
+chrome.runtime.onStartup.addListener(()=>{void ensurePollAlarm();void poll();});
+void ensurePollAlarm();
 void poll();
