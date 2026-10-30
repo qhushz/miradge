@@ -174,8 +174,10 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const mcpContext = await mcpPlannerContext(uid);
+        // This is a constrained machine-planning call, not a user-facing chat
+        // turn. The dedicated planner prompt already contains its safety rules;
+        // sending the full conversational persona adds tokens and latency.
         const messages: ChatMsg[] = [
-          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: PLAN_PROMPT },
           { role: "system", content: mcpContext },
           { role: "user", content: goal },
