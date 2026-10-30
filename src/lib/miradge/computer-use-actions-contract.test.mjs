@@ -202,3 +202,22 @@ test("Chrome page execution retains the task tab without stealing focus", async 
   assert.ok(worker.includes("failedAt: new Date().toISOString()"), "failed tasks must retain diagnostic execution context");
   assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must not steal focus or race concurrent tasks");
 });
+
+
+test("Deterministic Chrome actions retain and persist their own task tab", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const result=await runAction(action,activeTabId)"), "each deterministic action must target the task's retained tab");
+  assert.ok(worker.includes("if(Number.isInteger(result?.tabId)) activeTabId=result.tabId"), "open and inspect actions must update the retained tab ID");
+  assert.ok(worker.includes("tabId:activeTabId"), "task progress and completion must persist the correct tab ID");
+});
+
+test("Normal chat overlaps global memory retrieval with project context loading", async () => {
+  const chat = await read("../../routes/api/chat.ts");
+  const memoryStart = chat.indexOf("const globalMemoryPromise = (async () =>");
+  const projectStart = chat.indexOf("if (threadId && bearer)");
+  const fileStart = chat.indexOf("const globalFilePromise = (async () =>");
+  const awaitStart = chat.indexOf("await Promise.all([\n          globalMemoryPromise");
+  assert.ok(memoryStart >= 0 && projectStart > memoryStart, "global memory fetch must start before project context is awaited");
+  assert.ok(fileStart > projectStart, "global files must preserve the existing no-project-context fallback");
+  assert.ok(awaitStart > fileStart, "both independent context reads must be joined before prompt assembly");
+});
