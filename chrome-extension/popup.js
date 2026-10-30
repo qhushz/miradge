@@ -41,6 +41,11 @@ document.getElementById("save").onclick = async () => {
   });
 };
 
-document.getElementById("youtube").onclick = async () => {
-  chrome.runtime.sendMessage({ type: "openUrl", url: "https://www.youtube.com/" });
+document.getElementById("check").onclick = async () => {
+  status.textContent = "Checking connection with MIRADGE…";
+  chrome.runtime.sendMessage({ type: "pollNow" }, async () => {
+    if (chrome.runtime.lastError) { status.textContent = "Agent worker error: " + chrome.runtime.lastError.message; return; }
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await renderStatus();
+  });
 };
