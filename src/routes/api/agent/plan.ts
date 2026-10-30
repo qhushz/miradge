@@ -5,7 +5,6 @@ import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
-import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 
@@ -174,8 +173,10 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const mcpContext = await mcpPlannerContext(uid);
+        // This is a constrained machine-planning call, not a user-facing chat
+        // turn. The dedicated planner prompt already contains its safety rules;
+        // sending the full conversational persona adds tokens and latency.
         const messages: ChatMsg[] = [
-          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: PLAN_PROMPT },
           { role: "system", content: mcpContext },
           { role: "user", content: goal },
@@ -183,7 +184,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         let output = "";
         try {
-          const { stream, provider, unavailableReason } = await streamMiradge(messages);
+          const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
           if (provider === "unavailable") {
             await refundCredit(request, "requests");
             return Response.json(

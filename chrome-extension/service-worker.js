@@ -285,7 +285,9 @@ async function runIterativeBrowser(base, token, task) {
     const payload = {
       taskId: task.id,
       goal,
-      observations: observations.slice(-12),
+      // Keep the model context small and recent; older page dumps add latency
+      // without helping the next decision.
+      observations: observations.slice(-6).map((item) => String(item).slice(0, 3000)),
       ...(screenshotData ? { screenshotData } : {}),
     };
     const response = await fetch(base + "/api/agent/step", {
