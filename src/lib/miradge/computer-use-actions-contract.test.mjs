@@ -111,7 +111,7 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
 test("Plain YouTube searches finish on verified results without another planner call", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes('const isSearchOnly = searchVerified && !remainingGoal'), "search-only goals must use the deterministic fast path");
-  assert.ok(worker.includes('if (isSearchOnly) {'), "verified search-only tasks must return without another model step");
+  assert.ok(worker.includes('if (isSearchOnly || isSearchAndFirstResult) {'), "verified search-only and first-result tasks must return without another model step");
   assert.ok(worker.includes('searchUrl.pathname === "/results"'), "completion must require the actual YouTube results route");
 });
 
