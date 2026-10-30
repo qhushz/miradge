@@ -52,6 +52,19 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
   const browserNoun = /\b(browser|chrome|website|webpage|site|tab|form|profile|account|linkedin|instagram|facebook|youtube|gmail|google|reddit|vercel|twitter|x\.com)\b/i.test(text);
   if (!browserVerb || !browserNoun) return null;
 
+  // YouTube search requests start at the actual results page, not the homepage.
+  // Keep the task iterative so the worker can inspect results and open the first match.
+  const youtubeSearch = /^(?:please\\s+)?(?:search|find)\\s+(?:on\\s+)?youtube\\s+(?:for\\s+)?(.+?)\\s*$/i.exec(text);
+  if (youtubeSearch?.[1]) {
+    const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
+    if (query) return {
+      kind: "browser",
+      title: `Search YouTube for ${query.slice(0, 72)}`,
+      instructions: { goal: text, actions: [] },
+      requiresApproval: false,
+    };
+  }
+
   // A simple open command can be executed directly; all other requests use
   // the observation-driven browser planner, never guessed selectors.
   const openMatch = /^(?:please\s+)?(?:open|go\s+to|visit|navigate\s+to|launch)\s+(?:the\s+)?(.+?)\s*$/i.exec(text);
