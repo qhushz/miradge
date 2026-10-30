@@ -300,8 +300,22 @@ async function runIterativeBrowser(base, token, task) {
       const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
       const opened = await runAction({ action: "open", url }, activeTabId);
       activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      const inspected = await runAction({ action: "inspect" }, activeTabId);
+      const inspectStartedAt = Date.now();
+      let inspected = await runAction({ action: "inspect" }, activeTabId);
+      // YouTube is a client-rendered SPA. Wait briefly for actual video anchors;
+      // the results URL can load before the result list is populated.
+      while (
+        Date.now() - inspectStartedAt < 8000 &&
+        !(Array.isArray(inspected?.links) && inspected.links.some((link) => {
+          try {
+            const target = new URL(String(link?.href || ""));
+            return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+          } catch { return false; }
+        }))
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        inspected = await runAction({ action: "inspect" }, activeTabId);
+      }
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
         "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
         "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
