@@ -522,18 +522,26 @@ async function executeTask(base, token, task) {
 
   const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0,40):[];
   const results=[];
+  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
   try{
     if(actions.length===0 && typeof task.instructions?.goal==="string" && task.instructions.goal.trim()){
       await runIterativeBrowser(base,token,task);
       return;
     }
     for(const action of actions){
-      const result=await runAction(action);
+      const result=await runAction(action,activeTabId);
+      if(Number.isInteger(result?.tabId)) activeTabId=result.tabId;
       results.push(result);
-      await patchTask(base,token,task.id,"executing",{result:{executor:"chrome-extension",actions:results,verified:false,updatedAt:new Date().toISOString()}});
+      await patchTask(base,token,task.id,"executing",{result:{
+        executor:"chrome-extension",
+        actions:results,
+        tabId:activeTabId,
+        verified:false,
+        updatedAt:new Date().toISOString()
+      }});
       await saveStatus("Executed "+action.action,task.id);
     }
-    await patchTask(base,token,task.id,"completed",{result:{executor:"chrome-extension",actions:results,verified:true}});
+    await patchTask(base,token,task.id,"completed",{result:{executor:"chrome-extension",actions:results,tabId:activeTabId,verified:true}});
     await badge("OK","#4ade80");
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
@@ -543,7 +551,7 @@ async function executeTask(base, token, task) {
         executor:"chrome-extension",
         actions:results,
         observations: Array.isArray(task.result?.observations) ? task.result.observations.slice(-10) : [],
-        tabId: Number.isInteger(task.result?.tabId) ? task.result.tabId : null,
+        tabId: activeTabId,
         failedAt: new Date().toISOString(),
         verified:false
       }});
