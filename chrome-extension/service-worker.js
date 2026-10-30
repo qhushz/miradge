@@ -364,7 +364,7 @@ async function runIterativeBrowser(base, token, task) {
           tabId: activeTabId,
           verified: isSearchOnly || isSearchAndFirstResult,
         },
-        ...(isSearchOnly ? { completed_at: new Date().toISOString() } : {}),
+        ...((isSearchOnly || isSearchAndFirstResult) ? { completed_at: new Date().toISOString() } : {}),
       });
       await saveStatus(isSearchAndFirstResult ? "Opened first YouTube result: " + query : isSearchOnly ? "YouTube search ready: " + query : "Searching YouTube: " + query, task.id);
       if (isSearchOnly || isSearchAndFirstResult) {
