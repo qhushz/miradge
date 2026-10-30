@@ -288,7 +288,7 @@ async function runIterativeBrowser(base, token, task) {
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
-  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)\s*$/i.exec(goal);
+  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i.exec(goal);
   if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
