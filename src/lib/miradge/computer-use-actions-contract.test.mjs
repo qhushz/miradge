@@ -52,10 +52,13 @@ test("Browser agent requires approval for social actions and verifies every requ
   const intent = await read("../../lib/miradge/agent-intent.ts");
   const step = await read("../../routes/api/agent/step.ts");
   const worker = await read("../../../chrome-extension/service-worker.js");
+  const planner = await read("../../routes/api/agent/plan.ts");
   assert.match(intent, /comment\|like\|react\|follow/, "commenting, liking, reacting, and following must require approval");
   assert.ok(step.includes("every subgoal has been performed"), "planner must verify all parts of a multi-step request");
   assert.ok(step.includes("A click result only proves that a click was dispatched"), "click dispatch must not be treated as outcome verification");
   assert.ok(step.includes("slice(-6).map((item) => String(item).slice(0, 3000))"), "server must bound observation context");
   assert.ok(worker.includes("observations.slice(-6).map((item) => String(item).slice(0, 3000))"), "extension must send compact recent observations");
   assert.ok(!step.includes("content: MIRADGE_SYSTEM_PROMPT"), "agent step calls must not resend the full conversational persona");
+  assert.ok(step.includes('streamMiradge(messages, "low")'), "step decisions must use low-latency reasoning");
+  assert.ok(planner.includes('streamMiradge(messages, "low")'), "initial planning must use low-latency reasoning");
 });
