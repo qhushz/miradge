@@ -161,11 +161,21 @@ function extractStep(text: string, kind: AgentKind): Step | null {
     try {
       const parsed = JSON.parse(candidate) as Partial<Step>;
       if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) continue;
-      if (parsed.actions.length > (kind === "code" ? 8 : 1)) continue;
-      if (parsed.actions.some((action) => !action || typeof action !== "object" || Array.isArray(action) || !isAllowedAction(kind, action as Record<string, unknown>))) continue;
-      const actions = parsed.actions as Array<Record<string, unknown>>;
-      if (parsed.done !== (actions.length === 0)) continue;
-      return { done: parsed.done, summary: parsed.summary.slice(0, 1000), actions };
+      const validActions = parsed.actions
+        .filter((action): action is Record<string, unknown> =>
+          Boolean(action && typeof action === "object" && !Array.isArray(action) &&
+            isAllowedAction(kind, action as Record<string, unknown>)))
+        .slice(0, kind === "code" ? 8 : 1);
+      // Browser/desktop planners occasionally return an empty non-final step or
+      // multiple actions despite the one-action contract. Recover with one safe
+      // observation action rather than failing the whole task or batching clicks.
+      if (!parsed.done && validActions.length === 0) {
+        if (kind === "browser") validActions.push({ action: "inspect" });
+        else if (kind === "desktop") validActions.push({ action: "screenshot" });
+        else continue;
+      }
+      const done = parsed.done && validActions.length === 0;
+      return { done, summary: parsed.summary.slice(0, 1000), actions: validActions };
     } catch {
       // Try the next complete object; never execute partially parsed output.
     }

@@ -104,6 +104,26 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
   const stepRoute = await read("../../routes/api/agent/step.ts");
   assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
   assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
-  assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
+  assert.ok(stepRoute.includes("const done = parsed.done && validActions.length === 0"), "parser must only finish when no action remains");
 });
 
+
+test("Plain YouTube searches finish on verified results without another planner call", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('const isSearchOnly = searchVerified && !remainingGoal'), "search-only goals must use the deterministic fast path");
+  assert.ok(worker.includes('if (isSearchOnly || isSearchAndFirstResult) {'), "verified search-only and first-result tasks must return without another model step");
+  assert.ok(worker.includes('searchUrl.pathname === "/results"'), "completion must require the actual YouTube results route");
+});
+
+test("Chrome agent recovers when no normal web page is active", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('const activeTabs = await chrome.tabs.query({active:true})'), "tab recovery must search active tabs across Chrome windows");
+  assert.ok(worker.includes('chrome.tabs.create({url:"https://www.google.com/",active:true})'), "tab recovery must open a safe web page when no normal tab exists");
+});
+
+test("Browser and desktop step parsing recover from empty non-final model steps", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
+  assert.ok(step.includes('else if (kind === "desktop") validActions.push({ action: "screenshot" })'), "desktop must safely observe instead of failing on an empty non-final step");
+  assert.ok(step.includes('.slice(0, kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
+});

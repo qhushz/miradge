@@ -60,10 +60,21 @@ async function currentTab(preferredTabId = null) {
     const preferred = await chrome.tabs.get(preferredTabId).catch(() => null);
     if (preferred?.id && safeUrl(preferred.url || "")) return preferred;
   }
-  const tabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
-  const tab = tabs[0];
-  if (!tab?.id || !safeUrl(tab.url || "")) throw new Error("No active web page. Open a normal website tab and retry.");
-  return tab;
+  // Prefer the focused tab, but recover when Chrome is on its New Tab page
+  // or the task was resumed after its original tab was closed.
+  const focusedTabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+  const focused = focusedTabs.find((tab) => tab?.id && safeUrl(tab.url || ""));
+  if (focused) return focused;
+
+  const activeTabs = await chrome.tabs.query({active:true});
+  const available = activeTabs.find((tab) => tab?.id && safeUrl(tab.url || ""));
+  if (available) return available;
+
+  // Give the planner a real page to inspect instead of failing before it can
+  // navigate to the site requested by the user.
+  const fallback = await chrome.tabs.create({url:"https://www.google.com/",active:true});
+  if (!fallback?.id) throw new Error("Chrome could not create a web page for this task.");
+  return fallback;
 }
 
 async function downloadItem(downloadId) {
@@ -300,15 +311,77 @@ async function runIterativeBrowser(base, token, task) {
       const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
       const opened = await runAction({ action: "open", url }, activeTabId);
       activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      const inspected = await runAction({ action: "inspect" }, activeTabId);
+      const inspectStartedAt = Date.now();
+      let inspected = await runAction({ action: "inspect" }, activeTabId);
+      // YouTube is a client-rendered SPA. Wait briefly for actual video anchors;
+      // the results URL can load before the result list is populated.
+      while (
+        Date.now() - inspectStartedAt < 8000 &&
+        !(Array.isArray(inspected?.links) && inspected.links.some((link) => {
+          try {
+            const target = new URL(String(link?.href || ""));
+            return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+          } catch { return false; }
+        }))
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        inspected = await runAction({ action: "inspect" }, activeTabId);
+      }
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
         "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
         "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
-      await patchTask(base, token, task.id, "executing", {
-        result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], tabId: activeTabId, verified: false },
+      const searchUrl = (() => { try { return new URL(String(inspected?.url || "")); } catch { return null; } })();
+      const searchVerified = Boolean(
+        searchUrl &&
+        searchUrl.hostname.includes("youtube.com") &&
+        searchUrl.pathname === "/results" &&
+        searchUrl.searchParams.get("search_query") === query
+      );
+      const remainingGoal = goal.slice(youtubeSearch[0].length)
+        .replace(/^[\\s,;:.!?]+/, "")
+        .replace(/^(?:and\\s+)?/i, "")
+        .trim();
+      const wantsFirstResult = /^(?:please\\s+)?open\\s+(?:the\\s+)?first\\s+result\\b/i.test(remainingGoal);
+      let firstResultVerified = false;
+      if (searchVerified && wantsFirstResult) {
+        const firstVideo = Array.isArray(inspected?.links)
+          ? inspected.links.find((link) => {
+              try {
+                const target = new URL(String(link?.href || ""));
+                return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+              } catch { return false; }
+            })
+          : null;
+        if (firstVideo?.href) {
+          const openedVideo = await runAction({ action: "open", url: firstVideo.href }, activeTabId);
+          activeTabId = Number.isInteger(openedVideo?.tabId) ? openedVideo.tabId : activeTabId;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          const videoPage = await runAction({ action: "inspect" }, activeTabId);
+          let videoUrl = null;
+          try { videoUrl = new URL(String(videoPage?.url || "")); } catch {}
+          firstResultVerified = Boolean(videoUrl && videoUrl.hostname.endsWith("youtube.com") && videoUrl.pathname === "/watch" && videoUrl.searchParams.has("v"));
+          observations.push("STEP 2: Opened first YouTube result\\nACTION: open\\nRESULT: " + JSON.stringify(openedVideo) + "\\nPOST-ACTION OBSERVATION: " + JSON.stringify(videoPage));
+        }
+      }
+      const isSearchOnly = searchVerified && !remainingGoal;
+      const isSearchAndFirstResult = searchVerified && wantsFirstResult && firstResultVerified;
+      await patchTask(base, token, task.id, (isSearchOnly || isSearchAndFirstResult) ? "completed" : "executing", {
+        result: {
+          executor: "chrome-extension",
+          summary: isSearchAndFirstResult ? "First YouTube result opened and verified" : isSearchOnly ? "YouTube search results opened and verified" : "Opened YouTube search results",
+          observations: observations.slice(-20),
+          stepCount: 1,
+          pendingActions: [],
+          tabId: activeTabId,
+          verified: isSearchOnly || isSearchAndFirstResult,
+        },
+        ...((isSearchOnly || isSearchAndFirstResult) ? { completed_at: new Date().toISOString() } : {}),
       });
-      await saveStatus("Searching YouTube: " + query, task.id);
+      await saveStatus(isSearchAndFirstResult ? "Opened first YouTube result: " + query : isSearchOnly ? "YouTube search ready: " + query : "Searching YouTube: " + query, task.id);
+      if (isSearchOnly || isSearchAndFirstResult) {
+        await badge("OK", "#4ade80");
+        return;
+      }
     }
   }
 
