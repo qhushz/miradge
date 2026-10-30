@@ -184,7 +184,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
         let output = "";
         try {
-          const { stream, provider, unavailableReason } = await streamMiradge(messages);
+          const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
           if (provider === "unavailable") {
             await refundCredit(request, "requests");
             return Response.json(
