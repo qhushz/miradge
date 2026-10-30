@@ -133,8 +133,13 @@ const IMAGE_INTENT =
   /^\s*(generate|create|make|draw|render|paint|design)\s+.*\b(image|picture|photo|pic|art|illustration|logo|poster|wallpaper|drawing)\b/i;
 const VIDEO_INTENT =
   /^\s*(generate|create|make|render|animate)\s+.*\b(video|clip|animation|movie)\b/i;
+function wakePairedChromeAgent(taskId: string): void {
+  if (typeof window === "undefined") return;
+  window.postMessage({ source: "miradge-web", type: "wake-agent", taskId }, window.location.origin);
+}
+
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
-const COMPUTER_ACTION_INTENT = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop))\b/i;
+const COMPUTER_ACTION_INTENT = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|fill|complete|sign ?up|register|log ?in|apply|update|edit|draft|browse|download|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop)|(?:search|find)\s+(?:on\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|reddit\b|linkedin\b|x\b))/i;
 const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|conduct (?:a )?(?:deep )?research|run (?:a )?deep research|research report|prepare (?:a )?(?:cited|sourced) report|perform (?:a )?(?:deep )?investigation)\b/i;
 
 const TTS_INTENT =
@@ -648,6 +653,7 @@ export function Chat({
       if (!res.ok) throw new Error("Agent command failed");
       const data = (await res.json()) as { handled?: boolean; task?: { id: string } };
       if (!data.handled || !data.task) return false;
+      wakePairedChromeAgent(data.task.id);
 
       await appendAssistant("Agent task queued. I’m checking whether the paired agent actually picks it up.");
       let settled = false;
@@ -1018,6 +1024,7 @@ export function Chat({
         await appendAssistant(data.error ?? "MIRADGE could not create the computer task. No action was executed.");
         return;
       }
+      wakePairedChromeAgent(data.task.id);
       const title = data.task.title ?? goal.slice(0, 100);
       await appendAssistant("Computer task created: " + title + "\n\nStatus: " + (data.task.status ?? "queued") + ".");
       await pollCoworkTask(data.task.id, title);
@@ -1059,6 +1066,7 @@ export function Chat({
           } else if (!taskRes.ok || !taskBody.task?.id) {
             await appendAssistant(taskBody.error ?? "MIRADGE Cowork could not create the task.");
           } else {
+            wakePairedChromeAgent(taskBody.task.id);
             const title = taskBody.task.title ?? text.slice(0, 100);
             await appendAssistant("Cowork task started: " + title + "\n\nStatus: " + (taskBody.task.status ?? "queued") + ".");
             await pollCoworkTask(taskBody.task.id, title);

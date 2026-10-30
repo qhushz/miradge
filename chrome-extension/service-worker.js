@@ -285,7 +285,28 @@ async function runIterativeBrowser(base, token, task) {
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
 
-  for (let stepNumber = startingStep; stepNumber < 24; stepNumber += 1) {
+  // Fast deterministic entry for explicit YouTube searches: skip the homepage
+  // and open the real results URL in one browser action. The next model step
+  // inspects the live results and chooses the first matching video.
+  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i.exec(goal);
+  if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
+    const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
+    if (query) {
+      const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+      const opened = await runAction({ action: "open", url });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const inspected = await runAction({ action: "inspect" });
+      observations.push("STEP 1: Opened the YouTube search results URL for " + query +
+        "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
+        "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
+      await patchTask(base, token, task.id, "executing", {
+        result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], verified: false },
+      });
+      await saveStatus("Searching YouTube: " + query, task.id);
+    }
+  }
+
+  for (let stepNumber = Math.max(startingStep, observations.length ? 1 : 0); stepNumber < 24; stepNumber += 1) {
     const payload = {
       taskId: task.id,
       goal,
