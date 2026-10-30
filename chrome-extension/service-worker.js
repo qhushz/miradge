@@ -50,64 +50,36 @@ async function claim(base, token, taskId) {
   return true;
 }
 
-async function waitForTabReady(tabId, timeoutMs = 15000) {
-  const initial = await chrome.tabs.get(tabId).catch(() => null);
-  if (!initial) throw new Error("Chrome tab closed before the page became ready.");
-  if (initial.status === "complete") return initial;
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let timer;
-    const cleanup = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(onUpdated);
-      chrome.tabs.onRemoved.removeListener(onRemoved);
-    };
-    const finish = (tab) => {
-      cleanup();
-      resolve(tab);
-    };
-    const onUpdated = (updatedTabId, changeInfo, tab) => {
-      if (updatedTabId === tabId && (changeInfo.status === "complete" || tab?.status === "complete")) {
-        finish(tab);
-      }
-    };
-    const onRemoved = (removedTabId) => {
-      if (removedTabId === tabId) {
-        cleanup();
-        reject(new Error("Chrome tab closed before the page became ready."));
-      }
-    };
-
-    chrome.tabs.onUpdated.addListener(onUpdated);
-    chrome.tabs.onRemoved.addListener(onRemoved);
-    timer = setTimeout(async () => {
-      const latest = await chrome.tabs.get(tabId).catch(() => null);
-      if (latest?.status === "complete") finish(latest);
-      else {
-        cleanup();
-        reject(new Error("Chrome page did not finish loading within 15 seconds."));
-      }
-    }, timeoutMs);
-
-    // Re-check after registering listeners to close the load-complete race.
-    chrome.tabs.get(tabId).then((latest) => {
-      if (latest?.status === "complete") finish(latest);
-    }).catch(() => {
-      cleanup();
-      reject(new Error("Chrome tab closed before the page became ready."));
-    });
-  });
+async function waitForTabReady(tabId, timeoutMs = 20000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) throw new Error("Chrome tab " + tabId + " was closed before the page became ready.");
+    if (tab.status === "complete" && safeUrl(tab.url || "")) return tab;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  const latest = await chrome.tabs.get(tabId).catch(() => null);
+  throw new Error(
+    "Chrome tab " + tabId + " is not a ready HTTP/HTTPS page after 20 seconds" +
+    " (status=" + String(latest?.status || "missing") +
+    ", url=" + String(latest?.url || "unavailable") + ")."
+  );
 }
 
 async function executeInPage(tabId, fn, args = []) {
-  // Newly-created YouTube tabs can exist before Chrome exposes an active page
-  // to scripting.executeScript. Wait for the navigation to finish first.
+  await chrome.tabs.update(tabId, { active: true }).catch(() => null);
   await waitForTabReady(tabId);
-  const result = await chrome.scripting.executeScript({target:{tabId},func:fn,args});
-  return result?.[0]?.result;
+  try {
+    const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
+    return result?.[0]?.result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/no active web page|cannot access contents|frame with id/i.test(message)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await waitForTabReady(tabId);
+    const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
+    return result?.[0]?.result;
+  }
 }
 
 async function currentTab(preferredTabId = null) {
@@ -206,7 +178,7 @@ async function runAction(action, preferredTabId = null) {
     return executeInPage(tab.id,(amount)=>{window.scrollBy({top:amount,left:0,behavior:"instant"});return {scrollY:window.scrollY};},[action.amount]);
   }
   if (action.action === "inspect") {
-    return executeInPage(tab.id,()=>{
+    const page = await executeInPage(tab.id,()=>{
       const selectorFor=(element)=>{
         const parts=[];
         let node=element;
@@ -242,6 +214,7 @@ async function runAction(action, preferredTabId = null) {
         }))
       };
     });
+    return { ...page, tabId: tab.id };
   }
   if (action.action === "screenshot") {
     return {data:await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"})};
@@ -473,7 +446,7 @@ async function runIterativeBrowser(base, token, task) {
 
     const action = actions[0];
     const result = await runAction(action, activeTabId);
-    if (action.action === "open" && Number.isInteger(result?.tabId)) activeTabId = result.tabId;
+    if (Number.isInteger(result?.tabId)) activeTabId = result.tabId;
     let postObservation = null;
     if (action.action !== "inspect" && action.action !== "screenshot") {
       // Read the page after each real interaction so the next model decision
@@ -537,7 +510,15 @@ async function executeTask(base, token, task) {
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
     try {
-      await patchTask(base,token,task.id,"failed",{error:error instanceof Error?error.message:"Execution failed",result:{executor:"chrome-extension",actions:results,verified:false}});
+      const detail = error instanceof Error ? error.message : "Execution failed";
+      await patchTask(base,token,task.id,"failed",{error:detail,result:{
+        executor:"chrome-extension",
+        actions:results,
+        observations: Array.isArray(task.result?.observations) ? task.result.observations.slice(-10) : [],
+        tabId: Number.isInteger(task.result?.tabId) ? task.result.tabId : null,
+        failedAt: new Date().toISOString(),
+        verified:false
+      }});
     } catch (statusError) {
       console.error("[MIRADGE Agent] Could not persist task failure", statusError);
     }
