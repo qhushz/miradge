@@ -182,6 +182,8 @@ const BROWSER_AGENT_PROMPT = [
   "Never bypass login, CAPTCHA, permissions, or security controls. Stop for user entry of OTPs, passwords, credentials, or payment details.",
   "Downloads require explicit user approval. Only download a URL that is relevant to the user’s request and grounded in the inspected page or explicitly supplied by the user.",
   "Do not click send, submit, pay, purchase, delete, publish, book, or other consequential controls without user approval.",
+  "For multi-part goals, keep track of every requested subgoal. Do not mark done until every subgoal has been performed and a later page inspection explicitly confirms the resulting state.",
+  "A click result only proves that a click was dispatched; it does not prove that a Like, Subscribe, Comment, search, navigation, or other requested outcome succeeded. Inspect the page after the action and verify the visible state.",
   "Never claim success until a subsequent observation confirms the expected result."
 ].join("\n");
 
@@ -215,8 +217,11 @@ export const Route = createFileRoute("/api/agent/step")({
 
         const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
         const suppliedGoal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
+        // Bound model context: the browser worker already records full local
+        // observations. Only the six most recent compact observations are needed
+        // for the next action, avoiding repeated 90KB+ prompts on every step.
         const observations = Array.isArray(body.observations)
-          ? body.observations.slice(-12).map((item) => String(item).slice(0, 8000))
+          ? body.observations.slice(-6).map((item) => String(item).slice(0, 3000))
           : [];
 
         if (!taskId || !suppliedGoal) {
@@ -329,8 +334,9 @@ export const Route = createFileRoute("/api/agent/step")({
               { type: "image_url", image_url: { url: screenshotData } },
             ]
           : userText;
+        // Specialized executor prompts are self-contained and intentionally
+        // omit the full conversational persona to reduce every step's token cost.
         const messages: ChatMsg[] = [
-          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: prompt },
           { role: "user", content: userContent },
         ];
