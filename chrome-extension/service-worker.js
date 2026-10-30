@@ -298,7 +298,8 @@ async function runIterativeBrowser(base, token, task) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
       const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
-      const opened = await runAction({ action: "open", url }, activeTabId);\n      activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
+      const opened = await runAction({ action: "open", url }, activeTabId);
+      activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
       await new Promise((resolve) => setTimeout(resolve, 250));
       const inspected = await runAction({ action: "inspect" }, activeTabId);
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
