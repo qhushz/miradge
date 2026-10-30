@@ -49,7 +49,7 @@ async function authContext(request: Request): Promise<{
       .select("id,user_id,revoked_at,expires_at")
       .eq("token_hash", hash(token)).maybeSingle();
     if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return { userId: device.user_id, client: supabaseAdmin, device: true };
+    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
   }
 
   const client = authenticatedSupabase(request);
