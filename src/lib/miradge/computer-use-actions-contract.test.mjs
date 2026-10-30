@@ -161,3 +161,13 @@ test("Cowork timeout identifies the actual executor instead of always blaming De
   assert.ok(chat.includes('"Chrome extension"'), "browser timeout guidance must name the Chrome extension");
   assert.ok(chat.includes("refresh the MIRADGE tab"), "guidance must explain how to reload the injected wake bridge");
 });
+
+
+test("Chrome waits for a newly opened tab to finish loading before injecting page scripts", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 15000)"), "worker must expose a bounded tab readiness wait");
+  assert.ok(worker.includes('chrome.tabs.onUpdated.addListener(onUpdated)'), "worker must observe navigation completion");
+  assert.ok(worker.includes('changeInfo.status === "complete"'), "worker must wait for Chrome's complete navigation state");
+  assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
+  assert.ok(worker.includes("chrome.tabs.onUpdated.removeListener(onUpdated)"), "readiness listeners must be cleaned up");
+});
