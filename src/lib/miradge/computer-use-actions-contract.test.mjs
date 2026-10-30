@@ -66,8 +66,8 @@ test("Browser agent requires approval for social actions and verifies every requ
 test("YouTube multi-step requests isolate the search query from follow-up actions", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const intent = await read("../../lib/miradge/agent-intent.ts");
-  const searchPattern = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i;
-  const request = "Search YouTube for yeda yung and open the first result.like, subscribe and comment goat.";
+  const searchPattern = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=[,;:]?\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i;
+  const request = "Search YouTube for yeda yung, open the first result, then stop and tell me what you found.";
   assert.equal(searchPattern.exec(request)?.[1], "yeda yung", "search query must exclude requested follow-up actions");
   assert.ok(worker.includes("youtubeSearch"), "extension must use the parsed search query");
   assert.ok(intent.includes("youtubeSearch"), "intent routing must recognize the explicit YouTube workflow");
@@ -90,5 +90,20 @@ test("Natural-language website searches route into computer execution from norma
   assert.ok(intent.test("Search YouTube for yeda yung and open the first result"), "YouTube search must be treated as browser work");
   assert.ok(intent.test("Search example.com for pricing"), "arbitrary domain searches must be treated as browser work");
   assert.ok(chat.includes("const COMPUTER_ACTION_INTENT"), "Chat must route detected browser tasks through the agent");
+});
+
+test("Chrome browser steps stay bound to the tab opened for the task", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("async function currentTab(preferredTabId = null)"), "worker must support an explicit task tab");
+  assert.ok(worker.includes("let activeTabId = Number.isInteger(task.result?.tabId)"), "task tab must survive worker restarts");
+  assert.ok(worker.includes("runAction(action, activeTabId)"), "subsequent actions must target the task tab, not whichever tab happens to be focused");
+  assert.ok(worker.includes("tabId: activeTabId"), "task progress must persist the selected tab ID");
+});
+
+test("Agent step parser tolerates prose and fenced JSON without merging separate objects", async () => {
+  const stepRoute = await read("../../routes/api/agent/step.ts");
+  assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
+  assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
+  assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
 });
 

@@ -124,20 +124,53 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
 }
 
 function extractStep(text: string, kind: AgentKind): Step | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(text.slice(start, end + 1)) as Partial<Step>;
-    if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) return null;
-    if (parsed.actions.length > (kind === "code" ? 8 : 1)) return null;
-    if (parsed.actions.some((action) => !action || typeof action !== "object" || Array.isArray(action) || !isAllowedAction(kind, action as Record<string, unknown>))) return null;
-    const actions = parsed.actions as Array<Record<string, unknown>>;
-    if (parsed.done !== (actions.length === 0)) return null;
-    return { done: parsed.done, summary: parsed.summary.slice(0, 1000), actions };
-  } catch {
-    return null;
+  // Models sometimes wrap the JSON in prose or Markdown fences. Find each
+  // complete top-level object independently instead of parsing from the first
+  // opening brace to the final closing brace (which can combine unrelated JSON).
+  const candidates: string[] = [];
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === "{") {
+      if (depth === 0) start = index;
+      depth += 1;
+    } else if (char === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        candidates.push(text.slice(start, index + 1));
+        start = -1;
+      }
+    }
   }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as Partial<Step>;
+      if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) continue;
+      if (parsed.actions.length > (kind === "code" ? 8 : 1)) continue;
+      if (parsed.actions.some((action) => !action || typeof action !== "object" || Array.isArray(action) || !isAllowedAction(kind, action as Record<string, unknown>))) continue;
+      const actions = parsed.actions as Array<Record<string, unknown>>;
+      if (parsed.done !== (actions.length === 0)) continue;
+      return { done: parsed.done, summary: parsed.summary.slice(0, 1000), actions };
+    } catch {
+      // Try the next complete object; never execute partially parsed output.
+    }
+  }
+  return null;
 }
 
 const CODE_AGENT_PROMPT = `You are MIRADGE CODE, an iterative software-engineering agent.
