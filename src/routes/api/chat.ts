@@ -264,38 +264,7 @@ export const Route = createFileRoute("/api/chat")({
           }
           return memoryContext;
         })();
-        const globalFilePromise = (async () => {
-          let globalFileContext: string | null = null;
-          if (bearer) {
-            const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
-            const supabaseKey =
-              process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
-              process.env.SUPABASE_ANON_KEY_2 ||
-              "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
-            if (supabaseUrl && supabaseKey && !projectContext) {
-              try {
-                const fileClient = createClient<Database>(supabaseUrl, supabaseKey, {
-                  global: { headers: { Authorization: `Bearer ${bearer}` } },
-                  auth: { persistSession: false, autoRefreshToken: false },
-                });
-                const { data: files } = await fileClient
-                  .from("project_files")
-                  .select("name,mime_type,content,updated_at")
-                  .is("project_id", null)
-                  .order("updated_at", { ascending: false })
-                  .limit(8);
-                if (files?.length) {
-                  globalFileContext = files
-                    .map((file) => `FILE: ${file.name} [${file.mime_type}]\n${String(file.content).slice(0, 8000)}`)
-                    .join("\n\n---\n\n");
-                }
-              } catch {
-                globalFileContext = null;
-              }
-            }
-          }
-          return globalFileContext;
-        })();
+
 
         if (threadId && bearer) {
           const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
@@ -354,6 +323,39 @@ export const Route = createFileRoute("/api/chat")({
             }
           }
         }
+
+        const globalFilePromise = (async () => {
+          let globalFileContext: string | null = null;
+          if (bearer) {
+            const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
+            const supabaseKey =
+              process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+              process.env.SUPABASE_ANON_KEY_2 ||
+              "sb_publishable_S8_iRA-MHA2wv3F0esTSaQ_9emdSkwW";
+            if (supabaseUrl && supabaseKey && !projectContext) {
+              try {
+                const fileClient = createClient<Database>(supabaseUrl, supabaseKey, {
+                  global: { headers: { Authorization: `Bearer ${bearer}` } },
+                  auth: { persistSession: false, autoRefreshToken: false },
+                });
+                const { data: files } = await fileClient
+                  .from("project_files")
+                  .select("name,mime_type,content,updated_at")
+                  .is("project_id", null)
+                  .order("updated_at", { ascending: false })
+                  .limit(8);
+                if (files?.length) {
+                  globalFileContext = files
+                    .map((file) => `FILE: ${file.name} [${file.mime_type}]\n${String(file.content).slice(0, 8000)}`)
+                    .join("\n\n---\n\n");
+                }
+              } catch {
+                globalFileContext = null;
+              }
+            }
+          }
+          return globalFileContext;
+        })();
 
         const [memoryContext, globalFileContext] = await Promise.all([
           globalMemoryPromise,
