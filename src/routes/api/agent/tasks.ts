@@ -97,6 +97,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
           .eq("user_id", auth.userId)
+          .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())
           .order("created_at", { ascending: false })
           .limit(20);
         if (status) query = query.eq("status", status);
@@ -175,7 +176,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         const currentResultQuery = auth.client
           .from("agent_tasks")
-          .select("status,result")
+          .select("status,result,created_at")
           .eq("id", body.taskId)
           .eq("user_id", auth.userId)
           .maybeSingle();
@@ -194,6 +195,19 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         if (!currentStatus) {
           return Response.json({ error: "Task not found" }, { status: 404 });
+        }
+
+        // Never let a newly paired browser execute a task left pending from an
+        // earlier session. Old tasks require the user to submit them again.
+        if (
+          auth.device &&
+          currentTask?.created_at &&
+          Date.now() - new Date(currentTask.created_at).getTime() > 15 * 60 * 1000
+        ) {
+          return Response.json(
+            { error: "This task expired. Please submit it again from MIRADGE." },
+            { status: 410 },
+          );
         }
 
         const allowedTransitions: Record<TaskStatus, TaskStatus[]> = {
