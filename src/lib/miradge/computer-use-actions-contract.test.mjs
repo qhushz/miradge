@@ -73,3 +73,14 @@ test("YouTube multi-step requests isolate the search query from follow-up action
   assert.ok(intent.includes("youtubeSearch"), "intent routing must recognize the explicit YouTube workflow");
 });
 
+test("MIRADGE web tasks wake the paired Chrome worker without waiting for the 30-second alarm", async () => {
+  const chat = await read("../../components/miradge/Chat.tsx");
+  const manifest = JSON.parse(await read("../../../chrome-extension/manifest.json"));
+  const bridge = await read("../../../chrome-extension/content-bridge.js");
+  assert.ok(chat.includes("wakePairedChromeAgent(data.task.id)"), "task creation paths must request an immediate worker wake");
+  assert.ok(manifest.content_scripts?.some((entry) => entry.js?.includes("content-bridge.js")), "extension must inject the wake bridge on MIRADGE");
+  assert.ok(bridge.includes('message.source !== "miradge-web"'), "bridge must validate the expected web-app message source");
+  assert.ok(bridge.includes("event.origin !== window.location.origin"), "bridge must reject cross-origin messages");
+  assert.ok(bridge.includes('type: "pollNow"'), "bridge must wake the existing task poller immediately");
+});
+
