@@ -377,6 +377,7 @@ async function runIterativeBrowser(base, token, task) {
         observations: observations.slice(-20),
         stepCount: stepNumber + 1,
         pendingActions: [],
+        tabId: activeTabId,
         verified: false,
       },
     });
