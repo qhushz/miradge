@@ -163,13 +163,27 @@ test("Cowork timeout identifies the actual executor instead of always blaming De
 });
 
 
-test("Chrome waits for a newly opened tab to finish loading before injecting page scripts", async () => {
+test("Chrome waits for a completed HTTP page before injecting page scripts", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 15000)"), "worker must expose a bounded tab readiness wait");
-  assert.ok(worker.includes('chrome.tabs.onUpdated.addListener(onUpdated)'), "worker must observe navigation completion");
-  assert.ok(worker.includes('changeInfo.status === "complete"'), "worker must wait for Chrome's complete navigation state");
+  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 20000)"), "worker must expose a bounded tab readiness wait");
+  assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "worker must require a completed HTTP/HTTPS page");
   assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
-  assert.ok(worker.includes("chrome.tabs.onUpdated.removeListener(onUpdated)"), "readiness listeners must be cleaned up");
+});
+
+test("Chrome browser tasks run concurrently with isolated tabs up to twelve at once", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 12"), "worker must support twelve concurrent browser tasks");
+  assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
+  assert.ok(worker.includes("tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots)"), "worker must fill available concurrency slots");
+  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "task execution must not serialize the queue");
+  assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
+  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "parallel execution must not race by switching the focused tab");
+});
+
+test("MIRADGE page wake bridge can trigger an immediate extension queue poll", async () => {
+  const bridge = await read("../../../chrome-extension/content-bridge.js");
+  assert.ok(bridge.includes('message.type !== "wake-agent"'), "content bridge must accept the explicit task wake signal");
+  assert.ok(bridge.includes('chrome.runtime.sendMessage({ type: "pollNow"'), "wake signal must trigger an immediate queue poll");
 });
 
 
