@@ -225,8 +225,6 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         let projectContext: string | null = null;
-        let memoryContext: string | null = null;
-        let globalFileContext: string | null = null;
         const threadId = typeof body.threadId === "string" ? body.threadId : "";
         const authHeader = request.headers.get("authorization") ?? "";
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
