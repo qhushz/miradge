@@ -104,7 +104,7 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
   const stepRoute = await read("../../routes/api/agent/step.ts");
   assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
   assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
-  assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
+  assert.ok(stepRoute.includes("const done = parsed.done && validActions.length === 0"), "parser must only finish when no action remains");
 });
 
 
