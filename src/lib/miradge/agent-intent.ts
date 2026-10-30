@@ -41,7 +41,7 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
   if (!text || text.length > 4000) return null;
 
   // Explicit desktop-control requests must reach the native desktop executor.
-  const desktopIntent = /\b(move (?:the )?(?:mouse|cursor)|click (?:on )?(?:my )?(?:desktop|screen)|type (?:this|text) into (?:notepad|calculator)|press (?:the )?(?:key|keys)|use (?:my )?(?:keyboard|mouse)|open (?:notepad|calculator|file explorer)\b/i.test(text);
+  const desktopIntent = /\b(move (?:the )?(?:mouse|cursor)|click (?:on )?(?:my )?(?:desktop|screen)|type (?:this|text) into (?:notepad|calculator)|press (?:the )?(?:key|keys)|use (?:my )?(?:keyboard|mouse)|open (?:notepad|calculator|file explorer))\b/i.test(text);
   if (desktopIntent) {
     return { kind: "desktop", title: text.slice(0, 100), instructions: { goal: text, actions: [] }, requiresApproval: false };
   }
