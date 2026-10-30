@@ -7,7 +7,6 @@ import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
-import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 
 type Body = {
   taskId?: unknown;
