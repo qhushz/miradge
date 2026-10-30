@@ -46,3 +46,16 @@ test("Desktop and Chrome workers prevent overlapping task polls", async () => {
   assert.ok(desktopRuntime.includes("finally {\n    pollInFlight = false;\n  }"), "desktop poll guard must reset after success or failure");
   assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n  }"), "Chrome poll guard must reset after success or failure");
 });
+
+
+test("Browser agent requires approval for social actions and verifies every requested subgoal", async () => {
+  const intent = await read("../../lib/miradge/agent-intent.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.match(intent, /comment\|like\|react\|follow/, "commenting, liking, reacting, and following must require approval");
+  assert.ok(step.includes("every subgoal has been performed"), "planner must verify all parts of a multi-step request");
+  assert.ok(step.includes("A click result only proves that a click was dispatched"), "click dispatch must not be treated as outcome verification");
+  assert.ok(step.includes("slice(-6).map((item) => String(item).slice(0, 3000))"), "server must bound observation context");
+  assert.ok(worker.includes("observations.slice(-6).map((item) => String(item).slice(0, 3000))"), "extension must send compact recent observations");
+  assert.ok(!step.includes("content: MIRADGE_SYSTEM_PROMPT"), "agent step calls must not resend the full conversational persona");
+});
