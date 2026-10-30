@@ -977,8 +977,8 @@ export function Chat({
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
         }
-        // The Chrome extension polls on a 30-second alarm, so don't call a
-        // task abandoned before it has had a full chance to claim it.
+        // The MIRADGE content bridge wakes Chrome immediately; the 30-second
+        // alarm is only a recovery fallback if the wake message is missed.
         if (task.status === "pending" && attempt >= 40) {
           const executor = task.kind === "browser"
             ? "Chrome extension"
