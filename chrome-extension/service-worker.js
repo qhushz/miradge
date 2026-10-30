@@ -313,8 +313,8 @@ async function runIterativeBrowser(base, token, task) {
         searchUrl.searchParams.get("search_query") === query
       );
       const remainingGoal = goal.slice(youtubeSearch[0].length)
-        .replace(/^[\\s,;:.!?]+/, "")
-        .replace(/^(?:and\\s+)?/i, "")
+        .replace(/^[\s,;:.!?]+/, "")
+        .replace(/^(?:and\s+)?/i, "")
         .trim();
       const isSearchOnly = searchVerified && !remainingGoal;
       await patchTask(base, token, task.id, isSearchOnly ? "completed" : "executing", {
