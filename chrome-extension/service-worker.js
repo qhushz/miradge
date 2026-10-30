@@ -288,7 +288,7 @@ async function runIterativeBrowser(base, token, task) {
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
-  const youtubeSearch = /^(?:please\\s+)?(?:search|find)\\s+(?:on\\s+)?youtube\\s+(?:for\\s+)?(.+?)\\s*$/i.exec(goal);
+  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)\s*$/i.exec(goal);
   if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
@@ -297,8 +297,8 @@ async function runIterativeBrowser(base, token, task) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       const inspected = await runAction({ action: "inspect" });
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
-        "\\nACTION: open\\nRESULT: " + JSON.stringify(opened) +
-        "\\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
+        "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
+        "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
       await patchTask(base, token, task.id, "executing", {
         result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], verified: false },
       });
