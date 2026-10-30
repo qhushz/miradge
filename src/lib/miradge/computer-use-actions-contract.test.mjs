@@ -101,7 +101,7 @@ test("Chrome browser steps stay bound to the tab opened for the task", async () 
 });
 
 test("Agent step parser tolerates prose and fenced JSON without merging separate objects", async () => {
-  const stepRoute = await read("../../../routes/api/agent/step.ts");
+  const stepRoute = await read("../../routes/api/agent/step.ts");
   assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
   assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
   assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
