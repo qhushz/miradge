@@ -36,34 +36,34 @@ async function authenticated(request: Request): Promise<{ userId: string; device
   const token = bearer(request);
   if (!token) return null;
 
+  // Paired device tokens are opaque secrets, not JWTs. Avoid hitting Supabase
+  // Auth for every agent step; authenticate them against the hashed device token.
+  const db = supabaseAdmin as any;
+  if (token.split(".").length !== 3) {
+    const { data: device } = await db.from("agent_devices")
+      .select("user_id,revoked_at,expires_at")
+      .eq("token_hash", hash(token)).maybeSingle();
+    if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    return { userId: device.user_id, device: true };
+  }
+
   const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
-  const configuredUrl = process.env.SUPABASE_URL_2 || process.env.SUPABASE_URL;
-  const url = configuredUrl?.replace(/\/$/, "") === expectedUrl ? expectedUrl : expectedUrl;
-  const key =
-    process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
-    process.env.SUPABASE_ANON_KEY_2 ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
+    process.env.SUPABASE_ANON_KEY_2 || process.env.SUPABASE_PUBLISHABLE_KEY ||
     process.env.SUPABASE_ANON_KEY;
-  if (url.replace(/\/$/, "") === expectedUrl && key) {
-    const client = createClient<Database>(url, key, {
+  if (key) {
+    const client = createClient<Database>(expectedUrl, key, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     try {
       const { data } = await client.auth.getUser();
       if (data.user?.id) return { userId: data.user.id, device: false };
-    } catch {
-      // Fall through to device authentication.
-    }
+    } catch { /* fall through to hashed device-token lookup */ }
   }
-
-  const db = supabaseAdmin as any;
-  const { data: device } = await db
-    .from("agent_devices")
+  const { data: device } = await db.from("agent_devices")
     .select("user_id,revoked_at,expires_at")
-    .eq("token_hash", hash(token))
-    .maybeSingle();
-
+    .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
   return { userId: device.user_id, device: true };
 }
