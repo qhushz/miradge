@@ -67,14 +67,15 @@ async function waitForTabReady(tabId, timeoutMs = 20000) {
 }
 
 async function executeInPage(tabId, fn, args = []) {
-  await chrome.tabs.update(tabId, { active: true }).catch(() => null);
+  // Execute against the task's own tab without activating it. Activating tabs
+  // during parallel tasks causes focus races and can redirect another task.
   await waitForTabReady(tabId);
   try {
     const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
     return result?.[0]?.result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!/no active web page|cannot access contents|frame with id/i.test(message)) throw error;
+    if (!/no active web page|cannot access contents|frame with id|tab cannot be scripted/i.test(message)) throw error;
     await new Promise((resolve) => setTimeout(resolve, 350));
     await waitForTabReady(tabId);
     const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
@@ -329,6 +330,25 @@ async function runIterativeBrowser(base, token, task) {
   const startingStep = Number(task.result?.stepCount || 0);
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
 
+  // Give every task its own background tab before planning. This prevents
+  // concurrent requests from inspecting or clicking the same user-focused tab.
+  if (!Number.isInteger(activeTabId)) {
+    const taskTab = await chrome.tabs.create({ url: "https://www.google.com/", active: false });
+    if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
+    activeTabId = taskTab.id;
+    await patchTask(base, token, task.id, "executing", {
+      result: {
+        executor: "chrome-extension",
+        summary: "Preparing an isolated browser tab",
+        observations: observations.slice(-20),
+        stepCount: startingStep,
+        pendingActions: [],
+        tabId: activeTabId,
+        verified: false,
+      },
+    });
+  }
+
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
@@ -528,26 +548,61 @@ async function executeTask(base, token, task) {
 }
 
 let pollInFlight = false;
+const activeTaskIds = new Set();
+const MAX_CONCURRENT_TASKS = 12;
 
 async function poll(){
-  // Alarm and manual polls can overlap while a multi-step task is running.
-  // Keep one worker active so the same pending task is not claimed twice.
+  // Serialize only queue reads. Each claimed task then runs independently in
+  // its own tab; the server-side pending->executing transition is the atomic
+  // cross-device claim guard.
   if (pollInFlight) return;
   pollInFlight = true;
   try {
-    const value=await config();
-    if(!value.agentToken){await badge("");await saveConnection("disconnected","No pairing token saved.");return;}
-    const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
-    try{
-      const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
-      if(!res.ok){const message="Task check failed (HTTP "+res.status+").";await badge("!","#ef4444");await saveConnection("error",message);return;}
-      const data=await res.json();
-      await saveConnection("connected","MIRADGE reached this Chrome agent successfully.");
-      const tasks=Array.isArray(data.tasks)?data.tasks.filter(task=>task?.kind==="browser"&&task?.status==="pending"):[];
-      if(!tasks.length){await badge("•","#737373");return;}
-      await badge(String(Math.min(9,tasks.length)));
-      for(const task of tasks.slice(0,3)) await executeTask(base,value.agentToken,task);
-    }catch(error){const message=error instanceof Error?error.message:"Network request failed.";await badge("!","#ef4444");await saveConnection("error",message);console.debug("[MIRADGE Agent]",error);}
+    const value = await config();
+    if (!value.agentToken) {
+      await badge("");
+      await saveConnection("disconnected", "No pairing token saved.");
+      return;
+    }
+    const base = (value.miradgeUrl || DEFAULT_URL).replace(/\/$/, "");
+    try {
+      const res = await fetch(base + "/api/agent/tasks?status=pending&kind=browser", {
+        headers: { "X-MIRADGE-AGENT-TOKEN": value.agentToken },
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const message = "Task check failed (HTTP " + res.status + ").";
+        await badge("!", "#ef4444");
+        await saveConnection("error", message);
+        return;
+      }
+      const data = await res.json();
+      await saveConnection("connected", "MIRADGE reached this Chrome agent successfully.");
+      const tasks = Array.isArray(data.tasks)
+        ? data.tasks.filter(task => task?.kind === "browser" && task?.status === "pending" && typeof task.id === "string")
+        : [];
+      const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);
+      const nextTasks = tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots);
+      if (!nextTasks.length) {
+        await badge(activeTaskIds.size ? String(Math.min(9, activeTaskIds.size)) : "•");
+        return;
+      }
+      for (const task of nextTasks) {
+        activeTaskIds.add(task.id);
+        void executeTask(base, value.agentToken, task)
+          .catch(error => console.error("[MIRADGE Agent] Task runner failed", task.id, error))
+          .finally(() => {
+            activeTaskIds.delete(task.id);
+            void poll();
+          });
+      }
+      await badge(String(Math.min(9, activeTaskIds.size)));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Network request failed.";
+      await badge("!", "#ef4444");
+      await saveConnection("error", message);
+      console.debug("[MIRADGE Agent]", error);
+    }
   } finally {
     pollInFlight = false;
   }
