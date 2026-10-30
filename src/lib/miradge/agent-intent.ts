@@ -63,8 +63,6 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
     };
   }
 
-  const siteMatch = /\b(linkedin|instagram|facebook|youtube|gmail|google|reddit|vercel|twitter|x\.com)\b/i.exec(text);
-  const site = siteMatch?.[1] ?? "browser";
   return {
     kind: "browser",
     title: `Browser task: ${text.slice(0, 72)}`,
