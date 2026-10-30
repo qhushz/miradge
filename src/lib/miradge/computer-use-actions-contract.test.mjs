@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { detectAgentIntent } from "./agent-intent.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -126,4 +127,37 @@ test("Browser and desktop step parsing recover from empty non-final model steps"
   assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
   assert.ok(step.includes('else if (kind === "desktop") validActions.push({ action: "screenshot" })'), "desktop must safely observe instead of failing on an empty non-final step");
   assert.ok(step.includes('.slice(0, kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
+});
+
+
+test("Cowork deterministically routes YouTube browser work to the Chrome queue", async () => {
+  const intent = detectAgentIntent([
+    { role: "user", content: "Search YouTube for Nusrat Ali Fateh Khan and open the first result" },
+  ]);
+  assert.equal(intent?.kind, "browser", "YouTube search tasks must be claimed by the Chrome extension");
+  assert.match(intent?.title ?? "", /Search YouTube/i);
+  assert.deepEqual(intent?.instructions.actions, []);
+});
+
+test("Cowork reserves native desktop tasks for the desktop executor", async () => {
+  const intent = detectAgentIntent([
+    { role: "user", content: "Move the cursor to the search box" },
+  ]);
+  assert.equal(intent?.kind, "desktop", "native cursor tasks must remain on the desktop executor");
+});
+
+test("Cowork plan route applies deterministic executor detection before model planning", async () => {
+  const route = await read("../../routes/api/agent/plan.ts");
+  const detected = route.indexOf("const detectedIntent = detectAgentIntent");
+  const modelCall = route.indexOf("streamMiradge(messages, \"low\")");
+  assert.ok(detected >= 0, "Cowork plan route must reuse deterministic intent detection");
+  assert.ok(modelCall > detected, "model planning must be skipped for clearly classified browser/desktop work");
+  assert.ok(route.includes("if (!planned)"), "model planning must remain available for ambiguous tasks");
+});
+
+test("Cowork timeout identifies the actual executor instead of always blaming Desktop", async () => {
+  const chat = await read("../../components/miradge/Chat.tsx");
+  assert.ok(chat.includes('task.kind === "browser"'), "pending browser tasks must be identified as Chrome extension work");
+  assert.ok(chat.includes('"Chrome extension"'), "browser timeout guidance must name the Chrome extension");
+  assert.ok(chat.includes("refresh the MIRADGE tab"), "guidance must explain how to reload the injected wake bridge");
 });
