@@ -55,10 +55,14 @@ async function executeInPage(tabId, fn, args = []) {
   return result?.[0]?.result;
 }
 
-async function currentTab() {
+async function currentTab(preferredTabId = null) {
+  if (Number.isInteger(preferredTabId) && preferredTabId > 0) {
+    const preferred = await chrome.tabs.get(preferredTabId).catch(() => null);
+    if (preferred?.id && safeUrl(preferred.url || "")) return preferred;
+  }
   const tabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
   const tab = tabs[0];
-  if (!tab?.id || !safeUrl(tab.url || "")) throw new Error("No active web page.");
+  if (!tab?.id || !safeUrl(tab.url || "")) throw new Error("No active web page. Open a normal website tab and retry.");
   return tab;
 }
 
@@ -105,7 +109,7 @@ async function downloadItem(downloadId) {
   };
 }
 
-async function runAction(action) {
+async function runAction(action, preferredTabId = null) {
   if (action.action === "download") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Only HTTP/HTTPS download URLs are allowed.");
@@ -122,7 +126,7 @@ async function runAction(action) {
     return {action:"open",url,tabId:tab.id ?? null};
   }
 
-  const tab = await currentTab();
+  const tab = await currentTab(preferredTabId);
 
   if (action.action === "back") {
     await chrome.tabs.goBack(tab.id).catch(()=>{});
@@ -284,6 +288,7 @@ async function runIterativeBrowser(base, token, task) {
   const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
+  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
 
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
@@ -293,14 +298,14 @@ async function runIterativeBrowser(base, token, task) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
       const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
-      const opened = await runAction({ action: "open", url });
+      const opened = await runAction({ action: "open", url }, activeTabId);\n      activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
       await new Promise((resolve) => setTimeout(resolve, 250));
-      const inspected = await runAction({ action: "inspect" });
+      const inspected = await runAction({ action: "inspect" }, activeTabId);
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
         "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
         "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
       await patchTask(base, token, task.id, "executing", {
-        result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], verified: false },
+        result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], tabId: activeTabId, verified: false },
       });
       await saveStatus("Searching YouTube: " + query, task.id);
     }
@@ -344,7 +349,7 @@ async function runIterativeBrowser(base, token, task) {
       // Read the page after each real interaction so the next model decision
       // is grounded in the updated tab, not the pre-click DOM.
       await new Promise((resolve) => setTimeout(resolve, 400));
-      postObservation = await runAction({ action: "inspect" });
+      postObservation = await runAction({ action: "inspect" }, activeTabId);
     }
     const safeResult = result && typeof result === "object" && "data" in result
       ? { ...result, data: undefined, screenshotCaptured: true }
