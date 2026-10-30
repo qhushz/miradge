@@ -107,3 +107,17 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
   assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
 });
 
+
+test("Plain YouTube searches finish on verified results without another planner call", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('const isSearchOnly = searchVerified && !remainingGoal'), "search-only goals must use the deterministic fast path");
+  assert.ok(worker.includes('if (isSearchOnly) {'), "verified search-only tasks must return without another model step");
+  assert.ok(worker.includes('searchUrl.pathname === "/results"'), "completion must require the actual YouTube results route");
+});
+
+test("Browser and desktop step parsing recover from empty non-final model steps", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
+  assert.ok(step.includes('else if (kind === "desktop") validActions.push({ action: "screenshot" })'), "desktop must safely observe instead of failing on an empty non-final step");
+  assert.ok(step.includes('.slice(0, kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
+});
