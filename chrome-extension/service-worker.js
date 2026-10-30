@@ -42,7 +42,11 @@ async function claim(base, token, taskId) {
     body: JSON.stringify({taskId,status:"executing"}),
   });
   if (res.status === 409) return false;
-  if (!res.ok) throw new Error("Could not claim agent task.");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const detail = typeof data.error === "string" ? data.error : "Unknown server error";
+    throw new Error("Claim failed (HTTP " + res.status + "): " + detail);
+  }
   return true;
 }
 
