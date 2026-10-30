@@ -305,10 +305,35 @@ async function runIterativeBrowser(base, token, task) {
       observations.push("STEP 1: Opened the YouTube search results URL for " + query +
         "\nACTION: open\nRESULT: " + JSON.stringify(opened) +
         "\nPOST-ACTION OBSERVATION: " + JSON.stringify(inspected));
-      await patchTask(base, token, task.id, "executing", {
-        result: { executor: "chrome-extension", summary: "Opened YouTube search results", observations: observations.slice(-20), stepCount: 1, pendingActions: [], tabId: activeTabId, verified: false },
+      const searchUrl = (() => { try { return new URL(String(inspected?.url || "")); } catch { return null; } })();
+      const searchVerified = Boolean(
+        searchUrl &&
+        searchUrl.hostname.includes("youtube.com") &&
+        searchUrl.pathname === "/results" &&
+        searchUrl.searchParams.get("search_query") === query
+      );
+      const remainingGoal = goal.slice(youtubeSearch[0].length)
+        .replace(/^[\\s,;:.!?]+/, "")
+        .replace(/^(?:and\\s+)?/i, "")
+        .trim();
+      const isSearchOnly = searchVerified && !remainingGoal;
+      await patchTask(base, token, task.id, isSearchOnly ? "completed" : "executing", {
+        result: {
+          executor: "chrome-extension",
+          summary: isSearchOnly ? "YouTube search results opened and verified" : "Opened YouTube search results",
+          observations: observations.slice(-20),
+          stepCount: 1,
+          pendingActions: [],
+          tabId: activeTabId,
+          verified: isSearchOnly,
+        },
+        ...(isSearchOnly ? { completed_at: new Date().toISOString() } : {}),
       });
-      await saveStatus("Searching YouTube: " + query, task.id);
+      await saveStatus(isSearchOnly ? "YouTube search ready: " + query : "Searching YouTube: " + query, task.id);
+      if (isSearchOnly) {
+        await badge("OK", "#4ade80");
+        return;
+      }
     }
   }
 
