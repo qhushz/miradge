@@ -60,10 +60,21 @@ async function currentTab(preferredTabId = null) {
     const preferred = await chrome.tabs.get(preferredTabId).catch(() => null);
     if (preferred?.id && safeUrl(preferred.url || "")) return preferred;
   }
-  const tabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
-  const tab = tabs[0];
-  if (!tab?.id || !safeUrl(tab.url || "")) throw new Error("No active web page. Open a normal website tab and retry.");
-  return tab;
+  // Prefer the focused tab, but recover when Chrome is on its New Tab page
+  // or the task was resumed after its original tab was closed.
+  const focusedTabs = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+  const focused = focusedTabs.find((tab) => tab?.id && safeUrl(tab.url || ""));
+  if (focused) return focused;
+
+  const activeTabs = await chrome.tabs.query({active:true});
+  const available = activeTabs.find((tab) => tab?.id && safeUrl(tab.url || ""));
+  if (available) return available;
+
+  // Give the planner a real page to inspect instead of failing before it can
+  // navigate to the site requested by the user.
+  const fallback = await chrome.tabs.create({url:"https://www.google.com/",active:true});
+  if (!fallback?.id) throw new Error("Chrome could not create a web page for this task.");
+  return fallback;
 }
 
 async function downloadItem(downloadId) {
