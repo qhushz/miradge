@@ -396,8 +396,9 @@ async function poll(){
     const base=(value.miradgeUrl||DEFAULT_URL).replace(/\/$/,"");
     try{
       const res=await fetch(base+"/api/agent/tasks?status=pending&kind=browser",{headers:{"X-MIRADGE-AGENT-TOKEN":value.agentToken},cache:"no-store"});
-      if(!res.ok){await badge("!","#ef4444");return;}
+      if(!res.ok){const message="Task check failed (HTTP "+res.status+").";await badge("!","#ef4444");await saveConnection("error",message);return;}
       const data=await res.json();
+      await saveConnection("connected","MIRADGE reached this Chrome agent successfully.");
       const tasks=Array.isArray(data.tasks)?data.tasks.filter(task=>task?.kind==="browser"&&task?.status==="pending"):[];
       if(!tasks.length){await badge("•","#737373");return;}
       await badge(String(Math.min(9,tasks.length)));
