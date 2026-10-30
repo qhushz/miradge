@@ -84,6 +84,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MIRADGE-Chrome-Agent-0.5.1
-          path: ${{ runner.temp }}/package/
+          # Use a file glob so the artifact ZIP contains manifest.json at its root.
+          # Uploading the parent directory adds an extra MIRADGE-Chrome-Agent/ layer,
+          # which made users select a folder that has no manifest.json.
+          path: ${{ runner.temp }}/package/MIRADGE-Chrome-Agent/*
           if-no-files-found: error
           retention-days: 30
