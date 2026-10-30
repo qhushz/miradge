@@ -137,7 +137,7 @@ function extractStep(text: string, kind: AgentKind): Step | null {
     const char = text[index];
     if (inString) {
       if (escaped) escaped = false;
-      else if (char === "\\\\") escaped = true;
+      else if (char === "\\") escaped = true;
       else if (char === '"') inString = false;
       continue;
     }
