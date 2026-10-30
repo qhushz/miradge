@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { detectAgentIntent } from "./agent-intent.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -126,4 +127,78 @@ test("Browser and desktop step parsing recover from empty non-final model steps"
   assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
   assert.ok(step.includes('else if (kind === "desktop") validActions.push({ action: "screenshot" })'), "desktop must safely observe instead of failing on an empty non-final step");
   assert.ok(step.includes('.slice(0, kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
+});
+
+
+test("Cowork deterministically routes YouTube browser work to the Chrome queue", async () => {
+  const intent = detectAgentIntent([
+    { role: "user", content: "Search YouTube for Nusrat Ali Fateh Khan and open the first result" },
+  ]);
+  assert.equal(intent?.kind, "browser", "YouTube search tasks must be claimed by the Chrome extension");
+  assert.match(intent?.title ?? "", /Search YouTube/i);
+  assert.deepEqual(intent?.instructions.actions, []);
+});
+
+test("Cowork reserves native desktop tasks for the desktop executor", async () => {
+  const intent = detectAgentIntent([
+    { role: "user", content: "Move the cursor to the search box" },
+  ]);
+  assert.equal(intent?.kind, "desktop", "native cursor tasks must remain on the desktop executor");
+});
+
+test("Cowork plan route applies deterministic executor detection before model planning", async () => {
+  const route = await read("../../routes/api/agent/plan.ts");
+  const detected = route.indexOf("const detectedIntent = detectAgentIntent");
+  const modelCall = route.indexOf("streamMiradge(messages, \"low\")");
+  assert.ok(detected >= 0, "Cowork plan route must reuse deterministic intent detection");
+  assert.ok(modelCall > detected, "model planning must be skipped for clearly classified browser/desktop work");
+  assert.ok(route.includes("if (!planned)"), "model planning must remain available for ambiguous tasks");
+});
+
+test("Cowork timeout identifies the actual executor instead of always blaming Desktop", async () => {
+  const chat = await read("../../components/miradge/Chat.tsx");
+  assert.ok(chat.includes('task.kind === "browser"'), "pending browser tasks must be identified as Chrome extension work");
+  assert.ok(chat.includes('"Chrome extension"'), "browser timeout guidance must name the Chrome extension");
+  assert.ok(chat.includes("refresh the MIRADGE tab"), "guidance must explain how to reload the injected wake bridge");
+});
+
+
+test("Chrome waits for a completed HTTP page before injecting page scripts", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 20000)"), "worker must expose a bounded tab readiness wait");
+  assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "worker must require a completed HTTP/HTTPS page");
+  assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
+});
+
+test("Chrome browser tasks run concurrently with isolated tabs up to twelve at once", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 12"), "worker must support twelve concurrent browser tasks");
+  assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
+  assert.ok(worker.includes("tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots)"), "worker must fill available concurrency slots");
+  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "task execution must not serialize the queue");
+  assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
+  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "parallel execution must not race by switching the focused tab");
+});
+
+test("MIRADGE page wake bridge can trigger an immediate extension queue poll", async () => {
+  const bridge = await read("../../../chrome-extension/content-bridge.js");
+  assert.ok(bridge.includes('message.type !== "wake-agent"'), "content bridge must accept the explicit task wake signal");
+  assert.ok(bridge.includes('chrome.runtime.sendMessage({ type: "pollNow"'), "wake signal must trigger an immediate queue poll");
+});
+
+
+test("Approval pauses preserve the active Chrome tab for safe resume", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(step.includes("tabId?: number"), "task result must type the persisted Chrome tab ID");
+  assert.ok(step.includes("...(taskResult ?? {})"), "approval and completion updates must retain existing task execution state");
+  assert.ok(step.includes("pendingActions: requiresApproval ? step.actions : []"), "only approval-gated actions may be stored for resume");
+});
+
+
+test("Chrome page execution retains the task tab without stealing focus", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "readiness must require a completed HTTP/HTTPS document");
+  assert.ok(worker.includes("if (Number.isInteger(result?.tabId)) activeTabId = result.tabId"), "observed actions must retain their tab ID");
+  assert.ok(worker.includes("failedAt: new Date().toISOString()"), "failed tasks must retain diagnostic execution context");
+  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must not steal focus or race concurrent tasks");
 });

@@ -284,7 +284,7 @@ export const Route = createFileRoute("/api/agent/step")({
 
         const taskResult =
           task.result && typeof task.result === "object"
-            ? (task.result as { pendingActions?: unknown[]; stepCount?: number })
+            ? (task.result as { pendingActions?: unknown[]; stepCount?: number; tabId?: number; [key: string]: unknown })
             : null;
 
         const stepCount = Number(taskResult?.stepCount ?? 0);
@@ -410,6 +410,7 @@ export const Route = createFileRoute("/api/agent/step")({
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
         const nextStatus = requiresApproval ? "awaiting_user_approval" : step.done ? "completed" : "executing";
         const nextResult = {
+          ...(taskResult ?? {}),
           summary: step.summary,
           observations,
           pendingActions: requiresApproval ? step.actions : [],

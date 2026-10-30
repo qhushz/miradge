@@ -970,18 +970,28 @@ export function Chat({
       try {
         const res = await apiFetch("/api/agent/tasks");
         if (!res.ok) continue;
-        const body = await res.json() as { tasks?: Array<{ id: string; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
+        const body = await res.json() as { tasks?: Array<{ id: string; kind?: "browser" | "desktop" | "code"; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
         const task = body.tasks?.find((item) => item.id === taskId);
         if (!task) continue;
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
         }
-        // The Chrome extension polls on a 30-second alarm, so don't call a
-        // task abandoned before it has had a full chance to claim it.
+        // The MIRADGE content bridge wakes Chrome immediately; the 30-second
+        // alarm is only a recovery fallback if the wake message is missed.
         if (task.status === "pending" && attempt >= 40) {
+          const executor = task.kind === "browser"
+            ? "Chrome extension"
+            : task.kind === "desktop"
+              ? "MIRADGE Desktop agent"
+              : "paired local agent";
+          const nextStep = task.kind === "browser"
+            ? "Open the MIRADGE Chrome extension popup and confirm it says Connected and verified. If you installed or updated the extension while MIRADGE was already open, refresh the MIRADGE tab so its wake bridge loads."
+            : task.kind === "desktop"
+              ? "Start MIRADGE Desktop and confirm this PC is paired."
+              : "Check that the paired local agent is running and connected.";
           await appendAssistant(
-            "MIRADGE created the task, but no paired local agent has claimed it yet. It is **queued, not running**. Start the local desktop agent and check its pairing token and MIRADGE_URL, then retry.",
+            "MIRADGE created the task, but the **" + executor + "** has not claimed it. It is **queued, not running**. " + nextStep,
           );
           return;
         }
