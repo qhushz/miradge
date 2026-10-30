@@ -653,6 +653,7 @@ export function Chat({
       if (!res.ok) throw new Error("Agent command failed");
       const data = (await res.json()) as { handled?: boolean; task?: { id: string } };
       if (!data.handled || !data.task) return false;
+      wakePairedChromeAgent(data.task.id);
 
       await appendAssistant("Agent task queued. I’m checking whether the paired agent actually picks it up.");
       let settled = false;
@@ -1023,6 +1024,7 @@ export function Chat({
         await appendAssistant(data.error ?? "MIRADGE could not create the computer task. No action was executed.");
         return;
       }
+      wakePairedChromeAgent(data.task.id);
       const title = data.task.title ?? goal.slice(0, 100);
       await appendAssistant("Computer task created: " + title + "\n\nStatus: " + (data.task.status ?? "queued") + ".");
       await pollCoworkTask(data.task.id, title);
@@ -1064,6 +1066,7 @@ export function Chat({
           } else if (!taskRes.ok || !taskBody.task?.id) {
             await appendAssistant(taskBody.error ?? "MIRADGE Cowork could not create the task.");
           } else {
+            wakePairedChromeAgent(taskBody.task.id);
             const title = taskBody.task.title ?? text.slice(0, 100);
             await appendAssistant("Cowork task started: " + title + "\n\nStatus: " + (taskBody.task.status ?? "queued") + ".");
             await pollCoworkTask(taskBody.task.id, title);
