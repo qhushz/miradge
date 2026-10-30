@@ -209,9 +209,12 @@ export const Route = createFileRoute("/api/chat")({
             user_id: authData.user.id,
             kind: agentIntent.kind,
             title: agentIntent.title,
-            instructions: personaInstruction
-              ? `${personaInstruction}\n\nUSER TASK:\n${agentIntent.instructions}`
-              : agentIntent.instructions,
+            instructions: {
+              ...agentIntent.instructions,
+              goal: personaInstruction
+                ? `${personaInstruction}\n\nUSER TASK:\n${agentIntent.instructions.goal}`
+                : agentIntent.instructions.goal,
+            },
             status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
           if (error || !task) {

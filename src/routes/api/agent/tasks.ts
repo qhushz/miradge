@@ -40,6 +40,18 @@ async function authContext(request: Request): Promise<{
   const token = bearer(request);
   if (!token) return null;
 
+  // Device pairing tokens are opaque random secrets, not Supabase JWTs.
+  // Check them directly first to avoid an unnecessary Supabase Auth request on
+  // every background poll (which can trigger auth/API rate limits).
+  if (token.split(".").length !== 3) {
+    const db = supabaseAdmin as any;
+    const { data: device } = await db.from("agent_devices")
+      .select("id,user_id,revoked_at,expires_at")
+      .eq("token_hash", hash(token)).maybeSingle();
+    if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    return { userId: device.user_id, client: supabaseAdmin, device: true };
+  }
+
   const client = authenticatedSupabase(request);
   if (client) {
     try {
@@ -49,14 +61,10 @@ async function authContext(request: Request): Promise<{
       // Fall through to device-token authentication.
     }
   }
-
   const db = supabaseAdmin as any;
-  const { data: device } = await db
-    .from("agent_devices")
+  const { data: device } = await db.from("agent_devices")
     .select("id,user_id,revoked_at,expires_at")
-    .eq("token_hash", hash(token))
-    .maybeSingle();
-
+    .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
   return { userId: device.user_id, client: supabaseAdmin, device: true };
 }
