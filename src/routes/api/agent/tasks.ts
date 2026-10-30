@@ -97,9 +97,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
           .eq("user_id", auth.userId)
-          .gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())
           .order("created_at", { ascending: false })
           .limit(20);
+        // User-authenticated history must retain older tasks. Only paired-device
+        // polling is restricted to fresh work so reconnects cannot replay stale commands.
+        if (auth.device) query = query.gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
         if (status) query = query.eq("status", status);
         if (kind) query = query.eq("kind", kind);
 
