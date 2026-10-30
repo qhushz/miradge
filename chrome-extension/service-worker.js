@@ -50,7 +50,62 @@ async function claim(base, token, taskId) {
   return true;
 }
 
+async function waitForTabReady(tabId, timeoutMs = 15000) {
+  const initial = await chrome.tabs.get(tabId).catch(() => null);
+  if (!initial) throw new Error("Chrome tab closed before the page became ready.");
+  if (initial.status === "complete") return initial;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+    };
+    const finish = (tab) => {
+      cleanup();
+      resolve(tab);
+    };
+    const onUpdated = (updatedTabId, changeInfo, tab) => {
+      if (updatedTabId === tabId && (changeInfo.status === "complete" || tab?.status === "complete")) {
+        finish(tab);
+      }
+    };
+    const onRemoved = (removedTabId) => {
+      if (removedTabId === tabId) {
+        cleanup();
+        reject(new Error("Chrome tab closed before the page became ready."));
+      }
+    };
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    timer = setTimeout(async () => {
+      const latest = await chrome.tabs.get(tabId).catch(() => null);
+      if (latest?.status === "complete") finish(latest);
+      else {
+        cleanup();
+        reject(new Error("Chrome page did not finish loading within 15 seconds."));
+      }
+    }, timeoutMs);
+
+    // Re-check after registering listeners to close the load-complete race.
+    chrome.tabs.get(tabId).then((latest) => {
+      if (latest?.status === "complete") finish(latest);
+    }).catch(() => {
+      cleanup();
+      reject(new Error("Chrome tab closed before the page became ready."));
+    });
+  });
+}
+
 async function executeInPage(tabId, fn, args = []) {
+  // Newly-created YouTube tabs can exist before Chrome exposes an active page
+  // to scripting.executeScript. Wait for the navigation to finish first.
+  await waitForTabReady(tabId);
   const result = await chrome.scripting.executeScript({target:{tabId},func:fn,args});
   return result?.[0]?.result;
 }
