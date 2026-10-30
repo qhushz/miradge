@@ -92,3 +92,18 @@ test("Natural-language website searches route into computer execution from norma
   assert.ok(chat.includes("const COMPUTER_ACTION_INTENT"), "Chat must route detected browser tasks through the agent");
 });
 
+test("Chrome browser steps stay bound to the tab opened for the task", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("async function currentTab(preferredTabId = null)"), "worker must support an explicit task tab");
+  assert.ok(worker.includes("let activeTabId = Number.isInteger(task.result?.tabId)"), "task tab must survive worker restarts");
+  assert.ok(worker.includes("runAction(action, activeTabId)"), "subsequent actions must target the task tab, not whichever tab happens to be focused");
+  assert.ok(worker.includes("tabId: activeTabId"), "task progress must persist the selected tab ID");
+});
+
+test("Agent step parser tolerates prose and fenced JSON without merging separate objects", async () => {
+  const stepRoute = await read("../../../routes/api/agent/step.ts");
+  assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
+  assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
+  assert.ok(stepRoute.includes("if (parsed.done !== (actions.length === 0)) continue"), "parser must preserve the done/action invariant");
+});
+
