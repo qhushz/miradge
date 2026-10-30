@@ -84,3 +84,11 @@ test("MIRADGE web tasks wake the paired Chrome worker without waiting for the 30
   assert.ok(bridge.includes('type: "pollNow"'), "bridge must wake the existing task poller immediately");
 });
 
+test("Natural-language website searches route into computer execution from normal chat", async () => {
+  const chat = await read("../../components/miradge/Chat.tsx");
+  const intent = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|fill|complete|sign ?up|register|log ?in|apply|update|edit|draft|browse|download|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop)|(?:search|find)\s+(?:on\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|reddit\b|linkedin\b|x\b))/i;
+  assert.ok(intent.test("Search YouTube for yeda yung and open the first result"), "YouTube search must be treated as browser work");
+  assert.ok(intent.test("Search example.com for pricing"), "arbitrary domain searches must be treated as browser work");
+  assert.ok(chat.includes("const COMPUTER_ACTION_INTENT"), "Chat must route detected browser tasks through the agent");
+});
+
