@@ -98,7 +98,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       const a=raw as {targetDescription?:unknown;selector?:unknown;key?:unknown};
       const target=[a.targetDescription,a.selector,a.key].map(String).join(" ");
       if (!String(a.targetDescription??"").trim()) return true;
-      return /send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|confirm|approve|grant access|authorize|otp|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe/i.test(target);
+      return /send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|comment|like|react|follow|book|booking|reserve|confirm|approve|grant access|authorize|otp|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe/i.test(target);
     }
     return false;
   });
