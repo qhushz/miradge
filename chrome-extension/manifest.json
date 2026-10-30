@@ -1,17 +1,46 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "MIRADGE browser execution layer.",
-  "permissions": ["storage","alarms","tabs","scripting","downloads"],
-  "host_permissions": ["https://*/*","http://*/*"],
-  "background": {"service_worker":"service-worker.js","type":"module"},
-  "content_scripts": [{
-    "matches": ["https://miradge.in/*","https://www.miradge.in/*"],
-    "js": ["content-bridge.js"],
-    "run_at": "document_start"
-  }],
-  "action": {"default_popup":"popup.html","default_title":"MIRADGE Agent"},
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "scripting",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://miradge.in/*",
+        "https://www.miradge.in/*"
+      ],
+      "js": [
+        "content-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MIRADGE Agent"
+  },
   "options_page": "popup.html",
-  "commands": {"open-youtube":{"suggested_key":{"default":"Ctrl+Shift+M"},"description":"Open YouTube with MIRADGE"}}
+  "commands": {
+    "open-youtube": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+M"
+      },
+      "description": "Open YouTube with MIRADGE"
+    }
+  }
 }
