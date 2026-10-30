@@ -313,24 +313,47 @@ async function runIterativeBrowser(base, token, task) {
         searchUrl.searchParams.get("search_query") === query
       );
       const remainingGoal = goal.slice(youtubeSearch[0].length)
-        .replace(/^[\s,;:.!?]+/, "")
-        .replace(/^(?:and\s+)?/i, "")
+        .replace(/^[\\s,;:.!?]+/, "")
+        .replace(/^(?:and\\s+)?/i, "")
         .trim();
+      const wantsFirstResult = /^(?:please\\s+)?open\\s+(?:the\\s+)?first\\s+result\\b/i.test(remainingGoal);
+      let firstResultVerified = false;
+      if (searchVerified && wantsFirstResult) {
+        const firstVideo = Array.isArray(inspected?.links)
+          ? inspected.links.find((link) => {
+              try {
+                const target = new URL(String(link?.href || ""));
+                return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+              } catch { return false; }
+            })
+          : null;
+        if (firstVideo?.href) {
+          const openedVideo = await runAction({ action: "open", url: firstVideo.href }, activeTabId);
+          activeTabId = Number.isInteger(openedVideo?.tabId) ? openedVideo.tabId : activeTabId;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          const videoPage = await runAction({ action: "inspect" }, activeTabId);
+          let videoUrl = null;
+          try { videoUrl = new URL(String(videoPage?.url || "")); } catch {}
+          firstResultVerified = Boolean(videoUrl && videoUrl.hostname.endsWith("youtube.com") && videoUrl.pathname === "/watch" && videoUrl.searchParams.has("v"));
+          observations.push("STEP 2: Opened first YouTube result\\nACTION: open\\nRESULT: " + JSON.stringify(openedVideo) + "\\nPOST-ACTION OBSERVATION: " + JSON.stringify(videoPage));
+        }
+      }
       const isSearchOnly = searchVerified && !remainingGoal;
-      await patchTask(base, token, task.id, isSearchOnly ? "completed" : "executing", {
+      const isSearchAndFirstResult = searchVerified && wantsFirstResult && firstResultVerified;
+      await patchTask(base, token, task.id, (isSearchOnly || isSearchAndFirstResult) ? "completed" : "executing", {
         result: {
           executor: "chrome-extension",
-          summary: isSearchOnly ? "YouTube search results opened and verified" : "Opened YouTube search results",
+          summary: isSearchAndFirstResult ? "First YouTube result opened and verified" : isSearchOnly ? "YouTube search results opened and verified" : "Opened YouTube search results",
           observations: observations.slice(-20),
           stepCount: 1,
           pendingActions: [],
           tabId: activeTabId,
-          verified: isSearchOnly,
+          verified: isSearchOnly || isSearchAndFirstResult,
         },
         ...(isSearchOnly ? { completed_at: new Date().toISOString() } : {}),
       });
-      await saveStatus(isSearchOnly ? "YouTube search ready: " + query : "Searching YouTube: " + query, task.id);
-      if (isSearchOnly) {
+      await saveStatus(isSearchAndFirstResult ? "Opened first YouTube result: " + query : isSearchOnly ? "YouTube search ready: " + query : "Searching YouTube: " + query, task.id);
+      if (isSearchOnly || isSearchAndFirstResult) {
         await badge("OK", "#4ade80");
         return;
       }
