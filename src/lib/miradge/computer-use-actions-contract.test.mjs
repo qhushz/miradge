@@ -67,7 +67,7 @@ test("YouTube multi-step requests isolate the search query from follow-up action
   const worker = await read("../../../chrome-extension/service-worker.js");
   const intent = await read("../../lib/miradge/agent-intent.ts");
   const searchPattern = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i;
-  const request = "Search YouTube for yeda yung and open the first result.like, subscribe and comment goat.";
+  const request = "Search YouTube for yeda yung, open the first result, then stop and tell me what you found.";
   assert.equal(searchPattern.exec(request)?.[1], "yeda yung", "search query must exclude requested follow-up actions");
   assert.ok(worker.includes("youtubeSearch"), "extension must use the parsed search query");
   assert.ok(intent.includes("youtubeSearch"), "intent routing must recognize the explicit YouTube workflow");
