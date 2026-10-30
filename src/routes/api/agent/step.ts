@@ -340,7 +340,7 @@ export const Route = createFileRoute("/api/agent/step")({
           { role: "user", content: userContent },
         ];
 
-        const { stream, provider, unavailableReason } = await streamMiradge(messages);
+        const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
         if (provider === "unavailable") {
           return Response.json({ error: providerUnavailableMessage(unavailableReason), code: providerUnavailableCode(unavailableReason) }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
