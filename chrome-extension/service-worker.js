@@ -343,7 +343,8 @@ async function runIterativeBrowser(base, token, task) {
     if (actions.length !== 1) throw new Error("MIRADGE returned an invalid browser step.");
 
     const action = actions[0];
-    const result = await runAction(action);
+    const result = await runAction(action, activeTabId);
+    if (action.action === "open" && Number.isInteger(result?.tabId)) activeTabId = result.tabId;
     let postObservation = null;
     if (action.action !== "inspect" && action.action !== "screenshot") {
       // Read the page after each real interaction so the next model decision
