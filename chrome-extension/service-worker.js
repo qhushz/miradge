@@ -161,8 +161,16 @@ async function runAction(action, preferredTabId = null) {
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Unsafe navigation URL.");
-    const tab = await chrome.tabs.create({url,active:true});
-    return {action:"open",url,tabId:tab.id ?? null};
+    // Reuse this task's isolated tab. Only bring it forward when this is the
+    // sole active task; parallel tasks must not steal focus from each other.
+    const preferred = Number.isInteger(preferredTabId)
+      ? await chrome.tabs.get(preferredTabId).catch(() => null)
+      : null;
+    const shouldFocus = activeTaskIds.size <= 1;
+    const tab = preferred?.id
+      ? await chrome.tabs.update(preferred.id, { url, active: shouldFocus })
+      : await chrome.tabs.create({ url, active: shouldFocus });
+    return { action: "open", url, tabId: tab.id ?? null };
   }
 
   const tab = await currentTab(preferredTabId);
