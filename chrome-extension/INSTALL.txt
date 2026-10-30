@@ -1,0 +1,19 @@
+MIRADGE CHROME AGENT — INSTALLATION
+
+The folder you select in Chrome must directly contain:
+- manifest.json
+- service-worker.js
+- content-bridge.js
+- popup.html
+- popup.js
+
+Install:
+1. Extract the downloaded artifact ZIP once.
+2. Open chrome://extensions.
+3. Enable Developer mode.
+4. Click Load unpacked.
+5. Select the MIRADGE-Chrome-Agent folder that directly contains manifest.json.
+
+Do not rename manifest.json, do not open it in Notepad, and do not select the ZIP or an outer folder.
+
+If Chrome reports that content-bridge.js is missing, the selected folder does not contain the complete extension package.
