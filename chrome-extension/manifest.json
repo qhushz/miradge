@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "MIRADGE browser execution layer.",
   "permissions": [
     "storage",
@@ -30,5 +30,17 @@
       },
       "description": "Open YouTube with MIRADGE"
     }
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://miradge.in/*",
+        "https://www.miradge.in/*"
+      ],
+      "js": [
+        "content-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
 }
