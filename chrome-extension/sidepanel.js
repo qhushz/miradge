@@ -2,7 +2,9 @@ const el = (id) => document.getElementById(id);
 const promptBox = el("prompt");
 const feedback = el("feedback");
 const list = el("task-list");
+const composer = document.querySelector(".composer-wrap");
 let busy = false;
+let connected = false;
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth"]);}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
 async function request(path,options={}){
@@ -11,15 +13,19 @@ async function request(path,options={}){
  const response=await fetch(base+path,{...options,headers:{...(options.headers||{}),"X-MIRADGE-AGENT-TOKEN":c.agentToken},cache:"no-store"});
  const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||"MIRADGE request failed ("+response.status+")."); return data;
 }
-async function connection(){
- const c=await config(),h=c.connectionHealth;
- el("connection-label").textContent=!c.agentToken?"Not connected · Pair your browser":h?.state==="connected"?"Connected to MIRADGE":h?.state==="error"?(h.message||"Connection error"):"Pairing token saved · checking…";
- el("connection-dot").className="dot "+(h?.state==="connected"?"ok":h?.state==="error"?"bad":"");
+async function connection(message){
+ const c=await config();
+ const hasToken=Boolean(c.agentToken);
+ el("connection-label").textContent=connected?"Connected to MIRADGE":message||(hasToken?"Could not verify MIRADGE connection · Open Settings":"Not connected · Pair with MIRADGE");
+ el("connection-dot").className="dot "+(connected?"ok":hasToken?"bad":"");
+ composer.hidden=!connected;
+ el("send").disabled=!connected;
 }
 async function refresh(){
  if(busy)return; busy=true;
  try{
   const data=await request("/api/agent/tasks?kind=browser");
+  connected=true;
   list.replaceChildren(); const tasks=Array.isArray(data.tasks)?data.tasks:[];
   if(!tasks.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="No browser tasks yet. Describe what you want me to do below.";list.append(empty);}
   const labels={pending:"Queued",planning:"Planning",executing:"Working",awaiting_user_approval:"Needs your approval",completed:"Completed",failed:"Failed",cancelled:"Cancelled"};
@@ -34,8 +40,8 @@ async function refresh(){
    if(task.error){const error=document.createElement("div");error.className="task-error";error.textContent=task.error;card.append(error);}
    list.append(card);
   }
- }catch(e){note(e.message||"Could not refresh tasks.",true);}
- finally{busy=false;await connection();}
+ }catch(e){connected=false;list.replaceChildren();note(e.message||"Could not refresh tasks.",true);}
+ finally{busy=false;await connection(connected?undefined:"Connect to MIRADGE in Settings to use the chat composer.");}
 }
 async function activePage(){
  const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true}),tab=tabs[0];
@@ -53,8 +59,8 @@ async function submit(){
   await request("/api/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"browser",title:goal.slice(0,200),instructions:{goal,actions:[],pageContext:page.pageContext,tabId:page.tabId}})});
   promptBox.value="";note("Task queued. MIRADGE is starting the browser agent.");
   chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);await refresh();
- }catch(e){note(e.message||"Could not submit this task.",true);}
- finally{button.disabled=false;}
+ }catch(e){if(/unauthorized|expired|revoked|token/i.test(e.message||"")){connected=false;await connection("MIRADGE connection expired · Reconnect in Settings.");}note(e.message||"Could not submit this task.",true);}
+ finally{button.disabled=!connected;}
 }
 el("settings").addEventListener("click",()=>chrome.runtime.openOptionsPage());
 el("refresh").addEventListener("click",()=>{note("");void refresh();chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);});
