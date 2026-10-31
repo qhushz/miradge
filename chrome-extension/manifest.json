@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "MIRADGE browser execution layer.",
   "permissions": [
     "storage",
@@ -18,18 +18,6 @@
     "service_worker": "service-worker.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://miradge.in/*",
-        "https://www.miradge.in/*"
-      ],
-      "js": [
-        "content-bridge.js"
-      ],
-      "run_at": "document_start"
-    }
-  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "MIRADGE Agent"
