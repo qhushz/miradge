@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRADGE Agent</title><link rel="stylesheet" href="sidepanel.css"></head>
+<body><header class="topbar"><div class="brand-mark">M</div><div class="brand-copy"><strong>MIRADGE</strong><span>CHROME AGENT</span></div><button id="settings" class="icon-button" type="button" aria-label="Connection settings">⚙</button></header>
+<main><section class="intro"><p class="eyebrow">YOUR BROWSER, WITH AN AI OPERATOR</p><h1>What should I do?</h1><p class="subtle">I can inspect this tab, navigate websites, and work through tasks. Sensitive or consequential actions require your approval.</p></section>
+<section class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Checking connection…</span><button id="refresh" type="button">Refresh</button></section>
+<section id="task-list" class="task-list" aria-live="polite"><div class="empty">Your browser tasks will appear here.</div></section></main>
+<footer class="composer-wrap"><div class="page-chip">Current tab context will be included</div><textarea id="prompt" rows="3" maxlength="4000" placeholder="Ask MIRADGE to work on this page…"></textarea><div class="composer-actions"><span class="hint">Enter to run · Shift+Enter for newline</span><button id="send" type="button">Run task ↗</button></div><p id="feedback" role="status" aria-live="polite"></p></footer><script src="sidepanel.js"></script></body></html>
