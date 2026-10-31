@@ -1,5 +1,8 @@
 const DEFAULT_URL = "https://miradge.in";
 
+// Keep the toolbar action attached to the persistent MIRADGE chat panel.
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+
 async function config() {
   return chrome.storage.local.get(["miradgeUrl", "agentToken", "lastTask"]);
 }
@@ -334,13 +337,16 @@ async function runAction(action, preferredTabId = null) {
 async function runIterativeBrowser(base, token, task) {
   const goal = String(task.instructions?.goal || task.title || "").slice(0, 24000);
   const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
+  if (observations.length === 0 && typeof task.instructions?.pageContext === "string" && task.instructions.pageContext.trim()) {
+    observations.push("ACTIVE TAB CONTEXT AT TASK START:\\n" + task.instructions.pageContext.slice(0, 12000));
+  }
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
-  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
+  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
 
   // Give every task its own background tab before planning. This prevents
   // concurrent requests from inspecting or clicking the same user-focused tab.
-  if (!Number.isInteger(activeTabId)) {
+  if (!Number.isInteger(activeTabId) || !(await chrome.tabs.get(activeTabId).catch(() => null))) {
     const taskTab = await chrome.tabs.create({ url: "https://www.google.com/", active: false });
     if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
     activeTabId = taskTab.id;
