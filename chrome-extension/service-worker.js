@@ -384,6 +384,7 @@ async function runIterativeBrowser(base, token, task) {
   }
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
+  let plannerFormatRecoveryCount = 0;
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
 
   // Give every task its own background tab before planning. This prevents
@@ -504,7 +505,20 @@ async function runIterativeBrowser(base, token, task) {
       body: JSON.stringify(payload),
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "MIRADGE could not plan the next browser action.");
+    if (!response.ok) {
+      if (response.status === 422 && plannerFormatRecoveryCount < 1) {
+        plannerFormatRecoveryCount += 1;
+        const recoveredPage = await runAction({ action: "inspect" }, activeTabId);
+        observations.push(
+          "SAFE PLANNER RECOVERY: the previous planner response was not valid for the browser executor. " +
+          "Re-inspected the current page before asking MIRADGE to plan again.\n" +
+          JSON.stringify(recoveredPage),
+        );
+        await saveStatus("Recovering browser plan after an invalid step", task.id);
+        continue;
+      }
+      throw new Error(data.error || "MIRADGE could not plan the next browser action.");
+    }
     const step = data.step || {};
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
