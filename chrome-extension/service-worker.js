@@ -75,6 +75,7 @@ async function claim(base, token, taskId) {
 
 async function waitForTabReady(tabId, timeoutMs = 45000) {
   const startedAt = Date.now();
+  let firstUsableAt = 0;
   let lastState = "loading";
   let lastTransientError = "";
   while (Date.now() - startedAt < timeoutMs) {
@@ -82,40 +83,45 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
     if (!tab) throw new Error("Chrome tab " + tabId + " was closed while the page was loading.");
     const url = String(tab.url || "");
     if (!safeUrl(url)) {
-      if (tab.status === "complete") {
-        throw new Error("The task tab is not an HTTP/HTTPS page: " + (url || "URL unavailable"));
-      }
+      if (tab.status === "complete") throw new Error("The task tab is not an HTTP/HTTPS page: " + (url || "URL unavailable"));
       await new Promise(resolve => setTimeout(resolve, 250));
       continue;
     }
-    // Do not equate Chrome's tab status=complete with page readiness. Modern
-    // sites can remain in "loading" while their usable DOM is already present,
-    // and a tab can report complete before its SPA has rendered controls.
     try {
+      // A successful script injection plus a real document body is the
+      // readiness signal. Do not require readyState=complete: SPAs, streaming
+      // pages and YouTube can keep Chrome/document loading while usable UI exists.
       const probe = await chrome.scripting.executeScript({
         target:{tabId},
         func:()=>({
           readyState:document.readyState,
           url:location.href,
-          title:document.title,
-          bodyReady:Boolean(document.body),
-          bodyTextLength:(document.body?.innerText||"").length
+          bodyReady:Boolean(document.body && document.documentElement),
+          bodyTextLength:(document.body?.innerText||"").length,
+          childCount:document.body?.children?.length||0
         })
       });
       const page = probe?.[0]?.result;
-      if (page?.bodyReady && page.readyState !== "loading") return tab;
       lastState = page?.readyState || tab.status || "loading";
+      if (page?.bodyReady) {
+        if (!firstUsableAt) firstUsableAt = Date.now();
+        // Allow the first paint / framework hydration to begin, but cap this
+        // grace period. A long-lived loading event must not block inspection.
+        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 700) return tab;
+      } else {
+        firstUsableAt = 0;
+      }
     } catch (error) {
+      firstUsableAt = 0;
       lastTransientError = error instanceof Error ? error.message : String(error);
       lastState = tab.status || "loading";
-      // Navigation may temporarily invalidate the execution context. Keep
-      // observing this same task tab instead of failing on the first attempt.
+      // Navigation can invalidate the execution context briefly; observe again.
     }
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   const latest = await chrome.tabs.get(tabId).catch(() => null);
   throw new Error(
-    "The page did not expose an interactive document within 45 seconds " +
+    "The page did not expose an inspectable document within 45 seconds " +
     "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
     ", url=" + String(latest?.url || "unavailable") + "). " +
     (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
@@ -272,6 +278,9 @@ async function runAction(action, preferredTabId = null) {
       return {
         url:location.href,
         title:document.title,
+        readyState:document.readyState,
+        pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
+        loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,6000),
         links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
         controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")]
