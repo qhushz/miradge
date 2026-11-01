@@ -242,26 +242,24 @@ async function runAction(action, preferredTabId = null) {
         title:document.title,
         text:(document.body?.innerText || "").slice(0,6000),
         links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
-        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")].slice(0,180).map(e=>({
-          tag:e.tagName,
-          text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
-          id:e.id||"",
-          name:e.getAttribute("name")||"",
+        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")]
+          .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")})
+          .slice(0,180).map(e=>{
+          const linked=(e.labels?[...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" "):"") ||
+            (e.getAttribute("aria-labelledby")?(document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim():"") ||
+            (e.closest("label")?.innerText||"").trim() ||
+            (e.previousElementSibling?.textContent||"").trim().slice(0,120);
+          const nearby=(e.parentElement?.innerText||"").trim().replace(/\\s+/g," ").slice(0,180);
+          return {
+          tag:e.tagName,text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
+          id:e.id||"",name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
-          placeholder:e.getAttribute("placeholder")||"",
-          ariaLabel:e.getAttribute("aria-label")||"",
-          role:e.getAttribute("role")||"",
-          label:(e.labels ? [...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" ") : "") || (e.getAttribute("aria-labelledby") ? (document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim() : ""),
-          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,
-          visible:Boolean(e.getClientRects().length),
+          placeholder:e.getAttribute("placeholder")||"",ariaLabel:e.getAttribute("aria-label")||"",role:e.getAttribute("role")||"",label:linked,nearbyText:nearby,
+          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,visible:true,
           rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
-          disabled:Boolean(e.disabled),
-          readOnly:Boolean(e.readOnly),
-          required:Boolean(e.required),
-          checked:e instanceof HTMLInputElement ? e.checked : undefined,
-          options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,
-          selector:selectorFor(e)
-        }))
+          disabled:Boolean(e.disabled),readOnly:Boolean(e.readOnly),required:Boolean(e.required),checked:e instanceof HTMLInputElement ? e.checked : undefined,
+          options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,selector:selectorFor(e)
+        }})
       };
     });
     return { ...page, tabId: tab.id };
