@@ -37,7 +37,7 @@
 }
 
 :root {
-  --radius: 0.9rem;
+  --radius: 1.15rem;
   --logo-bg: #050505;
   --logo-fg: #f5f5f0;
   --background: oklch(0 0 0);
