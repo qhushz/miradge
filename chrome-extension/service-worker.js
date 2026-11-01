@@ -181,6 +181,11 @@ async function runAction(action, preferredTabId = null) {
   }
   if (action.action === "check_download") return await downloadItem(action.downloadId);
 
+  if (action.action === "open_new_tab") {
+    const tab = await chrome.tabs.create({ url: "https://www.google.com/", active: true });
+    if (!tab?.id) throw new Error("Chrome could not open a new tab.");
+    return { action: "open_new_tab", tabId: tab.id, url: tab.url || "https://www.google.com/" };
+  }
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Unsafe navigation URL.");
@@ -656,7 +661,7 @@ async function executeTask(base, token, task) {
 
 let pollInFlight = false;
 const activeTaskIds = new Set();
-const MAX_CONCURRENT_TASKS = 12;
+const MAX_CONCURRENT_TASKS = 1;
 
 async function poll(){
   // Serialize only queue reads. Each claimed task then runs independently in
@@ -686,9 +691,15 @@ async function poll(){
       const data = await res.json();
       await saveConnection("connected", "MIRADGE reached this Chrome agent successfully.");
       const tasks = Array.isArray(data.tasks)
-        ? data.tasks.filter(task => task?.kind === "browser" && task?.status === "pending" && typeof task.id === "string")
+        ? data.tasks.filter(task =>
+            task?.kind === "browser" &&
+            task?.status === "pending" &&
+            typeof task.id === "string" &&
+            typeof task.created_at === "string" &&
+            Date.now() - Date.parse(task.created_at) <= 2 * 60 * 1000
+          )
         : [];
-      const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);
+      const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;
       const nextTasks = tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots);
       if (!nextTasks.length) {
         await badge(activeTaskIds.size ? String(Math.min(9, activeTaskIds.size)) : "•");
