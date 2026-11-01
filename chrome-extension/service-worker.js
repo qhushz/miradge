@@ -451,7 +451,7 @@ async function runIterativeBrowser(base, token, task) {
         .replace(/^[\s,;:.!?]+/, "")
         .replace(/^(?:(?:and|then|than)\s+)?/i, "")
         .trim();
-      const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+results?\b/i.test(remainingGoal);
+            const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst)\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
         const firstVideo = Array.isArray(inspected?.links)
