@@ -170,13 +170,15 @@ test("Chrome waits for a completed HTTP page before injecting page scripts", asy
   assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
 });
 
-test("Chrome browser tasks run concurrently with isolated tabs up to twelve at once", async () => {
+test("Chrome browser queue runs one fresh task at a time and drops stale work", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 12"), "worker must support twelve concurrent browser tasks");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 1"), "worker must serialize browser tasks to prevent focus races");
   assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
-  assert.ok(worker.includes("tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots)"), "worker must fill available concurrency slots");
-  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "task execution must not serialize the queue");
+  assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 2 * 60 * 1000"), "worker must ignore queued browser commands older than two minutes");
+  assert.ok(worker.includes("const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;"), "worker must not start a second browser task while one is active");
+  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "the single claimed task must execute through the normal task runner");
   assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
+  assert.ok(worker.includes('if (action.action === "open_new_tab")'), "explicit new-tab requests must use a dedicated browser action");
   assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "parallel execution must not race by switching the focused tab");
 });
 
