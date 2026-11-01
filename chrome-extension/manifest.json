@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "description": "MIRADGE browser execution layer.",
   "permissions": [
     "storage",
