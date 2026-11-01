@@ -528,11 +528,35 @@ async function runIterativeBrowser(base, token, task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
+      await patchTask(base, token, task.id, "awaiting_user_approval", {
+        result: {
+          executor: "chrome-extension",
+          summary: String(step.summary || "This task needs your approval before continuing."),
+          observations: observations.slice(-20),
+          stepCount: stepNumber,
+          pendingActions: [],
+          tabId: activeTabId,
+          verified: false,
+          requiresApproval: true,
+        },
+      });
       await badge("APP", "#eab308");
       await saveStatus("Waiting for approval: " + task.title, task.id);
       return;
     }
     if (step.done && actions.length === 0) {
+      await patchTask(base, token, task.id, "completed", {
+        result: {
+          executor: "chrome-extension",
+          summary: String(step.summary || "Task completed."),
+          observations: observations.slice(-20),
+          stepCount: stepNumber,
+          pendingActions: [],
+          tabId: activeTabId,
+          verified: true,
+        },
+        completed_at: new Date().toISOString(),
+      });
       await badge("OK", "#4ade80");
       await saveStatus("Completed: " + task.title, task.id);
       return;
