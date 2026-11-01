@@ -430,7 +430,7 @@ async function runIterativeBrowser(base, token, task) {
         !(Array.isArray(inspected?.links) && inspected.links.some((link) => {
           try {
             const target = new URL(String(link?.href || ""));
-            return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+            return link.visible !== false && target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
           } catch { return false; }
         }))
       ) {
@@ -458,7 +458,7 @@ async function runIterativeBrowser(base, token, task) {
           ? inspected.links.find((link) => {
               try {
                 const target = new URL(String(link?.href || ""));
-                return target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
+                return link.visible !== false && target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
               } catch { return false; }
             })
           : null;
