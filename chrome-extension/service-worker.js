@@ -429,7 +429,7 @@ async function runIterativeBrowser(base, token, task) {
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
-  const youtubeSearch = /^(?:please\\s+)?(?:(?:open|go to|visit)\\s+)?youtube(?:\\.com)?\\s+(?:and\\s+)?(?:search|find)\\s+(?:for\\s+)?(.+?)(?=\\s+(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?(?:open|click|play|watch)\\s+(?:the\\s+)?(?:1st|first|top)\\b|[.!?]|$)/i.exec(goal);
+  const youtubeSearch = /^(?:please\s+)?(?:(?:open|go to|visit)\s+)?youtube(?:\.com)?\s+(?:and\s+)?(?:search|find)\s+(?:for\s+)?(.+?)(?=\s+(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\b|[.!?]|$)/i.exec(goal);
   if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
@@ -463,10 +463,10 @@ async function runIterativeBrowser(base, token, task) {
         searchUrl.searchParams.get("search_query") === query
       );
       const remainingGoal = goal.slice(youtubeSearch[0].length)
-        .replace(/^[\\s,;:.!?]+/, "")
-        .replace(/^(?:(?:and|then|than)\\s+)?/i, "")
+        .replace(/^[\s,;:.!?]+/, "")
+        .replace(/^(?:(?:and|then|than)\s+)?/i, "")
         .trim();
-      const wantsFirstResult = /^(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?open\\s+(?:the\\s+)?(?:1st|first|top)\\s+results?\\b/i.test(remainingGoal);
+      const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+results?\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
         const firstVideo = Array.isArray(inspected?.links)
