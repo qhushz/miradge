@@ -250,15 +250,21 @@ async function runAction(action, preferredTabId = null) {
       return {
         url:location.href,
         title:document.title,
-        text:document.body.innerText.slice(0,24000),
-        links:[...document.querySelectorAll("a")].slice(0,100).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||"").trim().slice(0,180),href:a.href,selector:selectorFor(a)})),
-        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button]")].slice(0,140).map(e=>({
+        text:(document.body?.innerText || "").slice(0,6000),
+        links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
+        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")].slice(0,180).map(e=>({
           tag:e.tagName,
           text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
           id:e.id||"",
           name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",
+          ariaLabel:e.getAttribute("aria-label")||"",
+          role:e.getAttribute("role")||"",
+          label:(e.labels ? [...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" ") : "") || (e.getAttribute("aria-labelledby") ? (document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim() : ""),
+          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,
+          visible:Boolean(e.getClientRects().length),
+          rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
           disabled:Boolean(e.disabled),
           readOnly:Boolean(e.readOnly),
           required:Boolean(e.required),
@@ -271,7 +277,17 @@ async function runAction(action, preferredTabId = null) {
     return { ...page, tabId: tab.id };
   }
   if (action.action === "screenshot") {
-    return {data:await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"})};
+    const previous = (await chrome.tabs.query({active:true,windowId:tab.windowId}))[0];
+    try {
+      await chrome.tabs.update(tab.id,{active:true});
+      await new Promise(resolve=>setTimeout(resolve,120));
+      const data = await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
+      return {data,tabId:tab.id,capturedUrl:tab.url};
+    } finally {
+      if (previous?.id && previous.id !== tab.id) {
+        await chrome.tabs.update(previous.id,{active:true}).catch(()=>{});
+      }
+    }
   }
   if (action.action === "click") {
     return executeInPage(tab.id,(selector)=>{
@@ -317,9 +333,13 @@ async function runAction(action, preferredTabId = null) {
         if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
           throw new Error("Form control not found for " + field.targetDescription);
         }
-        const actualType = el instanceof HTMLInputElement ? el.type : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
-        if (typeof field.type !== "string" || field.type.toLowerCase() !== actualType) {
-          throw new Error("The observed field type changed for " + field.targetDescription + "; inspect the page again.");
+        const actualType = el instanceof HTMLInputElement ? (el.type || "text").toLowerCase() : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
+        const observedType = typeof field.type === "string" ? field.type.toLowerCase() : "";
+        const textLikeTypes = new Set(["text","email","search","tel","url","password"]);
+        const compatibleType = !observedType || observedType === actualType ||
+          (textLikeTypes.has(observedType) && textLikeTypes.has(actualType));
+        if (!compatibleType) {
+          throw new Error("The observed field type changed for " + field.targetDescription + " (expected " + observedType + ", found " + actualType + "); inspect the page again.");
         }
         if (el instanceof HTMLInputElement && el.type === "file") {
           throw new Error("Browser security does not allow MIRADGE to set file picker contents.");
@@ -409,7 +429,7 @@ async function runIterativeBrowser(base, token, task) {
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
-  const youtubeSearch = /^(?:please\s+)?(?:search|find)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+?)(?=[,;:]?\s+(?:and\s+)?(?:open|click|play|watch|like|subscribe|comment|share|save|add)\b|[.!?]|$)/i.exec(goal);
+  const youtubeSearch = /^(?:please\\s+)?(?:(?:open|go to|visit)\\s+)?youtube(?:\\.com)?\\s+(?:and\\s+)?(?:search|find)\\s+(?:for\\s+)?(.+?)(?=\\s+(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?(?:open|click|play|watch)\\s+(?:the\\s+)?(?:1st|first|top)\\b|[.!?]|$)/i.exec(goal);
   if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
@@ -444,9 +464,9 @@ async function runIterativeBrowser(base, token, task) {
       );
       const remainingGoal = goal.slice(youtubeSearch[0].length)
         .replace(/^[\\s,;:.!?]+/, "")
-        .replace(/^(?:and\\s+)?/i, "")
+        .replace(/^(?:(?:and|then|than)\\s+)?/i, "")
         .trim();
-      const wantsFirstResult = /^(?:please\\s+)?open\\s+(?:the\\s+)?first\\s+result\\b/i.test(remainingGoal);
+      const wantsFirstResult = /^(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?open\\s+(?:the\\s+)?(?:1st|first|top)\\s+results?\\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
         const firstVideo = Array.isArray(inspected?.links)
@@ -541,7 +561,7 @@ async function runIterativeBrowser(base, token, task) {
     if (action.action !== "inspect" && action.action !== "screenshot") {
       // Read the page after each real interaction so the next model decision
       // is grounded in the updated tab, not the pre-click DOM.
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, 150));
       postObservation = await runAction({ action: "inspect" }, activeTabId);
     }
     const safeResult = result && typeof result === "object" && "data" in result
