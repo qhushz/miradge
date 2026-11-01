@@ -1,5 +1,8 @@
 const DEFAULT_URL = "https://miradge.in";
 
+// Keep the toolbar action attached to the persistent MIRADGE chat panel.
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
+
 async function config() {
   return chrome.storage.local.get(["miradgeUrl", "agentToken", "lastTask"]);
 }
@@ -9,6 +12,41 @@ function safeUrl(url) {
     const u = new URL(url);
     return ["http:", "https:"].includes(u.protocol) ? u.toString() : null;
   } catch { return null; }
+}
+
+async function setBrandIcon() {
+  try {
+    if (typeof OffscreenCanvas === "undefined") return;
+    const size = 128;
+    const canvas = new OffscreenCanvas(size, size);
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.fillStyle = "#090909";
+    context.fillRect(0, 0, size, size);
+    context.strokeStyle = "#c5a85a";
+    context.lineWidth = 7;
+    context.beginPath();
+    context.roundRect(9, 9, 110, 110, 18);
+    context.stroke();
+    context.strokeStyle = "#f5f5f4";
+    context.lineWidth = 11;
+    context.lineCap = "square";
+    context.lineJoin = "miter";
+    context.beginPath();
+    context.moveTo(36, 88);
+    context.lineTo(36, 38);
+    context.lineTo(64, 76);
+    context.lineTo(92, 38);
+    context.lineTo(92, 88);
+    context.stroke();
+    context.fillStyle = "#c5a85a";
+    context.beginPath();
+    context.arc(64, 103, 4, 0, Math.PI * 2);
+    context.fill();
+    await chrome.action.setIcon({ imageData: context.getImageData(0, 0, size, size) });
+  } catch (error) {
+    console.debug("[MIRADGE Agent] Could not render toolbar icon", error);
+  }
 }
 
 async function badge(text, color = "#c5a85a") {
@@ -167,10 +205,17 @@ async function runAction(action, preferredTabId = null) {
       ? await chrome.tabs.get(preferredTabId).catch(() => null)
       : null;
     const shouldFocus = activeTaskIds.size <= 1;
-    const tab = preferred?.id
-      ? await chrome.tabs.update(preferred.id, { url, active: shouldFocus })
-      : await chrome.tabs.create({ url, active: shouldFocus });
-    return { action: "open", url, tabId: tab.id ?? null };
+    let tab = null;
+    if (preferred?.id) {
+      try {
+        tab = await chrome.tabs.update(preferred.id, { url, active: shouldFocus });
+      } catch (error) {
+        console.warn("[MIRADGE Agent] Existing task tab could not navigate; opening a replacement tab.", error);
+      }
+    }
+    if (!tab?.id) tab = await chrome.tabs.create({ url, active: shouldFocus });
+    if (!tab?.id) throw new Error("Chrome could not open the requested website.");
+    return { action: "open", url, tabId: tab.id };
   }
 
   const tab = await currentTab(preferredTabId);
@@ -334,13 +379,17 @@ async function runAction(action, preferredTabId = null) {
 async function runIterativeBrowser(base, token, task) {
   const goal = String(task.instructions?.goal || task.title || "").slice(0, 24000);
   const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
+  if (observations.length === 0 && typeof task.instructions?.pageContext === "string" && task.instructions.pageContext.trim()) {
+    observations.push("ACTIVE TAB CONTEXT AT TASK START:\\n" + task.instructions.pageContext.slice(0, 12000));
+  }
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
-  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
+  let plannerFormatRecoveryCount = 0;
+  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
 
   // Give every task its own background tab before planning. This prevents
   // concurrent requests from inspecting or clicking the same user-focused tab.
-  if (!Number.isInteger(activeTabId)) {
+  if (!Number.isInteger(activeTabId) || !(await chrome.tabs.get(activeTabId).catch(() => null))) {
     const taskTab = await chrome.tabs.create({ url: "https://www.google.com/", active: false });
     if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
     activeTabId = taskTab.id;
@@ -456,7 +505,20 @@ async function runIterativeBrowser(base, token, task) {
       body: JSON.stringify(payload),
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "MIRADGE could not plan the next browser action.");
+    if (!response.ok) {
+      if (response.status === 422 && plannerFormatRecoveryCount < 1) {
+        plannerFormatRecoveryCount += 1;
+        const recoveredPage = await runAction({ action: "inspect" }, activeTabId);
+        observations.push(
+          "SAFE PLANNER RECOVERY: the previous planner response was not valid for the browser executor. " +
+          "Re-inspected the current page before asking MIRADGE to plan again.\n" +
+          JSON.stringify(recoveredPage),
+        );
+        await saveStatus("Recovering browser plan after an invalid step", task.id);
+        continue;
+      }
+      throw new Error(data.error || "MIRADGE could not plan the next browser action.");
+    }
     const step = data.step || {};
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
@@ -635,7 +697,8 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
 });
 chrome.alarms.onAlarm.addListener((alarm)=>{if(alarm.name==="miradge-poll")void poll();});
 async function ensurePollAlarm(){await chrome.alarms.create("miradge-poll",{periodInMinutes:0.5});}
-chrome.runtime.onInstalled.addListener(()=>{void ensurePollAlarm();});
-chrome.runtime.onStartup.addListener(()=>{void ensurePollAlarm();void poll();});
+chrome.runtime.onInstalled.addListener(()=>{void setBrandIcon();void ensurePollAlarm();});
+chrome.runtime.onStartup.addListener(()=>{void setBrandIcon();void ensurePollAlarm();void poll();});
+void setBrandIcon();
 void ensurePollAlarm();
 void poll();

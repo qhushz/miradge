@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/package/MIRADGE-Chrome-Agent"
           mkdir -p "$OUT"
-          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js "$OUT/"
+          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js "$OUT/"
           cat > "$OUT/INSTALL.txt" <<'EOF'
           MIRADGE CHROME AGENT — INSTALLATION
 
@@ -47,12 +47,17 @@ jobs:
           5. Select THIS MIRADGE-Chrome-Agent folder — the folder that directly contains manifest.json.
           6. Do not open or rename manifest.json. Do not select an outer folder or a ZIP file.
 
+          The side panel opens when you click the MIRADGE toolbar icon. Pair the extension once using the MIRADGE /agent page; your provider keys stay in MIRADGE Cloud.
+
           The folder must contain:
           manifest.json
           service-worker.js
           content-bridge.js
           popup.html
           popup.js
+          sidepanel.html
+          sidepanel.css
+          sidepanel.js
 
           If Chrome reports a missing content script, the selected folder is not this folder or the extracted files were moved/renamed.
           EOF
@@ -61,17 +66,20 @@ jobs:
           import path from 'node:path';
           const dir = process.env.RUNNER_TEMP + '/package/MIRADGE-Chrome-Agent';
           const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+          if (!manifest.permissions?.includes('sidePanel')) throw new Error('Chrome sidePanel permission is missing.');
+          if (!manifest.side_panel?.default_path) throw new Error('Chrome side panel default path is missing.');
           const refs = [
             manifest.background?.service_worker,
             manifest.action?.default_popup,
             manifest.options_page,
+            manifest.side_panel?.default_path,
             ...(manifest.content_scripts ?? []).flatMap(item => item.js ?? []),
             ...(manifest.content_scripts ?? []).flatMap(item => item.css ?? []),
           ].filter(Boolean);
           for (const file of refs) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Manifest references missing file: ' + file);
           }
-          for (const file of ['manifest.json', 'service-worker.js', 'content-bridge.js', 'popup.html', 'popup.js', 'INSTALL.txt']) {
+          for (const file of ['manifest.json', 'service-worker.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'INSTALL.txt']) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Package missing required file: ' + file);
           }
           console.log('Chrome manifest valid; all referenced and required files are present.');
@@ -79,14 +87,16 @@ jobs:
           node --check "$OUT/service-worker.js"
           node --check "$OUT/content-bridge.js"
           node --check "$OUT/popup.js"
+          node --check "$OUT/sidepanel.js"
 
       - name: Upload ready-to-load extension folder
         uses: actions/upload-artifact@v4
         with:
-          name: MIRADGE-Chrome-Agent-0.5.1
+          name: MIRADGE-Chrome-Agent-0.5.5
           # Use a file glob so the artifact ZIP contains manifest.json at its root.
           # Uploading the parent directory adds an extra MIRADGE-Chrome-Agent/ layer,
           # which made users select a folder that has no manifest.json.
           path: ${{ runner.temp }}/package/MIRADGE-Chrome-Agent/*
           if-no-files-found: error
           retention-days: 30
+        continue-on-error: true

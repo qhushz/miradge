@@ -112,7 +112,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
       POST: async ({ request }) => {
         const auth = await authContext(request);
-        if (!auth || auth.device) return Response.json({ error: "Unauthorized" }, { status: 401 });
+        if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
         let body: { kind?: TaskKind; title?: string; instructions?: unknown };
         try {
@@ -121,6 +121,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
 
+        if (auth.device && body.kind !== "browser") return Response.json({ error: "Paired Chrome devices may create browser tasks only." }, { status: 403 });
         if (!["browser", "desktop", "code"].includes(body.kind ?? "")) {
           return Response.json({ error: "Invalid task kind" }, { status: 400 });
         }
@@ -131,7 +132,14 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[] };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown };
+        if (auth.device) {
+          if (typeof instructions.goal !== "string" || !instructions.goal.trim() || instructions.goal.length > 4000 || (instructions.actions?.length ?? 0) !== 0) {
+            return Response.json({ error: "Paired Chrome tasks require a goal of up to 4,000 characters and no direct actions." }, { status: 400 });
+          }
+          if (typeof instructions.pageContext === "string" && instructions.pageContext.length > 12000) return Response.json({ error: "Page context is too large." }, { status: 400 });
+          if (instructions.tabId !== undefined && (!Number.isSafeInteger(instructions.tabId) || Number(instructions.tabId) <= 0)) return Response.json({ error: "Invalid active tab." }, { status: 400 });
+        }
         const status: TaskStatus = requiresAgentApproval(instructions)
           ? "awaiting_user_approval"
           : "pending";

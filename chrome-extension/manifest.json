@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "MIRADGE Agent",
-  "version": "0.5.3",
+  "version": "0.5.5",
   "description": "MIRADGE browser execution layer.",
   "permissions": [
     "storage",
     "alarms",
     "tabs",
     "scripting",
-    "downloads"
+    "downloads",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://*/*",
@@ -19,7 +20,6 @@
     "type": "module"
   },
   "action": {
-    "default_popup": "popup.html",
     "default_title": "MIRADGE Agent"
   },
   "options_page": "popup.html",
@@ -42,5 +42,8 @@
       ],
       "run_at": "document_start"
     }
-  ]
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
 }
