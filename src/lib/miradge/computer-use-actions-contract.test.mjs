@@ -163,11 +163,14 @@ test("Cowork timeout identifies the actual executor instead of always blaming De
 });
 
 
-test("Chrome waits for a completed HTTP page before injecting page scripts", async () => {
+test("Chrome waits for an inspectable DOM instead of requiring tab complete", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 20000)"), "worker must expose a bounded tab readiness wait");
-  assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "worker must require a completed HTTP/HTTPS page");
-  assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for the tab to become scriptable");
+  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 45000)"), "worker must expose a bounded readiness wait");
+  assert.ok(worker.includes("bodyReady:Boolean(document.body && document.documentElement)"), "readiness must probe the actual document body");
+  assert.ok(worker.includes("if (page?.bodyReady)"), "an inspectable DOM must become usable even while the browser reports loading");
+  assert.ok(!worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "tab complete must not be the only readiness condition");
+  assert.ok(worker.includes("await waitForTabReady(tabId);"), "every injected page action must wait for an inspectable document");
+  assert.ok(worker.includes('pageStatus:document.readyState === "loading" ? "rendering" : "interactive"'), "page observations must expose live loading/rendering state");
 });
 
 test("Chrome browser queue runs one fresh task at a time and drops stale work", async () => {
@@ -199,7 +202,7 @@ test("Approval pauses preserve the active Chrome tab for safe resume", async () 
 
 test("Chrome page execution retains the task tab without stealing focus", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "readiness must require a completed HTTP/HTTPS document");
+  assert.ok(worker.includes("if (page?.bodyReady)"), "readiness must be based on an inspectable document");
   assert.ok(worker.includes("if (Number.isInteger(result?.tabId)) activeTabId = result.tabId"), "observed actions must retain their tab ID");
   assert.ok(worker.includes("failedAt: new Date().toISOString()"), "failed tasks must retain diagnostic execution context");
   assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must not steal focus or race concurrent tasks");
