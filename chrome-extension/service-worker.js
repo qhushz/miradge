@@ -73,22 +73,60 @@ async function claim(base, token, taskId) {
   return true;
 }
 
-async function waitForTabReady(tabId, timeoutMs = 20000) {
+async function waitForTabReady(tabId, timeoutMs = 45000) {
   const startedAt = Date.now();
+  let firstUsableAt = 0;
+  let lastState = "loading";
+  let lastTransientError = "";
   while (Date.now() - startedAt < timeoutMs) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab) throw new Error("Chrome tab " + tabId + " was closed before the page became ready.");
-    if (tab.status === "complete" && safeUrl(tab.url || "")) return tab;
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (!tab) throw new Error("Chrome tab " + tabId + " was closed while the page was loading.");
+    const url = String(tab.url || "");
+    if (!safeUrl(url)) {
+      if (tab.status === "complete") throw new Error("The task tab is not an HTTP/HTTPS page: " + (url || "URL unavailable"));
+      await new Promise(resolve => setTimeout(resolve, 250));
+      continue;
+    }
+    try {
+      // A successful script injection plus a real document body is the
+      // readiness signal. Do not require readyState=complete: SPAs, streaming
+      // pages and YouTube can keep Chrome/document loading while usable UI exists.
+      const probe = await chrome.scripting.executeScript({
+        target:{tabId},
+        func:()=>({
+          readyState:document.readyState,
+          url:location.href,
+          bodyReady:Boolean(document.body && document.documentElement),
+          bodyTextLength:(document.body?.innerText||"").length,
+          childCount:document.body?.children?.length||0
+        })
+      });
+      const page = probe?.[0]?.result;
+      lastState = page?.readyState || tab.status || "loading";
+      if (page?.bodyReady) {
+        if (!firstUsableAt) firstUsableAt = Date.now();
+        // Allow the first paint / framework hydration to begin, but cap this
+        // grace period. A long-lived loading event must not block inspection.
+        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 700) return tab;
+      } else {
+        firstUsableAt = 0;
+      }
+    } catch (error) {
+      firstUsableAt = 0;
+      lastTransientError = error instanceof Error ? error.message : String(error);
+      lastState = tab.status || "loading";
+      // Navigation can invalidate the execution context briefly; observe again.
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   const latest = await chrome.tabs.get(tabId).catch(() => null);
   throw new Error(
-    "Chrome tab " + tabId + " is not a ready HTTP/HTTPS page after 20 seconds" +
-    " (status=" + String(latest?.status || "missing") +
-    ", url=" + String(latest?.url || "unavailable") + ")."
+    "The page did not expose an inspectable document within 45 seconds " +
+    "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
+    ", url=" + String(latest?.url || "unavailable") + "). " +
+    (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
   );
 }
-
 async function executeInPage(tabId, fn, args = []) {
   // Execute against the task's own tab without activating it. Activating tabs
   // during parallel tasks causes focus races and can redirect another task.
@@ -240,28 +278,29 @@ async function runAction(action, preferredTabId = null) {
       return {
         url:location.href,
         title:document.title,
+        readyState:document.readyState,
+        pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
+        loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,6000),
         links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
-        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")].slice(0,180).map(e=>({
-          tag:e.tagName,
-          text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
-          id:e.id||"",
-          name:e.getAttribute("name")||"",
+        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")]
+          .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")})
+          .slice(0,180).map(e=>{
+          const linked=(e.labels?[...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" "):"") ||
+            (e.getAttribute("aria-labelledby")?(document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim():"") ||
+            (e.closest("label")?.innerText||"").trim() ||
+            (e.previousElementSibling?.textContent||"").trim().slice(0,120);
+          const nearby=(e.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,180);
+          return {
+          tag:e.tagName,text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
+          id:e.id||"",name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
-          placeholder:e.getAttribute("placeholder")||"",
-          ariaLabel:e.getAttribute("aria-label")||"",
-          role:e.getAttribute("role")||"",
-          label:(e.labels ? [...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" ") : "") || (e.getAttribute("aria-labelledby") ? (document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim() : ""),
-          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,
-          visible:Boolean(e.getClientRects().length),
+          placeholder:e.getAttribute("placeholder")||"",ariaLabel:e.getAttribute("aria-label")||"",role:e.getAttribute("role")||"",label:linked,nearbyText:nearby,
+          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,visible:true,
           rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
-          disabled:Boolean(e.disabled),
-          readOnly:Boolean(e.readOnly),
-          required:Boolean(e.required),
-          checked:e instanceof HTMLInputElement ? e.checked : undefined,
-          options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,
-          selector:selectorFor(e)
-        }))
+          disabled:Boolean(e.disabled),readOnly:Boolean(e.readOnly),required:Boolean(e.required),checked:e instanceof HTMLInputElement ? e.checked : undefined,
+          options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,selector:selectorFor(e)
+        }})
       };
     });
     return { ...page, tabId: tab.id };
