@@ -14,6 +14,41 @@ function safeUrl(url) {
   } catch { return null; }
 }
 
+async function setBrandIcon() {
+  try {
+    if (typeof OffscreenCanvas === "undefined") return;
+    const size = 128;
+    const canvas = new OffscreenCanvas(size, size);
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.fillStyle = "#090909";
+    context.fillRect(0, 0, size, size);
+    context.strokeStyle = "#c5a85a";
+    context.lineWidth = 7;
+    context.beginPath();
+    context.roundRect(9, 9, 110, 110, 18);
+    context.stroke();
+    context.strokeStyle = "#f5f5f4";
+    context.lineWidth = 11;
+    context.lineCap = "square";
+    context.lineJoin = "miter";
+    context.beginPath();
+    context.moveTo(36, 88);
+    context.lineTo(36, 38);
+    context.lineTo(64, 76);
+    context.lineTo(92, 38);
+    context.lineTo(92, 88);
+    context.stroke();
+    context.fillStyle = "#c5a85a";
+    context.beginPath();
+    context.arc(64, 103, 4, 0, Math.PI * 2);
+    context.fill();
+    await chrome.action.setIcon({ imageData: context.getImageData(0, 0, size, size) });
+  } catch (error) {
+    console.debug("[MIRADGE Agent] Could not render toolbar icon", error);
+  }
+}
+
 async function badge(text, color = "#c5a85a") {
   try {
     await chrome.action.setBadgeText({ text });
@@ -170,10 +205,17 @@ async function runAction(action, preferredTabId = null) {
       ? await chrome.tabs.get(preferredTabId).catch(() => null)
       : null;
     const shouldFocus = activeTaskIds.size <= 1;
-    const tab = preferred?.id
-      ? await chrome.tabs.update(preferred.id, { url, active: shouldFocus })
-      : await chrome.tabs.create({ url, active: shouldFocus });
-    return { action: "open", url, tabId: tab.id ?? null };
+    let tab = null;
+    if (preferred?.id) {
+      try {
+        tab = await chrome.tabs.update(preferred.id, { url, active: shouldFocus });
+      } catch (error) {
+        console.warn("[MIRADGE Agent] Existing task tab could not navigate; opening a replacement tab.", error);
+      }
+    }
+    if (!tab?.id) tab = await chrome.tabs.create({ url, active: shouldFocus });
+    if (!tab?.id) throw new Error("Chrome could not open the requested website.");
+    return { action: "open", url, tabId: tab.id };
   }
 
   const tab = await currentTab(preferredTabId);
@@ -641,7 +683,8 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
 });
 chrome.alarms.onAlarm.addListener((alarm)=>{if(alarm.name==="miradge-poll")void poll();});
 async function ensurePollAlarm(){await chrome.alarms.create("miradge-poll",{periodInMinutes:0.5});}
-chrome.runtime.onInstalled.addListener(()=>{void ensurePollAlarm();});
-chrome.runtime.onStartup.addListener(()=>{void ensurePollAlarm();void poll();});
+chrome.runtime.onInstalled.addListener(()=>{void setBrandIcon();void ensurePollAlarm();});
+chrome.runtime.onStartup.addListener(()=>{void setBrandIcon();void ensurePollAlarm();void poll();});
+void setBrandIcon();
 void ensurePollAlarm();
 void poll();
