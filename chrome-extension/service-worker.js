@@ -73,22 +73,54 @@ async function claim(base, token, taskId) {
   return true;
 }
 
-async function waitForTabReady(tabId, timeoutMs = 20000) {
+async function waitForTabReady(tabId, timeoutMs = 45000) {
   const startedAt = Date.now();
+  let lastState = "loading";
+  let lastTransientError = "";
   while (Date.now() - startedAt < timeoutMs) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab) throw new Error("Chrome tab " + tabId + " was closed before the page became ready.");
-    if (tab.status === "complete" && safeUrl(tab.url || "")) return tab;
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (!tab) throw new Error("Chrome tab " + tabId + " was closed while the page was loading.");
+    const url = String(tab.url || "");
+    if (!safeUrl(url)) {
+      if (tab.status === "complete") {
+        throw new Error("The task tab is not an HTTP/HTTPS page: " + (url || "URL unavailable"));
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+      continue;
+    }
+    // Do not equate Chrome's tab status=complete with page readiness. Modern
+    // sites can remain in "loading" while their usable DOM is already present,
+    // and a tab can report complete before its SPA has rendered controls.
+    try {
+      const probe = await chrome.scripting.executeScript({
+        target:{tabId},
+        func:()=>({
+          readyState:document.readyState,
+          url:location.href,
+          title:document.title,
+          bodyReady:Boolean(document.body),
+          bodyTextLength:(document.body?.innerText||"").length
+        })
+      });
+      const page = probe?.[0]?.result;
+      if (page?.bodyReady && page.readyState !== "loading") return tab;
+      lastState = page?.readyState || tab.status || "loading";
+    } catch (error) {
+      lastTransientError = error instanceof Error ? error.message : String(error);
+      lastState = tab.status || "loading";
+      // Navigation may temporarily invalidate the execution context. Keep
+      // observing this same task tab instead of failing on the first attempt.
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
   const latest = await chrome.tabs.get(tabId).catch(() => null);
   throw new Error(
-    "Chrome tab " + tabId + " is not a ready HTTP/HTTPS page after 20 seconds" +
-    " (status=" + String(latest?.status || "missing") +
-    ", url=" + String(latest?.url || "unavailable") + ")."
+    "The page did not expose an interactive document within 45 seconds " +
+    "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
+    ", url=" + String(latest?.url || "unavailable") + "). " +
+    (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
   );
 }
-
 async function executeInPage(tabId, fn, args = []) {
   // Execute against the task's own tab without activating it. Activating tabs
   // during parallel tasks causes focus races and can redirect another task.
