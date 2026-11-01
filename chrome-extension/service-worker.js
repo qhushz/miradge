@@ -16,36 +16,21 @@ function safeUrl(url) {
 
 async function setBrandIcon() {
   try {
-    if (typeof OffscreenCanvas === "undefined") return;
+    const response = await fetch(chrome.runtime.getURL("miradge-icon.png.base64"));
+    if (!response.ok) throw new Error("Official MIRADGE icon asset could not be loaded.");
+    const encoded = (await response.text()).trim();
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
     const size = 128;
     const canvas = new OffscreenCanvas(size, size);
     const context = canvas.getContext("2d");
-    if (!context) return;
-    context.fillStyle = "#090909";
-    context.fillRect(0, 0, size, size);
-    context.strokeStyle = "#c5a85a";
-    context.lineWidth = 7;
-    context.beginPath();
-    context.roundRect(9, 9, 110, 110, 18);
-    context.stroke();
-    context.strokeStyle = "#f5f5f4";
-    context.lineWidth = 11;
-    context.lineCap = "square";
-    context.lineJoin = "miter";
-    context.beginPath();
-    context.moveTo(36, 88);
-    context.lineTo(36, 38);
-    context.lineTo(64, 76);
-    context.lineTo(92, 38);
-    context.lineTo(92, 88);
-    context.stroke();
-    context.fillStyle = "#c5a85a";
-    context.beginPath();
-    context.arc(64, 103, 4, 0, Math.PI * 2);
-    context.fill();
+    if (!context) throw new Error("Toolbar icon canvas is unavailable.");
+    context.clearRect(0, 0, size, size);
+    context.drawImage(bitmap, 0, 0, size, size);
+    bitmap.close();
     await chrome.action.setIcon({ imageData: context.getImageData(0, 0, size, size) });
   } catch (error) {
-    console.debug("[MIRADGE Agent] Could not render toolbar icon", error);
+    console.warn("[MIRADGE Agent] Could not load the official toolbar icon", error);
   }
 }
 
