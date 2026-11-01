@@ -226,3 +226,14 @@ test("Normal chat overlaps global memory retrieval with project context loading"
   assert.ok(fileStart > projectStart, "global files must preserve the existing no-project-context fallback");
   assert.ok(awaitStart > fileStart, "both independent context reads must be joined before prompt assembly");
 });
+
+test("Chrome waits for adaptive post-action page observation instead of a fixed 150ms pause", async () => {
+  const observer = await read("../../../chrome-extension/page-observer.js");
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(observer.includes("minimumMs"), "page observer must allow dynamic controls time to render");
+  assert.ok(observer.includes("stableSamples >= 2"), "page observer must wait for a stable visible state");
+  assert.ok(observer.includes("timeoutMs"), "page observer must use a bounded wait");
+  assert.ok(worker.includes("waitForPageChange("), "every browser interaction must use adaptive post-action observation");
+  assert.ok(worker.includes("scrollY:Math.round(window.scrollY)"), "page snapshots must include scroll position");
+  assert.ok(!worker.includes("await new Promise((resolve) => setTimeout(resolve, 150));"), "fixed 150ms post-action wait must be removed");
+});
