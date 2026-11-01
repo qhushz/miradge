@@ -23,9 +23,9 @@ const STORAGE_KEY = "miradge-theme";
 const ACCENT_STORAGE_KEY = "miradge-accent-color";
 
 function getInitialAccentColor(): AccentColor {
-  if (typeof window === "undefined") return "gold";
+  if (typeof window === "undefined") return "teal";
   const stored = window.localStorage.getItem(ACCENT_STORAGE_KEY);
-  return stored === "violet" || stored === "teal" || stored === "blue" || stored === "gold" ? stored : "gold";
+  return stored === "violet" || stored === "teal" || stored === "blue" ? stored : "teal";
 }
 
 function getInitialTheme(): ThemeMode {
