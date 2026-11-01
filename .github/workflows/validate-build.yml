@@ -86,7 +86,7 @@ The side panel opens when you click the MIRADGE toolbar icon. Pair the extension
       - name: Upload ready-to-load extension folder
         uses: actions/upload-artifact@v4
         with:
-          name: MIRADGE-Chrome-Agent-0.5.4
+          name: MIRADGE-Chrome-Agent-0.5.5
           # Use a file glob so the artifact ZIP contains manifest.json at its root.
           # Uploading the parent directory adds an extra MIRADGE-Chrome-Agent/ layer,
           # which made users select a folder that has no manifest.json.
