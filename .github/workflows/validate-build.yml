@@ -47,7 +47,7 @@ jobs:
           5. Select THIS MIRADGE-Chrome-Agent folder — the folder that directly contains manifest.json.
           6. Do not open or rename manifest.json. Do not select an outer folder or a ZIP file.
 
-The side panel opens when you click the MIRADGE toolbar icon. Pair the extension once using the MIRADGE /agent page; your provider keys stay in MIRADGE Cloud.
+          The side panel opens when you click the MIRADGE toolbar icon. Pair the extension once using the MIRADGE /agent page; your provider keys stay in MIRADGE Cloud.
 
           The folder must contain:
           manifest.json
@@ -55,6 +55,9 @@ The side panel opens when you click the MIRADGE toolbar icon. Pair the extension
           content-bridge.js
           popup.html
           popup.js
+          sidepanel.html
+          sidepanel.css
+          sidepanel.js
 
           If Chrome reports a missing content script, the selected folder is not this folder or the extracted files were moved/renamed.
           EOF
@@ -67,6 +70,7 @@ The side panel opens when you click the MIRADGE toolbar icon. Pair the extension
             manifest.background?.service_worker,
             manifest.action?.default_popup,
             manifest.options_page,
+            manifest.side_panel?.default_path,
             ...(manifest.content_scripts ?? []).flatMap(item => item.js ?? []),
             ...(manifest.content_scripts ?? []).flatMap(item => item.css ?? []),
           ].filter(Boolean);
