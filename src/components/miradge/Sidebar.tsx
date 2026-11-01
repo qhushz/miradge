@@ -36,6 +36,11 @@ import {
   Settings2,
   CreditCard,
   Palette,
+  KeyRound,
+  AlarmClock,
+  CalendarClock,
+  Monitor,
+  Shield,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -380,7 +385,7 @@ export function Sidebar({
         <div className="px-3">
           <button
             onClick={onNew}
-            className="flex w-full items-center gap-2 rounded-md border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
+            className="flex w-full items-center gap-2 rounded-xl border border-border bg-secondary/60 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/60 hover:bg-secondary"
           >
             <Plus className="h-4 w-4" />
             <span>New chat</span>
@@ -486,6 +491,39 @@ export function Sidebar({
                 <div className="mt-2 text-sm font-semibold text-foreground">Maps</div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">Places & routes</div>
               </button>
+            </div>
+          </section>
+
+          <section className="mb-5">
+            <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Quick access
+            </div>
+            <div className="space-y-1">
+              <Link to="/vault" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
+                <KeyRound className="h-4 w-4 text-primary" />
+                <span className="flex-1">Secret Vault</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-foreground">BYO keys</span>
+              </Link>
+              <button type="button" onClick={() => { if (requireAuth("Reminders")) openWorkspace("reminders"); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-foreground transition hover:bg-secondary/70">
+                <AlarmClock className="h-4 w-4 text-primary" />
+                <span className="flex-1">Reminders</span>
+              </button>
+              <button type="button" onClick={() => { if (requireAuth("Scheduled tasks")) openWorkspace("schedules"); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-foreground transition hover:bg-secondary/70">
+                <CalendarClock className="h-4 w-4 text-primary" />
+                <span className="flex-1">Scheduled tasks</span>
+              </button>
+              <Link to="/agent" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
+                <Monitor className="h-4 w-4 text-primary" />
+                <span className="flex-1">Browser & desktop agents</span>
+              </Link>
+              <Link to="/security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
+                <Shield className="h-4 w-4 text-primary" />
+                <span className="flex-1">Security & privacy</span>
+              </Link>
+              <Link to="/settings" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
+                <Settings2 className="h-4 w-4 text-primary" />
+                <span className="flex-1">Profile & appearance</span>
+              </Link>
             </div>
           </section>
 
