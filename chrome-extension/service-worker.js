@@ -249,7 +249,7 @@ async function runAction(action, preferredTabId = null) {
             (e.getAttribute("aria-labelledby")?(document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim():"") ||
             (e.closest("label")?.innerText||"").trim() ||
             (e.previousElementSibling?.textContent||"").trim().slice(0,120);
-          const nearby=(e.parentElement?.innerText||"").trim().replace(/\\s+/g," ").slice(0,180);
+          const nearby=(e.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,180);
           return {
           tag:e.tagName,text:(((e.textContent||"").trim()||e.getAttribute("aria-label")||e.getAttribute("placeholder")||e.getAttribute("title")||"").trim().slice(0,180)),
           id:e.id||"",name:e.getAttribute("name")||"",
