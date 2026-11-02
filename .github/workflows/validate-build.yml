@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/package/MIRADGE-Chrome-Agent"
           mkdir -p "$OUT"
-          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
+          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/page-observer.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
           cat > "$OUT/INSTALL.txt" <<'EOF'
           MIRADGE CHROME AGENT — INSTALLATION
 
@@ -81,7 +81,7 @@ jobs:
           for (const file of refs) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Manifest references missing file: ' + file);
           }
-          for (const file of ['manifest.json', 'service-worker.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
+          for (const file of ['manifest.json', 'service-worker.js', 'page-observer.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Package missing required file: ' + file);
           }
           console.log('Chrome manifest valid; all referenced and required files are present.');
