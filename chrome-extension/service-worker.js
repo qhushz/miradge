@@ -458,6 +458,7 @@ async function runIterativeBrowser(base, token, task) {
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
   let plannerFormatRecoveryCount = 0;
+  let finalVerificationPending = false;
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
 
   // Give every task its own background tab before planning. This prevents
@@ -522,13 +523,24 @@ async function runIterativeBrowser(base, token, task) {
             const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst)\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
-        const firstVideo = Array.isArray(inspected?.links)
-          ? inspected.links.find((link) => {
+        const queryTerms = query.toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((term) => term.length > 2);
+        const videoCandidates = Array.isArray(inspected?.links)
+          ? inspected.links.flatMap((link) => {
               try {
                 const target = new URL(String(link?.href || ""));
-                return link.visible !== false && target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
-              } catch { return false; }
+                if (link.visible === false || !target.hostname.endsWith("youtube.com") || target.pathname !== "/watch" || !target.searchParams.has("v")) return [];
+                const title = String(link.text || link.nearbyText || "").replace(/\\s+/g, " ").trim();
+                const normalized = title.toLocaleLowerCase();
+                const matched = queryTerms.filter((term) => normalized.includes(term)).length;
+                const score = queryTerms.length ? matched / queryTerms.length : 0;
+                return title ? [{ ...link, title, score }] : [];
+              } catch { return []; }
             })
+          : [];
+        videoCandidates.sort((a, b) => b.score - a.score);
+        const firstVideo = videoCandidates[0]?.score >= 0.25 &&
+          (videoCandidates.length === 1 || videoCandidates[0].score > videoCandidates[1].score)
+          ? videoCandidates[0]
           : null;
         if (firstVideo?.href) {
           const openedVideo = await runAction({ action: "open", url: firstVideo.href }, activeTabId);
@@ -613,25 +625,37 @@ async function runIterativeBrowser(base, token, task) {
       return;
     }
     if (step.done && actions.length === 0) {
+      if (!finalVerificationPending) {
+        const finalPage = await runAction({ action: "inspect" }, activeTabId);
+        observations.push(
+          "FINAL VERIFICATION REQUIRED: the planner proposed completion. This is a fresh inspection performed after that proposal. Re-check every requested subgoal against this page state; if any result is missing or ambiguous, continue acting.\n" +
+          JSON.stringify(finalPage),
+        );
+        finalVerificationPending = true;
+        await saveStatus("Checking the final page state before confirming completion", task.id);
+        continue;
+      }
       await patchTask(base, token, task.id, "completed", {
         result: {
           executor: "chrome-extension",
-          summary: String(step.summary || "Task completed."),
+          summary: String(step.summary || "Task completed after a final page inspection."),
           observations: observations.slice(-20),
           stepCount: stepNumber,
           pendingActions: [],
           tabId: activeTabId,
           verified: true,
+          verification: "Planner proposed completion, then a fresh page inspection was supplied for final confirmation.",
         },
         completed_at: new Date().toISOString(),
       });
       await badge("OK", "#4ade80");
-      await saveStatus("Completed: " + task.title, task.id);
+      await saveStatus("Completed and final page checked: " + task.title, task.id);
       return;
     }
     if (actions.length !== 1) throw new Error("MIRADGE returned an invalid browser step.");
 
     const action = actions[0];
+    finalVerificationPending = false;
     const beforeObservation = action.action !== "inspect" && action.action !== "screenshot"
       ? await runAction({ action: "inspect" }, activeTabId)
       : null;
