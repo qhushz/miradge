@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/package/MIRADGE-Chrome-Agent"
           mkdir -p "$OUT"
-          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
+          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/page-observer.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
           cat > "$OUT/INSTALL.txt" <<'EOF'
           MIRADGE CHROME AGENT — INSTALLATION
 
@@ -52,6 +52,7 @@ jobs:
           The folder must contain:
           manifest.json
           service-worker.js
+          page-observer.js
           content-bridge.js
           popup.html
           popup.js
@@ -81,10 +82,19 @@ jobs:
           for (const file of refs) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Manifest references missing file: ' + file);
           }
-          for (const file of ['manifest.json', 'service-worker.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
+          for (const file of ['manifest.json', 'service-worker.js', 'page-observer.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Package missing required file: ' + file);
           }
-          console.log('Chrome manifest valid; all referenced and required files are present.');
+          // Validate every relative ES-module import used by the service worker.
+          const worker = fs.readFileSync(path.join(dir, manifest.background.service_worker), 'utf8');
+          const imports = [...worker.matchAll(/(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"](\.\/[^'"]+)['"]/g)].map(match => match[1]);
+          for (const specifier of imports) {
+            const resolved = path.resolve(dir, path.dirname(manifest.background.service_worker), specifier);
+            if (!resolved.startsWith(dir + path.sep) || !fs.existsSync(resolved)) {
+              throw new Error('Service worker module import is missing from package: ' + specifier);
+            }
+          }
+          console.log('Chrome manifest valid; service worker imports and all required files are present.');
           NODE
           node --check "$OUT/service-worker.js"
           node --check "$OUT/content-bridge.js"
@@ -94,7 +104,7 @@ jobs:
       - name: Upload ready-to-load extension folder
         uses: actions/upload-artifact@v4
         with:
-          name: MIRADGE-Chrome-Agent-0.5.6
+          name: MIRADGE-Chrome-Agent-0.5.10
           # Use a file glob so the artifact ZIP contains manifest.json at its root.
           # Uploading the parent directory adds an extra MIRADGE-Chrome-Agent/ layer,
           # which made users select a folder that has no manifest.json.

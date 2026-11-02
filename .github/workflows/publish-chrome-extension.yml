@@ -25,9 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/chrome-extension"
-          cp chrome-extension/manifest.json chrome-extension/popup.html chrome-extension/popup.js chrome-extension/service-worker.js chrome-extension/content-bridge.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$RUNNER_TEMP/chrome-extension/"
+          cp chrome-extension/manifest.json chrome-extension/popup.html chrome-extension/popup.js chrome-extension/service-worker.js chrome-extension/page-observer.js chrome-extension/content-bridge.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$RUNNER_TEMP/chrome-extension/"
           cd "$RUNNER_TEMP/chrome-extension"
-          zip -9 "$RUNNER_TEMP/MIRADGE-Chrome-Agent.zip" manifest.json popup.html popup.js service-worker.js content-bridge.js sidepanel.html sidepanel.css sidepanel.js miradge-logo.svg miradge-icon.png.base64
+          zip -9 "$RUNNER_TEMP/MIRADGE-Chrome-Agent.zip" manifest.json popup.html popup.js service-worker.js page-observer.js content-bridge.js sidepanel.html sidepanel.css sidepanel.js miradge-logo.svg miradge-icon.png.base64
           unzip -t "$RUNNER_TEMP/MIRADGE-Chrome-Agent.zip"
       - name: Publish ZIP to public site assets
         env:
