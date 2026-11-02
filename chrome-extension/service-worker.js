@@ -1,3 +1,4 @@
+import { waitForPageChange } from "./page-observer.js";
 const DEFAULT_URL = "https://miradge.in";
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
@@ -280,6 +281,8 @@ async function runAction(action, preferredTabId = null) {
         title:document.title,
         readyState:document.readyState,
         pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
+        scrollY:Math.round(window.scrollY),
+        viewport:{width:window.innerWidth,height:window.innerHeight},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,6000),
         links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
@@ -608,14 +611,21 @@ async function runIterativeBrowser(base, token, task) {
     if (actions.length !== 1) throw new Error("MIRADGE returned an invalid browser step.");
 
     const action = actions[0];
+    const beforeObservation = action.action !== "inspect" && action.action !== "screenshot"
+      ? await runAction({ action: "inspect" }, activeTabId)
+      : null;
     const result = await runAction(action, activeTabId);
     if (Number.isInteger(result?.tabId)) activeTabId = result.tabId;
     let postObservation = null;
     if (action.action !== "inspect" && action.action !== "screenshot") {
-      // Read the page after each real interaction so the next model decision
-      // is grounded in the updated tab, not the pre-click DOM.
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      postObservation = await runAction({ action: "inspect" }, activeTabId);
+      // Observe until the page has reacted and its visible state settles.
+      // This adapts to navigation, SPA rendering and autocomplete instead of
+      // assuming every site finishes within one fixed 150ms delay.
+      postObservation = await waitForPageChange(
+        () => runAction({ action: "inspect" }, activeTabId),
+        beforeObservation,
+        action.action,
+      );
     }
     const safeResult = result && typeof result === "object" && "data" in result
       ? { ...result, data: undefined, screenshotCaptured: true }
