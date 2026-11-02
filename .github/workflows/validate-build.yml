@@ -87,7 +87,7 @@ jobs:
           }
           // Validate every relative ES-module import used by the service worker.
           const worker = fs.readFileSync(path.join(dir, manifest.background.service_worker), 'utf8');
-          const imports = [...worker.matchAll(/(?:import|export)\\s+(?:[^'";]*?\\s+from\\s+)?['"](\\.\\/[^'"]+)['"]/g)].map(match => match[1]);
+          const imports = [...worker.matchAll(/(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"](\.\/[^'"]+)['"]/g)].map(match => match[1]);
           for (const specifier of imports) {
             const resolved = path.resolve(dir, path.dirname(manifest.background.service_worker), specifier);
             if (!resolved.startsWith(dir + path.sep) || !fs.existsSync(resolved)) {
