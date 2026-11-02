@@ -5,10 +5,41 @@ const list = el("task-list");
 const composer = document.querySelector(".composer-wrap");
 let busy = false;
 let connected = false;
-let lastTaskIds = new Set();
+let recognition = null;
+let listening = false;
+let voiceBaseText = "";
 
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth"]);}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
+function setListening(active){
+ listening=active;
+ const mic=el("mic");
+ mic.classList.toggle("listening",active);
+ mic.setAttribute("aria-label",active?"Stop voice input":"Start voice input");
+ mic.title=active?"Stop listening":"Speak a browser task";
+ mic.textContent=active?"■":"🎙";
+}
+function toggleVoice(){
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){note("Voice input is not supported in this Chrome version. Update Chrome or type your task.",true);return;}
+ if(listening){recognition?.stop();return;}
+ try{
+  recognition=new SpeechRecognition();
+  recognition.lang=navigator.language||"en-IN";
+  recognition.continuous=true;
+  recognition.interimResults=true;
+  voiceBaseText=promptBox.value.trim();
+  recognition.onstart=()=>{setListening(true);note("Listening… speak your browser task.");};
+  recognition.onresult=(event)=>{
+   const spoken=Array.from(event.results).map(result=>result[0]?.transcript||"").join(" ").trim();
+   promptBox.value=[voiceBaseText,spoken].filter(Boolean).join(voiceBaseText?" ":"");
+   promptBox.dispatchEvent(new Event("input",{bubbles:true}));
+  };
+  recognition.onerror=(event)=>{setListening(false);note(event.error==="not-allowed"?"Microphone permission was blocked. Allow microphone access for the extension and try again.":"Voice input stopped: "+event.error,true);};
+  recognition.onend=()=>{setListening(false);if(promptBox.value.trim())note("Voice captured. Review the command, then press Run to execute it.");};
+  recognition.start();
+ }catch(error){setListening(false);note("Could not start the microphone. Check Chrome microphone permission and try again.",true);}
+}
 async function request(path,options={}){
  const c=await config();
  if(!c.agentToken) throw new Error("Connect this extension first. Open Settings to pair it with MIRADGE.");
@@ -93,6 +124,7 @@ async function loadTasks(){
 el("settings").addEventListener("click",()=>chrome.runtime.openOptionsPage());
 el("refresh").addEventListener("click",()=>{note("");void refresh();chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);});
 el("send").addEventListener("click",submit);
+el("mic").addEventListener("click",toggleVoice);
 promptBox.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit();}});
 void refresh();
 setInterval(()=>void refresh(),5000);
