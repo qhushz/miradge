@@ -237,3 +237,15 @@ test("Chrome waits for adaptive post-action page observation instead of a fixed 
   assert.ok(worker.includes("scrollY:Math.round(window.scrollY)"), "page snapshots must include scroll position");
   assert.ok(!worker.includes("await new Promise((resolve) => setTimeout(resolve, 150));"), "fixed 150ms post-action wait must be removed");
 });
+
+test("Chrome side panel supports microphone voice commands with an explicit Run action", async () => {
+  const html = await read("../../../chrome-extension/sidepanel.html");
+  const script = await read("../../../chrome-extension/sidepanel.js");
+  const manifest = JSON.parse(await read("../../../chrome-extension/manifest.json"));
+  assert.ok(html.includes('id="mic"'), "side panel must expose a microphone control");
+  assert.ok(script.includes("window.SpeechRecognition||window.webkitSpeechRecognition"), "voice input must use the browser speech recognition API");
+  assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
+  assert.ok(script.includes('note("Voice captured. Review the command, then press Run to execute it.")'), "voice capture must be reviewable before execution");
+  assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
+  assert.equal(manifest.version, "0.5.9", "voice release must increment extension version");
+});
