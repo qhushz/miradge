@@ -287,7 +287,7 @@ async function runAction(action, preferredTabId = null) {
         viewport:{width:window.innerWidth,height:window.innerHeight},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,14000),
-        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\\s+/g," ").slice(0,220)})),
+        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
         controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[role=option],[role=menuitem],[contenteditable=true],[tabindex]:not([tabindex='-1'])")]
           .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")&&!e.disabled})
           .slice(0,320).map(e=>{
@@ -325,7 +325,7 @@ async function runAction(action, preferredTabId = null) {
   }
   if (action.action === "click") {
     return executeInPage(tab.id,(selector,description)=>{
-      const norm=(value)=>String(value||"").replace(/\\s+/g," ").trim().toLocaleLowerCase();
+      const norm=(value)=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
       let el=null;
       try { el=document.querySelector(selector); } catch {}
       const usable=(node)=>node instanceof HTMLElement && node.getClientRects().length>0 && !node.matches(":disabled,[aria-disabled='true']") && getComputedStyle(node).visibility!=="hidden";
@@ -523,13 +523,13 @@ async function runIterativeBrowser(base, token, task) {
             const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst)\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
-        const queryTerms = query.toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter((term) => term.length > 2);
+        const queryTerms = query.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2);
         const videoCandidates = Array.isArray(inspected?.links)
           ? inspected.links.flatMap((link) => {
               try {
                 const target = new URL(String(link?.href || ""));
                 if (link.visible === false || !target.hostname.endsWith("youtube.com") || target.pathname !== "/watch" || !target.searchParams.has("v")) return [];
-                const title = String(link.text || link.nearbyText || "").replace(/\\s+/g, " ").trim();
+                const title = String(link.text || link.nearbyText || "").replace(/\s+/g, " ").trim();
                 const normalized = title.toLocaleLowerCase();
                 const matched = queryTerms.filter((term) => normalized.includes(term)).length;
                 const score = queryTerms.length ? matched / queryTerms.length : 0;
