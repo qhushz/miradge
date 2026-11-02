@@ -247,5 +247,15 @@ test("Chrome side panel supports microphone voice commands with an explicit Run 
   assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
   assert.ok(script.includes('note("Voice captured. Review the command, then press Run to execute it.")'), "voice capture must be reviewable before execution");
   assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
-  assert.equal(manifest.version, "0.5.9", "voice release must increment extension version");
+  assert.equal(manifest.version, "0.5.10", "voice/navigation release must increment extension version");
+});
+
+
+test("Chrome opens ordinary website requests in the current tab and requires a URL for new tabs", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const route = await read("../../routes/api/agent/step.ts");
+  assert.ok(worker.includes('const url = safeUrl(String(action.url || ""));') && worker.includes("A new-tab action must include a verified HTTP/HTTPS destination URL"), "new-tab execution must never silently open Google");
+  assert.ok(route.includes('if (name === "open_new_tab" && isText(action.url, 2048))'), "new-tab actions must carry a validated destination URL");
+  assert.ok(route.includes("DEFAULT NAVIGATION: when the user says open, go to, take me to, send me to, or visit a website, navigate the EXISTING task tab with open(url)."), "planner must prefer current-tab navigation unless a new tab is explicitly requested");
+  assert.ok(route.includes("Only use open_new_tab(url) when the user explicitly asks for a new/another/separate tab."), "planner must reserve new tabs for explicit user intent");
 });

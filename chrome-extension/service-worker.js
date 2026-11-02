@@ -221,9 +221,11 @@ async function runAction(action, preferredTabId = null) {
   if (action.action === "check_download") return await downloadItem(action.downloadId);
 
   if (action.action === "open_new_tab") {
-    const tab = await chrome.tabs.create({ url: "https://www.google.com/", active: true });
-    if (!tab?.id) throw new Error("Chrome could not open a new tab.");
-    return { action: "open_new_tab", tabId: tab.id, url: tab.url || "https://www.google.com/" };
+    const url = safeUrl(String(action.url || ""));
+    if (!url) throw new Error("A new-tab action must include a verified HTTP/HTTPS destination URL. Do not open a blank Google tab.");
+    const tab = await chrome.tabs.create({ url, active: true });
+    if (!tab?.id) throw new Error("Chrome could not open the requested destination in a new tab.");
+    return { action: "open_new_tab", tabId: tab.id, url };
   }
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
