@@ -232,9 +232,13 @@ const BROWSER_AGENT_PROMPT = [
   "Never bypass login, CAPTCHA, permissions, or security controls. Stop for user entry of OTPs, passwords, credentials, or payment details.",
   "Downloads require explicit user approval. Only download a URL that is relevant to the user’s request and grounded in the inspected page or explicitly supplied by the user.",
   "Do not click send, submit, pay, purchase, delete, publish, book, or other consequential controls without user approval.",
-  "For multi-part goals, keep track of every requested subgoal. Do not mark done until every subgoal has been performed and a later page inspection explicitly confirms the resulting state.",
+  "For multi-part goals, keep a checklist internally and verify every requested subgoal separately. Do not mark done until every subgoal has been performed and the latest page inspection confirms the expected result.",
+  "Use the latest inspected accessible name, visible text, role, label, placeholder, nearby text, URL, and href. Prefer unique stable IDs/names/aria-labels; avoid brittle nth-child selectors. Never invent selectors. If a selector is stale, inspect again and choose a fresh target.",
+  "For YouTube and other search pages, inspect the actual result titles and destination URLs. Match the requested subject/title before opening a result; never open an arbitrary first link just because it is first in the DOM. For YouTube video links, require a /watch URL with a video ID and a visible title relevant to the query.",
+  "For forms, map every requested value to the correct labeled field. Fill only observed controls, verify the resulting value, then inspect autocomplete/dropdown suggestions and choose the exact matching option. A text value typed into an autocomplete is not proof that its selection was accepted. Do not submit consequential forms without approval.",
+  "Use screenshot when visual layout, image/video identity, canvas content, or ambiguous controls cannot be resolved from DOM inspection. After screenshot, inspect the same tab again before acting if the page may have changed.",
   "A click result only proves that a click was dispatched; it does not prove that a Like, Subscribe, Comment, search, navigation, or other requested outcome succeeded. Inspect the page after the action and verify the visible state.",
-  "Never claim success until a subsequent observation confirms the expected result."
+  "Before returning done=true, inspect the current page one final time and state concrete evidence for each requested subgoal. Never claim success from an action result alone."
 ].join("\n");
 
 const DESKTOP_AGENT_PROMPT = [
@@ -416,7 +420,10 @@ export const Route = createFileRoute("/api/agent/step")({
         }
 
         const requiresApproval = requiresAgentApproval({ actions: step.actions });
-        const nextStatus = requiresApproval ? "awaiting_user_approval" : step.done ? "completed" : "executing";
+        // Browser completion is finalized by the extension only after its own
+        // final fresh-page verification pass. Do not close the server task merely
+        // because the planner proposed done=true.
+        const nextStatus = requiresApproval ? "awaiting_user_approval" : step.done && kind !== "browser" ? "completed" : "executing";
         const nextResult = {
           ...(taskResult ?? {}),
           summary: step.summary,
@@ -430,7 +437,7 @@ export const Route = createFileRoute("/api/agent/step")({
             status: nextStatus,
             result: nextResult,
             updated_at: new Date().toISOString(),
-            ...(step.done ? { completed_at: new Date().toISOString() } : {}),
+            ...(step.done && kind !== "browser" ? { completed_at: new Date().toISOString() } : {}),
           })
           .eq("id", taskId)
           .eq("user_id", auth.userId)

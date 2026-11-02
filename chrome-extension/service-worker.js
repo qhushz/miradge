@@ -286,11 +286,11 @@ async function runAction(action, preferredTabId = null) {
         scrollY:Math.round(window.scrollY),
         viewport:{width:window.innerWidth,height:window.innerHeight},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
-        text:(document.body?.innerText || "").slice(0,6000),
-        links:[...document.querySelectorAll("a[href]")].slice(0,80).map(a=>({text:(a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().slice(0,140),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:Boolean(a.getClientRects().length)})),
-        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[contenteditable=true]")]
-          .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")})
-          .slice(0,180).map(e=>{
+        text:(document.body?.innerText || "").slice(0,14000),
+        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
+        controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[role=option],[role=menuitem],[contenteditable=true],[tabindex]:not([tabindex='-1'])")]
+          .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")&&!e.disabled})
+          .slice(0,320).map(e=>{
           const linked=(e.labels?[...e.labels].map(label=>(label.innerText||"").trim()).filter(Boolean).join(" "):"") ||
             (e.getAttribute("aria-labelledby")?(document.getElementById(e.getAttribute("aria-labelledby"))?.innerText||"").trim():"") ||
             (e.closest("label")?.innerText||"").trim() ||
@@ -324,32 +324,51 @@ async function runAction(action, preferredTabId = null) {
     }
   }
   if (action.action === "click") {
-    return executeInPage(tab.id,(selector)=>{
-      const el=document.querySelector(selector);
-      if (!(el instanceof HTMLElement)) throw new Error("Selector not found: "+selector);
+    return executeInPage(tab.id,(selector,description)=>{
+      const norm=(value)=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
+      let el=null;
+      try { el=document.querySelector(selector); } catch {}
+      const usable=(node)=>node instanceof HTMLElement && node.getClientRects().length>0 && !node.matches(":disabled,[aria-disabled='true']") && getComputedStyle(node).visibility!=="hidden";
+      if(!usable(el)){
+        const candidates=[...document.querySelectorAll("button,a[href],[role=button],[role=link],[role=menuitem],[role=option],input[type=button],input[type=submit]")].filter(usable);
+        const wanted=norm(description);
+        const exact=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted));
+        const partial=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title")].some(value=>wanted && norm(value).includes(wanted)));
+        const matches=exact.length?exact:partial;
+        if(matches.length!==1) throw new Error(matches.length?"Target is ambiguous ("+matches.length+" matches). Inspect the page and choose a more specific target.":"Target not found; inspect the current page again.");
+        el=matches[0];
+      }
+      if(!usable(el)) throw new Error("Target is no longer visible or enabled; inspect the page again.");
+      const before={tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("value")||"").trim().slice(0,300),href:el instanceof HTMLAnchorElement?el.href:null};
       el.scrollIntoView({block:"center",inline:"center"});
       el.click();
-      return {tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||"").slice(0,300)};
-    },[action.selector]);
+      return {tag:before.tag,text:before.text,href:before.href,dispatched:true};
+    },[action.selector,action.targetDescription]);
   }
   if (action.action === "type") {
-    return executeInPage(tab.id,(selector,value)=>{
-      const el=document.querySelector(selector);
-      if (!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)) throw new Error("Editable element not found.");
-      el.scrollIntoView({block:"center",inline:"center"});
-      el.focus();
-      if (el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement) {
+    return executeInPage(tab.id,(selector,value,description)=>{
+      let el=null;try{el=document.querySelector(selector)}catch{}
+      if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
+        const wanted=String(description||"").toLocaleLowerCase().trim();
+        const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
+        const matches=candidates.filter(node=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").toLocaleLowerCase().trim()===wanted));
+        if(matches.length!==1)throw new Error(matches.length?"Editable target is ambiguous; inspect the page again.":"Editable target not found; inspect the page again.");
+        el=matches[0];
+      }
+      if(el.getClientRects().length===0||el.disabled||el.readOnly)throw new Error("Editable target is hidden, disabled, or read-only.");
+      el.scrollIntoView({block:"center",inline:"center"});el.focus();
+      if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement){
         const proto=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
-        const setter=Object.getOwnPropertyDescriptor(proto,"value")?.set;
-        setter?.call(el,value);
+        Object.getOwnPropertyDescriptor(proto,"value")?.set?.call(el,value);
         el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
         el.dispatchEvent(new Event("change",{bubbles:true}));
-      } else {
-        document.execCommand("insertText",false,value);
+      }else{
+        el.textContent=value;
         el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
       }
-      return {tag:el.tagName,length:value.length};
-    },[action.selector,action.text]);
+      const actual=("value" in el?el.value:el.textContent)||"";
+      return {tag:el.tagName,length:String(actual).length,verified:actual===value};
+    },[action.selector,action.text,action.targetDescription]);
   }
   if (action.action === "fill_form") {
     const fields = action.fields;
@@ -439,6 +458,7 @@ async function runIterativeBrowser(base, token, task) {
   let screenshotData = typeof task.result?.screenshotData === "string" ? task.result.screenshotData : undefined;
   const startingStep = Number(task.result?.stepCount || 0);
   let plannerFormatRecoveryCount = 0;
+  let finalVerificationPending = false;
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
 
   // Give every task its own background tab before planning. This prevents
@@ -503,13 +523,24 @@ async function runIterativeBrowser(base, token, task) {
             const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst)\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
-        const firstVideo = Array.isArray(inspected?.links)
-          ? inspected.links.find((link) => {
+        const queryTerms = query.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2);
+        const videoCandidates = Array.isArray(inspected?.links)
+          ? inspected.links.flatMap((link) => {
               try {
                 const target = new URL(String(link?.href || ""));
-                return link.visible !== false && target.hostname.endsWith("youtube.com") && target.pathname === "/watch" && target.searchParams.has("v");
-              } catch { return false; }
+                if (link.visible === false || !target.hostname.endsWith("youtube.com") || target.pathname !== "/watch" || !target.searchParams.has("v")) return [];
+                const title = String(link.text || link.nearbyText || "").replace(/\s+/g, " ").trim();
+                const normalized = title.toLocaleLowerCase();
+                const matched = queryTerms.filter((term) => normalized.includes(term)).length;
+                const score = queryTerms.length ? matched / queryTerms.length : 0;
+                return title ? [{ ...link, title, score }] : [];
+              } catch { return []; }
             })
+          : [];
+        videoCandidates.sort((a, b) => b.score - a.score);
+        const firstVideo = videoCandidates[0]?.score >= 0.25 &&
+          (videoCandidates.length === 1 || videoCandidates[0].score > videoCandidates[1].score)
+          ? videoCandidates[0]
           : null;
         if (firstVideo?.href) {
           const openedVideo = await runAction({ action: "open", url: firstVideo.href }, activeTabId);
@@ -594,25 +625,37 @@ async function runIterativeBrowser(base, token, task) {
       return;
     }
     if (step.done && actions.length === 0) {
+      if (!finalVerificationPending) {
+        const finalPage = await runAction({ action: "inspect" }, activeTabId);
+        observations.push(
+          "FINAL VERIFICATION REQUIRED: the planner proposed completion. This is a fresh inspection performed after that proposal. Re-check every requested subgoal against this page state; if any result is missing or ambiguous, continue acting.\n" +
+          JSON.stringify(finalPage),
+        );
+        finalVerificationPending = true;
+        await saveStatus("Checking the final page state before confirming completion", task.id);
+        continue;
+      }
       await patchTask(base, token, task.id, "completed", {
         result: {
           executor: "chrome-extension",
-          summary: String(step.summary || "Task completed."),
+          summary: String(step.summary || "Task completed after a final page inspection."),
           observations: observations.slice(-20),
           stepCount: stepNumber,
           pendingActions: [],
           tabId: activeTabId,
           verified: true,
+          verification: "Planner proposed completion, then a fresh page inspection was supplied for final confirmation.",
         },
         completed_at: new Date().toISOString(),
       });
       await badge("OK", "#4ade80");
-      await saveStatus("Completed: " + task.title, task.id);
+      await saveStatus("Completed and final page checked: " + task.title, task.id);
       return;
     }
     if (actions.length !== 1) throw new Error("MIRADGE returned an invalid browser step.");
 
     const action = actions[0];
+    finalVerificationPending = false;
     const beforeObservation = action.action !== "inspect" && action.action !== "screenshot"
       ? await runAction({ action: "inspect" }, activeTabId)
       : null;

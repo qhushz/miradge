@@ -259,3 +259,36 @@ test("Chrome opens ordinary website requests in the current tab and requires a U
   assert.ok(route.includes("DEFAULT NAVIGATION: when the user says open, go to, take me to, send me to, or visit a website, navigate the EXISTING task tab with open(url)."), "planner must prefer current-tab navigation unless a new tab is explicitly requested");
   assert.ok(route.includes("Only use open_new_tab(url) when the user explicitly asks for a new/another/separate tab."), "planner must reserve new tabs for explicit user intent");
 });
+
+
+test("Chrome inspection exposes enough live page context for accurate target selection", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes(".slice(0,240).map(a=>"), "inspection must expose a broader set of visible links");
+  assert.ok(worker.includes(".slice(0,320).map(e=>"), "inspection must expose a broader set of visible controls");
+  assert.ok(worker.includes("nearbyText:"), "link and control observations must include nearby context");
+  assert.ok(worker.includes(".slice(0,14000)"), "page text snapshot must cover more than a small header slice");
+});
+
+test("Chrome click and type recover from stale selectors using unique visible accessible names", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const exact=candidates.filter"), "click must try exact accessible-name/text matching when a selector is stale");
+  assert.ok(worker.includes("if(matches.length!==1)"), "ambiguous semantic targets must fail safely instead of clicking a random control");
+  assert.ok(worker.includes("Editable target is ambiguous"), "typing must reject ambiguous fallback matches");
+  assert.ok(worker.includes("verified:actual===value"), "typing must report whether the actual control value matches the requested text");
+});
+
+test("Browser completion requires a second fresh page inspection and backend does not prematurely close browser tasks", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(worker.includes("let finalVerificationPending = false"), "worker must track the final verification pass");
+  assert.ok(worker.includes("FINAL VERIFICATION REQUIRED"), "worker must inspect again after a planner done proposal");
+  assert.ok(worker.includes("Completed and final page checked"), "completion status must identify the final inspection");
+  assert.ok(step.includes("step.done && kind !== \"browser\" ? \"completed\" : \"executing\""), "server must leave browser task open for extension-side final verification");
+});
+
+test("YouTube first-result shortcut checks visible title relevance before opening a video", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const queryTerms = query.toLocaleLowerCase()"), "YouTube shortcut must tokenize the requested query");
+  assert.ok(worker.includes("const score = queryTerms.length ? matched / queryTerms.length : 0"), "YouTube shortcut must score visible title relevance");
+  assert.ok(worker.includes("videoCandidates[0].score > videoCandidates[1].score"), "YouTube shortcut must reject tied or ambiguous top candidates");
+});
