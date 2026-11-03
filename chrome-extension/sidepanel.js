@@ -1,8 +1,8 @@
 const el=(id)=>document.getElementById(id);
 const promptBox=el("prompt"),feedback=el("feedback"),list=el("task-list"),composer=document.querySelector(".composer-wrap");
 let busy=false,refreshing=false,connected=false,recognition=null,listening=false,voiceBaseText="",attachments=[];
-const DEFAULT_APPEARANCE={accent:"#2dd4bf",chat:"#090f12",surface:"#14201f"};
-const PRESETS=["#090f12","#0b1020","#171411","#111315"];
+const DEFAULT_APPEARANCE={accent:"#C5A85A",chat:"#050505",surface:"#0D0D0D"};
+const PRESETS=["#050505","#0b1020","#171411","#111315"];
 const fileById=(id)=>"agentFile_"+id;
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance","workflowRecording","savedWorkflows"]);}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
