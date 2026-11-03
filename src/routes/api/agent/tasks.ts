@@ -151,6 +151,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           body.kind !== "browser" ||
           !Array.isArray(fileIds) ||
           fileIds.length > 6 ||
+          new Set(fileIds).size !== fileIds.length ||
           fileIds.some(id => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
         )) {
           return Response.json({ error: "Browser attachments must be selected in the Chrome panel (up to 6 files)." }, { status: 400 });
