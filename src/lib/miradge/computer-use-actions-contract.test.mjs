@@ -429,6 +429,25 @@ test("Browser task attachments are scoped to the user's selected IDs and stale p
   assert.ok(approvals.includes('"handle_dialog"'), "JavaScript dialog handling must require approval");
 });
 
+test("Bundled desktop agent source has one valid entrypoint and no duplicated executor blocks", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  for (const declaration of [
+    "async function inspectDesktopWindow",
+    "function desktopUiAutomationScript",
+    "async function invokeDesktopControl",
+    "async function setDesktopControlValue",
+    "async function runDesktop(",
+    "async function runIterativeDesktop",
+    "async function execute(task",
+    "async function poll()",
+  ]) {
+    assert.equal(runtime.split(declaration).length - 1, 1, declaration + " must appear exactly once");
+  }
+  const end = 'setInterval(() => { poll().catch((error) => console.error("[MIRADGE agent connection]", error)); }, POLL_MS);';
+  assert.equal(runtime.trimEnd().slice(-end.length), end, "the desktop runtime must end at one clean polling entrypoint");
+  assert.ok(!runtime.includes("POLL_MS);) { throw"), "no PowerShell helper fragments may be appended after the runtime entrypoint");
+});
+
 test("Windows desktop agent uses a real accessibility tree for button and text-field recognition", async () => {
   const runtime = await read("../../../agent/src/index.ts");
   const route = await read("../../routes/api/agent/step.ts");
