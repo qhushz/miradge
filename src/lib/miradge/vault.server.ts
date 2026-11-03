@@ -265,18 +265,22 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
   const valid = (credentials ?? []).filter((item: { provider: string }) => isVaultProvider(item.provider));
   if (!valid.length) return { kind: "blocked", status: 400, message: "Please add a verified API key or switch to Normal Mode." };
 
-  const resolved: ByoCredential[] = [];
-  for (const credential of valid) {
+  // Decrypt independent saved provider credentials concurrently. Serial RPCs
+  // made BYO startup latency grow linearly with the number of saved keys.
+  const resolved = (await Promise.all(valid.map(async (credential: { provider: string }) => {
     const { data: apiKey, error: keyError } = await admin.rpc("miradge_vault_get_secret", {
       _user_id: user.id,
       _provider: credential.provider,
     });
     if (!keyError && typeof apiKey === "string" && apiKey) {
-      resolved.push({ provider: credential.provider, apiKey });
-    } else {
-      console.warn("[MIRADGE vault] A saved credential could not be decrypted.", { provider: credential.provider, code: keyError?.code ?? "no-result" });
+      return { provider: credential.provider, apiKey } satisfies ByoCredential;
     }
-  }
+    console.warn("[MIRADGE vault] A saved credential could not be decrypted safely.", {
+      provider: credential.provider,
+      code: keyError?.code ?? "no-result",
+    });
+    return null;
+  }))).filter((credential): credential is ByoCredential => credential !== null);
   if (!resolved.length) {
     console.error("[MIRADGE vault] No saved credentials could be decrypted safely.");
     return { kind: "blocked", status: 503, message: "Your saved provider keys could not be decrypted safely. Please contact support." };

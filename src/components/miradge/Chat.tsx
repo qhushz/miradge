@@ -290,10 +290,9 @@ export function Chat({
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("miradge-thinking") === "true";
   });
-  const [chatMode, setChatMode] = useState<ChatMode>(() => {
-    if (typeof window === "undefined") return "chat";
-    return window.localStorage.getItem("miradge-mode") === "cowork" ? "cowork" : "chat";
-  });
+  // Chat is the safe default on every page load. Cowork must be an explicit,
+  // visible choice for the current conversation, never a hidden sticky setting.
+  const [chatMode, setChatMode] = useState<ChatMode>("chat");
   const [persona, setPersona] = useState<PersonaMode>(() => {
     if (typeof window === "undefined") return "default";
     const value = window.localStorage.getItem("miradge-persona");
@@ -334,8 +333,8 @@ export function Chat({
   }, [thinking]);
 
   useEffect(() => {
-    window.localStorage.setItem("miradge-mode", chatMode);
-  }, [chatMode]);
+    setChatMode("chat");
+  }, [threadId]);
 
   useEffect(() => {
     const handleModeChange = (event: Event) => {
@@ -1953,8 +1952,8 @@ export function Chat({
               </Link>
             </div>
           )}
-          {messages.length === 0 && !streaming && (
-            <div className="mb-2 hidden items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur md:flex">
+          {!streaming && (
+            <div className="mb-2 flex items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur">
               <button
                 type="button"
                 onClick={() => setChatMode("chat")}
