@@ -9,8 +9,11 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
   workflow_dispatch:
   push:
-    tags:
-      - "desktop-v*"
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "agent/**"
+      - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
   contents: write
@@ -247,18 +250,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Prepare public installer download manifest
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         shell: pwsh
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = "desktop-v1.0.0"
           $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.0.exe"
           $manifest = @{
             url = $url
-            version = $tag
+            version = "1.0.0"
             publishedAt = (Get-Date).ToUniversalTime().ToString("o")
             filename = "MIRADGE-Setup-1.0.0.exe"
           } | ConvertTo-Json
@@ -282,9 +285,12 @@ jobs:
           Invoke-RestMethod -Uri $api -Headers $headers -Method Put -ContentType "application/json" -Body $body | Out-Null
           Write-Host "Updated public installer manifest to $url"
 
-      - name: Publish tagged installer release
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
-        uses: softprops/action-gh-release@v2
+      - name: Publish versioned desktop installer release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
         with:
+          tag_name: desktop-v1.0.0
+          target_commitish: ${{ github.sha }}
+          name: MIRADGE Desktop Agent 1.0.0
           files: desktop/dist/*.exe
           generate_release_notes: true
