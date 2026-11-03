@@ -701,6 +701,30 @@ async function runAction(action, preferredTabId = null) {
   throw new Error("Unsupported browser action.");
 }
 
+async function ensureTaskTab(task) {
+  const savedId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
+  if (savedId) {
+    const saved = await chrome.tabs.get(savedId).catch(() => null);
+    if (saved?.id && safeUrl(saved.url || "")) return saved.id;
+  }
+
+  const sourceId = Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
+  const source = sourceId ? await chrome.tabs.get(sourceId).catch(() => null) : null;
+  const sourceUrl = safeUrl(source?.url || "");
+  // A lone task can operate in the tab the user explicitly shared. As soon
+  // as tasks overlap, each receives its own tab cloned from that starting URL.
+  if (activeTaskIds.size <= 1 && source?.id && sourceUrl) return source.id;
+  if (activeTaskIds.size <= 1) {
+    const current = await currentTab();
+    if (current?.id && safeUrl(current.url || "")) return current.id;
+  }
+
+  const initialUrl = sourceUrl || "https://www.google.com/";
+  const taskTab = await chrome.tabs.create({ url: initialUrl, active: activeTaskIds.size <= 1 });
+  if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
+  return taskTab.id;
+}
+
 async function runIterativeBrowser(base, token, task) {
   const goal = String(task.instructions?.goal || task.title || "").slice(0, 24000);
   const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
@@ -711,14 +735,11 @@ async function runIterativeBrowser(base, token, task) {
   const startingStep = Number(task.result?.stepCount || 0);
   let plannerFormatRecoveryCount = 0;
   let finalVerificationPending = false;
-  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
+  let activeTabId = await ensureTaskTab(task);
 
-  // Give every task its own background tab before planning. This prevents
-  // concurrent requests from inspecting or clicking the same user-focused tab.
-  if (!Number.isInteger(activeTabId) || !(await chrome.tabs.get(activeTabId).catch(() => null))) {
-    const taskTab = await chrome.tabs.create({ url: "https://www.google.com/", active: false });
-    if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
-    activeTabId = taskTab.id;
+  // Persist the selected task tab so recovery and approval resume the same
+  // isolated browser context instead of attaching to a later active tab.
+  if (!Number.isInteger(task.result?.tabId) || Number(task.result.tabId) !== activeTabId) {
     await patchTask(base, token, task.id, "executing", {
       result: {
         executor: "chrome-extension",
@@ -970,6 +991,7 @@ async function executeTask(base, token, task) {
       await runIterativeBrowser(base,token,task);
       return;
     }
+    activeTabId = await ensureTaskTab(task);
     for(const action of actions){
       const result=await runAction(action,activeTabId);
       if(Number.isInteger(result?.tabId)) activeTabId=result.tabId;
@@ -1045,7 +1067,7 @@ async function poll(){
             Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000
           )
         : [];
-      const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;
+      const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);
       const nextTasks = tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots);
       if (!nextTasks.length) {
         await badge(activeTaskIds.size ? String(Math.min(9, activeTaskIds.size)) : "•");
