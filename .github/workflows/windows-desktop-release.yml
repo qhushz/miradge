@@ -269,6 +269,16 @@ jobs:
         run: |
           $tag = "desktop-v1.0.0"
           $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.0.exe"
+          $releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"
+          $release = Invoke-RestMethod -Uri $releaseApi -Headers @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          } -Method Get
+          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.0.exe" -and $_.state -eq "uploaded" }
+          if (-not $asset -or $asset.size -le 0) {
+            throw "The versioned Windows installer release does not contain a verified, non-empty EXE asset. The public manifest was not updated."
+          }
           $manifest = @{
             url = $url
             version = "1.0.0"
