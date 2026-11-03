@@ -107,9 +107,10 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       });
     }
     if (action === "move") return typeof (raw as {targetDescription?:unknown}).targetDescription !== "string" || !String((raw as {targetDescription:string}).targetDescription).trim();
-    if (["click","type","press","click_at","click_accessibility","double_click","drag"].includes(action)) {
-      const a=raw as {targetDescription?:unknown;selector?:unknown;key?:unknown;sourceDescription?:unknown;sourceSelector?:unknown;backendDOMNodeId?:unknown};
-      const target=[a.targetDescription,a.selector,a.key,a.sourceDescription,a.sourceSelector,a.backendDOMNodeId].map(String).join(" ");
+    if (["click","type","press","click_at","click_accessibility","click_control","set_control_value","double_click","drag"].includes(action)) {
+      const a=raw as {targetDescription?:unknown;selector?:unknown;key?:unknown;sourceDescription?:unknown;sourceSelector?:unknown;backendDOMNodeId?:unknown;automationId?:unknown;name?:unknown;controlType?:unknown;isPassword?:unknown};
+      const target=[a.targetDescription,a.selector,a.key,a.sourceDescription,a.sourceSelector,a.backendDOMNodeId,a.automationId,a.name,a.controlType].map(String).join(" ");
+      if (action === "set_control_value" && a.isPassword === true) return true;
       if (!String(a.targetDescription??"").trim()) return true;
       return /send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|comment|like|react|follow|book|booking|reserve|confirm|approve|grant access|authorize|otp|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe/i.test(target);
     }
