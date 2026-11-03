@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
-const POLL_MS = Number(process.env.MIRADGE_AGENT_POLL_MS ?? 1500);
+const POLL_MS = Math.max(1500, Number(process.env.MIRADGE_AGENT_POLL_MS ?? 3000));
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
 
 const ResearchAction = z.object({
@@ -64,7 +64,13 @@ async function api(path:string, init:RequestInit={}) {
   headers.set("Authorization", "Bearer " + SESSION_TOKEN);
   headers.set("Content-Type", "application/json");
   const response = await fetch(BASE_URL + path, { ...init, headers });
-  if (!response.ok) throw new Error("MIRADGE API " + response.status);
+  if (!response.ok) {
+    const retryAfter = Number(response.headers.get("retry-after") || 0);
+    throw Object.assign(new Error("MIRADGE API " + response.status), {
+      status: response.status,
+      retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 0,
+    });
+  }
   return response.json();
 }
 
@@ -783,6 +789,8 @@ if (process.env.MIRADGE_AGENT_UIA_SMOKE === "1") {
 }
 
 let pollInFlight = false;
+let pollBackoffMs = 0;
+let nextPollAt = 0;
 
 function reportRuntimeStatus(status: "connected" | "error", detail = "") {
   const safeDetail = String(detail || "").replace(/[\r\n]/g, " ").slice(0, 400);
@@ -790,32 +798,35 @@ function reportRuntimeStatus(status: "connected" | "error", detail = "") {
 }
 
 async function poll() {
-  // Polling must be single-flight: computer-use tasks can take longer than
-  // the interval, and overlapping polls waste requests while racing to claim.
-  if (pollInFlight) return;
+  // Computer-use tasks can outlive several poll intervals. Keep one queue read
+  // in flight and back off explicitly when the API applies rate limits.
+  if (pollInFlight || Date.now() < nextPollAt) return;
   pollInFlight = true;
   try {
     // Browser tasks belong exclusively to chrome-extension/service-worker.js.
-    // The local process claims only desktop and code tasks to avoid racing the
-    // extension and opening duplicate or unintended browser sessions.
-    let desktopData: { tasks?: unknown[] };
-    let codeData: { tasks?: unknown[] };
+    // Fetch both local executor queues in one authenticated request.
+    let data: { tasks?: unknown[] };
     try {
-      [desktopData, codeData] = await Promise.all([
-        api("/api/agent/tasks?status=pending&kind=desktop"),
-        api("/api/agent/tasks?status=pending&kind=code"),
-      ]);
+      data = await api("/api/agent/tasks?status=pending&kinds=desktop,code");
+      pollBackoffMs = 0;
+      nextPollAt = 0;
       // This is the authenticated handshake: the server accepted the paired
-      // device token and returned both executor queues successfully.
+      // device token and returned the local executor queue successfully.
       reportRuntimeStatus("connected");
     } catch (error) {
-      reportRuntimeStatus("error", error instanceof Error ? error.message : "MIRADGE connection failed.");
+      const status = Number((error as { status?: number })?.status ?? 0);
+      if (status === 429) {
+        const retryAfterMs = Number((error as { retryAfterMs?: number })?.retryAfterMs ?? 0);
+        pollBackoffMs = retryAfterMs || Math.min(60_000, Math.max(5_000, pollBackoffMs ? pollBackoffMs * 2 : 5_000));
+        nextPollAt = Date.now() + pollBackoffMs;
+        reportRuntimeStatus("error", "MIRADGE rate limit reached; retrying in " + Math.ceil(pollBackoffMs / 1000) + " seconds.");
+      } else {
+        reportRuntimeStatus("error", error instanceof Error ? error.message : "MIRADGE connection failed.");
+      }
       throw error;
     }
-    const tasks = [
-      ...((desktopData.tasks ?? []) as Task[]),
-      ...((codeData.tasks ?? []) as Task[]),
-    ].filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
+    const tasks = ((data.tasks ?? []) as Task[])
+      .filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
     if (tasks.length === 0) return;
     // Prefer the oldest pending task across both queues.
     tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
