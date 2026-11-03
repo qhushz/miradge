@@ -273,12 +273,20 @@ test("Chrome inspection exposes enough live page context for accurate target sel
   assert.ok(worker.includes(".slice(0,14000)"), "page text snapshot must cover more than a small header slice");
 });
 
+test("Browser click, typing and shortcuts use trusted Chrome input events with exact readback", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const inputResult=await clickAt(tab.id,target.x,target.y)"), "top-frame click must use Chrome's trusted mouse input path");
+  assert.ok(worker.includes('debuggerSend(target,"Input.insertText",{text:action.text})'), "typing must use Chrome's native text insertion path");
+  assert.ok(worker.includes('"Input.dispatchKeyEvent"'), "keyboard shortcuts must use Chrome's trusted keyboard event path");
+  assert.ok(worker.includes("if(!after?.verified)throw new Error"), "typing must fail when a live readback does not exactly match the requested text");
+});
+
 test("Chrome click and type recover from stale selectors using unique visible accessible names", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("const exact=candidates.filter"), "click must try exact accessible-name/text matching when a selector is stale");
   assert.ok(worker.includes("if(matches.length!==1)"), "ambiguous semantic targets must fail safely instead of clicking a random control");
   assert.ok(worker.includes("Editable target is ambiguous"), "typing must reject ambiguous fallback matches");
-  assert.ok(worker.includes("verified:actual===value"), "typing must report whether the actual control value matches the requested text");
+  assert.ok(worker.includes("verified:String(actual)===expectedText"), "native typing must report whether the actual control value exactly matches the requested text");
 });
 
 test("Browser completion requires a second fresh page inspection and backend does not prematurely close browser tasks", async () => {
