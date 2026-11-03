@@ -388,10 +388,19 @@ async function runAction(action, preferredTabId = null) {
     }, [action.selector, action.label || "", action.value || ""], action.frameId);
   }
   if (action.action === "click_at" || action.action === "move_to") {
-    const x=Number(action.x),y=Number(action.y);
-    const size=await executeInPage(tab.id,()=>({width:innerWidth,height:innerHeight}));
-    if(!size||x<0||y<0||x>=size.width||y>=size.height) throw new Error("Coordinates fall outside the visible browser viewport.");
-    return action.action==="click_at"?clickAt(tab.id,x,y):hoverAt(tab.id,x,y);
+    const screenshotX=Number(action.x),screenshotY=Number(action.y);
+    const size=await executeInPage(tab.id,()=>({width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1}));
+    const scale=Math.max(1,Math.min(4,Number(size?.devicePixelRatio)||1));
+    const pixelWidth=Number(size?.width)*scale,pixelHeight=Number(size?.height)*scale;
+    if(!size||screenshotX<0||screenshotY<0||screenshotX>=pixelWidth||screenshotY>=pixelHeight) {
+      throw new Error("Coordinates fall outside the current screenshot viewport. Inspect the page and screenshot again.");
+    }
+    // CDP mouse events use CSS pixels, while Page.captureScreenshot returns
+    // device pixels on HiDPI displays. Convert screenshot pixels to CSS pixels.
+    const x=screenshotX/scale,y=screenshotY/scale;
+    return action.action==="click_at"
+      ? {...await clickAt(tab.id,x,y),screenshotPoint:{x:screenshotX,y:screenshotY},cssPoint:{x,y},devicePixelRatio:scale}
+      : {...await hoverAt(tab.id,x,y),screenshotPoint:{x:screenshotX,y:screenshotY},cssPoint:{x,y},devicePixelRatio:scale};
   }
   if (action.action === "hover" || action.action === "double_click") {
     const rect=await elementBounds(tab.id,action.selector,action.targetDescription,action.frameId);
@@ -503,7 +512,7 @@ async function runAction(action, preferredTabId = null) {
       const controls=[],links=[];
       const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:element instanceof HTMLInputElement&&["password","hidden"].includes(element.type)?"":(("value"in element)?String(element.value||"").slice(0,120):"")};if(element instanceof HTMLAnchorElement)links.push({...item,href:element.href});else controls.push(item);}
       for(const host of root.querySelectorAll("*"))if(host.shadowRoot)scan(host.shadowRoot);};
-      scan(document);return {url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight}};
+      scan(document);return {url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(innerHeight*(window.devicePixelRatio||1))}};
     }});
     return {action:"inspect_deep",tabId:tab.id,frames:frames.map(frame=>({...frame.result,frameId:frame.frameId})).filter(frame=>frame.url)};
   }
@@ -541,7 +550,7 @@ async function runAction(action, preferredTabId = null) {
         readyState:document.readyState,
         pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
         scrollY:Math.round(window.scrollY),
-        viewport:{width:window.innerWidth,height:window.innerHeight},
+        viewport:{width:window.innerWidth,height:window.innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(window.innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(window.innerHeight*(window.devicePixelRatio||1))},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,14000),
         links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
