@@ -409,6 +409,23 @@ test("Browser click and typing reject stale selectors that point to a different 
   assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description)))"), "click must not accept a visible selector match that conflicts with the observed name");
   assert.ok(worker.includes("if(el&&description&&!matchesDescription(el,norm(description)))el=null"), "typing must verify the selected input still matches the observed accessible label");
 });
+test("Browser action results and diagnostics redact sensitive URLs and tokens", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const sidePanel = await read("../../../chrome-extension/sidepanel.js");
+  assert.ok(worker.includes("function redactObservedUrl(value)"), "browser actions must share one URL redaction function");
+  for (const value of [
+    "url: redactObservedUrl(tab.url || \"\")",
+    "url: redactObservedUrl(target.url || \"\")",
+    "url: redactObservedUrl(url)",
+    "href:redactObservedUrl(target.href)",
+    "url:redactObservedUrl(tab.url)",
+  ]) assert.ok(worker.includes(value), "model-facing browser results must redact " + value);
+  assert.ok(worker.includes("redactDiagnosticText(params.entry.text)"), "browser console/log diagnostics must mask credential-like values");
+  assert.ok(worker.includes("name:redactObservedUrl(item.name)"), "network resource names must redact token-bearing query strings");
+  assert.ok(sidePanel.includes("const isSensitiveField=e=>"), "the side panel must detect credential-like fields before sharing active-tab context");
+  assert.ok(sidePanel.includes("href:redactObservedUrl(a.href)"), "active-tab link context must not expose signed URLs");
+});
+
 test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const route = await read("../../routes/api/agent/step.ts");
