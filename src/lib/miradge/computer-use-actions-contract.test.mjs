@@ -126,7 +126,7 @@ test("Browser and desktop step parsing recover from empty non-final model steps"
   const step = await read("../../routes/api/agent/step.ts");
   assert.ok(step.includes('if (kind === "browser") validActions.push({ action: "inspect" })'), "browser must safely inspect instead of failing on an empty non-final step");
   assert.ok(step.includes('else if (kind === "desktop") validActions.push({ action: "screenshot" })'), "desktop must safely observe instead of failing on an empty non-final step");
-  assert.ok(step.includes('.slice(0, kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
+  assert.ok(step.includes('validActions.splice(kind === "code" ? 8 : 1)'), "computer executors must never batch multiple model actions");
 });
 
 
