@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 
@@ -87,7 +88,8 @@ function startAgent(token) {
     MIRADGE_AGENT_POLL_MS: "1500"
   });
   const tsxLoader = path.join(unpackedApp, "node_modules", "tsx", "dist", "loader.mjs");
-  const child = spawn(nodeExe, ["--import", tsxLoader, entry], {
+  const tsxLoaderUrl = pathToFileURL(tsxLoader).href;
+  const child = spawn(nodeExe, ["--import", tsxLoaderUrl, entry], {
     cwd: app.getPath("documents"),
     windowsHide: true,
     env: childEnv,
