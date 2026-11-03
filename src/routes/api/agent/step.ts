@@ -215,21 +215,25 @@ function extractStep(text: string, kind: AgentKind): Step | null {
     try {
       const parsed = JSON.parse(candidate) as Partial<Step>;
       if (typeof parsed.done !== "boolean" || typeof parsed.summary !== "string" || !Array.isArray(parsed.actions)) continue;
-      const validActions = parsed.actions
-        .filter((action): action is Record<string, unknown> =>
-          Boolean(action && typeof action === "object" && !Array.isArray(action) &&
-            isAllowedAction(kind, action as Record<string, unknown>)))
-        .slice(0, kind === "code" ? 8 : 1);
-      // Browser/desktop planners occasionally return an empty non-final step or
-      // multiple actions despite the one-action contract. Recover with one safe
-      // observation action rather than failing the whole task or batching clicks.
-      if (!parsed.done && validActions.length === 0) {
+      const validActions = parsed.actions.filter((action): action is Record<string, unknown> =>
+        Boolean(action && typeof action === "object" && !Array.isArray(action) &&
+          isAllowedAction(kind, action as Record<string, unknown>)));
+      const rejectedActionCount = parsed.actions.length - validActions.length;
+      // Computer executors intentionally perform one action per model step.
+      // Never turn a malformed "done" response into successful completion.
+      validActions.splice(kind === "code" ? 8 : 1);
+      const done = parsed.done && parsed.actions.length === 0;
+      // Recover from empty or malformed browser/desktop steps with a safe fresh
+      // observation. Code actions are not guessed; malformed code steps fail.
+      if (!done && validActions.length === 0) {
         if (kind === "browser") validActions.push({ action: "inspect" });
         else if (kind === "desktop") validActions.push({ action: "screenshot" });
         else continue;
       }
-      const done = parsed.done && validActions.length === 0;
-      return { done, summary: parsed.summary.slice(0, 1000), actions: validActions };
+      const rejectionNote = rejectedActionCount > 0
+        ? " Rejected " + rejectedActionCount + " invalid action(s); re-observing before retrying."
+        : "";
+      return { done, summary: (parsed.summary + rejectionNote).slice(0, 1000), actions: validActions };
     } catch {
       // Try the next complete object; never execute partially parsed output.
     }
