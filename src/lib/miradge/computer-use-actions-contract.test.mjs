@@ -292,3 +292,58 @@ test("YouTube first-result shortcut checks visible title relevance before openin
   assert.ok(worker.includes("const score = queryTerms.length ? matched / queryTerms.length : 0"), "YouTube shortcut must score visible title relevance");
   assert.ok(worker.includes("videoCandidates[0].score > videoCandidates[1].score"), "YouTube shortcut must reject tied or ambiguous top candidates");
 });
+
+
+test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const route = await read("../../routes/api/agent/step.ts");
+  const manifest = JSON.parse(await read("../../../chrome-extension/manifest.json"));
+  for (const action of ["hover","double_click","click_at","move_to","drag","wait_for","select_option","handle_dialog","inspect_deep","inspect_diagnostics","list_tabs","switch_tab","close_tab","group_tabs","file_upload"]) {
+    assert.ok(worker.includes('action === "' + action + '"'), action + " must have an executor");
+    assert.ok(route.includes('name === "' + action + '"') || route.includes('"' + action + '"'), action + " must be accepted by server validation");
+  }
+  assert.ok(manifest.permissions.includes("debugger"), "visual coordinate and native input actions require the debugger permission");
+  assert.ok(manifest.permissions.includes("tabGroups"), "multi-tab grouping requires tabGroups permission");
+  assert.ok(worker.includes("Page.captureScreenshot"), "screenshots must not activate or steal focus from the task tab");
+  assert.ok(worker.includes("Input.dispatchMouseEvent"), "visual hover/click/drag must use trusted browser input events");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "isolated browser tabs must support bounded parallel tasks");
+  assert.ok(worker.includes("<= 15 * 60 * 1000"), "extension pickup age must match the backend's 15-minute task window");
+});
+
+test("Chrome side panel supports persistent accent, chat background and local-only attachments", async () => {
+  const html = await read("../../../chrome-extension/sidepanel.html");
+  const script = await read("../../../chrome-extension/sidepanel.js");
+  const css = await read("../../../chrome-extension/sidepanel.css");
+  assert.ok(html.includes('id="accent-color"'), "users must be able to select a custom accent");
+  assert.ok(html.includes('id="chat-color"'), "users must be able to change the chat background");
+  assert.ok(html.includes('id="surface-color"'), "users must be able to change message surfaces");
+  assert.ok(script.includes('chrome.storage.local.set({appearance:next})'), "appearance preferences must persist on the device");
+  assert.ok(script.includes('chrome.storage.local.set(entries)'), "selected attachments must be staged locally");
+  assert.ok(script.includes("fileAttachments:files.map"), "task metadata must identify the selected local attachments");
+  assert.ok(!script.includes("dataUrl:file.dataUrl") || script.includes("entries[fileById(id)]"), "file bytes must be staged locally rather than included in task API instructions");
+  assert.ok(css.includes("--accent") && css.includes("--chat-bg"), "panel colors must be driven by user-selected theme variables");
+});
+
+test("Browser task attachments are scoped to the user's selected IDs and stale pending tasks expire", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const approvals = await read("./agent-intent.ts");
+  assert.ok(tasks.includes("fileIds.some(id => typeof id !== \"string\""), "task creation must validate attachment IDs");
+  assert.ok(tasks.includes("status: \"cancelled\""), "unclaimed expired tasks must be closed instead of staying pending forever");
+  assert.ok(step.includes("unauthorizedUpload"), "planner uploads must be restricted to IDs attached to that exact task");
+  assert.ok(approvals.includes('"file_upload"'), "upload actions must require user approval");
+  assert.ok(approvals.includes('"handle_dialog"'), "JavaScript dialog handling must require approval");
+});
+
+test("Desktop Agent supports native mouse gestures, windows, clipboard and workspace files", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  const route = await read("../../routes/api/agent/step.ts");
+  const approvals = await read("./agent-intent.ts");
+  for (const action of ["double_click","drag","scroll","wait","list_windows","focus_window","clipboard_read","clipboard_write","file_list","file_read","file_write"]) {
+    assert.ok(runtime.includes('action: z.literal("' + action + '")'), action + " must be validated by the local executor");
+    assert.ok(route.includes('name === "' + action + '"') || route.includes('"' + action + '"'), action + " must be validated by the server");
+  }
+  assert.ok(runtime.includes("safeCodeCwd(action.path)"), "desktop file access must remain inside the MIRADGE Workspace");
+  assert.ok(runtime.includes("MIRADGEWindowApi"), "native window enumeration/focus must use a Windows window manager");
+  assert.ok(approvals.includes('"clipboard_read"') && approvals.includes('"file_write"'), "clipboard reads and file writes must require approval");
+});
