@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readFile, readdir, stat, mkdir, writeFile } from "node:fs/promises";
 import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
 import { z } from "zod";
 
@@ -24,7 +25,18 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("type"), text: z.string().max(10000) }),
   z.object({ action: z.literal("press"), key: z.string().min(1).max(50) }),
   z.object({ action: z.literal("move"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000), targetDescription: z.string().min(1).max(200) }),
-  z.object({ action: z.literal("click"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000) }),
+  z.object({ action: z.literal("click"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000), targetDescription: z.string().min(1).max(200).optional() }),
+  z.object({ action: z.literal("double_click"), x: z.number().min(0).max(10000), y: z.number().min(0).max(10000), targetDescription: z.string().min(1).max(200) }),
+  z.object({ action: z.literal("drag"), fromX: z.number().min(0).max(10000), fromY: z.number().min(0).max(10000), toX: z.number().min(0).max(10000), toY: z.number().min(0).max(10000), targetDescription: z.string().min(1).max(200) }),
+  z.object({ action: z.literal("scroll"), amount: z.number().int().min(-40).max(40), x: z.number().min(0).max(10000).optional(), y: z.number().min(0).max(10000).optional() }),
+  z.object({ action: z.literal("wait"), milliseconds: z.number().int().min(0).max(10000) }),
+  z.object({ action: z.literal("list_windows") }),
+  z.object({ action: z.literal("focus_window"), handle: z.string().regex(/^[0-9a-f]+$/i).max(16) }),
+  z.object({ action: z.literal("clipboard_read") }),
+  z.object({ action: z.literal("clipboard_write"), text: z.string().max(20000) }),
+  z.object({ action: z.literal("file_list"), path: z.string().max(1000).optional() }),
+  z.object({ action: z.literal("file_read"), path: z.string().min(1).max(1000) }),
+  z.object({ action: z.literal("file_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
   z.object({ action: z.literal("screenshot") }),
 ]);
 
@@ -79,6 +91,90 @@ async function moveCursor(x:number,y:number) {
     throw new Error("Cursor coordinates are outside the current screen.");
   }
   await mouse.setPosition({x,y});
+}
+
+async function runPowerShell(script:string): Promise<string> {
+  if (process.platform !== "win32") throw new Error("This native desktop action is currently supported on Windows only.");
+  const cp = await import("node:child_process");
+  return new Promise((resolve,reject) => {
+    const child = cp.spawn("powershell.exe",["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-Command",script],{windowsHide:true,stdio:["ignore","pipe","pipe"]});
+    let stdout="",stderr="";
+    const timer=setTimeout(()=>{child.kill();reject(new Error("Windows automation command timed out."));},10000);
+    child.stdout.on("data",chunk=>{stdout+=String(chunk);if(stdout.length>50000){child.kill();}});
+    child.stderr.on("data",chunk=>{stderr+=String(chunk).slice(0,4000);});
+    child.on("error",error=>{clearTimeout(timer);reject(error);});
+    child.on("close",code=>{clearTimeout(timer);if(code!==0)reject(new Error(stderr.trim()||"Windows automation command failed."));else resolve(stdout.trim());});
+  });
+}
+
+const WINDOW_API = String.raw`$source = @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class MIRADGEWindowApi {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr extraData);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  public static string[] List() {
+    var items = new List<string>();
+    EnumWindows((hWnd, extra) => {
+      if (IsWindowVisible(hWnd)) {
+        int length = GetWindowTextLength(hWnd);
+        if (length > 0) {
+          var text = new StringBuilder(length + 1);
+          GetWindowText(hWnd, text, text.Capacity);
+          uint pid; GetWindowThreadProcessId(hWnd, out pid);
+          items.Add(hWnd.ToInt64().ToString("X") + "|" + pid.ToString() + "|" + text.ToString().Replace("|", " "));
+        }
+      }
+      return true;
+    }, IntPtr.Zero);
+    return items.ToArray();
+  }
+  public static bool Focus(string handle) {
+    var hWnd = new IntPtr(Convert.ToInt64(handle, 16));
+    ShowWindow(hWnd, 9);
+    return SetForegroundWindow(hWnd);
+  }
+}
+'@
+Add-Type -TypeDefinition $source
+`;
+
+async function listWindows() {
+  const output=await runPowerShell(WINDOW_API+"[MIRADGEWindowApi]::List() | ConvertTo-Json -Compress");
+  if(!output)return [];
+  const lines=JSON.parse(output);
+  const values=Array.isArray(lines)?lines:[lines];
+  return values.map(line=>{
+    const [handle,processId,...title]=String(line).split("|");
+    return {handle,processId:Number(processId),title:title.join("|")};
+  }).filter(item=>item.handle&&item.title);
+}
+
+async function focusWindow(handle:string) {
+  if(!/^[0-9a-f]+$/i.test(handle))throw new Error("Invalid native window handle.");
+  const safe=handle.toUpperCase();
+  const result=await runPowerShell(WINDOW_API+"[MIRADGEWindowApi]::Focus('"+safe+"')");
+  if(!/true/i.test(result))throw new Error("Windows did not allow MIRADGE to focus that window.");
+  return {handle:safe,focused:true};
+}
+
+async function readClipboard() {
+  const output=await runPowerShell("[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))");
+  return Buffer.from(output,"base64").toString("utf8").slice(0,12000);
+}
+
+async function writeClipboard(text:string) {
+  const encoded=Buffer.from(text,"utf8").toString("base64");
+  await runPowerShell("$value=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+encoded+"')); Set-Clipboard -Value $value");
+  return {chars:text.length,updated:true};
 }
 
 const CODE_WORKSPACE = path.resolve(process.env.MIRADGE_CODE_WORKSPACE || process.cwd());
@@ -252,13 +348,69 @@ async function runDesktop(actions:unknown[]) {
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
       case "press": await keyboard.type(...desktopKeys(action.key)); results.push({action:"press",key:action.key}); break;
       case "move": await moveCursor(action.x,action.y); results.push({action:"move",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
-      case "click": await moveCursor(action.x,action.y); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y}); break;
+      case "click": await moveCursor(action.x,action.y); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y,targetDescription:action.targetDescription||""}); break;
+      case "double_click": await moveCursor(action.x,action.y); await mouse.doubleClick(Button.LEFT); results.push({action:"double_click",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
+      case "drag": {
+        await moveCursor(action.fromX,action.fromY);
+        const [width,height]=await Promise.all([screen.width(),screen.height()]);
+        if(action.toX>=width||action.toY>=height)throw new Error("Drag destination is outside the current screen.");
+        await mouse.pressButton(Button.LEFT);
+        try {
+          for(let i=1;i<=16;i++){const t=i/16;await mouse.setPosition({x:Math.round(action.fromX+(action.toX-action.fromX)*t),y:Math.round(action.fromY+(action.toY-action.fromY)*t)});}
+        } finally { await mouse.releaseButton(Button.LEFT); }
+        results.push({action:"drag",from:{x:action.fromX,y:action.fromY},to:{x:action.toX,y:action.toY},targetDescription:action.targetDescription});
+        break;
+      }
+      case "scroll": {
+        if(action.x!==undefined&&action.y!==undefined)await moveCursor(action.x,action.y);
+        if(action.amount>0)await mouse.scrollDown(action.amount); else if(action.amount<0)await mouse.scrollUp(Math.abs(action.amount));
+        results.push({action:"scroll",amount:action.amount});
+        break;
+      }
+      case "wait": await new Promise(resolve=>setTimeout(resolve,action.milliseconds)); results.push({action:"wait",milliseconds:action.milliseconds}); break;
+      case "list_windows": {
+        const windows=await listWindows();
+        results.push({action:"list_windows",windows:windows.slice(0,80)});
+        break;
+      }
+      case "focus_window": results.push({action:"focus_window",...(await focusWindow(action.handle))}); break;
+      case "clipboard_read": {
+        const text=await readClipboard();
+        results.push({action:"clipboard_read",text});
+        break;
+      }
+      case "clipboard_write": results.push({action:"clipboard_write",...(await writeClipboard(action.text))}); break;
+      case "file_list": {
+        const directory=safeCodeCwd(action.path);
+        const entries=await readdir(directory,{withFileTypes:true});
+        const items=[];
+        for(const entry of entries.slice(0,100)){
+          const full=path.join(directory,entry.name);
+          const meta=entry.isFile()?await stat(full):null;
+          items.push({name:entry.name,type:entry.isDirectory()?"directory":"file",size:meta?.size??null});
+        }
+        results.push({action:"file_list",path:path.relative(CODE_WORKSPACE,directory),items});
+        break;
+      }
+      case "file_read": {
+        const target=safeCodeCwd(action.path),meta=await stat(target);
+        if(!meta.isFile()||meta.size>2*1024*1024)throw new Error("File must be a regular workspace file no larger than 2 MB.");
+        const text=await readFile(target,"utf8");
+        results.push({action:"file_read",path:path.relative(CODE_WORKSPACE,target),text:text.slice(0,20000),truncated:text.length>20000});
+        break;
+      }
+      case "file_write": {
+        const target=safeCodeCwd(action.path);
+        await mkdir(path.dirname(target),{recursive:true});
+        await writeFile(target,action.text,{encoding:"utf8",flag:"w"});
+        results.push({action:"file_write",path:path.relative(CODE_WORKSPACE,target),chars:action.text.length,written:true});
+        break;
+      }
       case "screenshot": results.push({action:"screenshot",data:await screen.capture().then((image)=>image.toDataURL())}); break;
     }
   }
   return results;
 }
-
 
 async function runIterativeDesktop(task: Task) {
   const goal = task.instructions.goal?.trim() || task.title;
