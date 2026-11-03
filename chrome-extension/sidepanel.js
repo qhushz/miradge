@@ -75,6 +75,8 @@ function makeMessage(role,label,text,task){
  return wrap;
 }
 function renderTasks(tasks){
+ const terminalIds=(tasks||[]).filter(task=>["completed","failed","cancelled"].includes(task.status)).flatMap(task=>Array.isArray(task.instructions?.fileIds)?task.instructions.fileIds:[]).filter(id=>typeof id==="string");
+ if(terminalIds.length)void chrome.storage.local.remove(terminalIds.map(fileById));
  const previous=list.scrollTop;list.replaceChildren();
  if(!tasks.length){const empty=document.createElement("div");empty.className="empty";empty.innerHTML='<div class="empty-mark">✳</div><strong>Your next task starts here.</strong><span>Ask MIRADGE to navigate, research, interact with a page or complete a workflow.</span>';list.append(empty);return;}
  for(const task of [...tasks].reverse()){
@@ -93,7 +95,7 @@ async function activePage(){
  try{
   const results=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
    const visible=(e)=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")};
-   const controls=[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")].filter(visible).slice(0,120).map(e=>({tag:e.tagName,text:(e.innerText||e.textContent||"").trim().replace(/\s+/g," ").slice(0,100),ariaLabel:e.getAttribute("aria-label")||"",label:(e.labels?[...e.labels].map(x=>x.innerText).join(" "):"")||(e.closest("label")?.innerText||""),placeholder:e.getAttribute("placeholder")||"",type:e.getAttribute("type")||"",value:("value"in e)?String(e.value||"").slice(0,120):"",disabled:Boolean(e.disabled)}));
+   const controls=[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")].filter(visible).slice(0,120).map(e=>({tag:e.tagName,text:(e.innerText||e.textContent||"").trim().replace(/\s+/g," ").slice(0,100),ariaLabel:e.getAttribute("aria-label")||"",label:(e.labels?[...e.labels].map(x=>x.innerText).join(" "):"")||(e.closest("label")?.innerText||""),placeholder:e.getAttribute("placeholder")||"",type:e.getAttribute("type")||"",value:e instanceof HTMLInputElement&&["password","hidden"].includes(e.type)?"":(("value"in e)?String(e.value||"").slice(0,120):""),disabled:Boolean(e.disabled)}));
    const links=[...document.querySelectorAll("a[href]")].filter(visible).slice(0,100).map(a=>({text:(a.innerText||a.getAttribute("aria-label")||"").trim().replace(/\s+/g," ").slice(0,100),href:a.href}));
    return {url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,9000),links,controls,scrollY:scrollY,viewport:{width:innerWidth,height:innerHeight}};
   }});
