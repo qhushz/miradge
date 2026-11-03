@@ -296,7 +296,7 @@ const DESKTOP_AGENT_PROMPT = [
   "Use list_windows to inspect visible desktop windows and their handles before switching applications. focus_window may only use a handle returned by the latest list_windows result. Do not invent handles.",
   "Use double_click, drag, scroll and wait when required by the user task. Ground coordinates in the latest screenshot and screen dimensions. Release drag actions safely if an operation fails.",
   "Use file_list and file_read only inside the MIRADGE Workspace folder. file_write changes local files and always requires user approval. Never access credentials, browser profiles, system folders, or files outside the workspace.",
-  "clipboard_read and clipboard_write require user approval. Do not read clipboard content unless the user explicitly asks for it; clipboard contents may contain secrets."
+  "clipboard_read and clipboard_write require user approval. Do not read clipboard content unless the user explicitly asks for it; clipboard contents may contain secrets.",
   "Choose exactly ONE action per step. The runtime will return the action result and latest screenshot when available.",
   "Start with a screenshot if you do not have a current screen view. For click/type/press, include targetDescription describing the visible screen element you can identify. Base decisions on observations, not assumptions.",
   "Do not bypass authentication or security controls. Do not perform payments, OTP entry, credential entry, sending messages, bookings, publishing, or deletion without explicit user approval.",
