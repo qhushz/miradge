@@ -600,8 +600,8 @@ async function runAction(action, preferredTabId = null) {
     return executeInPage(tab.id,(selector,value,description)=>{
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
       let el=null;try{el=deepQuery(selector)}catch{}
-      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").replace(/\\s+/g," ").toLocaleLowerCase().trim()===wanted);
-      if(el&&description&&!matchesDescription(el,String(description).replace(/\\s+/g," ").toLocaleLowerCase().trim()))el=null;
+      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").replace(/\s+/g," ").toLocaleLowerCase().trim()===wanted);
+      if(el&&description&&!matchesDescription(el,String(description).replace(/\s+/g," ").toLocaleLowerCase().trim()))el=null;
       if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
         const wanted=String(description||"").toLocaleLowerCase().trim();
         const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
@@ -735,13 +735,14 @@ function workflowUrl(value) {
     if (!["http:", "https:"].includes(url.protocol)) return "";
     url.search = "";
     url.hash = "";
+    if (/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|cart|credential)/i.test(url.pathname)) return "";
     return url.origin + url.pathname;
   } catch { return ""; }
 }
 
 function workflowAction(action) {
   if (!action || typeof action !== "object") return null;
-  const sensitive = /\\b(send|submit|pay|payment|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|follow|subscribe|like|transfer|confirm|approve|share|invite|upload|download|sign|login|logout|password|credential|otp)\\b/i;
+  const sensitive = /\b(send|submit|pay|payment|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|follow|subscribe|like|transfer|confirm|approve|share|invite|upload|download|sign|login|logout|password|credential|otp)\b/i;
   const targetText = [action.targetDescription, action.sourceDescription, action.selector, action.sourceSelector, action.url].filter(Boolean).join(" ");
   if (sensitive.test(targetText)) return null;
   if (action.action === "open") {
@@ -768,7 +769,7 @@ function workflowObservationSignature(page) {
   return JSON.stringify({
     url: workflowUrl(page.url),
     title: String(page.title || "").slice(0, 180),
-    text: String(page.text || "").replace(/\\s+/g, " ").slice(0, 1400),
+    text: String(page.text || "").replace(/\s+/g, " ").slice(0, 1400),
     scrollY: page.scrollY,
     controls: (page.controls || []).slice(0, 80).map(item => [item.tag,item.role,item.text,item.label,item.value,item.checked,item.disabled]),
     links: (page.links || []).slice(0, 60).map(item => [item.text,workflowUrl(item.href),item.visible])
@@ -860,6 +861,10 @@ async function replayRecordedWorkflow(base, token, task, workflow) {
   for (let i = 0; i < steps.length; i += 1) {
     const action = steps[i];
     const before = await runAction({ action: "inspect" }, activeTabId);
+    const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || "");
+    if (!expectedBeforeUrl || workflowUrl(before?.url) !== expectedBeforeUrl) {
+      throw new Error("Saved workflow starting state changed before step " + (i + 1) + ". Re-record this workflow.");
+    }
     const result = await runAction(action, activeTabId);
     if (Number.isInteger(result?.tabId)) activeTabId = result.tabId;
     const after = await waitForPageChange(() => runAction({ action: "inspect" }, activeTabId), before, action.action);
