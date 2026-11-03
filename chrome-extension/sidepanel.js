@@ -4,7 +4,7 @@ let busy=false,connected=false,recognition=null,listening=false,voiceBaseText=""
 const DEFAULT_APPEARANCE={accent:"#2dd4bf",chat:"#090f12",surface:"#14201f"};
 const PRESETS=["#090f12","#0b1020","#171411","#111315"];
 const fileById=(id)=>"agentFile_"+id;
-async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance"]);}
+async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance","workflowRecording","savedWorkflows"]);}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
 function hexRgb(hex){const value=hex.replace("#","");return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)).join(",");}
 function applyAppearance(value=DEFAULT_APPEARANCE){
@@ -138,6 +138,66 @@ async function loadTasks(){
  try{const data=await request("/api/agent/tasks?kind=browser");connected=true;renderTasks(Array.isArray(data.tasks)?data.tasks.slice(0,15):[]);}
  catch(e){connected=false;note(e.message||"Could not load browser activity.",true);}
 }
+async function syncWorkflowControls(){
+ const state=await chrome.storage.local.get("workflowRecording");
+ const active=Boolean(state.workflowRecording);
+ const button=el("record-workflow");
+ button.setAttribute("aria-pressed",active?"true":"false");
+ button.textContent=active?"● Recording":"◉ Record";
+ button.title=active?"Cancel the current local workflow recording":"Record the next verified browser task as a reusable workflow";
+}
+async function renderSavedWorkflows(){
+ const root=el("workflow-list");
+ if(!root)return;
+ const data=await chrome.storage.local.get("savedWorkflows");
+ const workflows=Array.isArray(data.savedWorkflows)?data.savedWorkflows.filter(item=>item&&item.verified===true&&typeof item.id==="string"):[];
+ root.replaceChildren();
+ if(!workflows.length){
+  const empty=document.createElement("p");empty.className="workflow-empty";empty.textContent="No verified workflows yet. Start recording, run a browser task, and MIRADGE will save the safe repeatable steps.";root.append(empty);return;
+ }
+ for(const workflow of workflows){
+  const card=document.createElement("article");card.className="workflow-card";
+  const copy=document.createElement("div");copy.className="workflow-copy";
+  const name=document.createElement("strong");name.textContent=String(workflow.name||"Saved workflow");
+  const meta=document.createElement("small");meta.textContent=String(workflow.origin||"Website")+" · "+String(workflow.steps?.length||0)+" safe steps";
+  copy.append(name,meta);
+  const replay=document.createElement("button");replay.type="button";replay.className="workflow-replay";replay.textContent="Replay";
+  replay.addEventListener("click",()=>void submitSavedWorkflow(workflow));
+  const remove=document.createElement("button");remove.type="button";remove.className="quiet-button";remove.textContent="×";remove.title="Delete saved workflow";
+  remove.addEventListener("click",async()=>{
+   const latest=await chrome.storage.local.get("savedWorkflows");
+   const next=(Array.isArray(latest.savedWorkflows)?latest.savedWorkflows:[]).filter(item=>item?.id!==workflow.id);
+   await chrome.storage.local.set({savedWorkflows:next});note("Deleted saved workflow.");await renderSavedWorkflows();
+  });
+  card.append(copy,replay,remove);root.append(card);
+ }
+}
+async function submitSavedWorkflow(workflow){
+ if(busy)return;
+ busy=true;el("send").disabled=true;note("Preparing saved workflow: "+String(workflow.name||"Workflow"));
+ try{
+  const goal="Replay saved workflow: "+String(workflow.name||"Saved workflow");
+  const created=await request("/api/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+   kind:"browser",title:goal.slice(0,200),instructions:{goal,actions:[],workflowId:workflow.id}
+  })});
+  if(!created.task?.id)throw new Error("MIRADGE did not confirm the replay task.");
+  el("workflow-panel").hidden=true;note("Saved workflow queued. MIRADGE is replaying the verified steps.");chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);await loadTasks();
+ }catch(error){note(error.message||"Could not replay this workflow.",true);}
+ finally{busy=false;el("send").disabled=!connected;}
+}
+async function toggleWorkflowRecording(){
+ const data=await chrome.storage.local.get("workflowRecording");
+ if(data.workflowRecording){
+  await chrome.storage.local.remove("workflowRecording");
+  note("Workflow recording cancelled. No workflow was saved.");
+ }else{
+  const name=window.prompt("Name this reusable workflow (for example: Open weekly report)");
+  if(!name||!name.trim())return;
+  await chrome.storage.local.set({workflowRecording:{id:crypto.randomUUID(),name:name.trim().slice(0,80),startedAt:new Date().toISOString(),taskId:null,startUrl:"",origin:"",steps:[]}});
+  note("Recording armed. Run one browser task; only safe navigation and observed clicks are saved.");
+ }
+ await syncWorkflowControls();
+}
 el("settings").addEventListener("click",()=>chrome.runtime.openOptionsPage());
 el("appearance-toggle").addEventListener("click",()=>{el("appearance").hidden=!el("appearance").hidden;});
 el("appearance-close").addEventListener("click",()=>{el("appearance").hidden=true;});
@@ -148,6 +208,14 @@ el("background-presets").addEventListener("click",e=>{const button=e.target.clos
 el("reset-appearance").addEventListener("click",()=>void saveAppearance(DEFAULT_APPEARANCE));
 el("refresh").addEventListener("click",()=>{note("");void refresh();chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);});
 el("new-task").addEventListener("click",()=>{promptBox?.focus();promptBox.value="";note("Ready for a new task.");});
+el("record-workflow").addEventListener("click",()=>void toggleWorkflowRecording());
+el("open-workflows").addEventListener("click",()=>{el("workflow-panel").hidden=!el("workflow-panel").hidden;void renderSavedWorkflows();});
+el("close-workflows").addEventListener("click",()=>{el("workflow-panel").hidden=true;});
+chrome.storage.onChanged.addListener((changes,area)=>{
+ if(area==="local"&&("workflowRecording" in changes||"savedWorkflows" in changes)){
+  void syncWorkflowControls();void renderSavedWorkflows();
+ }
+});
 el("send").addEventListener("click",submit);
 el("mic").addEventListener("click",toggleVoice);
 el("attach").addEventListener("click",()=>el("file-input").click());
@@ -155,4 +223,4 @@ el("file-input").addEventListener("change",async e=>{try{for(const file of Array
 promptBox.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit();}});
 chrome.tabs.onActivated.addListener(()=>void activePage());
 chrome.tabs.onUpdated.addListener((tabId,info,tab)=>{if(info.status==="complete"&&tab.active)void activePage();});
-void initAppearance();void refresh();setInterval(()=>void refresh(),4500);
+void initAppearance();void syncWorkflowControls();void renderSavedWorkflows();void refresh();setInterval(()=>void refresh(),4500);
