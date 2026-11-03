@@ -441,6 +441,60 @@ async function runAction(action, preferredTabId = null) {
       finally{chrome.debugger.onEvent.removeListener(listener);}
     });
   }
+  if (action.action === "inspect_accessibility") {
+    return withDebugger(tab.id, async target => {
+      const tree = await debuggerSend(target, "Accessibility.getFullAXTree",
+        Number.isInteger(action.frameId) ? { frameId: String(action.frameId) } : {});
+      const nodes = Array.isArray(tree.nodes) ? tree.nodes : [];
+      const snapshot = nodes
+        .filter(node => !node.ignored)
+        .slice(0, 350)
+        .map(node => {
+          const properties = {};
+          for (const property of (node.properties || [])) {
+            const value = property.value && typeof property.value === "object"
+              ? (property.value.value ?? property.value.type ?? null)
+              : property.value;
+            if (value !== null && value !== undefined) properties[property.name] = value;
+          }
+          return {
+            backendDOMNodeId: node.backendDOMNodeId,
+            role: node.role?.value || "",
+            name: node.name?.value || "",
+            description: node.description?.value || "",
+            value: node.value?.value || "",
+            properties
+          };
+        })
+        .filter(node => node.role || node.name || node.backendDOMNodeId);
+      return { action: "inspect_accessibility", tabId: tab.id, frameId: action.frameId ?? null, nodes: snapshot };
+    });
+  }
+  if (action.action === "click_accessibility") {
+    const backendId = Number(action.backendDOMNodeId);
+    if (!Number.isSafeInteger(backendId) || backendId <= 0) throw new Error("Accessibility target must use a backend node ID from the latest page snapshot.");
+    return withDebugger(tab.id, async target => {
+      await debuggerSend(target, "DOM.enable");
+      const pushed = await debuggerSend(target, "DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendId] });
+      const nodeId = pushed.nodeIds?.[0];
+      if (!Number.isSafeInteger(nodeId) || nodeId <= 0) throw new Error("The accessibility target is no longer available. Inspect the page again.");
+      await debuggerSend(target, "DOM.scrollIntoViewIfNeeded", { nodeId });
+      const box = await debuggerSend(target, "DOM.getBoxModel", { nodeId });
+      const quad = box.model?.content;
+      if (!Array.isArray(quad) || quad.length < 8) throw new Error("The accessibility target has no visible clickable area.");
+      const x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4;
+      const y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4;
+      const metrics = await debuggerSend(target, "Page.getLayoutMetrics");
+      const viewport = metrics.cssVisualViewport || metrics.visualViewport || {};
+      if (x < 0 || y < 0 || (viewport.clientWidth && x >= viewport.clientWidth) || (viewport.clientHeight && y >= viewport.clientHeight)) {
+        throw new Error("The accessibility target is outside the visible viewport. Inspect the page again.");
+      }
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+      return { action: "click_accessibility", backendDOMNodeId: backendId, x, y, targetDescription: action.targetDescription, dispatched: true };
+    });
+  }
   if (action.action === "inspect_deep") {
     const frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:()=>{
       const visible=element=>{const r=element.getBoundingClientRect(),s=getComputedStyle(element);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!element.closest("[aria-hidden=true]");};
