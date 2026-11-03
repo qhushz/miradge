@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readFile, readdir, stat, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, stat, mkdir, writeFile, realpath, lstat } from "node:fs/promises";
 import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
 import { z } from "zod";
 
@@ -186,6 +186,66 @@ function safeCodeCwd(requested?: string): string {
     throw new Error("Code task cwd must remain inside MIRADGE_CODE_WORKSPACE.");
   }
   return candidate;
+}
+
+function assertInsideWorkspace(root: string, target: string) {
+  const relative = path.relative(root, target);
+  if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    throw new Error("Desktop file access must remain inside MIRADGE Workspace (including resolved symlinks).");
+  }
+}
+
+async function workspaceRootReal() {
+  await mkdir(CODE_WORKSPACE, { recursive: true });
+  return realpath(CODE_WORKSPACE);
+}
+
+async function safeExistingWorkspacePath(requested: string) {
+  const lexical = safeCodeCwd(requested);
+  const root = await workspaceRootReal();
+  const target = await realpath(lexical);
+  assertInsideWorkspace(root, target);
+  return target;
+}
+
+async function safeWorkspaceDirectory(requested: string) {
+  const lexical = safeCodeCwd(requested);
+  const root = await workspaceRootReal();
+  const relative = path.relative(CODE_WORKSPACE, lexical);
+  let current = CODE_WORKSPACE;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    try {
+      const resolved = await realpath(current);
+      assertInsideWorkspace(root, resolved);
+      const metadata = await stat(resolved);
+      if (!metadata.isDirectory()) throw new Error("Workspace path component is not a directory.");
+      current = resolved;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      await mkdir(current);
+      current = await realpath(current);
+      assertInsideWorkspace(root, current);
+    }
+  }
+  return current;
+}
+
+async function safeWorkspaceWritePath(requested: string) {
+  const lexical = safeCodeCwd(requested);
+  const parent = await safeWorkspaceDirectory(path.dirname(lexical));
+  const target = path.join(parent, path.basename(lexical));
+  try {
+    const entry = await lstat(target);
+    if (entry.isSymbolicLink()) throw new Error("MIRADGE will not write through a symbolic link.");
+    if (!entry.isFile()) throw new Error("Workspace write target must be a regular file.");
+    const resolved = await realpath(target);
+    assertInsideWorkspace(await workspaceRootReal(), resolved);
+    return resolved;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return target;
+  }
 }
 
 const codeObservations = new Map<string, string[]>();
@@ -381,7 +441,7 @@ async function runDesktop(actions:unknown[]) {
       }
       case "clipboard_write": results.push({action:"clipboard_write",...(await writeClipboard(action.text))}); break;
       case "file_list": {
-        const directory=safeCodeCwd(action.path);
+        const directory=await safeWorkspaceDirectory(action.path || ".");
         const entries=await readdir(directory,{withFileTypes:true});
         const items=[];
         for(const entry of entries.slice(0,100)){
@@ -393,15 +453,14 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "file_read": {
-        const target=safeCodeCwd(action.path),meta=await stat(target);
+        const target=await safeExistingWorkspacePath(action.path),meta=await stat(target);
         if(!meta.isFile()||meta.size>2*1024*1024)throw new Error("File must be a regular workspace file no larger than 2 MB.");
         const text=await readFile(target,"utf8");
         results.push({action:"file_read",path:path.relative(CODE_WORKSPACE,target),text:text.slice(0,20000),truncated:text.length>20000});
         break;
       }
       case "file_write": {
-        const target=safeCodeCwd(action.path);
-        await mkdir(path.dirname(target),{recursive:true});
+        const target=await safeWorkspaceWritePath(action.path);
         await writeFile(target,action.text,{encoding:"utf8",flag:"w"});
         results.push({action:"file_write",path:path.relative(CODE_WORKSPACE,target),chars:action.text.length,written:true});
         break;
