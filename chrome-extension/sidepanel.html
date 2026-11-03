@@ -55,7 +55,15 @@
 
     <section class="thread-heading">
       <span>ACTIVITY</span>
-      <button id="new-task" class="quiet-button" type="button">New task</button>
+      <div class="thread-actions">
+        <button id="record-workflow" class="quiet-button" type="button" aria-pressed="false">◉ Record</button>
+        <button id="open-workflows" class="quiet-button" type="button">Workflows</button>
+        <button id="new-task" class="quiet-button" type="button">New task</button>
+      </div>
+    </section>
+    <section id="workflow-panel" class="workflow-panel" hidden>
+      <div class="workflow-heading"><div><strong>Saved workflows</strong><small>Replay repeatable steps without another planning call</small></div><button id="close-workflows" class="quiet-button" type="button">Close</button></div>
+      <div id="workflow-list" class="workflow-list"><p class="workflow-empty">No saved workflows yet.</p></div>
     </section>
     <section id="task-list" class="chat-thread" aria-live="polite">
       <div class="empty"><div class="empty-mark">✳</div><strong>Your next task starts here.</strong><span>Ask MIRADGE to navigate, research, interact with a page or complete a workflow.</span></div>
