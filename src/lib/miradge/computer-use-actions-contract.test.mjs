@@ -364,6 +364,9 @@ test("Desktop workspace file tools reject symlink escapes and sensitive credenti
   assert.ok(runtime.includes("\\.env") && runtime.includes("private[-_.]?key"), "environment and private-key files must be blocked");
   assert.ok(runtime.includes("blockedExtensions") && runtime.includes("kdbx"), "private key stores and password vault files must be blocked");
   assert.ok(runtime.includes("if(entry.isSymbolicLink()) continue") || runtime.includes("if (entry.isSymbolicLink()) continue"), "directory listings must not expose symlink targets");
+  assert.ok(runtime.includes("assertSafeWorkspacePath(path.relative(root, target))"), "file reads must also block a symlink resolved to a sensitive path");
+  assert.ok(runtime.includes("assertSafeWorkspacePath(path.relative(root, resolved))"), "directory traversal and writes must apply sensitive-path checks after resolving symlinks");
+
 });
 
 test("Concurrent Chrome tasks clone the shared starting page into independent task tabs", async () => {
