@@ -506,13 +506,25 @@ async function runAction(action, preferredTabId = null) {
   if (action.action === "inspect_deep") {
     const frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:()=>{
       const visible=element=>{const r=element.getBoundingClientRect(),s=getComputedStyle(element);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!element.closest("[aria-hidden=true]");};
+      const isSensitiveField=element=>{
+        const metadata=[element.type,element.name,element.id,element.getAttribute("autocomplete"),element.getAttribute("aria-label"),element.getAttribute("placeholder"),element.labels?[...element.labels].map(label=>label.innerText).join(" "):"",element.closest("label")?.innerText||""].join(" ");
+        return (element instanceof HTMLInputElement&&["password","hidden"].includes(element.type))||/password|passcode|token|secret|otp|one[ -]?time|verification|recovery|authenticator|cvv|cvc|card[ -]?number|security[ -]?code|bank[ -]?account/i.test(metadata);
+      };
+      const redactObservedUrl=value=>{
+        try{
+          const url=new URL(String(value||""),location.href);url.username="";url.password="";
+          if(/reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential/i.test(url.pathname))return url.origin+"/[redacted-sensitive-path]";
+          for(const key of [...url.searchParams.keys()])if(/token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification/i.test(key))url.searchParams.set(key,"[redacted]");
+          return url.href;
+        }catch{return "";}
+      };
       const localSelector=element=>{if(element.id)return "#"+CSS.escape(element.id);const tag=element.tagName.toLowerCase(),parent=element.parentElement;if(!parent)return tag;const siblings=[...parent.children].filter(child=>child.tagName===element.tagName);return tag+":nth-of-type("+(siblings.indexOf(element)+1)+")";};
       const localPath=(element,root)=>{const parts=[];let node=element;while(node&&node!==root.host){parts.unshift(localSelector(node));node=node.parentElement;}return parts.join(" > ");};
       const selectorFor=element=>{const root=element.getRootNode();if(root instanceof ShadowRoot)return selectorFor(root.host)+" >>> "+localPath(element,root);const parts=[];let node=element;while(node&&node.nodeType===1){parts.unshift(localSelector(node));if(node.id)break;node=node.parentElement;}return parts.join(" > ");};
       const controls=[],links=[];
-      const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:element instanceof HTMLInputElement&&["password","hidden"].includes(element.type)?"":(("value"in element)?String(element.value||"").slice(0,120):"")};if(element instanceof HTMLAnchorElement)links.push({...item,href:element.href});else controls.push(item);}
+      const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:isSensitiveField(element)?"":(("value"in element)?String(element.value||"").slice(0,120):""),sensitiveValueRedacted:isSensitiveField(element)};if(element instanceof HTMLAnchorElement)links.push({...item,href:redactObservedUrl(element.href),hrefRedacted:redactObservedUrl(element.href)!==element.href});else controls.push(item);}
       for(const host of root.querySelectorAll("*"))if(host.shadowRoot)scan(host.shadowRoot);};
-      scan(document);return {url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(innerHeight*(window.devicePixelRatio||1))}};
+      scan(document);return {url:redactObservedUrl(location.href),title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(innerHeight*(window.devicePixelRatio||1))}};
     }});
     return {action:"inspect_deep",tabId:tab.id,frames:frames.map(frame=>({...frame.result,frameId:frame.frameId})).filter(frame=>frame.url)};
   }
@@ -544,8 +556,29 @@ async function runAction(action, preferredTabId = null) {
         }
         return parts.join(" > ");
       };
+      const isSensitiveField=(element)=>{
+        const metadata=[
+          element.type,element.name,element.id,element.getAttribute("autocomplete"),
+          element.getAttribute("aria-label"),element.getAttribute("placeholder"),
+          element.labels?[...element.labels].map(label=>label.innerText).join(" "):"",
+          element.closest("label")?.innerText||""
+        ].join(" ");
+        return (element instanceof HTMLInputElement && ["password","hidden"].includes(element.type)) ||
+          /password|passcode|token|secret|otp|one[ -]?time|verification|recovery|authenticator|cvv|cvc|card[ -]?number|security[ -]?code|bank[ -]?account/i.test(metadata);
+      };
+      const redactObservedUrl=(value)=>{
+        try{
+          const url=new URL(String(value||""),location.href);
+          url.username="";url.password="";
+          if(/reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential/i.test(url.pathname))return url.origin+"/[redacted-sensitive-path]";
+          for(const key of [...url.searchParams.keys()]){
+            if(/token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification/i.test(key))url.searchParams.set(key,"[redacted]");
+          }
+          return url.href;
+        }catch{return "";}
+      };
       return {
-        url:location.href,
+        url:redactObservedUrl(location.href),
         title:document.title,
         readyState:document.readyState,
         pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
@@ -553,7 +586,7 @@ async function runAction(action, preferredTabId = null) {
         viewport:{width:window.innerWidth,height:window.innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(window.innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(window.innerHeight*(window.devicePixelRatio||1))},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,14000),
-        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
+        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:redactObservedUrl(a.href),hrefRedacted:redactObservedUrl(a.href)!==a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
         controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[role=option],[role=menuitem],[contenteditable=true],[tabindex]:not([tabindex='-1'])")]
           .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")&&!e.disabled})
           .slice(0,320).map(e=>{
@@ -567,7 +600,7 @@ async function runAction(action, preferredTabId = null) {
           id:e.id||"",name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",ariaLabel:e.getAttribute("aria-label")||"",role:e.getAttribute("role")||"",label:linked,nearbyText:nearby,
-          value:e instanceof HTMLInputElement&&["password","hidden"].includes(e.type)?"":(("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined),visible:true,
+          value:isSensitiveField(e)?"":(("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined),sensitiveValueRedacted:isSensitiveField(e),visible:true,
           rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
           disabled:Boolean(e.disabled),readOnly:Boolean(e.readOnly),required:Boolean(e.required),checked:e instanceof HTMLInputElement ? e.checked : undefined,
           options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,selector:selectorFor(e)
