@@ -147,7 +147,19 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
   if (name === "open_app") return ["chrome", "notepad", "calculator", "explorer"].includes(String(action.app));
   if (name === "type") return typeof action.text === "string" && action.text.length <= 10000 && isText(action.targetDescription, 200);
   if (name === "press") return isText(action.key, 50) && isText(action.targetDescription, 200);
-  if (name === "move" || name === "click") return isNumber(action.x, 0, 10000) && isNumber(action.y, 0, 10000) && isText(action.targetDescription, 200);
+  if (name === "move" || name === "click" || name === "double_click") return isNumber(action.x, 0, 10000) && isNumber(action.y, 0, 10000) && isText(action.targetDescription, 200);
+  if (name === "drag") return isNumber(action.fromX, 0, 10000) && isNumber(action.fromY, 0, 10000) &&
+    isNumber(action.toX, 0, 10000) && isNumber(action.toY, 0, 10000) && isText(action.targetDescription, 200);
+  if (name === "scroll") return isNumber(action.amount, -40, 40) &&
+    (action.x === undefined || isNumber(action.x, 0, 10000)) && (action.y === undefined || isNumber(action.y, 0, 10000)) &&
+    ((action.x === undefined) === (action.y === undefined));
+  if (name === "wait") return isNumber(action.milliseconds, 0, 10000);
+  if (name === "list_windows" || name === "clipboard_read") return true;
+  if (name === "focus_window") return typeof action.handle === "string" && /^[0-9a-f]{1,16}$/i.test(action.handle);
+  if (name === "clipboard_write") return typeof action.text === "string" && action.text.length <= 20000;
+  if (name === "file_list") return action.path === undefined || isText(action.path, 1000);
+  if (name === "file_read") return isText(action.path, 1000);
+  if (name === "file_write") return isText(action.path, 1000) && typeof action.text === "string" && action.text.length <= 20000;
   if (name === "screenshot") return true;
   return false;
 }
@@ -277,6 +289,10 @@ const DESKTOP_AGENT_PROMPT = [
   "When genuinely finished, return {\"done\":true,\"summary\":\"observed proof of completion\",\"actions\":[]}.",
   "Actions: open_app(app: chrome|notepad|calculator|explorer), move(x,y,targetDescription), click(x,y,targetDescription), double_click(x,y,targetDescription), drag(fromX,fromY,toX,toY,targetDescription), scroll(amount), wait(milliseconds), type(text,targetDescription), press(key,targetDescription), screenshot, list_windows, focus_window(windowId). press supports shortcuts such as CTRL+L and CTRL+A.",
   "For each move/click/type/press action, include targetDescription based on the latest screenshot, such as a visible button or the focused field. Use move to place the real OS cursor over a visible target before clicking when useful.",
+  "Use list_windows to inspect visible desktop windows and their handles before switching applications. focus_window may only use a handle returned by the latest list_windows result. Do not invent handles.",
+  "Use double_click, drag, scroll and wait when required by the user task. Ground coordinates in the latest screenshot and screen dimensions. Release drag actions safely if an operation fails.",
+  "Use file_list and file_read only inside the MIRADGE Workspace folder. file_write changes local files and always requires user approval. Never access credentials, browser profiles, system folders, or files outside the workspace.",
+  "clipboard_read and clipboard_write require user approval. Do not read clipboard content unless the user explicitly asks for it; clipboard contents may contain secrets."
   "Choose exactly ONE action per step. The runtime will return the action result and latest screenshot when available.",
   "Start with a screenshot if you do not have a current screen view. For click/type/press, include targetDescription describing the visible screen element you can identify. Base decisions on observations, not assumptions.",
   "Do not bypass authentication or security controls. Do not perform payments, OTP entry, credential entry, sending messages, bookings, publishing, or deletion without explicit user approval.",
