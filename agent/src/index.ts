@@ -610,7 +610,7 @@ let pollInFlight = false;
 
 function reportRuntimeStatus(status: "connected" | "error", detail = "") {
   const safeDetail = String(detail || "").replace(/[\r\n]/g, " ").slice(0, 400);
-  process.stdout.write("MIRADGE_AGENT_STATUS:" + status + (safeDetail ? ":" + safeDetail : "") + "\\n");
+  process.stdout.write("MIRADGE_AGENT_STATUS:" + status + (safeDetail ? ":" + safeDetail : "") + "\n");
 }
 
 async function poll() {
