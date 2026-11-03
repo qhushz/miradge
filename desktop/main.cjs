@@ -42,8 +42,27 @@ function sendStatus() {
   }
 }
 
+let statusLineBuffer = "";
 function appendLog(chunk) {
-  logBuffer = (logBuffer + String(chunk)).slice(-5000);
+  const combined = statusLineBuffer + String(chunk);
+  const lines = combined.split(/\\r?\\n/);
+  statusLineBuffer = lines.pop() || "";
+  const visibleLines = [];
+  for (const line of lines) {
+    if (line.startsWith("MIRADGE_AGENT_STATUS:")) {
+      const [, status, ...detail] = line.split(":");
+      if (status === "connected") {
+        agentStatus = "connected";
+        lastError = "";
+      } else if (status === "error") {
+        agentStatus = "error";
+        lastError = detail.join(":").slice(0, 500) || "The local agent could not authenticate with MIRADGE.";
+      }
+    } else if (line.trim()) {
+      visibleLines.push(line);
+    }
+  }
+  if (visibleLines.length) logBuffer = (logBuffer + visibleLines.join("\\n") + "\\n").slice(-5000);
   sendStatus();
 }
 
@@ -79,7 +98,9 @@ function startAgent(token) {
   child.stdout.on("data", appendLog);
   child.stderr.on("data", appendLog);
   child.on("spawn", () => {
-    agentStatus = "running";
+    // A spawned Node process is not proof of an authenticated agent connection.
+    // The local runtime reports "connected" only after a successful API poll.
+    agentStatus = "starting";
     sendStatus();
   });
   child.on("error", (error) => {
