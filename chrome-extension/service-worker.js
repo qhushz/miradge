@@ -319,7 +319,7 @@ async function runAction(action, preferredTabId = null) {
   if (action.action === "open_new_tab") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("A new-tab action must include a verified HTTP/HTTPS destination URL. Do not open a blank Google tab.");
-    const tab = await chrome.tabs.create({ url, active: true });
+    const tab = await chrome.tabs.create({ url, active: activeTaskIds.size <= 1 });
     if (!tab?.id) throw new Error("Chrome could not open the requested destination in a new tab.");
     return { action: "open_new_tab", tabId: tab.id, url };
   }
@@ -445,7 +445,8 @@ async function runAction(action, preferredTabId = null) {
     const frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:()=>{
       const visible=element=>{const r=element.getBoundingClientRect(),s=getComputedStyle(element);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!element.closest("[aria-hidden=true]");};
       const localSelector=element=>{if(element.id)return "#"+CSS.escape(element.id);const tag=element.tagName.toLowerCase(),parent=element.parentElement;if(!parent)return tag;const siblings=[...parent.children].filter(child=>child.tagName===element.tagName);return tag+":nth-of-type("+(siblings.indexOf(element)+1)+")";};
-      const selectorFor=element=>{const root=element.getRootNode();if(root instanceof ShadowRoot)return selectorFor(root.host)+" >>> "+localSelector(element);const parts=[];let node=element;while(node&&node.nodeType===1){parts.unshift(localSelector(node));if(node.id)break;node=node.parentElement;}return parts.join(" > ");};
+      const localPath=(element,root)=>{const parts=[];let node=element;while(node&&node!==root.host){parts.unshift(localSelector(node));node=node.parentElement;}return parts.join(" > ");};
+      const selectorFor=element=>{const root=element.getRootNode();if(root instanceof ShadowRoot)return selectorFor(root.host)+" >>> "+localPath(element,root);const parts=[];let node=element;while(node&&node.nodeType===1){parts.unshift(localSelector(node));if(node.id)break;node=node.parentElement;}return parts.join(" > ");};
       const controls=[],links=[];
       const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:("value"in element)?String(element.value||"").slice(0,120):""};if(element instanceof HTMLAnchorElement)links.push({...item,href:element.href});else controls.push(item);}
       for(const host of root.querySelectorAll("*"))if(host.shadowRoot)scan(host.shadowRoot);};
