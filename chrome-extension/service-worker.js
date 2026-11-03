@@ -15,6 +15,26 @@ function safeUrl(url) {
   } catch { return null; }
 }
 
+function redactObservedUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    url.username = "";
+    url.password = "";
+    if (/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential|secret)/i.test(url.pathname)) return url.origin + "/[redacted-sensitive-path]";
+    for (const key of [...url.searchParams.keys()]) {
+      if (/(?:token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification)/i.test(key)) url.searchParams.set(key, "[redacted]");
+    }
+    if (url.hash) url.hash = "";
+    return url.href;
+  } catch { return ""; }
+}
+
+function redactDiagnosticText(value) {
+  return String(value || "").slice(0, 1000)
+    .replace(/((?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|client[_-]?secret|password|passcode|otp|authorization|signature)=)[^\s&]+/ig, "$1[redacted]")
+    .replace(/Bearer\s+\S+/ig, "Bearer [redacted]");
+}
+
 async function setBrandIcon() {
   try {
     const response = await fetch(chrome.runtime.getURL("miradge-icon.png.base64"));
@@ -124,7 +144,7 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
   throw new Error(
     "The page did not expose an inspectable document within 45 seconds " +
     "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
-    ", url=" + String(latest?.url || "unavailable") + "). " +
+    ", url=" + redactObservedUrl(latest?.url || "unavailable") + "). " +
     (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
   );
 }
@@ -285,14 +305,14 @@ async function downloadItem(downloadId) {
 async function runAction(action, preferredTabId = null) {
   if (action.action === "list_tabs") {
     const tabs = await chrome.tabs.query({ currentWindow: true });
-    return { action: "list_tabs", tabs: tabs.map(tab => ({ id: tab.id, title: String(tab.title || "").slice(0,180), url: String(tab.url || "").slice(0,1000), active: Boolean(tab.active), groupId: tab.groupId })) };
+    return { action: "list_tabs", tabs: tabs.map(tab => ({ id: tab.id, title: String(tab.title || "").slice(0,180), url: redactObservedUrl(tab.url || ""), active: Boolean(tab.active), groupId: tab.groupId })) };
   }
   if (action.action === "switch_tab") {
     const tabId = Number(action.tabId);
     const target = await chrome.tabs.get(tabId).catch(() => null);
     if (!target?.id) throw new Error("Requested tab does not exist.");
     await chrome.tabs.update(tabId, { active: true });
-    return { action: "switch_tab", tabId, title: target.title || "", url: target.url || "" };
+    return { action: "switch_tab", tabId, title: target.title || "", url: redactObservedUrl(target.url || "") };
   }
   if (action.action === "close_tab") {
     const tabId = Number(action.tabId);
@@ -321,7 +341,7 @@ async function runAction(action, preferredTabId = null) {
     if (!url) throw new Error("A new-tab action must include a verified HTTP/HTTPS destination URL. Do not open a blank Google tab.");
     const tab = await chrome.tabs.create({ url, active: activeTaskIds.size <= 1 });
     if (!tab?.id) throw new Error("Chrome could not open the requested destination in a new tab.");
-    return { action: "open_new_tab", tabId: tab.id, url };
+    return { action: "open_new_tab", tabId: tab.id, url: redactObservedUrl(url) };
   }
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
@@ -342,7 +362,7 @@ async function runAction(action, preferredTabId = null) {
     }
     if (!tab?.id) tab = await chrome.tabs.create({ url, active: shouldFocus });
     if (!tab?.id) throw new Error("Chrome could not open the requested website.");
-    return { action: "open", url, tabId: tab.id };
+    return { action: "open", url: redactObservedUrl(url), tabId: tab.id };
   }
 
   const tab = await currentTab(preferredTabId);
@@ -441,12 +461,12 @@ async function runAction(action, preferredTabId = null) {
     return withDebugger(tab.id,async target=>{
       const listener=(source,method,params)=>{
         if(source.tabId!==tab.id)return;
-        if(method==="Runtime.consoleAPICalled")captured.push({kind:"console",type:params.type,args:(params.args||[]).slice(0,6).map(a=>String(a.value??a.description??a.type).slice(0,300))});
-        if(method==="Log.entryAdded")captured.push({kind:"log",level:params.entry.level,text:String(params.entry.text||"").slice(0,500),url:params.entry.url||""});
-        if(method==="Network.loadingFailed")captured.push({kind:"network_failed",errorText:params.errorText,url:params.requestId||""});
+        if(method==="Runtime.consoleAPICalled")captured.push({kind:"console",type:params.type,args:(params.args||[]).slice(0,6).map(a=>redactDiagnosticText(a.value??a.description??a.type))});
+        if(method==="Log.entryAdded")captured.push({kind:"log",level:params.entry.level,text:redactDiagnosticText(params.entry.text),url:redactObservedUrl(params.entry.url||"")});
+        if(method==="Network.loadingFailed")captured.push({kind:"network_failed",errorText:redactDiagnosticText(params.errorText),requestId:String(params.requestId||"").slice(0,100)});
       };
       chrome.debugger.onEvent.addListener(listener);
-      try{await debuggerSend(target,"Runtime.enable");await debuggerSend(target,"Log.enable");await debuggerSend(target,"Network.enable");await new Promise(resolve=>setTimeout(resolve,1200));const resources=await executeInPage(tab.id,()=>performance.getEntriesByType("resource").slice(-60).map(entry=>({name:entry.name.slice(0,400),duration:Math.round(entry.duration),transferSize:entry.transferSize||0,initiatorType:entry.initiatorType})));return {action:"inspect_diagnostics",events:captured.slice(-60),resources};}
+      try{await debuggerSend(target,"Runtime.enable");await debuggerSend(target,"Log.enable");await debuggerSend(target,"Network.enable");await new Promise(resolve=>setTimeout(resolve,1200));const resources=await executeInPage(tab.id,()=>performance.getEntriesByType("resource").slice(-60).map(entry=>({name:entry.name,duration:Math.round(entry.duration),transferSize:entry.transferSize||0,initiatorType:entry.initiatorType})));return {action:"inspect_diagnostics",events:captured.slice(-60),resources:resources.map(item=>({...item,name:redactObservedUrl(item.name)}))};}
       finally{chrome.debugger.onEvent.removeListener(listener);}
     });
   }
@@ -534,11 +554,11 @@ async function runAction(action, preferredTabId = null) {
 
   if (action.action === "back") {
     await chrome.tabs.goBack(tab.id).catch(()=>{});
-    return {action:"back",url:tab.url};
+    return {action:"back",url:redactObservedUrl(tab.url)};
   }
   if (action.action === "reload") {
     await chrome.tabs.reload(tab.id);
-    return {action:"reload",url:tab.url};
+    return {action:"reload",url:redactObservedUrl(tab.url)};
   }
   if (action.action === "scroll") {
     return executeInPage(tab.id,(amount)=>{window.scrollBy({top:amount,left:0,behavior:"instant"});return {scrollY:window.scrollY};},[action.amount]);
@@ -650,7 +670,7 @@ async function runAction(action, preferredTabId = null) {
     }else{
       inputResult=await clickAt(tab.id,target.x,target.y);
     }
-    return {tag:target.tag,text:target.text,href:target.href,frameLocal:Boolean(target.frameLocal),...inputResult};
+    return {tag:target.tag,text:target.text,href:redactObservedUrl(target.href),frameLocal:Boolean(target.frameLocal),...inputResult};
   }
     if (action.action === "type") {
     if(typeof action.text!=="string")throw new Error("Typing requires text.");
