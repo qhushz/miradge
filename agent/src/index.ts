@@ -364,6 +364,9 @@ async function safeExistingWorkspacePath(requested: string) {
   const root = await workspaceRootReal();
   const target = await realpath(lexical);
   assertInsideWorkspace(root, target);
+  // Check the resolved target too: a harmless-looking symlink must not expose
+  // a blocked .env, credential, private-key, or password-vault file.
+  assertSafeWorkspacePath(path.relative(root, target));
   return target;
 }
 
@@ -378,6 +381,9 @@ async function safeWorkspaceDirectory(requested: string) {
     try {
       const resolved = await realpath(current);
       assertInsideWorkspace(root, resolved);
+      // A symlinked directory may resolve to a sensitive path even when the
+      // user-requested alias does not contain a blocked segment.
+      assertSafeWorkspacePath(path.relative(root, resolved));
       const metadata = await stat(resolved);
       if (!metadata.isDirectory()) throw new Error("Workspace path component is not a directory.");
       current = resolved;
@@ -400,8 +406,10 @@ async function safeWorkspaceWritePath(requested: string) {
     const entry = await lstat(target);
     if (entry.isSymbolicLink()) throw new Error("MIRADGE will not write through a symbolic link.");
     if (!entry.isFile()) throw new Error("Workspace write target must be a regular file.");
+    const root = await workspaceRootReal();
     const resolved = await realpath(target);
-    assertInsideWorkspace(await workspaceRootReal(), resolved);
+    assertInsideWorkspace(root, resolved);
+    assertSafeWorkspacePath(path.relative(root, resolved));
     return resolved;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
