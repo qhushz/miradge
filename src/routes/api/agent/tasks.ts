@@ -79,7 +79,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (auth.device && auth.deviceId) {
           await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
         }
-        {
+        // Queue polling is a hot path. Paired devices only refresh their
+        // heartbeat here; stale-task recovery runs on user-authenticated history
+        // reads instead of repeating multiple database writes on every poll.
+        if (!auth.device) {
           const now = new Date().toISOString();
           const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
           // Expire only tasks that were never claimed. A user approval refreshes
@@ -130,11 +133,12 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
         const status = requestedStatus as TaskStatus | null;
         const requestedKind = url.searchParams.get("kind");
+        const requestedKinds = url.searchParams.get("kinds")?.split(",").filter(Boolean) ?? (requestedKind ? [requestedKind] : []);
         const allowedKinds: TaskKind[] = ["browser", "desktop", "code"];
-        if (requestedKind && !allowedKinds.includes(requestedKind as TaskKind)) {
+        if (requestedKinds.some((value) => !allowedKinds.includes(value as TaskKind)) || new Set(requestedKinds).size !== requestedKinds.length || requestedKinds.length > allowedKinds.length) {
           return Response.json({ error: "Invalid task kind filter" }, { status: 400 });
         }
-        const kind = requestedKind as TaskKind | null;
+        const kinds = requestedKinds as TaskKind[];
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
@@ -145,7 +149,8 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // polling is restricted to fresh work so reconnects cannot replay stale commands.
         if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
         if (status) query = query.eq("status", status);
-        if (kind) query = query.eq("kind", kind);
+        if (kinds.length === 1) query = query.eq("kind", kinds[0]);
+        else if (kinds.length > 1) query = query.in("kind", kinds);
 
         const { data, error } = await query;
         if (error) return Response.json({ error: "Could not load tasks" }, { status: 500 });
