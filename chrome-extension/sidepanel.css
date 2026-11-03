@@ -51,7 +51,7 @@ h1{font-size:22px;line-height:1.17;letter-spacing:-.045em;margin:0 0 8px;font-we
 .task-details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;color:var(--muted);font:9px/1.5 ui-monospace,Consolas,monospace}
 .composer-wrap{position:sticky;bottom:0;z-index:3;padding:10px 12px 8px;border-top:1px solid var(--border);background:var(--surface-2)}
 .composer{border:1px solid var(--border);border-radius:17px;background:var(--surface);padding:9px 9px 8px}
-textarea{width:100%;min-height:64px;max-height:180px;resize:vertical;border:0;outline:0;padding:3px 4px;background:transparent;color:var(--text);font:12px/1.55 inherit}
+textarea{width:100%;min-height:64px;max-height:180px;resize:vertical;border:0;outline:0;padding:3px 4px;background:transparent;color:var(--text);font:inherit;font-size:12px;line-height:1.55}
 textarea::placeholder{color:#778783}
 .composer-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px}
 .composer-left{display:flex;align-items:center;gap:6px;min-width:0}
