@@ -161,7 +161,9 @@ export const Route = createFileRoute("/api/chat")({
           });
         }
 
-        const agentIntent = detectAgentIntent(convo);
+        // Browser/desktop work is opt-in: ordinary Chat messages must never
+        // be diverted to the task queue, even if their wording resembles a command.
+        const agentIntent = mode === "cowork" ? detectAgentIntent(convo) : null;
         // Reserve the applicable limit before agent creation, image analysis, or web search.
         // Fail closed: if the limiter cannot verify the request, no costly work starts.
         let quota: Awaited<ReturnType<typeof consumeQuota>> | { allowed: true; used: 0; limit: 20; remaining: 20; unlimited: false; plan: string };
