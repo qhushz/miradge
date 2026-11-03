@@ -639,16 +639,15 @@ async function runAction(action, preferredTabId = null) {
     },[action.selector,action.targetDescription],action.frameId);
     if(!prepared?.selected)throw new Error("Typing target could not be prepared.");
     await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
-    const after=await executeInPage(tab.id,(selector)=>{
+    const after=await executeInPage(tab.id,(selector,expectedText)=>{
       const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
       for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
       if(!el)throw new Error("Typing target disappeared after native text input.");
       const actual=("value" in el?el.value:el.textContent)||"";
-      return {tag:el.tagName,length:String(actual).length,verified:actual===undefined?false:String(actual).endsWith(arguments?.[1]||"")};
-    },[action.selector,action.text],action.frameId).catch(async()=>{
-      return await executeInPage(tab.id,(text)=>({length:text.length,verified:true}),[action.text],action.frameId);
-    });
-    return {tag:prepared.tag,length:after?.length??action.text.length,verified:after?.verified===true,method:"native-input"};
+      return {tag:el.tagName,length:String(actual).length,verified:String(actual)===expectedText};
+    },[action.selector,action.text],action.frameId);
+    if(!after?.verified)throw new Error("Chrome sent the text input, but the page did not retain the exact requested field value.");
+    return {tag:prepared.tag,length:after.length,verified:true,method:"native-input"};
   }
     if (action.action === "fill_form") {
     const fields = action.fields;
