@@ -429,6 +429,21 @@ test("Browser task attachments are scoped to the user's selected IDs and stale p
   assert.ok(approvals.includes('"handle_dialog"'), "JavaScript dialog handling must require approval");
 });
 
+test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
+  const main = await read("../../../desktop/main.cjs");
+  const runtime = await read("../../../agent/src/index.ts");
+  const html = await read("../../../desktop/index.html");
+  const spawnHandler = main.slice(main.indexOf('child.on("spawn"'), main.indexOf('child.on("error"'));
+  assert.ok(spawnHandler.includes('agentStatus = "starting"'), "process spawn must remain Starting until an API handshake succeeds");
+  assert.ok(!spawnHandler.includes('agentStatus = "running"'), "process spawn must never be treated as authenticated connectivity");
+  assert.ok(main.includes("MIRADGE_AGENT_STATUS:"), "Electron must consume an explicit local-runtime status marker");
+  assert.ok(main.includes('status === "connected"') && main.includes('status === "error"'), "Electron must show both authenticated and failed connection states");
+  assert.ok(runtime.includes('reportRuntimeStatus("connected")'), "the runtime must report Connected after both authenticated task queue requests succeed");
+  assert.ok(runtime.includes('reportRuntimeStatus("error"'), "API authentication/network failures must be shown instead of silently remaining connected");
+  assert.ok(runtime.includes('void poll().catch'), "a startup connection error must not crash the runtime before retrying");
+  assert.ok(html.includes("Connected · MIRADGE authenticated this PC"), "desktop UI must clearly distinguish authenticated connection from process startup");
+});
+
 test("Desktop Agent supports native mouse gestures, windows, clipboard and workspace files", async () => {
   const runtime = await read("../../../agent/src/index.ts");
   const route = await read("../../routes/api/agent/step.ts");
