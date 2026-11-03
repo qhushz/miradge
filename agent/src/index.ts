@@ -190,14 +190,13 @@ function safeCodeCwd(requested?: string): string {
 
 function assertSafeWorkspacePath(requested: string) {
   const parts = String(requested || "").split(/[\\/]+/).filter(Boolean);
-  const blockedSegments = /^(?:\\.env(?:\\..*)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|\\.ssh|\\.aws|\\.azure|\\.gnupg|\\.config)$/i;
-  const blockedNames = /(?:^|[._-])(secret|secrets|credential|credentials|password|passwd|token|private[-_.]?key|client[-_.]?secret|api[-_.]?key|service[-_.]?account)(?:[._-]|$)|^(?:id_rsa|id_ed25519|authorized_keys|known_hosts)(?:\\..*)?$/i;
-  const blockedExtensions = /\\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i;
+  const blockedSegments = /^(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.git|\.svn|\.hg|\.ssh|\.aws|\.azure|\.gnupg|\.config)$/i;
+  const blockedNames = /(?:^|[._-])(secret|secrets|credential|credentials|password|passwd|token|private[-_.]?key|client[-_.]?secret|api[-_.]?key|service[-_.]?account)(?:[._-]|$)|^(?:id_rsa|id_ed25519|authorized_keys|known_hosts)(?:\..*)?$/i;
+  const blockedExtensions = /\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i;
   if (parts.some(part => blockedSegments.test(part) || blockedNames.test(part) || blockedExtensions.test(part))) {
     throw new Error("MIRADGE protects secret, credential, key, and private configuration files from desktop file tools.");
   }
 }
-
 function assertInsideWorkspace(root: string, target: string) {
   const relative = path.relative(root, target);
   if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
