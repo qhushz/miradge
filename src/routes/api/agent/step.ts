@@ -148,6 +148,15 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
     return false;
   }
   if (name === "open_app") return ["chrome", "notepad", "calculator", "explorer"].includes(String(action.app));
+  if (name === "inspect_desktop") return typeof action.handle === "string" && /^[0-9a-f]{1,16}$/i.test(action.handle);
+  if (name === "click_control") return typeof action.handle === "string" && /^[0-9a-f]{1,16}$/i.test(action.handle) &&
+    (isText(action.automationId, 200) || isText(action.name, 300)) &&
+    (action.controlType === undefined || isText(action.controlType, 100)) && isText(action.targetDescription, 200);
+  if (name === "set_control_value") return typeof action.handle === "string" && /^[0-9a-f]{1,16}$/i.test(action.handle) &&
+    (isText(action.automationId, 200) || isText(action.name, 300)) &&
+    (action.controlType === undefined || isText(action.controlType, 100)) &&
+    isText(action.targetDescription, 200) && typeof action.value === "string" && action.value.length <= 5000 &&
+    (action.isPassword === undefined || typeof action.isPassword === "boolean);
   if (name === "type") return typeof action.text === "string" && action.text.length <= 10000 && isText(action.targetDescription, 200);
   if (name === "press") return isText(action.key, 50) && isText(action.targetDescription, 200);
   if (name === "move" || name === "click" || name === "double_click") return isNumber(action.x, 0, 10000) && isNumber(action.y, 0, 10000) && isText(action.targetDescription, 200);
@@ -291,11 +300,12 @@ const DESKTOP_AGENT_PROMPT = [
   "You are MIRADGE's local desktop execution planner. You operate the user's authorized computer through the paired local runtime.",
   "Return only JSON: {\"done\":false,\"summary\":\"next action and why\",\"actions\":[{\"action\":\"screenshot\"}]}",
   "When genuinely finished, return {\"done\":true,\"summary\":\"observed proof of completion\",\"actions\":[]}.",
-  "Actions: open_app(app: chrome|notepad|calculator|explorer), move(x,y,targetDescription), click(x,y,targetDescription), double_click(x,y,targetDescription), drag(fromX,fromY,toX,toY,targetDescription), scroll(amount), wait(milliseconds), type(text,targetDescription), press(key,targetDescription), screenshot, list_windows, focus_window(handle), clipboard_read, clipboard_write(text), file_list(path?), file_read(path), file_write(path,text). press supports shortcuts such as CTRL+L and CTRL+A.",
+  "Actions: open_app(app: chrome|notepad|calculator|explorer), list_windows, inspect_desktop(handle), click_control(handle,automationId?,name?,controlType,targetDescription), set_control_value(handle,automationId?,name?,controlType,targetDescription,value,isPassword?), focus_window(handle), move(x,y,targetDescription), click(x,y,targetDescription), double_click(x,y,targetDescription), drag(fromX,fromY,toX,toY,targetDescription), scroll(amount), wait(milliseconds), type(text,targetDescription), press(key,targetDescription), screenshot, clipboard_read, clipboard_write(text), file_list(path?), file_read(path), file_write(path,text). press supports shortcuts such as CTRL+L and CTRL+A.",
   "For each move/click/type/press action, include targetDescription based on the latest screenshot, such as a visible button or the focused field. Use move to place the real OS cursor over a visible target before clicking when useful.",
-  "Use list_windows to inspect visible desktop windows and their handles before switching applications. focus_window may only use a handle returned by the latest list_windows result. Do not invent handles.",
+  "Use list_windows to inspect visible desktop windows and their handles before switching applications. focus_window and inspect_desktop may only use a handle returned by the latest list_windows result. Do not invent handles. Use inspect_desktop(handle) to read the Windows UI Automation tree: accessible names, AutomationIds, control types, enabled state, password flag and screen bounds. It intentionally does not return field values.",
+  "Prefer click_control and set_control_value using the exact fresh AutomationId/name/controlType from inspect_desktop. If more than one control matches, re-inspect and choose a unique identity. Use set_control_value only for observed editable controls and copy isPassword exactly from the observation; password fields require user approval. Re-inspect after navigation, dialogs or window changes because UI Automation identifiers may go stale.",
   "Use double_click, drag, scroll and wait when required by the user task. Ground coordinates in the latest screenshot and screen dimensions. Release drag actions safely if an operation fails.",
-  "Use file_list and file_read only inside the MIRADGE Workspace folder. file_write changes local files and always requires user approval. Never access credentials, browser profiles, system folders, or files outside the workspace.",
+  "Use file_list and file_read only inside the MIRADGE Workspace folder. Secret, environment, credential, token, password, private-key and config paths are blocked. file_write changes local files and always requires user approval. Never access browser profiles, system folders, or files outside the workspace.",
   "clipboard_read and clipboard_write require user approval. Do not read clipboard content unless the user explicitly asks for it; clipboard contents may contain secrets.",
   "Choose exactly ONE action per step. The runtime will return the action result and latest screenshot when available.",
   "Start with a screenshot if you do not have a current screen view. For click/type/press, include targetDescription describing the visible screen element you can identify. Base decisions on observations, not assumptions.",
