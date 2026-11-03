@@ -105,7 +105,7 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
   const stepRoute = await read("../../routes/api/agent/step.ts");
   assert.ok(stepRoute.includes("const candidates: string[] = []"), "step parser must isolate complete JSON objects");
   assert.ok(stepRoute.includes("for (const candidate of candidates)"), "parser must validate candidate objects independently");
-  assert.ok(stepRoute.includes("const done = parsed.done && validActions.length === 0"), "parser must only finish when no action remains");
+  assert.ok(stepRoute.includes("const done = parsed.done && parsed.actions.length === 0"), "parser must not mark malformed action responses complete");
 });
 
 
@@ -643,4 +643,13 @@ test("Paired-device heartbeats are throttled to avoid turning queue polls into r
   assert.ok(tasks.includes("Date.now() - 30_000"), "device heartbeats must have a 30-second minimum update interval");
   assert.ok(tasks.includes('.or("last_seen_at.is.null,last_seen_at.lt." + heartbeatBefore)'), "heartbeat updates must be conditional and preserve first-time null heartbeats");
   assert.ok(tasks.includes("if (!auth.device)"), "stale-task maintenance must remain outside the paired-device polling path");
+});
+
+
+test("Malformed browser or desktop planner actions cannot produce false task completion", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(step.includes("const rejectedActionCount = parsed.actions.length - validActions.length"), "the parser must count rejected actions");
+  assert.ok(step.includes("const done = parsed.done && parsed.actions.length === 0"), "done=true is valid only when the model returned no actions");
+  assert.ok(step.includes("if (!done && validActions.length === 0)"), "malformed or empty non-final steps must recover with a safe observation");
+  assert.ok(step.includes("rejectedActionCount > 0"), "the planner must receive actionable feedback when its output is rejected");
 });
