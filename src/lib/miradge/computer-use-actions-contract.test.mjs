@@ -556,6 +556,17 @@ test("Windows desktop UI Automation validates handles before native interaction"
   assert.ok(runtime.includes('targetDescription: z.string().min(1).max(200)'), "local typing and key actions must retain their observed target descriptions");
 });
 
+test("Windows installer is published from a tested main-branch deployment without manual tag creation", async () => {
+  const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  assert.ok(workflow.includes('branches: [main]'), "a successful merge to main must trigger the Windows installer release pipeline");
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "public manifest and release steps must run only after the main-branch build");
+  assert.ok(workflow.includes("tag_name: desktop-v1.0.0"), "the release action must create the versioned installer tag itself");
+  assert.ok(workflow.includes("target_commitish: ${{ github.sha }}"), "the desktop release tag must point at the exact tested main commit");
+  assert.ok(workflow.includes('version = "1.0.0"'), "the public installer manifest must publish the semver version");
+  assert.ok(!workflow.includes('tags:\n      - "desktop-v*"'), "the release workflow must not require a manual Git tag push");
+  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");
+});
+
 test("Desktop installer preserves the local agent ESM package boundary", async () => {
   const prepare = await read("../../../desktop/prepare-agent.cjs");
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
