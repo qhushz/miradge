@@ -703,12 +703,12 @@ async function runAction(action, preferredTabId = null) {
 
 async function ensureTaskTab(task) {
   const savedId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
-  if (savedId) {
+  const sourceId = Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
+  if (savedId && (activeTaskIds.size <= 1 || savedId !== sourceId)) {
     const saved = await chrome.tabs.get(savedId).catch(() => null);
     if (saved?.id && safeUrl(saved.url || "")) return saved.id;
   }
 
-  const sourceId = Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
   const source = sourceId ? await chrome.tabs.get(sourceId).catch(() => null) : null;
   const sourceUrl = safeUrl(source?.url || "");
   // A lone task can operate in the tab the user explicitly shared. As soon
