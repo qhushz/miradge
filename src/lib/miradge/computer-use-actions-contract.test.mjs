@@ -443,6 +443,16 @@ test("Windows desktop agent uses a real accessibility tree for button and text-f
   assert.ok(approvals.includes('action === "set_control_value" && a.isPassword === true'), "password fields discovered by UI Automation must require approval");
 });
 
+test("Windows desktop UI Automation validates handles before native interaction", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  const guard = 'if ([string]::IsNullOrWhiteSpace([string]$payload.handle) -or [string]$payload.handle -notmatch \'^[0-9a-fA-F]{1,16}$\') { throw \'Invalid observed window handle.\' }';
+  assert.ok(runtime.includes(guard), "PowerShell UI Automation must use a complete quoted handle-validation expression");
+  assert.ok(runtime.includes("async function assertObservedWindow"), "native window actions must require a current observed window");
+  assert.ok(runtime.includes("await assertObservedWindow(handle)"), "window focus and inspection must validate the observed handle");
+  assert.ok(runtime.includes("await assertObservedWindow(action.handle)"), "UIA invoke/value operations must validate the observed handle");
+  assert.ok(runtime.includes('targetDescription: z.string().min(1).max(200)'), "local typing and key actions must retain their observed target descriptions");
+});
+
 test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
   const main = await read("../../../desktop/main.cjs");
   const runtime = await read("../../../agent/src/index.ts");
