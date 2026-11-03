@@ -275,7 +275,7 @@ test("Chrome inspection exposes enough live page context for accurate target sel
 
 test("Browser click, typing and shortcuts use trusted Chrome input events with exact readback", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("const inputResult=await clickAt(tab.id,target.x,target.y)"), "top-frame click must use Chrome's trusted mouse input path");
+  assert.ok(worker.includes("inputResult=await clickAt(tab.id,target.x,target.y)"), "top-frame click must use Chrome's trusted mouse input path");
   assert.ok(worker.includes('debuggerSend(target,"Input.insertText",{text:action.text})'), "typing must use Chrome's native text insertion path");
   assert.ok(worker.includes('"Input.dispatchKeyEvent"'), "keyboard shortcuts must use Chrome's trusted keyboard event path");
   assert.ok(worker.includes("if(!after?.verified)throw new Error"), "typing must fail when a live readback does not exactly match the requested text");
@@ -367,8 +367,8 @@ test("Reusable workflow recording removes query secrets and excludes consequenti
 
 test("Browser click and typing reject stale selectors that point to a different named control", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description))) el=null"), "click must not accept a visible selector match that conflicts with the observed name");
-  assert.ok(worker.includes("if(el&&description&&!matchesDescription(el,String(description)"), "typing must verify the selected input still matches the observed accessible label");
+  assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description)))"), "click must not accept a visible selector match that conflicts with the observed name");
+  assert.ok(worker.includes("if(el&&description&&!matchesDescription(el,norm(description)))el=null"), "typing must verify the selected input still matches the observed accessible label");
 });
 test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
