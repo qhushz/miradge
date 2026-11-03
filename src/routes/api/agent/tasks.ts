@@ -145,7 +145,14 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown };
+        if (instructions.workflowId !== undefined && (
+          body.kind !== "browser" ||
+          typeof instructions.workflowId !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(instructions.workflowId)
+        )) {
+          return Response.json({ error: "Invalid saved workflow reference." }, { status: 400 });
+        }
         const fileIds = instructions.fileIds;
         if (fileIds !== undefined && (
           body.kind !== "browser" ||
