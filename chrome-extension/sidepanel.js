@@ -60,6 +60,14 @@ function makeMessage(role,label,text,task){
   pill.textContent=labels[task.status]||task.status||"Updated";
   const time=document.createElement("span");time.textContent=task.updated_at?new Date(task.updated_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"";
   status.append(pill,time);wrap.append(status);
+  if(task.status==="awaiting_user_approval"){
+   const review=document.createElement("button");review.type="button";review.className="review-button";review.textContent="Review in MIRADGE ↗";
+   review.addEventListener("click",async()=>{
+    try{const c=await config();const base=(c.miradgeUrl||"https://miradge.in").replace(/\\/$/,"");await chrome.tabs.create({url:base+"/agent",active:true});}
+    catch(error){note(error.message||"Could not open MIRADGE approval page.",true);}
+   });
+   wrap.append(review);
+  }
   if(task.error){const error=document.createElement("div");error.className="task-error";error.textContent=task.error;wrap.append(error);}
   const observations=Array.isArray(task.result?.observations)?task.result.observations:[];
   if(observations.length){const details=document.createElement("details");details.className="task-details";const summary=document.createElement("summary");summary.textContent="Execution trace · "+observations.length+" observations";const pre=document.createElement("pre");pre.textContent=observations.slice(-4).map(String).join("\n\n");details.append(summary,pre);wrap.append(details);}
@@ -105,7 +113,7 @@ async function submit(){
  busy=true;el("send").disabled=true;note("Reading this tab and preparing your task…");
  let fileKeys=[];
  try{
-  const files=attachments.slice();const total=files.reduce((n,f)=>n+f.size,0);if(total>8*1024*1024)throw new Error("Attachments must total 8 MB or less.");
+  const files=attachments.slice();const total=files.reduce((n,f)=>n+f.size,0);if(total>5*1024*1024)throw new Error("Attachments must total 5 MB or less so they fit safely in local extension storage.");
   const page=await activePage();
   const fileIds=files.map(()=>crypto.randomUUID());
   const entries={};files.forEach((file,i)=>{const id=fileIds[i];fileKeys.push(fileById(id));entries[fileById(id)]={id,name:file.name,type:file.type,dataUrl:file.dataUrl,size:file.size};});
