@@ -190,7 +190,7 @@ async function inspectDesktopWindow(handle:string) {
     "    if ($allowed -notcontains $kind) { continue }",
     "    $bounds = $current.BoundingRectangle",
     "    if ($current.IsOffscreen -or $bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { continue }",
-    "    $items.Add([pscustomobject]@{ automationId=[string]$current.AutomationId; name=[string]$current.Name; controlType=[string]$kind; className=[string]$current.ClassName; isEnabled=[bool]$current.IsEnabled; isPassword=[bool]$current.IsPassword; bounds=@{ x=[math]::Round($bounds.X); y=[math]::Round($bounds.Y); width=[math]::Round($bounds.Width); height=[math]::Round($bounds.Height) } })",
+    "    $null = $items.Add([pscustomobject]@{ automationId=[string]$current.AutomationId; name=[string]$current.Name; controlType=[string]$kind; className=[string]$current.ClassName; isEnabled=[bool]$current.IsEnabled; isPassword=[bool]$current.IsPassword; bounds=@{ x=[math]::Round($bounds.X); y=[math]::Round($bounds.Y); width=[math]::Round($bounds.Width); height=[math]::Round($bounds.Height) } })",
     "  } catch { continue }",
     "}",
     "[pscustomobject]@{ windowName=[string]$root.Current.Name; controls=@($items.ToArray()); truncated=($elements.Count -gt 300) } | ConvertTo-Json -Compress -Depth 5"
@@ -223,7 +223,7 @@ function desktopUiAutomationScript(payload:Record<string,unknown>, body:string[]
     "    $matchesId = (-not $hasId) -or ($current.AutomationId -eq [string]$payload.automationId)",
     "    $matchesName = (-not $hasName) -or ($current.Name -eq [string]$payload.name)",
     "    $matchesType = [string]::IsNullOrEmpty([string]$payload.controlType) -or ($current.ControlType.ProgrammaticName -eq [string]$payload.controlType)",
-    "    if ($matchesId -and $matchesName -and $matchesType) { $matches.Add($element) }",
+    "    if ($matchesId -and $matchesName -and $matchesType) { $null = $matches.Add($element) }",
     "  } catch { continue }",
     "}",
     "if ($matches.Count -ne 1) { throw ('Desktop control match count was ' + $matches.Count + '. Reinspect the window and choose a unique control.') }",
