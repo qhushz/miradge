@@ -107,9 +107,9 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
       });
     }
     if (action === "move") return typeof (raw as {targetDescription?:unknown}).targetDescription !== "string" || !String((raw as {targetDescription:string}).targetDescription).trim();
-    if (["click","type","press","click_at","double_click","drag"].includes(action)) {
-      const a=raw as {targetDescription?:unknown;selector?:unknown;key?:unknown;sourceDescription?:unknown;sourceSelector?:unknown};
-      const target=[a.targetDescription,a.selector,a.key,a.sourceDescription,a.sourceSelector].map(String).join(" ");
+    if (["click","type","press","click_at","click_accessibility","type_accessibility","double_click","drag"].includes(action)) {
+      const a=raw as {targetDescription?:unknown;selector?:unknown;key?:unknown;sourceDescription?:unknown;sourceSelector?:unknown;backendDOMNodeId?:unknown};
+      const target=[a.targetDescription,a.selector,a.key,a.sourceDescription,a.sourceSelector,a.backendDOMNodeId].map(String).join(" ");
       if (!String(a.targetDescription??"").trim()) return true;
       return /send|submit|pay(?:ment)?|purchase|buy|checkout|delete|remove|publish|post|comment|like|react|follow|book|booking|reserve|confirm|approve|grant access|authorize|otp|verification code|password|passcode|credential|captcha|bank transfer|withdraw|sign[ -]?in|log[ -]?in|save changes|upload|share|invite|subscribe|unsubscribe/i.test(target);
     }
