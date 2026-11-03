@@ -90,7 +90,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
             error: "Expired before an agent claimed this task. Submit it again to run it.",
             completed_at: now,
             updated_at: now,
-          }).eq("user_id", auth.userId).in("status", ["pending", "planning"]).lt("created_at", staleBefore);
+          }).eq("user_id", auth.userId).in("status", ["pending", "planning"]).lt("updated_at", staleBefore);
         }
 
         const url = new URL(request.url);
@@ -114,7 +114,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .limit(20);
         // User-authenticated history must retain older tasks. Only paired-device
         // polling is restricted to fresh work so reconnects cannot replay stale commands.
-        if (auth.device) query = query.gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+        if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
         if (status) query = query.eq("status", status);
         if (kind) query = query.eq("kind", kind);
 
@@ -234,7 +234,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         const currentResultQuery = auth.client
           .from("agent_tasks")
-          .select("status,result,created_at")
+          .select("status,result,updated_at")
           .eq("id", body.taskId)
           .eq("user_id", auth.userId)
           .maybeSingle();
@@ -259,8 +259,8 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // earlier session. Old tasks require the user to submit them again.
         if (
           auth.device &&
-          currentTask?.created_at &&
-          Date.now() - new Date(currentTask.created_at).getTime() > 15 * 60 * 1000
+          currentTask?.updated_at &&
+          Date.now() - new Date(currentTask.updated_at).getTime() > 15 * 60 * 1000
         ) {
           return Response.json(
             { error: "This task expired. Please submit it again from MIRADGE." },
