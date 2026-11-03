@@ -31,6 +31,9 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("scroll"), amount: z.number().int().min(-40).max(40), x: z.number().min(0).max(10000).optional(), y: z.number().min(0).max(10000).optional() }),
   z.object({ action: z.literal("wait"), milliseconds: z.number().int().min(0).max(10000) }),
   z.object({ action: z.literal("list_windows") }),
+  z.object({ action: z.literal("inspect_desktop"), handle: z.string().regex(/^[0-9a-f]+$/i).max(16) }),
+  z.object({ action: z.literal("click_control"), handle: z.string().regex(/^[0-9a-f]+$/i).max(16), automationId: z.string().max(200).optional(), name: z.string().max(300).optional(), controlType: z.string().max(100).optional(), targetDescription: z.string().min(1).max(200) }),
+  z.object({ action: z.literal("set_control_value"), handle: z.string().regex(/^[0-9a-f]+$/i).max(16), automationId: z.string().max(200).optional(), name: z.string().max(300).optional(), controlType: z.string().max(100).optional(), targetDescription: z.string().min(1).max(200), value: z.string().max(5000), isPassword: z.boolean().optional() }),
   z.object({ action: z.literal("focus_window"), handle: z.string().regex(/^[0-9a-f]+$/i).max(16) }),
   z.object({ action: z.literal("clipboard_read") }),
   z.object({ action: z.literal("clipboard_write"), text: z.string().max(20000) }),
@@ -164,6 +167,100 @@ async function focusWindow(handle:string) {
   const result=await runPowerShell(WINDOW_API+"[MIRADGEWindowApi]::Focus('"+safe+"')");
   if(!/true/i.test(result))throw new Error("Windows did not allow MIRADGE to focus that window.");
   return {handle:safe,focused:true};
+}
+
+async function inspectDesktopWindow(handle:string) {
+  const encoded = Buffer.from(JSON.stringify({handle}), "utf8").toString("base64");
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName UIAutomationClient",
+    "Add-Type -AssemblyName UIAutomationTypes",
+    "$payload = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')) | ConvertFrom-Json",
+    "$hwnd = [IntPtr]([Convert]::ToInt64([string]$payload.handle, 16))",
+    "$root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)",
+    "if ($null -eq $root) { throw 'Windows UI Automation could not inspect the selected window.' }",
+    "$elements = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)",
+    "$items = New-Object System.Collections.Generic.List[object]",
+    "$allowed = @('ControlType.Button','ControlType.Edit','ControlType.ComboBox','ControlType.CheckBox','ControlType.RadioButton','ControlType.ListItem','ControlType.MenuItem','ControlType.Hyperlink','ControlType.TabItem','ControlType.TreeItem','ControlType.DataItem','ControlType.Text','ControlType.Group')",
+    "foreach ($element in $elements) {",
+    "  if ($items.Count -ge 300) { break }",
+    "  try {",
+    "    $current = $element.Current",
+    "    $kind = $current.ControlType.ProgrammaticName",
+    "    if ($allowed -notcontains $kind) { continue }",
+    "    $bounds = $current.BoundingRectangle",
+    "    if ($current.IsOffscreen -or $bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { continue }",
+    "    $items.Add([pscustomobject]@{ automationId=[string]$current.AutomationId; name=[string]$current.Name; controlType=[string]$kind; className=[string]$current.ClassName; isEnabled=[bool]$current.IsEnabled; isPassword=[bool]$current.IsPassword; bounds=@{ x=[math]::Round($bounds.X); y=[math]::Round($bounds.Y); width=[math]::Round($bounds.Width); height=[math]::Round($bounds.Height) } })",
+    "  } catch { continue }",
+    "}",
+    "[pscustomobject]@{ windowName=[string]$root.Current.Name; controls=@($items.ToArray()); truncated=($elements.Count -gt 300) } | ConvertTo-Json -Compress -Depth 5"
+  ].join("\n");
+  const output = await runPowerShell(script);
+  const result = JSON.parse(output || "{}");
+  const controls = Array.isArray(result.controls) ? result.controls : result.controls ? [result.controls] : [];
+  return {action:"inspect_desktop",handle,windowName:String(result.windowName || ""),controls,truncated:Boolean(result.truncated)};
+}
+
+function desktopUiAutomationScript(payload:Record<string,unknown>, body:string[]) {
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+  const header = [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName UIAutomationClient",
+    "Add-Type -AssemblyName UIAutomationTypes",
+    "$payload = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')) | ConvertFrom-Json",
+    "if ([string]::IsNullOrWhiteSpace([string]$payload.handle) -or [string]$payload.handle -notmatch '^[0-9a-fA-F]{1,16}) { throw 'Invalid observed window handle.' }",
+    "$hwnd = [IntPtr]([Convert]::ToInt64([string]$payload.handle, 16))",
+    "$root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)",
+    "if ($null -eq $root) { throw 'Windows UI Automation could not inspect the selected window.' }",
+    "$elements = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)",
+    "$hasId = -not [string]::IsNullOrWhiteSpace([string]$payload.automationId)",
+    "$hasName = -not [string]::IsNullOrWhiteSpace([string]$payload.name)",
+    "if (-not $hasId -and -not $hasName) { throw 'A unique AutomationId or accessible name is required.' }",
+    "$matches = New-Object System.Collections.Generic.List[object]",
+    "foreach ($element in $elements) {",
+    "  try {",
+    "    $current = $element.Current",
+    "    $matchesId = (-not $hasId) -or ($current.AutomationId -eq [string]$payload.automationId)",
+    "    $matchesName = (-not $hasName) -or ($current.Name -eq [string]$payload.name)",
+    "    $matchesType = [string]::IsNullOrEmpty([string]$payload.controlType) -or ($current.ControlType.ProgrammaticName -eq [string]$payload.controlType)",
+    "    if ($matchesId -and $matchesName -and $matchesType) { $matches.Add($element) }",
+    "  } catch { continue }",
+    "}",
+    "if ($matches.Count -ne 1) { throw ('Desktop control match count was ' + $matches.Count + '. Reinspect the window and choose a unique control.') }",
+    "$element = $matches[0]",
+    "$current = $element.Current",
+    "if (-not $current.IsEnabled -or $current.IsOffscreen) { throw 'The observed desktop control is disabled or offscreen.' }"
+  ];
+  return header.concat(body).join("\n");
+}
+
+async function invokeDesktopControl(action:{handle:string;automationId?:string;name?:string;controlType?:string;targetDescription:string}) {
+  const body = [
+    "$method = 'coordinates'",
+    "$pattern = $null",
+    "if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke(); $method = 'InvokePattern' } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select(); $method = 'SelectionItemPattern' } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle(); $method = 'TogglePattern' } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { if ($pattern.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed) { $pattern.Expand() } else { $pattern.Collapse() }; $method = 'ExpandCollapsePattern' }",
+    "$bounds = $current.BoundingRectangle",
+    "[pscustomobject]@{ method=$method; name=[string]$current.Name; automationId=[string]$current.AutomationId; controlType=[string]$current.ControlType.ProgrammaticName; isPassword=[bool]$current.IsPassword; bounds=@{ x=[math]::Round($bounds.X); y=[math]::Round($bounds.Y); width=[math]::Round($bounds.Width); height=[math]::Round($bounds.Height) } } | ConvertTo-Json -Compress -Depth 4"
+  ];
+  const output = await runPowerShell(desktopUiAutomationScript(action,body));
+  return JSON.parse(output || "{}") as {method:string;name:string;automationId:string;controlType:string;isPassword:boolean;bounds:{x:number;y:number;width:number;height:number}};
+}
+
+async function setDesktopControlValue(action:{handle:string;automationId?:string;name?:string;controlType?:string;targetDescription:string;value:string;isPassword?:boolean}) {
+  const body = [
+    "if ($current.IsPassword -and -not [bool]$payload.isPassword) { throw 'This desktop field is a password field. Reinspect and request approval before typing.' }",
+    "$pattern = $null",
+    "if (-not $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { throw 'This desktop field does not expose a writable ValuePattern. Use screenshot-based focus and native typing instead.' }",
+    "if ($pattern.Current.IsReadOnly) { throw 'This desktop field is read-only.' }",
+    "$requested = [string]$payload.value",
+    "$pattern.SetValue($requested)",
+    "$actual = [string]$pattern.Current.Value",
+    "[pscustomobject]@{ name=[string]$current.Name; automationId=[string]$current.AutomationId; isPassword=[bool]$current.IsPassword; length=$actual.Length; verified=($actual -ceq $requested) } | ConvertTo-Json -Compress -Depth 3"
+  ];
+  const output = await runPowerShell(desktopUiAutomationScript(action,body));
+  const result = JSON.parse(output || "{}") as {name:string;automationId:string;isPassword:boolean;length:number;verified:boolean};
+  if (!result.verified) throw new Error("Windows UI Automation did not retain the exact requested field value.");
+  return {action:"set_control_value",targetDescription:action.targetDescription,chars:result.length,verified:true,isPassword:result.isPassword,method:"UIAutomation ValuePattern"};
 }
 
 async function readClipboard() {
@@ -445,6 +542,20 @@ async function runDesktop(actions:unknown[]) {
         results.push({action:"list_windows",windows:windows.slice(0,80)});
         break;
       }
+      case "inspect_desktop": {
+        results.push(await inspectDesktopWindow(action.handle));
+        break;
+      }
+      case "click_control": {
+        const control=await invokeDesktopControl(action);
+        if(control.method==="coordinates"){
+          await moveCursor(control.bounds.x+control.bounds.width/2,control.bounds.y+control.bounds.height/2);
+          await mouse.click(Button.LEFT);
+        }
+        results.push({action:"click_control",targetDescription:action.targetDescription,method:control.method==="coordinates"?"native-mouse":control.method,automationId:control.automationId,controlType:control.controlType,clicked:true});
+        break;
+      }
+      case "set_control_value": results.push(await setDesktopControlValue(action)); break;
       case "focus_window": results.push({action:"focus_window",...(await focusWindow(action.handle))}); break;
       case "clipboard_read": {
         const text=await readClipboard();
