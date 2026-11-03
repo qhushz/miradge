@@ -467,6 +467,17 @@ test("Chrome side panel supports persistent accent, chat background and local-on
   assert.ok(css.includes("--accent") && css.includes("--chat-bg"), "panel colors must be driven by user-selected theme variables");
 });
 
+test("User approval refreshes an agent task pickup window without rewriting creation history", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(tasks.includes('.in("status", ["pending", "planning"]).lt("updated_at", staleBefore)'), "only pending work not updated in the pickup window should expire");
+  assert.ok(tasks.includes('if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())'), "paired devices must claim recently refreshed tasks");
+  assert.ok(tasks.includes('.select("status,result,updated_at")'), "the claim guard must use the last refreshed state timestamp");
+  assert.ok(tasks.includes("currentTask?.updated_at &&"), "paired-device claim must reject tasks whose last state update is stale");
+  const patch = tasks.slice(tasks.indexOf("PATCH: async"), tasks.indexOf("return Response.json({ task: data })", tasks.indexOf("PATCH: async")));
+  assert.ok(patch.includes("updated_at: new Date().toISOString()"), "user approval must refresh the timestamp used by device pickup");
+  assert.ok(!patch.includes("update.created_at ="), "approval must preserve original task creation history");
+});
+
 test("Browser task attachments are scoped to the user's selected IDs and stale pending tasks expire", async () => {
   const tasks = await read("../../routes/api/agent/tasks.ts");
   const step = await read("../../routes/api/agent/step.ts");
