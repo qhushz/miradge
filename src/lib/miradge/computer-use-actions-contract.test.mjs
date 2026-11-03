@@ -247,7 +247,7 @@ test("Chrome side panel supports microphone voice commands with an explicit Run 
   assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
   assert.ok(script.includes('note("Voice captured. Review the command, then press Run to execute it.")'), "voice capture must be reviewable before execution");
   assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
-  assert.equal(manifest.version, "0.5.10", "voice/navigation release must increment extension version");
+  assert.equal(manifest.version, "0.6.0", "expanded browser and side-panel release must increment extension version");
 });
 
 
