@@ -429,6 +429,20 @@ test("Browser task attachments are scoped to the user's selected IDs and stale p
   assert.ok(approvals.includes('"handle_dialog"'), "JavaScript dialog handling must require approval");
 });
 
+test("Windows desktop agent uses a real accessibility tree for button and text-field recognition", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  const route = await read("../../routes/api/agent/step.ts");
+  const approvals = await read("./agent-intent.ts");
+  assert.ok(runtime.includes("AutomationElement]::FromHandle"), "desktop inspection must attach to the observed native window handle");
+  assert.ok(runtime.includes("FindAll([System.Windows.Automation.TreeScope]::Descendants"), "desktop inspection must enumerate UI Automation descendants");
+  assert.ok(runtime.includes("ControlType.Button") && runtime.includes("ControlType.Edit"), "desktop snapshots must expose actionable buttons and editable fields");
+  assert.ok(runtime.includes("InvokePattern]::Pattern") && runtime.includes("ValuePattern]::Pattern"), "desktop actions must invoke native controls and set supported text fields semantically");
+  assert.ok(runtime.includes("$current.IsPassword") && runtime.includes("isPassword"), "desktop snapshots must flag password controls without returning values");
+  assert.ok(runtime.includes("$null = $items.Add") && runtime.includes("$null = $matches.Add"), "PowerShell UIA collection indices must not corrupt JSON output");
+  assert.ok(route.includes('name === "inspect_desktop"') && route.includes('name === "click_control"') && route.includes('name === "set_control_value"'), "server validation must accept only the structured desktop accessibility actions");
+  assert.ok(approvals.includes('action === "set_control_value" && a.isPassword === true'), "password fields discovered by UI Automation must require approval");
+});
+
 test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
   const main = await read("../../../desktop/main.cjs");
   const runtime = await read("../../../agent/src/index.ts");
