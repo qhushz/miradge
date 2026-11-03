@@ -79,7 +79,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (auth.device && auth.deviceId) {
           await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
         }
-        if (!auth.device) {
+        {
           // Expire only tasks that were never claimed. Pending tasks older than
           // the device pickup window cannot be executed safely and should not
           // remain in the activity list as apparently live work.
@@ -155,14 +155,22 @@ export const Route = createFileRoute("/api/agent/tasks")({
         )) {
           return Response.json({ error: "Browser attachments must be selected in the Chrome panel (up to 6 files)." }, { status: 400 });
         }
-        if (instructions.fileAttachments !== undefined) {
-          if (!Array.isArray(instructions.fileAttachments) || instructions.fileAttachments.length > 6 ||
-            !Array.isArray(fileIds) || instructions.fileAttachments.some(item =>
+        if (fileIds !== undefined) {
+          const metadata = instructions.fileAttachments;
+          if (!Array.isArray(metadata) || metadata.length !== fileIds.length ||
+            metadata.some(item =>
               !item || typeof item !== "object" || !fileIds.includes((item as Record<string, unknown>).id) ||
               typeof (item as Record<string, unknown>).name !== "string" ||
-              (item as Record<string, unknown>).name.length > 240
-            )) {
-            return Response.json({ error: "File attachment metadata does not match the selected local files." }, { status: 400 });
+              (item as Record<string, unknown>).name.length > 240 ||
+              typeof (item as Record<string, unknown>).type !== "string" ||
+              (item as Record<string, unknown>).type.length > 120 ||
+              !Number.isSafeInteger((item as Record<string, unknown>).size) ||
+              Number((item as Record<string, unknown>).size) < 0 ||
+              Number((item as Record<string, unknown>).size) > 5 * 1024 * 1024
+            ) ||
+            metadata.reduce((sum, item) => sum + Number((item as Record<string, unknown>).size), 0) > 5 * 1024 * 1024
+          ) {
+            return Response.json({ error: "File attachment metadata is invalid or exceeds the 5 MB local limit." }, { status: 400 });
           }
         }
         if (auth.device) {
