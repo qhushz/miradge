@@ -642,6 +642,21 @@ async function runAction(action, preferredTabId = null) {
         if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
           throw new Error("Form control not found for " + field.targetDescription);
         }
+        const normalizedDescription = String(field.targetDescription || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const observedName = [
+          el.getAttribute("aria-label"),
+          el.getAttribute("placeholder"),
+          el.getAttribute("name"),
+          el.getAttribute("id"),
+          el.labels ? [...el.labels].map(label => label.innerText).join(" ") : "",
+          el.closest("label")?.innerText || "",
+          el.previousElementSibling?.textContent || ""
+        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        if (normalizedDescription && observedName &&
+            !observedName.includes(normalizedDescription) &&
+            !normalizedDescription.includes(observedName)) {
+          throw new Error("The observed form target no longer matches " + field.targetDescription + "; inspect the page and map the field again.");
+        }
         const actualType = el instanceof HTMLInputElement ? (el.type || "text").toLowerCase() : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
         const observedType = typeof field.type === "string" ? field.type.toLowerCase() : "";
         const textLikeTypes = new Set(["text","email","search","tel","url","password"]);
