@@ -352,9 +352,9 @@ test("Reusable workflow recording removes query secrets and excludes consequenti
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("url.search = \"\""), "workflow URLs must not persist query parameters");
   assert.ok(worker.includes("url.hash = \"\""), "workflow URLs must not persist hash fragments");
-  assert.ok(worker.includes("const sensitive = /\\\\b(send|submit|pay"), "workflow recording must reject sensitive action names and target labels");
+  assert.ok(worker.includes('const sensitive = /\\b(send|submit|pay'), "workflow recording must reject sensitive action names and target labels");
   assert.ok(worker.includes("/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment"), "workflow recording must reject sensitive URL path patterns");
-  assert.ok(worker.includes("const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || \"\"), "replay must verify each recorded precondition");
+  assert.ok(worker.includes('const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || "")'), "replay must verify each recorded precondition");
 });
 
 test("Browser click and typing reject stale selectors that point to a different named control", async () => {
