@@ -180,7 +180,7 @@ test("Chrome browser queue runs three isolated fresh tasks and drops stale work"
   assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000"), "worker pickup window must match the server's 15-minute expiry");
   assert.ok(worker.includes("const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);"), "worker must fill three concurrency slots only when the worker queue is idle");
   assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "each claimed task must execute through the normal task runner");
-  assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
+  assert.ok(worker.includes("async function ensureTaskTab(task)") && worker.includes("const taskTab = await chrome.tabs.create({ url: initialUrl, active: activeTaskIds.size <= 1 });"), "the task allocator must clone the user-shared page into independent background tabs when tasks overlap");
   assert.ok(worker.includes('if (action.action === "open_new_tab")'), "explicit new-tab requests must use a dedicated browser action");
   const execution = worker.slice(worker.indexOf("async function executeInPage"), worker.indexOf("function debuggerAttach"));
   assert.ok(!execution.includes("chrome.tabs.update"), "page operations must not steal focus from task-owned tabs");
@@ -326,6 +326,27 @@ test("Concurrent Chrome tasks clone the shared starting page into independent ta
   assert.ok(worker.includes("const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);"), "the worker must refill free task slots while other tabs are still active");
 });
 
+test("Saved browser workflows record only safe actions and replay with per-step verification", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const panel = await read("../../../chrome-extension/sidepanel.js");
+  const taskRoute = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(worker.includes("async function recordWorkflowAction"), "the browser worker must record task actions when recording is armed");
+  assert.ok(worker.includes("async function finalizeWorkflowRecording"), "a workflow must only persist after verified task completion");
+  assert.ok(worker.includes("async function replayRecordedWorkflow"), "saved workflows must replay without re-planning every action");
+  assert.ok(worker.includes("workflow.steps[i]?.expectedUrl"), "each replayed action must be checked against its expected URL");
+  assert.ok(worker.includes("Every recorded action was re-observed"), "the final workflow result must be based on fresh observations");
+  assert.ok(worker.includes("const sensitive ="), "sensitive targets must never be stored in a reusable workflow");
+  assert.ok(panel.includes("async function toggleWorkflowRecording"), "the side panel must expose local workflow recording");
+  assert.ok(panel.includes("async function renderSavedWorkflows"), "the panel must show locally saved verified workflows");
+  assert.ok(panel.includes("async function submitSavedWorkflow"), "the panel must submit replay tasks");
+  assert.ok(taskRoute.includes("Invalid saved workflow reference"), "the backend must validate workflow references");
+});
+
+test("Browser click and typing reject stale selectors that point to a different named control", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description))) el=null"), "click must not accept a visible selector match that conflicts with the observed name");
+  assert.ok(worker.includes("if(el&&description&&!matchesDescription(el,String(description)"), "typing must verify the selected input still matches the observed accessible label");
+});
 test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const route = await read("../../routes/api/agent/step.ts");
