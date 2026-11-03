@@ -77,7 +77,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
         if (auth.device && auth.deviceId) {
-          await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
+          const heartbeatBefore = new Date(Date.now() - 30_000).toISOString();
+          await (supabaseAdmin as any).from("agent_devices")
+            .update({ last_seen_at: new Date().toISOString() })
+            .eq("id", auth.deviceId)
+            .or("last_seen_at.is.null,last_seen_at.lt." + heartbeatBefore);
         }
         // Queue polling is a hot path. Paired devices only refresh their
         // heartbeat here; stale-task recovery runs on user-authenticated history
