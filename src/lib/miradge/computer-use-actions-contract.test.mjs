@@ -311,6 +311,15 @@ test("YouTube first-result shortcut checks visible title relevance before openin
 });
 
 
+test("Screenshot coordinate actions compensate for high-DPI browser viewports", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const route = await read("../../routes/api/agent/step.ts");
+  assert.ok(worker.includes("devicePixelRatio:window.devicePixelRatio||1"), "page observations must expose device scaling");
+  assert.ok(worker.includes("const x=screenshotX/scale,y=screenshotY/scale"), "visual mouse actions must convert screenshot pixels into CSS pixels");
+  assert.ok(worker.includes("screenshotWidth") && worker.includes("screenshotHeight"), "planner observations must expose screenshot pixel dimensions");
+  assert.ok(route.includes("pixel coordinates measured from the latest screenshot image"), "planner must use screenshot pixel coordinates rather than guessing CSS units");
+});
+
 test("Chrome Agent exposes a real accessibility tree and grounded AX clicks", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const route = await read("../../routes/api/agent/step.ts");
