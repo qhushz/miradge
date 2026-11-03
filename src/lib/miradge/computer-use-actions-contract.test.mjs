@@ -480,6 +480,17 @@ test("Chrome side panel supports persistent accent, chat background and local-on
   assert.ok(css.includes("--accent") && css.includes("--chat-bg"), "panel colors must be driven by user-selected theme variables");
 });
 
+test("A stale executing task is failed once and refunds its reserved cowork credit", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(tasks.includes("staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000)"), "executing tasks need a bounded no-progress recovery window");
+  assert.ok(tasks.includes('.eq("status", "executing")'), "recovery must only affect tasks still executing");
+  assert.ok(tasks.includes('.lt("updated_at", staleExecutionBefore)'), "recovery must use the last observed progress time");
+  assert.ok(tasks.includes('status: "failed"'), "an abandoned execution must become visibly failed rather than stay running forever");
+  assert.ok(tasks.includes("billing.coworkCharged === true"), "only tasks that actually reserved a cowork credit may be refunded");
+  assert.ok(tasks.includes('await refundCredit(request, "cowork")'), "the winning stale-task transition must refund its cowork credit");
+  assert.ok(tasks.includes('.select("id,result")'), "the refund must be based on rows atomically transitioned by this request");
+});
+
 test("User approval refreshes an agent task pickup window without rewriting creation history", async () => {
   const tasks = await read("../../routes/api/agent/tasks.ts");
   assert.ok(tasks.includes('.in("status", ["pending", "planning"]).lt("updated_at", staleBefore)'), "only pending work not updated in the pickup window should expire");
