@@ -15,6 +15,26 @@ function safeUrl(url) {
   } catch { return null; }
 }
 
+function redactObservedUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    url.username = "";
+    url.password = "";
+    if (/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential|secret)/i.test(url.pathname)) return url.origin + "/[redacted-sensitive-path]";
+    for (const key of [...url.searchParams.keys()]) {
+      if (/(?:token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification)/i.test(key)) url.searchParams.set(key, "[redacted]");
+    }
+    if (url.hash) url.hash = "";
+    return url.href;
+  } catch { return ""; }
+}
+
+function redactDiagnosticText(value) {
+  return String(value || "").slice(0, 1000)
+    .replace(/((?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|client[_-]?secret|password|passcode|otp|authorization|signature)=)[^\s&]+/ig, "$1[redacted]")
+    .replace(/Bearer\s+\S+/ig, "Bearer [redacted]");
+}
+
 async function setBrandIcon() {
   try {
     const response = await fetch(chrome.runtime.getURL("miradge-icon.png.base64"));
@@ -124,25 +144,97 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
   throw new Error(
     "The page did not expose an inspectable document within 45 seconds " +
     "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
-    ", url=" + String(latest?.url || "unavailable") + "). " +
+    ", url=" + redactObservedUrl(latest?.url || "unavailable") + "). " +
     (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
   );
 }
-async function executeInPage(tabId, fn, args = []) {
-  // Execute against the task's own tab without activating it. Activating tabs
-  // during parallel tasks causes focus races and can redirect another task.
+async function executeInPage(tabId, fn, args = [], frameId = null) {
+  // Execute in the task's owned tab (or its explicitly observed frame) without
+  // activating it. This keeps independent browser tasks isolated.
   await waitForTabReady(tabId);
+  const target = Number.isInteger(frameId) && frameId >= 0 ? { tabId, frameIds: [frameId] } : { tabId };
   try {
-    const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
+    const result = await chrome.scripting.executeScript({ target, func: fn, args });
     return result?.[0]?.result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (!/no active web page|cannot access contents|frame with id|tab cannot be scripted/i.test(message)) throw error;
+    if (!/no active web page|cannot access contents|frame with id|tab cannot be scripted|frame.*not found/i.test(message)) throw error;
     await new Promise((resolve) => setTimeout(resolve, 350));
     await waitForTabReady(tabId);
-    const result = await chrome.scripting.executeScript({ target: { tabId }, func: fn, args });
+    const result = await chrome.scripting.executeScript({ target, func: fn, args });
     return result?.[0]?.result;
   }
+}
+
+function debuggerAttach(target) {
+  return new Promise((resolve, reject) => chrome.debugger.attach(target, "1.3", () => {
+    const error = chrome.runtime.lastError;
+    if (error) reject(new Error("Chrome debugger could not attach: " + error.message));
+    else resolve();
+  }));
+}
+function debuggerSend(target, method, params = {}) {
+  return new Promise((resolve, reject) => chrome.debugger.sendCommand(target, method, params, result => {
+    const error = chrome.runtime.lastError;
+    if (error) reject(new Error(method + " failed: " + error.message));
+    else resolve(result || {});
+  }));
+}
+function debuggerDetach(target) {
+  return new Promise(resolve => chrome.debugger.detach(target, () => resolve()));
+}
+async function withDebugger(tabId, callback) {
+  const target = { tabId };
+  await debuggerAttach(target);
+  try { return await callback(target); }
+  finally { await debuggerDetach(target); }
+}
+async function clickAt(tabId, x, y, clickCount = 1) {
+  return withDebugger(tabId, async target => {
+    await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+    await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount });
+    await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount });
+    return { x, y, clickCount, trustedInput: true };
+  });
+}
+async function hoverAt(tabId, x, y) {
+  return withDebugger(tabId, async target => {
+    await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+    return { x, y, trustedInput: true };
+  });
+}
+async function elementBounds(tabId, selector, description, frameId = null) {
+  return executeInPage(tabId, (selector, description) => {
+    const deepQuery = value => {
+      const parts = String(value || "").split(/\s*>>>\s*/);
+      let root = document, found = null;
+      for (let i = 0; i < parts.length; i += 1) {
+        try { found = root.querySelector(parts[i]); } catch { return null; }
+        if (!found) return null;
+        if (i < parts.length - 1) root = found.shadowRoot;
+        if (!root) return null;
+      }
+      return found;
+    };
+    let element = selector ? deepQuery(selector) : null;
+    if (!element && description) {
+      const wanted = String(description).replace(/\s+/g, " ").trim().toLowerCase();
+      const candidates = [...document.querySelectorAll("button,a[href],[role=button],[role=link],[role=option],[role=menuitem],input,select,[contenteditable=true]")];
+      const matches = candidates.filter(node => {
+        const r = node.getBoundingClientRect(), style = getComputedStyle(node);
+        if (!r.width || !r.height || style.visibility === "hidden" || style.display === "none" || node.disabled) return false;
+        return [node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("placeholder"),node.getAttribute("value")].some(value => String(value || "").replace(/\s+/g," ").trim().toLowerCase() === wanted);
+      });
+      if (matches.length === 1) element = matches[0];
+      else if (matches.length > 1) throw new Error("Target is ambiguous. Inspect the page and choose a unique control.");
+    }
+    if (!(element instanceof HTMLElement)) throw new Error("Target not found. Inspect the page again.");
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height || getComputedStyle(element).visibility === "hidden") throw new Error("Target is not visible.");
+    element.scrollIntoView({ block: "center", inline: "center" });
+    const next = element.getBoundingClientRect();
+    return { x: next.left + next.width / 2, y: next.top + next.height / 2, width: next.width, height: next.height, text: (element.innerText || element.getAttribute("aria-label") || "").trim().slice(0,160) };
+  }, [selector, description], frameId);
 }
 
 async function currentTab(preferredTabId = null) {
@@ -211,6 +303,30 @@ async function downloadItem(downloadId) {
 }
 
 async function runAction(action, preferredTabId = null) {
+  if (action.action === "list_tabs") {
+    const tabs = await chrome.tabs.query({ currentWindow: true });
+    return { action: "list_tabs", tabs: tabs.map(tab => ({ id: tab.id, title: String(tab.title || "").slice(0,180), url: redactObservedUrl(tab.url || ""), active: Boolean(tab.active), groupId: tab.groupId })) };
+  }
+  if (action.action === "switch_tab") {
+    const tabId = Number(action.tabId);
+    const target = await chrome.tabs.get(tabId).catch(() => null);
+    if (!target?.id) throw new Error("Requested tab does not exist.");
+    await chrome.tabs.update(tabId, { active: true });
+    return { action: "switch_tab", tabId, title: target.title || "", url: redactObservedUrl(target.url || "") };
+  }
+  if (action.action === "close_tab") {
+    const tabId = Number(action.tabId);
+    if (!Number.isSafeInteger(tabId) || tabId <= 0) throw new Error("A valid tab ID is required.");
+    await chrome.tabs.remove(tabId);
+    return { action: "close_tab", tabId, closed: true };
+  }
+  if (action.action === "group_tabs") {
+    const tabIds = [...new Set((Array.isArray(action.tabIds) ? action.tabIds : []).map(Number).filter(Number.isSafeInteger))];
+    if (tabIds.length < 2 || tabIds.length > 12) throw new Error("Tab grouping requires 2 to 12 valid tabs.");
+    const groupId = await chrome.tabs.group({ tabIds });
+    await chrome.tabGroups.update(groupId, { title: String(action.title || "MIRADGE").slice(0,40), color: ["grey","blue","red","yellow","green","pink","purple","cyan","orange"].includes(action.color) ? action.color : "cyan" });
+    return { action: "group_tabs", groupId, tabIds };
+  }
   if (action.action === "download") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("Only HTTP/HTTPS download URLs are allowed.");
@@ -223,9 +339,9 @@ async function runAction(action, preferredTabId = null) {
   if (action.action === "open_new_tab") {
     const url = safeUrl(String(action.url || ""));
     if (!url) throw new Error("A new-tab action must include a verified HTTP/HTTPS destination URL. Do not open a blank Google tab.");
-    const tab = await chrome.tabs.create({ url, active: true });
+    const tab = await chrome.tabs.create({ url, active: activeTaskIds.size <= 1 });
     if (!tab?.id) throw new Error("Chrome could not open the requested destination in a new tab.");
-    return { action: "open_new_tab", tabId: tab.id, url };
+    return { action: "open_new_tab", tabId: tab.id, url: redactObservedUrl(url) };
   }
   if (action.action === "open") {
     const url = safeUrl(String(action.url || ""));
@@ -246,18 +362,203 @@ async function runAction(action, preferredTabId = null) {
     }
     if (!tab?.id) tab = await chrome.tabs.create({ url, active: shouldFocus });
     if (!tab?.id) throw new Error("Chrome could not open the requested website.");
-    return { action: "open", url, tabId: tab.id };
+    return { action: "open", url: redactObservedUrl(url), tabId: tab.id };
   }
 
   const tab = await currentTab(preferredTabId);
 
+  if (action.action === "handle_dialog") {
+    return withDebugger(tab.id, async target => {
+      await debuggerSend(target, "Page.handleJavaScriptDialog", {
+        accept: action.accept === true,
+        ...(typeof action.promptText === "string" ? { promptText: action.promptText } : {})
+      });
+      return { action: "handle_dialog", accepted: action.accept === true };
+    });
+  }
+  if (action.action === "wait_for") {
+    const timeout = Math.max(500, Math.min(30000, Number(action.timeoutMs || 10000)));
+    return executeInPage(tab.id, async (selector, text, state, timeoutMs) => {
+      const start = Date.now(), wantedState = state || "visible";
+      while (Date.now() - start < timeoutMs) {
+        let element = null;
+        if (selector) {
+          const parts = String(selector).split(/\s*>>>\s*/); let root = document;
+          for (let i=0;i<parts.length;i++) { try { element=root.querySelector(parts[i]); } catch { element=null; } if(!element) break; if(i<parts.length-1) root=element.shadowRoot; if(!root) break; }
+        }
+        const isVisible = Boolean(element && element.getClientRects().length && getComputedStyle(element).visibility !== "hidden" && getComputedStyle(element).display !== "none");
+        const hasText = text ? (document.body?.innerText || "").includes(text) : false;
+        const matched = selector ? (wantedState === "hidden" ? !isVisible : isVisible) : (wantedState === "hidden" ? !hasText : hasText);
+        if (matched) return { action: "wait_for", matched: true, state: wantedState, elapsedMs: Date.now()-start, textMatched: hasText, selectorMatched: isVisible };
+        await new Promise(resolve=>setTimeout(resolve,200));
+      }
+      throw new Error("Timed out waiting for the requested page state after "+timeoutMs+" ms.");
+    }, [action.selector || "", action.text || "", action.state || "visible", timeout], action.frameId);
+  }
+  if (action.action === "select_option") {
+    return executeInPage(tab.id, (selector, label, value) => {
+      const parts = String(selector || "").split(/\s*>>>\s*/); let root = document, element = null;
+      for(let i=0;i<parts.length;i++){try{element=root.querySelector(parts[i]);}catch{}if(!element)break;if(i<parts.length-1)root=element.shadowRoot;if(!root)break;}
+      if (!(element instanceof HTMLSelectElement)) throw new Error("Target is not a native select. Use the observed combobox and choose its visible option.");
+      const option = [...element.options].find(item => (value && item.value === value) || (label && item.textContent.trim() === label));
+      if (!option || option.disabled) throw new Error("The requested dropdown option was not found or is disabled.");
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value")?.set?.call(element,option.value);
+      element.dispatchEvent(new Event("input",{bubbles:true})); element.dispatchEvent(new Event("change",{bubbles:true}));
+      return { action:"select_option", selectedLabel:option.textContent.trim(), selectedValue:option.value, verified:element.value===option.value };
+    }, [action.selector, action.label || "", action.value || ""], action.frameId);
+  }
+  if (action.action === "click_at" || action.action === "move_to") {
+    const screenshotX=Number(action.x),screenshotY=Number(action.y);
+    const size=await executeInPage(tab.id,()=>({width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1}));
+    const scale=Math.max(1,Math.min(4,Number(size?.devicePixelRatio)||1));
+    const pixelWidth=Number(size?.width)*scale,pixelHeight=Number(size?.height)*scale;
+    if(!size||screenshotX<0||screenshotY<0||screenshotX>=pixelWidth||screenshotY>=pixelHeight) {
+      throw new Error("Coordinates fall outside the current screenshot viewport. Inspect the page and screenshot again.");
+    }
+    // CDP mouse events use CSS pixels, while Page.captureScreenshot returns
+    // device pixels on HiDPI displays. Convert screenshot pixels to CSS pixels.
+    const x=screenshotX/scale,y=screenshotY/scale;
+    return action.action==="click_at"
+      ? {...await clickAt(tab.id,x,y),screenshotPoint:{x:screenshotX,y:screenshotY},cssPoint:{x,y},devicePixelRatio:scale}
+      : {...await hoverAt(tab.id,x,y),screenshotPoint:{x:screenshotX,y:screenshotY},cssPoint:{x,y},devicePixelRatio:scale};
+  }
+  if (action.action === "hover" || action.action === "double_click") {
+    const rect=await elementBounds(tab.id,action.selector,action.targetDescription,action.frameId);
+    return action.action==="hover"?hoverAt(tab.id,rect.x,rect.y):clickAt(tab.id,rect.x,rect.y,2);
+  }
+  if (action.action === "drag") {
+    const from=await elementBounds(tab.id,action.sourceSelector,action.sourceDescription,action.frameId);
+    const to=await elementBounds(tab.id,action.targetSelector,action.targetDescription,action.frameId);
+    return withDebugger(tab.id,async target=>{
+      await debuggerSend(target,"Input.dispatchMouseEvent",{type:"mouseMoved",x:from.x,y:from.y,button:"none",buttons:0});
+      await debuggerSend(target,"Input.dispatchMouseEvent",{type:"mousePressed",x:from.x,y:from.y,button:"left",buttons:1});
+      for(let i=1;i<=16;i++){const ratio=i/16;await debuggerSend(target,"Input.dispatchMouseEvent",{type:"mouseMoved",x:from.x+(to.x-from.x)*ratio,y:from.y+(to.y-from.y)*ratio,button:"left",buttons:1});}
+      await debuggerSend(target,"Input.dispatchMouseEvent",{type:"mouseReleased",x:to.x,y:to.y,button:"left",buttons:0});
+      return {action:"drag",from:{x:from.x,y:from.y},to:{x:to.x,y:to.y},trustedInput:true};
+    });
+  }
+  if (action.action === "file_upload") {
+    const ids=Array.isArray(action.fileIds)?action.fileIds.slice(0,6):[];
+    if(!ids.length||ids.some(id=>typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))) throw new Error("File upload requires user-selected attachment IDs.");
+    const keys=ids.map(id=>"agentFile_"+id),stored=await chrome.storage.local.get(keys),files=keys.map(key=>stored[key]).filter(Boolean);
+    if(files.length!==ids.length) throw new Error("One or more selected files are no longer available on this device. Attach them again.");
+    if(files.reduce((sum,file)=>sum+Number(file.size||0),0)>5*1024*1024) throw new Error("Selected uploads exceed the 5 MB task limit.");
+    const uploaded=await executeInPage(tab.id,(selector,definitions)=>{
+      const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,element=null;
+      for(let i=0;i<parts.length;i++){try{element=root.querySelector(parts[i]);}catch{}if(!element)break;if(i<parts.length-1)root=element.shadowRoot;if(!root)break;}
+      if(!(element instanceof HTMLInputElement)||element.type!=="file")throw new Error("The observed target is not a file input.");
+      if(!element.multiple&&definitions.length>1)throw new Error("This file input accepts only one file.");
+      const transfer=new DataTransfer();
+      for(const item of definitions){const binary=atob(item.data),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);transfer.items.add(new File([bytes],item.name,{type:item.type||"application/octet-stream"}));}
+      element.files=transfer.files;element.dispatchEvent(new Event("input",{bubbles:true}));element.dispatchEvent(new Event("change",{bubbles:true}));
+      return {action:"file_upload",files:[...element.files].map(file=>({name:file.name,size:file.size,type:file.type})),verified:[...element.files].length===definitions.length};
+    },[action.selector,files.map(file=>({name:file.name,type:file.type,data:String(file.dataUrl||"").split(",")[1]||""}))],action.frameId);
+    if(!uploaded?.verified)throw new Error("The website did not confirm all selected files.");
+    await chrome.storage.local.remove(keys);return uploaded;
+  }
+  if (action.action === "inspect_diagnostics") {
+    const captured=[];
+    return withDebugger(tab.id,async target=>{
+      const listener=(source,method,params)=>{
+        if(source.tabId!==tab.id)return;
+        if(method==="Runtime.consoleAPICalled")captured.push({kind:"console",type:params.type,args:(params.args||[]).slice(0,6).map(a=>redactDiagnosticText(a.value??a.description??a.type))});
+        if(method==="Log.entryAdded")captured.push({kind:"log",level:params.entry.level,text:redactDiagnosticText(params.entry.text),url:redactObservedUrl(params.entry.url||"")});
+        if(method==="Network.loadingFailed")captured.push({kind:"network_failed",errorText:redactDiagnosticText(params.errorText),requestId:String(params.requestId||"").slice(0,100)});
+      };
+      chrome.debugger.onEvent.addListener(listener);
+      try{await debuggerSend(target,"Runtime.enable");await debuggerSend(target,"Log.enable");await debuggerSend(target,"Network.enable");await new Promise(resolve=>setTimeout(resolve,1200));const resources=await executeInPage(tab.id,()=>performance.getEntriesByType("resource").slice(-60).map(entry=>({name:entry.name,duration:Math.round(entry.duration),transferSize:entry.transferSize||0,initiatorType:entry.initiatorType})));return {action:"inspect_diagnostics",events:captured.slice(-60),resources:resources.map(item=>({...item,name:redactObservedUrl(item.name)}))};}
+      finally{chrome.debugger.onEvent.removeListener(listener);}
+    });
+  }
+  if (action.action === "inspect_accessibility") {
+    return withDebugger(tab.id, async target => {
+      // Chrome scripting frame IDs are numeric extension IDs, while CDP
+      // Accessibility.getFullAXTree expects a protocol frame ID string.
+      // Keep this snapshot scoped to the main frame; inspect_deep handles child frames.
+      if (action.frameId !== undefined) throw new Error("Accessibility snapshots are for the main frame. Use inspect_deep for iframe controls.");
+      const tree = await debuggerSend(target, "Accessibility.getFullAXTree");
+      const nodes = Array.isArray(tree.nodes) ? tree.nodes : [];
+      const snapshot = nodes
+        .filter(node => !node.ignored)
+        .slice(0, 350)
+        .map(node => {
+          const properties = {};
+          for (const property of (node.properties || [])) {
+            const value = property.value && typeof property.value === "object"
+              ? (property.value.value ?? property.value.type ?? null)
+              : property.value;
+            if (value !== null && value !== undefined) properties[property.name] = value;
+          }
+          return {
+            backendDOMNodeId: node.backendDOMNodeId,
+            role: node.role?.value || "",
+            name: node.name?.value || "",
+            description: node.description?.value || "",
+            properties
+          };
+        })
+        .filter(node => node.role || node.name || node.backendDOMNodeId);
+      return { action: "inspect_accessibility", tabId: tab.id, frameId: action.frameId ?? null, nodes: snapshot };
+    });
+  }
+  if (action.action === "click_accessibility") {
+    const backendId = Number(action.backendDOMNodeId);
+    if (!Number.isSafeInteger(backendId) || backendId <= 0) throw new Error("Accessibility target must use a backend node ID from the latest page snapshot.");
+    return withDebugger(tab.id, async target => {
+      await debuggerSend(target, "DOM.enable");
+      const pushed = await debuggerSend(target, "DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendId] });
+      const nodeId = pushed.nodeIds?.[0];
+      if (!Number.isSafeInteger(nodeId) || nodeId <= 0) throw new Error("The accessibility target is no longer available. Inspect the page again.");
+      await debuggerSend(target, "DOM.scrollIntoViewIfNeeded", { nodeId });
+      const box = await debuggerSend(target, "DOM.getBoxModel", { nodeId });
+      const quad = box.model?.content;
+      if (!Array.isArray(quad) || quad.length < 8) throw new Error("The accessibility target has no visible clickable area.");
+      const x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4;
+      const y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4;
+      const metrics = await debuggerSend(target, "Page.getLayoutMetrics");
+      const viewport = metrics.cssVisualViewport || metrics.visualViewport || {};
+      if (x < 0 || y < 0 || (viewport.clientWidth && x >= viewport.clientWidth) || (viewport.clientHeight && y >= viewport.clientHeight)) {
+        throw new Error("The accessibility target is outside the visible viewport. Inspect the page again.");
+      }
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+      await debuggerSend(target, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+      return { action: "click_accessibility", backendDOMNodeId: backendId, x, y, targetDescription: action.targetDescription, dispatched: true };
+    });
+  }
+  if (action.action === "inspect_deep") {
+    const frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:()=>{
+      const visible=element=>{const r=element.getBoundingClientRect(),s=getComputedStyle(element);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!element.closest("[aria-hidden=true]");};
+      const isSensitiveField=element=>{
+        const metadata=[element.type,element.name,element.id,element.getAttribute("autocomplete"),element.getAttribute("aria-label"),element.getAttribute("placeholder"),element.labels?[...element.labels].map(label=>label.innerText).join(" "):"",element.closest("label")?.innerText||""].join(" ");
+        return (element instanceof HTMLInputElement&&["password","hidden"].includes(element.type))||/password|passcode|token|secret|otp|one[ -]?time|verification|recovery|authenticator|cvv|cvc|card[ -]?number|security[ -]?code|bank[ -]?account/i.test(metadata);
+      };
+      const redactObservedUrl=value=>{
+        try{
+          const url=new URL(String(value||""),location.href);url.username="";url.password="";
+          if(/reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential/i.test(url.pathname))return url.origin+"/[redacted-sensitive-path]";
+          for(const key of [...url.searchParams.keys()])if(/token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification/i.test(key))url.searchParams.set(key,"[redacted]");
+          return url.href;
+        }catch{return "";}
+      };
+      const localSelector=element=>{if(element.id)return "#"+CSS.escape(element.id);const tag=element.tagName.toLowerCase(),parent=element.parentElement;if(!parent)return tag;const siblings=[...parent.children].filter(child=>child.tagName===element.tagName);return tag+":nth-of-type("+(siblings.indexOf(element)+1)+")";};
+      const localPath=(element,root)=>{const parts=[];let node=element;while(node&&node!==root.host){parts.unshift(localSelector(node));node=node.parentElement;}return parts.join(" > ");};
+      const selectorFor=element=>{const root=element.getRootNode();if(root instanceof ShadowRoot)return selectorFor(root.host)+" >>> "+localPath(element,root);const parts=[];let node=element;while(node&&node.nodeType===1){parts.unshift(localSelector(node));if(node.id)break;node=node.parentElement;}return parts.join(" > ");};
+      const controls=[],links=[];
+      const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:isSensitiveField(element)?"":(("value"in element)?String(element.value||"").slice(0,120):""),sensitiveValueRedacted:isSensitiveField(element)};if(element instanceof HTMLAnchorElement)links.push({...item,href:redactObservedUrl(element.href),hrefRedacted:redactObservedUrl(element.href)!==element.href});else controls.push(item);}
+      for(const host of root.querySelectorAll("*"))if(host.shadowRoot)scan(host.shadowRoot);};
+      scan(document);return {url:redactObservedUrl(location.href),title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(innerHeight*(window.devicePixelRatio||1))}};
+    }});
+    return {action:"inspect_deep",tabId:tab.id,frames:frames.map(frame=>({...frame.result,frameId:frame.frameId})).filter(frame=>frame.url)};
+  }
+
   if (action.action === "back") {
     await chrome.tabs.goBack(tab.id).catch(()=>{});
-    return {action:"back",url:tab.url};
+    return {action:"back",url:redactObservedUrl(tab.url)};
   }
   if (action.action === "reload") {
     await chrome.tabs.reload(tab.id);
-    return {action:"reload",url:tab.url};
+    return {action:"reload",url:redactObservedUrl(tab.url)};
   }
   if (action.action === "scroll") {
     return executeInPage(tab.id,(amount)=>{window.scrollBy({top:amount,left:0,behavior:"instant"});return {scrollY:window.scrollY};},[action.amount]);
@@ -278,16 +579,37 @@ async function runAction(action, preferredTabId = null) {
         }
         return parts.join(" > ");
       };
+      const isSensitiveField=(element)=>{
+        const metadata=[
+          element.type,element.name,element.id,element.getAttribute("autocomplete"),
+          element.getAttribute("aria-label"),element.getAttribute("placeholder"),
+          element.labels?[...element.labels].map(label=>label.innerText).join(" "):"",
+          element.closest("label")?.innerText||""
+        ].join(" ");
+        return (element instanceof HTMLInputElement && ["password","hidden"].includes(element.type)) ||
+          /password|passcode|token|secret|otp|one[ -]?time|verification|recovery|authenticator|cvv|cvc|card[ -]?number|security[ -]?code|bank[ -]?account/i.test(metadata);
+      };
+      const redactObservedUrl=(value)=>{
+        try{
+          const url=new URL(String(value||""),location.href);
+          url.username="";url.password="";
+          if(/reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential/i.test(url.pathname))return url.origin+"/[redacted-sensitive-path]";
+          for(const key of [...url.searchParams.keys()]){
+            if(/token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification/i.test(key))url.searchParams.set(key,"[redacted]");
+          }
+          return url.href;
+        }catch{return "";}
+      };
       return {
-        url:location.href,
+        url:redactObservedUrl(location.href),
         title:document.title,
         readyState:document.readyState,
         pageStatus:document.readyState === "loading" ? "rendering" : "interactive",
         scrollY:Math.round(window.scrollY),
-        viewport:{width:window.innerWidth,height:window.innerHeight},
+        viewport:{width:window.innerWidth,height:window.innerHeight,devicePixelRatio:window.devicePixelRatio||1,screenshotWidth:Math.round(window.innerWidth*(window.devicePixelRatio||1)),screenshotHeight:Math.round(window.innerHeight*(window.devicePixelRatio||1))},
         loadingIndicators:[...document.querySelectorAll('[aria-busy="true"],[role="progressbar"],ytd-page-manager[loading]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).slice(0,12).map(e=>({tag:e.tagName,role:e.getAttribute("role")||"",label:e.getAttribute("aria-label")||"",text:(e.innerText||"").trim().slice(0,100)})),
         text:(document.body?.innerText || "").slice(0,14000),
-        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
+        links:[...document.querySelectorAll("a[href]")].filter(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!a.closest("[aria-hidden=true]")}).slice(0,240).map(a=>({text:(a.innerText||a.textContent||a.getAttribute("aria-label")||a.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,180),href:redactObservedUrl(a.href),hrefRedacted:redactObservedUrl(a.href)!==a.href,selector:selectorFor(a),role:a.getAttribute("role")||"link",visible:true,title:a.getAttribute("title")||"",ariaLabel:a.getAttribute("aria-label")||"",nearbyText:(a.parentElement?.innerText||"").trim().replace(/\s+/g," ").slice(0,220)})),
         controls:[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=checkbox],[role=radio],[role=combobox],[role=option],[role=menuitem],[contenteditable=true],[tabindex]:not([tabindex='-1'])")]
           .filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")&&!e.disabled})
           .slice(0,320).map(e=>{
@@ -301,7 +623,7 @@ async function runAction(action, preferredTabId = null) {
           id:e.id||"",name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",ariaLabel:e.getAttribute("aria-label")||"",role:e.getAttribute("role")||"",label:linked,nearbyText:nearby,
-          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,visible:true,
+          value:isSensitiveField(e)?"":(("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined),sensitiveValueRedacted:isSensitiveField(e),visible:true,
           rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
           disabled:Boolean(e.disabled),readOnly:Boolean(e.readOnly),required:Boolean(e.required),checked:e instanceof HTMLInputElement ? e.checked : undefined,
           options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,selector:selectorFor(e)
@@ -311,80 +633,119 @@ async function runAction(action, preferredTabId = null) {
     return { ...page, tabId: tab.id };
   }
   if (action.action === "screenshot") {
-    const previous = (await chrome.tabs.query({active:true,windowId:tab.windowId}))[0];
-    try {
-      await chrome.tabs.update(tab.id,{active:true});
-      await new Promise(resolve=>setTimeout(resolve,120));
-      const data = await chrome.tabs.captureVisibleTab(tab.windowId,{format:"png"});
-      return {data,tabId:tab.id,capturedUrl:tab.url};
-    } finally {
-      if (previous?.id && previous.id !== tab.id) {
-        await chrome.tabs.update(previous.id,{active:true}).catch(()=>{});
-      }
-    }
+    const captured = await withDebugger(tab.id,target=>debuggerSend(target,"Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:false}));
+    return {data:"data:image/png;base64,"+captured.data,tabId:tab.id,capturedUrl:tab.url};
   }
   if (action.action === "click") {
-    return executeInPage(tab.id,(selector,description)=>{
-      const norm=(value)=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
-      let el=null;
-      try { el=document.querySelector(selector); } catch {}
-      const usable=(node)=>node instanceof HTMLElement && node.getClientRects().length>0 && !node.matches(":disabled,[aria-disabled='true']") && getComputedStyle(node).visibility!=="hidden";
+    const target = await executeInPage(tab.id,(selector,description)=>{
+      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
+      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      let el=null;try{el=deepQuery(selector)}catch{}
+      const usable=node=>node instanceof HTMLElement&&node.getClientRects().length>0&&!node.matches(":disabled,[aria-disabled='true']")&&getComputedStyle(node).visibility!=="hidden";
+      const matchesDescription=(node,wanted)=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted||norm(value).includes(wanted));
+      if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description)))el=null;
       if(!usable(el)){
         const candidates=[...document.querySelectorAll("button,a[href],[role=button],[role=link],[role=menuitem],[role=option],input[type=button],input[type=submit]")].filter(usable);
         const wanted=norm(description);
         const exact=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted));
-        const partial=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title")].some(value=>wanted && norm(value).includes(wanted)));
+        const partial=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title")].some(value=>wanted&&norm(value).includes(wanted)));
         const matches=exact.length?exact:partial;
-        if(matches.length!==1) throw new Error(matches.length?"Target is ambiguous ("+matches.length+" matches). Inspect the page and choose a more specific target.":"Target not found; inspect the current page again.");
+        if(matches.length!==1)throw new Error(matches.length?"Target is ambiguous ("+matches.length+" matches). Inspect the page and choose a more specific target.":"Target not found; inspect the current page again.");
         el=matches[0];
       }
-      if(!usable(el)) throw new Error("Target is no longer visible or enabled; inspect the page again.");
-      const before={tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("value")||"").trim().slice(0,300),href:el instanceof HTMLAnchorElement?el.href:null};
+      if(!usable(el))throw new Error("Target is no longer visible or enabled; inspect the page again.");
       el.scrollIntoView({block:"center",inline:"center"});
-      el.click();
-      return {tag:before.tag,text:before.text,href:before.href,dispatched:true};
-    },[action.selector,action.targetDescription]);
+      const rect=el.getBoundingClientRect();
+      return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,frameLocal:Boolean(window!==window.top),tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("value")||"").trim().slice(0,300),href:el instanceof HTMLAnchorElement?el.href:null};
+    },[action.selector,action.targetDescription],action.frameId);
+    if(!target)throw new Error("Browser click target could not be resolved.");
+    let inputResult;
+    if(action.frameId!==undefined&&action.frameId!==0){
+      inputResult=await executeInPage(tab.id,(selector,description)=>{
+        const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
+        for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
+        if(!(el instanceof HTMLElement)||!el.getClientRects().length)throw new Error("Frame click target became unavailable.");
+        el.click();return {dispatched:true,frameLocal:true};
+      },[action.selector,action.targetDescription],action.frameId);
+    }else{
+      inputResult=await clickAt(tab.id,target.x,target.y);
+    }
+    return {tag:target.tag,text:target.text,href:redactObservedUrl(target.href),frameLocal:Boolean(target.frameLocal),...inputResult};
   }
-  if (action.action === "type") {
-    return executeInPage(tab.id,(selector,value,description)=>{
-      let el=null;try{el=document.querySelector(selector)}catch{}
+    if (action.action === "type") {
+    if(typeof action.text!=="string")throw new Error("Typing requires text.");
+    const prepared=await executeInPage(tab.id,(selector,description)=>{
+      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
+      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
+      let el=null;try{el=deepQuery(selector)}catch{}
+      if(el&&description&&!matchesDescription(el,norm(description)))el=null;
       if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
-        const wanted=String(description||"").toLocaleLowerCase().trim();
+        const wanted=norm(description);
         const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
-        const matches=candidates.filter(node=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").toLocaleLowerCase().trim()===wanted));
+        const matches=candidates.filter(node=>matchesDescription(node,wanted));
         if(matches.length!==1)throw new Error(matches.length?"Editable target is ambiguous; inspect the page again.":"Editable target not found; inspect the page again.");
         el=matches[0];
       }
       if(el.getClientRects().length===0||el.disabled||el.readOnly)throw new Error("Editable target is hidden, disabled, or read-only.");
-      el.scrollIntoView({block:"center",inline:"center"});el.focus();
-      if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement){
-        const proto=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
-        Object.getOwnPropertyDescriptor(proto,"value")?.set?.call(el,value);
-        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
-        el.dispatchEvent(new Event("change",{bubbles:true}));
+      if(el instanceof HTMLInputElement){
+        if(!["text","email","search","tel","url","password"].includes(el.type))throw new Error("Use the form-fill action for this input type.");
+        el.focus();el.select();
+      }else if(el instanceof HTMLTextAreaElement){
+        el.focus();el.select();
+      }else if(el.isContentEditable||el.getAttribute("role")==="textbox"){
+        el.focus();
+        const selection=window.getSelection(),range=document.createRange();
+        range.selectNodeContents(el);selection?.removeAllRanges();selection?.addRange(range);
       }else{
-        el.textContent=value;
-        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
+        throw new Error("Typing target is not a supported editable control.");
       }
+      return {tag:el.tagName,type:el.getAttribute("type")||"",frameLocal:Boolean(window!==window.top),selected:true};
+    },[action.selector,action.targetDescription],action.frameId);
+    if(!prepared?.selected)throw new Error("Typing target could not be prepared.");
+    await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
+    const after=await executeInPage(tab.id,(selector,expectedText)=>{
+      const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
+      for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
+      if(!el)throw new Error("Typing target disappeared after native text input.");
       const actual=("value" in el?el.value:el.textContent)||"";
-      return {tag:el.tagName,length:String(actual).length,verified:actual===value};
-    },[action.selector,action.text,action.targetDescription]);
+      return {tag:el.tagName,length:String(actual).length,verified:String(actual)===expectedText};
+    },[action.selector,action.text],action.frameId);
+    if(!after?.verified)throw new Error("Chrome sent the text input, but the page did not retain the exact requested field value.");
+    return {tag:prepared.tag,length:after.length,verified:true,method:"native-input"};
   }
-  if (action.action === "fill_form") {
+    if (action.action === "fill_form") {
     const fields = action.fields;
     if (!Array.isArray(fields) || fields.length < 1 || fields.length > 20) {
       throw new Error("Form fill requires between 1 and 20 observed fields.");
     }
     return executeInPage(tab.id,(definitions)=>{
+      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+
       const targets = definitions.map((field)=>{
         if (!field || typeof field.selector !== "string" || typeof field.targetDescription !== "string") {
           throw new Error("Every form field must include its observed selector and description.");
         }
         let el;
-        try { el = document.querySelector(field.selector); }
+        try { el = deepQuery(field.selector); }
         catch { throw new Error("Invalid selector for " + field.targetDescription); }
         if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
           throw new Error("Form control not found for " + field.targetDescription);
+        }
+        const normalizedDescription = String(field.targetDescription || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const observedName = [
+          el.getAttribute("aria-label"),
+          el.getAttribute("placeholder"),
+          el.getAttribute("name"),
+          el.getAttribute("id"),
+          el.labels ? [...el.labels].map(label => label.innerText).join(" ") : "",
+          el.closest("label")?.innerText || "",
+          el.previousElementSibling?.textContent || ""
+        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        if (normalizedDescription && observedName &&
+            !observedName.includes(normalizedDescription) &&
+            !normalizedDescription.includes(observedName)) {
+          throw new Error("The observed form target no longer matches " + field.targetDescription + "; inspect the page and map the field again.");
         }
         const actualType = el instanceof HTMLInputElement ? (el.type || "text").toLowerCase() : el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLSelectElement ? "select" : "contenteditable";
         const observedType = typeof field.type === "string" ? field.type.toLowerCase() : "";
@@ -436,17 +797,251 @@ async function runAction(action, preferredTabId = null) {
         });
       }
       return {action:"fill_form",filled:results.length,fields:results,submitted:false};
-    },[fields]);
+    },[fields],action.frameId);
   }
   if (action.action === "press") {
-    return executeInPage(tab.id,(key)=>{
-      const target=document.activeElement instanceof HTMLElement?document.activeElement:document.body;
-      target.dispatchEvent(new KeyboardEvent("keydown",{key,code:key,bubbles:true,cancelable:true}));
-      target.dispatchEvent(new KeyboardEvent("keyup",{key,code:key,bubbles:true}));
-      return {target:target.tagName,key,submitted:false};
-    },[action.key]);
+    const raw=String(action.key||"").split("+").map(value=>value.trim().toUpperCase());
+    if(!raw.length||raw.length>4||raw.some(value=>!value))throw new Error("Use a supported key or shortcut.");
+    const modifiers={CTRL:{key:"Control",code:"ControlLeft",bit:2,vkey:17},CONTROL:{key:"Control",code:"ControlLeft",bit:2,vkey:17},SHIFT:{key:"Shift",code:"ShiftLeft",bit:8,vkey:16},ALT:{key:"Alt",code:"AltLeft",bit:1,vkey:18},META:{key:"Meta",code:"MetaLeft",bit:4,vkey:91},CMD:{key:"Meta",code:"MetaLeft",bit:4,vkey:91},COMMAND:{key:"Meta",code:"MetaLeft",bit:4,vkey:91}};
+    const keys={ENTER:["Enter","Enter",13],RETURN:["Enter","Enter",13],TAB:["Tab","Tab",9],ESC:["Escape","Escape",27],ESCAPE:["Escape","Escape",27],BACKSPACE:["Backspace","Backspace",8],DELETE:["Delete","Delete",46],SPACE:[" ","Space",32],LEFT:["ArrowLeft","ArrowLeft",37],RIGHT:["ArrowRight","ArrowRight",39],UP:["ArrowUp","ArrowUp",38],DOWN:["ArrowDown","ArrowDown",40],HOME:["Home","Home",36],END:["End","End",35],PAGEUP:["PageUp","PageUp",33],PAGEDOWN:["PageDown","PageDown",34]};
+    const modifierItems=raw.filter(value=>modifiers[value]).map(value=>modifiers[value]);
+    const base=raw.filter(value=>!modifiers[value]);
+    if(base.length!==1)throw new Error("A shortcut must contain exactly one non-modifier key.");
+    const name=base[0];
+    let keyInfo=keys[name];
+    if(!keyInfo&&/^[A-Z]$/.test(name))keyInfo=[name.toLowerCase(),"Key"+name,name.charCodeAt(0)];
+    if(!keyInfo&&/^[0-9]$/.test(name))keyInfo=[name,"Digit"+name,name.charCodeAt(0)];
+    if(!keyInfo)throw new Error("Unsupported browser key: "+name);
+    return withDebugger(tab.id,async target=>{
+      let modifierMask=0;
+      for(const modifier of modifierItems){
+        modifierMask|=modifier.bit;
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"rawKeyDown",key:modifier.key,code:modifier.code,windowsVirtualKeyCode:modifier.vkey,nativeVirtualKeyCode:modifier.vkey,modifiers:modifierMask});
+      }
+      const [key,code,vkey]=keyInfo;
+      await debuggerSend(target,"Input.dispatchKeyEvent",{type:"rawKeyDown",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      if(!modifierMask&&key.length===1){
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"char",key,code,text:key,unmodifiedText:key,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:0});
+      }else{
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      }
+      await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      for(const modifier of modifierItems.reverse()){
+        modifierMask&=~modifier.bit;
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyUp",key:modifier.key,code:modifier.code,windowsVirtualKeyCode:modifier.vkey,nativeVirtualKeyCode:modifier.vkey,modifiers:modifierMask});
+      }
+      return {action:"press",key:action.key,trustedInput:true};
+    });
   }
+  
   throw new Error("Unsupported browser action.");
+}
+
+async function ensureTaskTab(task) {
+  const savedId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
+  const sourceId = Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
+  if (savedId && (activeTaskIds.size <= 1 || savedId !== sourceId)) {
+    const saved = await chrome.tabs.get(savedId).catch(() => null);
+    if (saved?.id && safeUrl(saved.url || "")) return saved.id;
+  }
+
+  const source = sourceId ? await chrome.tabs.get(sourceId).catch(() => null) : null;
+  const sourceUrl = safeUrl(source?.url || "");
+  // A lone task can operate in the tab the user explicitly shared. As soon
+  // as tasks overlap, each receives its own tab cloned from that starting URL.
+  if (activeTaskIds.size <= 1 && source?.id && sourceUrl) return source.id;
+  if (activeTaskIds.size <= 1) {
+    const current = await currentTab();
+    if (current?.id && safeUrl(current.url || "")) return current.id;
+  }
+
+  const initialUrl = sourceUrl || "https://www.google.com/";
+  const taskTab = await chrome.tabs.create({ url: initialUrl, active: activeTaskIds.size <= 1 });
+  if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
+  return taskTab.id;
+}
+
+function workflowUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (!["http:", "https:"].includes(url.protocol)) return "";
+    url.search = "";
+    url.hash = "";
+    if (/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|cart|credential)/i.test(url.pathname)) return "";
+    return url.origin + url.pathname;
+  } catch { return ""; }
+}
+
+function workflowAction(action) {
+  if (!action || typeof action !== "object") return null;
+  const sensitive = /\b(send|submit|pay|payment|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|follow|subscribe|like|transfer|confirm|approve|share|invite|upload|download|sign|login|logout|password|credential|otp)\b/i;
+  const targetText = [action.targetDescription, action.sourceDescription, action.selector, action.sourceSelector, action.url].filter(Boolean).join(" ");
+  if (sensitive.test(targetText)) return null;
+  if (action.action === "open") {
+    const url = workflowUrl(action.url);
+    return url ? { action: "open", url } : null;
+  }
+  if (["back", "reload"].includes(action.action)) return { action: action.action };
+  if (action.action === "click" && typeof action.selector === "string" && typeof action.targetDescription === "string") {
+    return { action: "click", selector: action.selector.slice(0, 500), targetDescription: action.targetDescription.slice(0, 200) };
+  }
+  if (action.action === "scroll" && Number.isFinite(action.amount)) {
+    return { action: "scroll", amount: Math.max(-3000, Math.min(3000, action.amount)) };
+  }
+  if (action.action === "wait_for" && typeof action.selector === "string") {
+    return { action: "wait_for", selector: action.selector.slice(0, 500), state: action.state === "hidden" ? "hidden" : "visible", timeoutMs: Math.max(500, Math.min(30000, Number(action.timeoutMs || 10000))) };
+  }
+  // Never store typed values, form contents, credentials, file IDs, downloads,
+  // accessibility node IDs, coordinates, dialog decisions, or keyboard input.
+  return null;
+}
+
+function workflowObservationSignature(page) {
+  if (!page || typeof page !== "object") return "";
+  return JSON.stringify({
+    url: workflowUrl(page.url),
+    title: String(page.title || "").slice(0, 180),
+    text: String(page.text || "").replace(/\s+/g, " ").slice(0, 1400),
+    scrollY: page.scrollY,
+    controls: (page.controls || []).slice(0, 80).map(item => [item.tag,item.role,item.text,item.label,item.value,item.checked,item.disabled]),
+    links: (page.links || []).slice(0, 60).map(item => [item.text,workflowUrl(item.href),item.visible])
+  });
+}
+
+async function recordWorkflowAction(task, action, before, after) {
+  if (task.instructions?.workflowId) return;
+  const definition = workflowAction(action);
+  if (!definition || !before?.url || !after?.url) return;
+  const startUrl = workflowUrl(before.url);
+  const expectedUrl = workflowUrl(after.url);
+  if (!startUrl || !expectedUrl) return;
+  if (definition.action === "click" && workflowObservationSignature(before) === workflowObservationSignature(after)) return;
+  const stored = await chrome.storage.local.get("workflowRecording");
+  const recording = stored.workflowRecording;
+  if (!recording || typeof recording.id !== "string") return;
+  if (recording.taskId && recording.taskId !== task.id) return;
+  const steps = Array.isArray(recording.steps) ? recording.steps.slice(0, 40) : [];
+  if (steps.length >= 40) return;
+  steps.push({
+    action: definition,
+    beforeUrl: workflowUrl(before.url),
+    expectedUrl,
+    recordedAt: new Date().toISOString()
+  });
+  await chrome.storage.local.set({
+    workflowRecording: {
+      ...recording,
+      taskId: task.id,
+      startUrl: workflowUrl(recording.startUrl || startUrl) || startUrl,
+      origin: recording.origin || new URL(startUrl).origin,
+      steps
+    }
+  });
+}
+
+async function finalizeWorkflowRecording(taskId, verified) {
+  const stored = await chrome.storage.local.get(["workflowRecording", "savedWorkflows"]);
+  const recording = stored.workflowRecording;
+  if (!recording || recording.taskId !== taskId) return;
+  await chrome.storage.local.remove("workflowRecording");
+  const steps = Array.isArray(recording.steps) ? recording.steps.slice(0, 40) : [];
+  if (!verified || !steps.length || !workflowUrl(recording.startUrl)) return;
+  const workflow = {
+    id: recording.id,
+    name: String(recording.name || "Saved workflow").slice(0, 80),
+    origin: String(recording.origin || ""),
+    startUrl: workflowUrl(recording.startUrl),
+    endUrl: workflowUrl(steps[steps.length - 1]?.expectedUrl || recording.startUrl),
+    steps,
+    createdAt: new Date().toISOString(),
+    verified: true
+  };
+  const previous = Array.isArray(stored.savedWorkflows) ? stored.savedWorkflows : [];
+  await chrome.storage.local.set({
+    savedWorkflows: [workflow, ...previous.filter(item => item?.id !== workflow.id)].slice(0, 20)
+  });
+}
+
+async function replayRecordedWorkflow(base, token, task, workflow) {
+  if (!workflow || workflow.verified !== true || !Array.isArray(workflow.steps) || workflow.steps.length < 1 || workflow.steps.length > 40) {
+    throw new Error("Saved workflow is missing, unverified, or too large to replay.");
+  }
+  const startUrl = workflowUrl(workflow.startUrl);
+  const expectedEndUrl = workflowUrl(workflow.endUrl);
+  if (!startUrl || !expectedEndUrl) throw new Error("Saved workflow contains an invalid starting or ending URL.");
+  const steps = workflow.steps.map(step => workflowAction(step?.action));
+  if (steps.some(step => !step)) throw new Error("Saved workflow contains an unsupported or unsafe action.");
+  const tab = await chrome.tabs.create({ url: startUrl, active: activeTaskIds.size <= 1 });
+  if (!Number.isInteger(tab?.id)) throw new Error("Chrome could not allocate a tab for this saved workflow.");
+  let activeTabId = tab.id;
+  const observations = [];
+  const firstPage = await runAction({ action: "inspect" }, activeTabId);
+  if (workflowUrl(firstPage?.url) !== startUrl) throw new Error("Saved workflow did not open its verified starting page.");
+  observations.push("Workflow start: " + JSON.stringify({ url: firstPage.url, title: firstPage.title }));
+  await patchTask(base, token, task.id, "executing", {
+    result: {
+      executor: "chrome-extension",
+      workflowId: workflow.id,
+      summary: "Replaying " + String(workflow.name || "saved workflow"),
+      observations: observations.slice(-20),
+      stepCount: 0,
+      tabId: activeTabId,
+      verified: false
+    }
+  });
+  task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: 0 };
+  for (let i = 0; i < steps.length; i += 1) {
+    const action = steps[i];
+    const before = await runAction({ action: "inspect" }, activeTabId);
+    const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || "");
+    if (!expectedBeforeUrl || workflowUrl(before?.url) !== expectedBeforeUrl) {
+      throw new Error("Saved workflow starting state changed before step " + (i + 1) + ". Re-record this workflow.");
+    }
+    const result = await runAction(action, activeTabId);
+    if (Number.isInteger(result?.tabId)) activeTabId = result.tabId;
+    const after = await waitForPageChange(() => runAction({ action: "inspect" }, activeTabId), before, action.action);
+    const expectedUrl = workflowUrl(workflow.steps[i]?.expectedUrl || "");
+    if (expectedUrl && workflowUrl(after?.url) !== expectedUrl) {
+      throw new Error("Saved workflow diverged after step " + (i + 1) + ": expected " + expectedUrl + " but observed " + String(after?.url || "no URL"));
+    }
+    if (action.action === "click" && workflowObservationSignature(before) === workflowObservationSignature(after)) {
+      throw new Error("Saved workflow click did not produce an observable page change at step " + (i + 1) + ". Re-record this workflow.");
+    }
+    observations.push(
+      "WORKFLOW STEP " + (i + 1) + ": " + JSON.stringify({ action, result, observedUrl: after?.url, title: after?.title })
+    );
+    await patchTask(base, token, task.id, "executing", {
+      result: {
+        executor: "chrome-extension",
+        workflowId: workflow.id,
+        summary: "Replayed step " + (i + 1) + " of " + steps.length,
+        observations: observations.slice(-20),
+        stepCount: i + 1,
+        tabId: activeTabId,
+        verified: false
+      }
+    });
+    task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: i + 1 };
+  }
+  const finalPage = await runAction({ action: "inspect" }, activeTabId);
+  if (workflowUrl(finalPage?.url) !== expectedEndUrl) throw new Error("Saved workflow final page did not match its recorded verified destination.");
+  observations.push("WORKFLOW FINAL VERIFICATION: " + JSON.stringify({ url: finalPage.url, title: finalPage.title }));
+  await patchTask(base, token, task.id, "completed", {
+    result: {
+      executor: "chrome-extension",
+      workflowId: workflow.id,
+      summary: "Replayed and verified " + String(workflow.name || "saved workflow"),
+      observations: observations.slice(-20),
+      stepCount: steps.length,
+      tabId: activeTabId,
+      verified: true,
+      verification: "Every recorded action was re-observed and the final URL matched the saved verified destination."
+    },
+    completed_at: new Date().toISOString()
+  });
+  await badge("OK", "#4ade80");
+  await saveStatus("Replayed workflow: " + String(workflow.name || "saved workflow"), task.id);
+  task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: steps.length };
 }
 
 async function runIterativeBrowser(base, token, task) {
@@ -459,14 +1054,11 @@ async function runIterativeBrowser(base, token, task) {
   const startingStep = Number(task.result?.stepCount || 0);
   let plannerFormatRecoveryCount = 0;
   let finalVerificationPending = false;
-  let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : Number.isInteger(task.instructions?.tabId) ? Number(task.instructions.tabId) : null;
+  let activeTabId = await ensureTaskTab(task);
 
-  // Give every task its own background tab before planning. This prevents
-  // concurrent requests from inspecting or clicking the same user-focused tab.
-  if (!Number.isInteger(activeTabId) || !(await chrome.tabs.get(activeTabId).catch(() => null))) {
-    const taskTab = await chrome.tabs.create({ url: "https://www.google.com/", active: false });
-    if (!Number.isInteger(taskTab?.id)) throw new Error("Chrome could not allocate an isolated tab for this task.");
-    activeTabId = taskTab.id;
+  // Persist the selected task tab so recovery and approval resume the same
+  // isolated browser context instead of attaching to a later active tab.
+  if (!Number.isInteger(task.result?.tabId) || Number(task.result.tabId) !== activeTabId) {
     await patchTask(base, token, task.id, "executing", {
       result: {
         executor: "chrome-extension",
@@ -608,18 +1200,10 @@ async function runIterativeBrowser(base, token, task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
-      await patchTask(base, token, task.id, "awaiting_user_approval", {
-        result: {
-          executor: "chrome-extension",
-          summary: String(step.summary || "This task needs your approval before continuing."),
-          observations: observations.slice(-20),
-          stepCount: stepNumber,
-          pendingActions: [],
-          tabId: activeTabId,
-          verified: false,
-          requiresApproval: true,
-        },
-      });
+      // /api/agent/step already persisted awaiting_user_approval, the exact
+      // pendingActions payload, observations, stepCount, and tabId atomically.
+      // Do not PATCH the task again: that could overwrite pendingActions or
+      // attempt an invalid duplicate state transition.
       await badge("APP", "#eab308");
       await saveStatus("Waiting for approval: " + task.title, task.id);
       return;
@@ -649,6 +1233,7 @@ async function runIterativeBrowser(base, token, task) {
         completed_at: new Date().toISOString(),
       });
       await badge("OK", "#4ade80");
+      await finalizeWorkflowRecording(task.id, true);
       await saveStatus("Completed and final page checked: " + task.title, task.id);
       return;
     }
@@ -671,6 +1256,9 @@ async function runIterativeBrowser(base, token, task) {
         beforeObservation,
         action.action,
       );
+      if (beforeObservation && postObservation) {
+        await recordWorkflowAction(task, action, beforeObservation, postObservation);
+      }
     }
     const safeResult = result && typeof result === "object" && "data" in result
       ? { ...result, data: undefined, screenshotCaptured: true }
@@ -714,10 +1302,19 @@ async function executeTask(base, token, task) {
   const results=[];
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
   try{
+    if (typeof task.instructions?.workflowId === "string" && task.instructions.workflowId) {
+      const saved = await chrome.storage.local.get("savedWorkflows");
+      const workflow = (Array.isArray(saved.savedWorkflows) ? saved.savedWorkflows : [])
+        .find(item => item?.id === task.instructions.workflowId);
+      if (!workflow) throw new Error("Saved workflow not found on this Chrome device. Record it again on this device.");
+      await replayRecordedWorkflow(base, token, task, workflow);
+      return;
+    }
     if(actions.length===0 && typeof task.instructions?.goal==="string" && task.instructions.goal.trim()){
       await runIterativeBrowser(base,token,task);
       return;
     }
+    activeTabId = await ensureTaskTab(task);
     for(const action of actions){
       const result=await runAction(action,activeTabId);
       if(Number.isInteger(result?.tabId)) activeTabId=result.tabId;
@@ -736,6 +1333,7 @@ async function executeTask(base, token, task) {
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
     try {
+      await finalizeWorkflowRecording(task.id, false);
       const detail = error instanceof Error ? error.message : "Execution failed";
       await patchTask(base,token,task.id,"failed",{error:detail,result:{
         executor:"chrome-extension",
@@ -755,7 +1353,7 @@ async function executeTask(base, token, task) {
 
 let pollInFlight = false;
 const activeTaskIds = new Set();
-const MAX_CONCURRENT_TASKS = 1;
+const MAX_CONCURRENT_TASKS = 3;
 
 async function poll(){
   // Serialize only queue reads. Each claimed task then runs independently in
@@ -790,10 +1388,10 @@ async function poll(){
             task?.status === "pending" &&
             typeof task.id === "string" &&
             typeof task.created_at === "string" &&
-            Date.now() - Date.parse(task.created_at) <= 2 * 60 * 1000
+            Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000
           )
         : [];
-      const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;
+      const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);
       const nextTasks = tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots);
       if (!nextTasks.length) {
         await badge(activeTaskIds.size ? String(Math.min(9, activeTaskIds.size)) : "•");

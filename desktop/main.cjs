@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 
@@ -42,8 +43,27 @@ function sendStatus() {
   }
 }
 
+let statusLineBuffer = "";
 function appendLog(chunk) {
-  logBuffer = (logBuffer + String(chunk)).slice(-5000);
+  const combined = statusLineBuffer + String(chunk);
+  const lines = combined.split(/\r?\n/);
+  statusLineBuffer = lines.pop() || "";
+  const visibleLines = [];
+  for (const line of lines) {
+    if (line.startsWith("MIRADGE_AGENT_STATUS:")) {
+      const [, status, ...detail] = line.split(":");
+      if (status === "connected") {
+        agentStatus = "connected";
+        lastError = "";
+      } else if (status === "error") {
+        agentStatus = "error";
+        lastError = detail.join(":").slice(0, 500) || "The local agent could not authenticate with MIRADGE.";
+      }
+    } else if (line.trim()) {
+      visibleLines.push(line);
+    }
+  }
+  if (visibleLines.length) logBuffer = (logBuffer + visibleLines.join("\n") + "\n").slice(-5000);
   sendStatus();
 }
 
@@ -68,7 +88,8 @@ function startAgent(token) {
     MIRADGE_AGENT_POLL_MS: "1500"
   });
   const tsxLoader = path.join(unpackedApp, "node_modules", "tsx", "dist", "loader.mjs");
-  const child = spawn(nodeExe, ["--import", tsxLoader, entry], {
+  const tsxLoaderUrl = pathToFileURL(tsxLoader).href;
+  const child = spawn(nodeExe, ["--import", tsxLoaderUrl, entry], {
     cwd: app.getPath("documents"),
     windowsHide: true,
     env: childEnv,
@@ -79,7 +100,9 @@ function startAgent(token) {
   child.stdout.on("data", appendLog);
   child.stderr.on("data", appendLog);
   child.on("spawn", () => {
-    agentStatus = "running";
+    // A spawned Node process is not proof of an authenticated agent connection.
+    // The local runtime reports "connected" only after a successful API poll.
+    agentStatus = "starting";
     sendStatus();
   });
   child.on("error", (error) => {

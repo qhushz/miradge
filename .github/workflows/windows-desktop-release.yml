@@ -9,8 +9,11 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
   workflow_dispatch:
   push:
-    tags:
-      - "desktop-v*"
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "agent/**"
+      - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
   contents: write
@@ -104,6 +107,121 @@ jobs:
           } finally {
             Pop-Location
           }
+      - name: Verify bundled desktop agent starts and reports real API connectivity
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $unpacked = Join-Path $PWD "dist\win-unpacked\resources\app.asar.unpacked"
+          $nodeExe = Join-Path $PWD "dist\win-unpacked\resources\node\node.exe"
+          $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri
+          $entry = Join-Path $unpacked "agent-build\src\index.ts"
+          $agentPackage = Join-Path $unpacked "agent-build\package.json"
+          if (-not (Test-Path $agentPackage)) { throw "Bundled agent package metadata is missing: $agentPackage" }
+          $agentMetadata = Get-Content -Raw $agentPackage | ConvertFrom-Json
+          if ($agentMetadata.type -ne "module") { throw "Bundled agent must preserve type=module so TSX supports top-level await." }
+          $stdout = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stderr.log"
+          Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $entry)) { throw "Bundled local agent entry is missing: $entry" }
+          $env:MIRADGE_URL = "http://127.0.0.1:9"
+          $env:MIRADGE_SESSION_TOKEN = "CI-SMOKE-TOKEN-NOT-REAL"
+          $env:MIRADGE_AGENT_POLL_MS = "1000"
+          $agent = Start-Process -FilePath $nodeExe -ArgumentList @("--import",$loaderUrl,$entry) -WorkingDirectory $unpacked -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $deadline = (Get-Date).AddSeconds(15)
+            $combined = ""
+            while ((Get-Date) -lt $deadline) {
+              if (Test-Path $stdout) { $combined = Get-Content -Raw $stdout -ErrorAction SilentlyContinue }
+              if ($combined -match "MIRADGE_AGENT_STATUS:error:") { break }
+              $agent.Refresh()
+              if ($agent.HasExited) {
+                $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
+                throw "Bundled desktop agent exited before its API handshake. $errors"
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            if ($combined -notmatch "MIRADGE_AGENT_STATUS:error:") {
+              $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
+              throw "Bundled desktop agent did not report its expected authenticated API failure state. Output: $combined $errors"
+            }
+            Write-Host "Bundled desktop agent TypeScript executed, polled the API, and reported an explicit connection error instead of a false Connected state."
+          } finally {
+            if ($agent -and -not $agent.HasExited) { Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:MIRADGE_URL,Env:MIRADGE_SESSION_TOKEN,Env:MIRADGE_AGENT_POLL_MS -ErrorAction SilentlyContinue
+            Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Verify Windows UI Automation control recognition and interaction
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $appRoot = Join-Path $PWD "dist\win-unpacked"
+          $nodeExe = Join-Path $appRoot "resources\node\node.exe"
+          $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
+          $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri
+          $entry = Join-Path $unpacked "agent-build\src\index.ts"
+          $targetScript = Join-Path $env:RUNNER_TEMP "miradge-uia-target.ps1"
+          $formLines = @(
+            'Add-Type -AssemblyName System.Windows.Forms'
+            '$form = New-Object System.Windows.Forms.Form'
+            '$form.Text = "MIRADGE UI Automation Smoke"'
+            '$form.Name = "MIRADGE_UIA_SMOKE_WINDOW"'
+            '$form.StartPosition = "CenterScreen"'
+            '$form.Width = 640'
+            '$form.Height = 220'
+            '$textBox = New-Object System.Windows.Forms.TextBox'
+            '$textBox.Name = "MiradgeSmokeTextBox"'
+            '$textBox.AccessibleName = "MIRADGE Smoke TextBox"'
+            '$textBox.Location = New-Object System.Drawing.Point(24,24)'
+            '$textBox.Width = 560'
+            '$button = New-Object System.Windows.Forms.Button'
+            '$button.Name = "MiradgeSmokeButton"'
+            '$button.AccessibleName = "MIRADGE Smoke Button"'
+            '$button.Text = "Run UI Automation"'
+            '$button.Location = New-Object System.Drawing.Point(24,64)'
+            '$label = New-Object System.Windows.Forms.Label'
+            '$label.Name = "MiradgeSmokeResult"'
+            '$label.Location = New-Object System.Drawing.Point(24,112)'
+            '$label.Width = 560'
+            '$label.Text = "MIRADGE_UIA_READY"'
+            '$button.Add_Click({ $label.Text = "MIRADGE_UIA_BUTTON_CLICKED" })'
+            '$form.Controls.AddRange(@($textBox,$button,$label))'
+            '$timer = New-Object System.Windows.Forms.Timer'
+            '$timer.Interval = 60000'
+            '$timer.Add_Tick({ $timer.Stop(); $form.Close() })'
+            '$timer.Start()'
+            '[void]$form.ShowDialog()'
+          )
+          Set-Content -Path $targetScript -Value ($formLines -join [Environment]::NewLine) -Encoding utf8
+          $target = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile","-ExecutionPolicy","Bypass","-File",$targetScript) -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(15)
+            $windowHandle = [IntPtr]::Zero
+            while ((Get-Date) -lt $deadline -and $windowHandle -eq [IntPtr]::Zero) {
+              $target.Refresh()
+              $windowHandle = $target.MainWindowHandle
+              if ($windowHandle -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+            }
+            if ($windowHandle -eq [IntPtr]::Zero) { throw "Windows UI Automation target form did not open." }
+            $env:MIRADGE_URL = "http://127.0.0.1:9"
+            $env:MIRADGE_SESSION_TOKEN = "CI-UIA-SMOKE-TOKEN-NOT-REAL"
+            $env:MIRADGE_AGENT_UIA_SMOKE = "1"
+            $output = & $nodeExe --import $loaderUrl $entry 2>&1
+            $exitCode = $LASTEXITCODE
+            $joined = ($output | Out-String)
+            if ($exitCode -ne 0 -or $joined -notmatch "MIRADGE_UIA_SMOKE_OK:") {
+              throw "Windows UI Automation smoke test failed (exit $exitCode): $joined"
+            }
+            Write-Host $joined
+            Write-Host "Windows UI Automation inspected a real native window, set and verified a text field, invoked a real button, and observed the resulting UI state."
+          } finally {
+            if ($target -and -not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:MIRADGE_URL,Env:MIRADGE_SESSION_TOKEN,Env:MIRADGE_AGENT_UIA_SMOKE -ErrorAction SilentlyContinue
+            Remove-Item $targetScript -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Install and launch smoke test
         shell: pwsh
         working-directory: desktop
@@ -131,19 +249,39 @@ jobs:
           path: desktop/dist/*.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Publish versioned desktop installer release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: desktop-v1.0.0
+          target_commitish: ${{ github.sha }}
+          name: MIRADGE Desktop Agent 1.0.0
+          files: desktop/dist/*.exe
+          generate_release_notes: true
+
       - name: Prepare public installer download manifest
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         shell: pwsh
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = "desktop-v1.0.0"
           $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.0.exe"
+          $releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"
+          $release = Invoke-RestMethod -Uri $releaseApi -Headers @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          } -Method Get
+          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.0.exe" -and $_.state -eq "uploaded" }
+          if (-not $asset -or $asset.size -le 0) {
+            throw "The versioned Windows installer release does not contain a verified, non-empty EXE asset. The public manifest was not updated."
+          }
           $manifest = @{
             url = $url
-            version = $tag
+            version = "1.0.0"
             publishedAt = (Get-Date).ToUniversalTime().ToString("o")
             filename = "MIRADGE-Setup-1.0.0.exe"
           } | ConvertTo-Json
@@ -166,10 +304,3 @@ jobs:
           } | ConvertTo-Json
           Invoke-RestMethod -Uri $api -Headers $headers -Method Put -ContentType "application/json" -Body $body | Out-Null
           Write-Host "Updated public installer manifest to $url"
-
-      - name: Publish tagged installer release
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: desktop/dist/*.exe
-          generate_release_notes: true

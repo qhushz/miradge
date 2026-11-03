@@ -77,7 +77,56 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
         if (auth.device && auth.deviceId) {
-          await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
+          const heartbeatBefore = new Date(Date.now() - 30_000).toISOString();
+          await (supabaseAdmin as any).from("agent_devices")
+            .update({ last_seen_at: new Date().toISOString() })
+            .eq("id", auth.deviceId)
+            .or("last_seen_at.is.null,last_seen_at.lt." + heartbeatBefore);
+        }
+        // Queue polling is a hot path. Paired devices only refresh their
+        // heartbeat here; stale-task recovery runs on user-authenticated history
+        // reads instead of repeating multiple database writes on every poll.
+        if (!auth.device) {
+          const now = new Date().toISOString();
+          const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+          // Expire only tasks that were never claimed. A user approval refreshes
+          // updated_at, so a legitimately resumed task receives a fresh pickup window.
+          await (supabaseAdmin as any).from("agent_tasks").update({
+            status: "cancelled",
+            error: "Expired before an agent claimed this task. Submit it again to run it.",
+            completed_at: now,
+            updated_at: now,
+          }).eq("user_id", auth.userId).in("status", ["pending", "planning"]).lt("updated_at", staleBefore);
+
+          // Recover tasks whose paired executor disappeared while they were
+          // executing. The conditional updated_at filter makes this a single
+          // atomic transition; only the request that wins the update can refund.
+          const staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+          const { data: staleExecutingTasks, error: staleExecutionError } = await (supabaseAdmin as any)
+            .from("agent_tasks")
+            .update({
+              status: "failed",
+              error: "The paired agent stopped reporting progress for over 60 minutes. Retry this task to continue.",
+              completed_at: now,
+              updated_at: now,
+            })
+            .eq("user_id", auth.userId)
+            .eq("status", "executing")
+            .lt("updated_at", staleExecutionBefore)
+            .select("id,result");
+          if (!staleExecutionError && Array.isArray(staleExecutingTasks)) {
+            for (const staleTask of staleExecutingTasks) {
+              const result = staleTask?.result && typeof staleTask.result === "object"
+                ? staleTask.result as Record<string, unknown>
+                : {};
+              const billing = result.billing && typeof result.billing === "object"
+                ? result.billing as Record<string, unknown>
+                : {};
+              if (billing.coworkCharged === true) {
+                await refundCredit(request, "cowork");
+              }
+            }
+          }
         }
 
         const url = new URL(request.url);
@@ -88,11 +137,12 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
         const status = requestedStatus as TaskStatus | null;
         const requestedKind = url.searchParams.get("kind");
+        const requestedKinds = url.searchParams.get("kinds")?.split(",").filter(Boolean) ?? (requestedKind ? [requestedKind] : []);
         const allowedKinds: TaskKind[] = ["browser", "desktop", "code"];
-        if (requestedKind && !allowedKinds.includes(requestedKind as TaskKind)) {
+        if (requestedKinds.some((value) => !allowedKinds.includes(value as TaskKind)) || new Set(requestedKinds).size !== requestedKinds.length || requestedKinds.length > allowedKinds.length) {
           return Response.json({ error: "Invalid task kind filter" }, { status: 400 });
         }
-        const kind = requestedKind as TaskKind | null;
+        const kinds = requestedKinds as TaskKind[];
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
@@ -101,9 +151,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .limit(20);
         // User-authenticated history must retain older tasks. Only paired-device
         // polling is restricted to fresh work so reconnects cannot replay stale commands.
-        if (auth.device) query = query.gte("created_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+        if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
         if (status) query = query.eq("status", status);
-        if (kind) query = query.eq("kind", kind);
+        if (kinds.length === 1) query = query.eq("kind", kinds[0]);
+        else if (kinds.length > 1) query = query.in("kind", kinds);
 
         const { data, error } = await query;
         if (error) return Response.json({ error: "Could not load tasks" }, { status: 500 });
@@ -132,7 +183,42 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown };
+        if (instructions.workflowId !== undefined && (
+          body.kind !== "browser" ||
+          typeof instructions.workflowId !== "string" ||
+          !/^[0-9a-f-]{36}$/i.test(instructions.workflowId)
+        )) {
+          return Response.json({ error: "Invalid saved workflow reference." }, { status: 400 });
+        }
+        const fileIds = instructions.fileIds;
+        if (fileIds !== undefined && (
+          body.kind !== "browser" ||
+          !Array.isArray(fileIds) ||
+          fileIds.length > 6 ||
+          new Set(fileIds).size !== fileIds.length ||
+          fileIds.some(id => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
+        )) {
+          return Response.json({ error: "Browser attachments must be selected in the Chrome panel (up to 6 files)." }, { status: 400 });
+        }
+        if (fileIds !== undefined) {
+          const metadata = instructions.fileAttachments;
+          if (!Array.isArray(metadata) || metadata.length !== fileIds.length ||
+            metadata.some(item =>
+              !item || typeof item !== "object" || !fileIds.includes((item as Record<string, unknown>).id) ||
+              typeof (item as Record<string, unknown>).name !== "string" ||
+              (item as Record<string, unknown>).name.length > 240 ||
+              typeof (item as Record<string, unknown>).type !== "string" ||
+              (item as Record<string, unknown>).type.length > 120 ||
+              !Number.isSafeInteger((item as Record<string, unknown>).size) ||
+              Number((item as Record<string, unknown>).size) < 0 ||
+              Number((item as Record<string, unknown>).size) > 5 * 1024 * 1024
+            ) ||
+            metadata.reduce((sum, item) => sum + Number((item as Record<string, unknown>).size), 0) > 5 * 1024 * 1024
+          ) {
+            return Response.json({ error: "File attachment metadata is invalid or exceeds the 5 MB local limit." }, { status: 400 });
+          }
+        }
         if (auth.device) {
           if (typeof instructions.goal !== "string" || !instructions.goal.trim() || instructions.goal.length > 4000 || (instructions.actions?.length ?? 0) !== 0) {
             return Response.json({ error: "Paired Chrome tasks require a goal of up to 4,000 characters and no direct actions." }, { status: 400 });
@@ -186,7 +272,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         const currentResultQuery = auth.client
           .from("agent_tasks")
-          .select("status,result,created_at")
+          .select("status,result,updated_at")
           .eq("id", body.taskId)
           .eq("user_id", auth.userId)
           .maybeSingle();
@@ -211,8 +297,8 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // earlier session. Old tasks require the user to submit them again.
         if (
           auth.device &&
-          currentTask?.created_at &&
-          Date.now() - new Date(currentTask.created_at).getTime() > 15 * 60 * 1000
+          currentTask?.updated_at &&
+          Date.now() - new Date(currentTask.updated_at).getTime() > 15 * 60 * 1000
         ) {
           return Response.json(
             { error: "This task expired. Please submit it again from MIRADGE." },
