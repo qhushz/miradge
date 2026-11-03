@@ -1135,18 +1135,10 @@ async function runIterativeBrowser(base, token, task) {
     const actions = Array.isArray(step.actions) ? step.actions : [];
 
     if (step.requiresApproval) {
-      await patchTask(base, token, task.id, "awaiting_user_approval", {
-        result: {
-          executor: "chrome-extension",
-          summary: String(step.summary || "This task needs your approval before continuing."),
-          observations: observations.slice(-20),
-          stepCount: stepNumber,
-          pendingActions: [],
-          tabId: activeTabId,
-          verified: false,
-          requiresApproval: true,
-        },
-      });
+      // /api/agent/step already persisted awaiting_user_approval, the exact
+      // pendingActions payload, observations, stepCount, and tabId atomically.
+      // Do not PATCH the task again: that could overwrite pendingActions or
+      // attempt an invalid duplicate state transition.
       await badge("APP", "#eab308");
       await saveStatus("Waiting for approval: " + task.title, task.id);
       return;
