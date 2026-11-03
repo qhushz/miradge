@@ -636,3 +636,11 @@ test("Desktop agent uses a conservative polling interval and backs off on HTTP 4
   assert.ok(runtime.includes("Math.min(60_000"), "rate-limit backoff must be capped to a bounded interval");
   assert.ok(runtime.includes('response.headers.get("retry-after")'), "the runtime must respect an explicit server Retry-After hint");
 });
+
+
+test("Paired-device heartbeats are throttled to avoid turning queue polls into repeated writes", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(tasks.includes("Date.now() - 30_000"), "device heartbeats must have a 30-second minimum update interval");
+  assert.ok(tasks.includes('.or("last_seen_at.is.null,last_seen_at.lt." + heartbeatBefore)'), "heartbeat updates must be conditional and preserve first-time null heartbeats");
+  assert.ok(tasks.includes("if (!auth.device)"), "stale-task maintenance must remain outside the paired-device polling path");
+});
