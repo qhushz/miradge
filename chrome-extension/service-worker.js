@@ -725,6 +725,181 @@ async function ensureTaskTab(task) {
   return taskTab.id;
 }
 
+function workflowUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (!["http:", "https:"].includes(url.protocol)) return "";
+    url.search = "";
+    url.hash = "";
+    return url.origin + url.pathname;
+  } catch { return ""; }
+}
+
+function workflowAction(action) {
+  if (!action || typeof action !== "object") return null;
+  if (action.action === "open") {
+    const url = workflowUrl(action.url);
+    return url ? { action: "open", url } : null;
+  }
+  if (["back", "reload"].includes(action.action)) return { action: action.action };
+  if (action.action === "click" && typeof action.selector === "string" && typeof action.targetDescription === "string") {
+    return { action: "click", selector: action.selector.slice(0, 500), targetDescription: action.targetDescription.slice(0, 200) };
+  }
+  if (action.action === "scroll" && Number.isFinite(action.amount)) {
+    return { action: "scroll", amount: Math.max(-3000, Math.min(3000, action.amount)) };
+  }
+  if (action.action === "wait_for" && typeof action.selector === "string") {
+    return { action: "wait_for", selector: action.selector.slice(0, 500), state: action.state === "hidden" ? "hidden" : "visible", timeoutMs: Math.max(500, Math.min(30000, Number(action.timeoutMs || 10000))) };
+  }
+  // Never store typed values, form contents, credentials, file IDs, downloads,
+  // accessibility node IDs, coordinates, dialog decisions, or keyboard input.
+  return null;
+}
+
+function workflowObservationSignature(page) {
+  if (!page || typeof page !== "object") return "";
+  return JSON.stringify({
+    url: workflowUrl(page.url),
+    title: String(page.title || "").slice(0, 180),
+    text: String(page.text || "").replace(/\\s+/g, " ").slice(0, 1400),
+    scrollY: page.scrollY,
+    controls: (page.controls || []).slice(0, 80).map(item => [item.tag,item.role,item.text,item.label,item.value,item.checked,item.disabled]),
+    links: (page.links || []).slice(0, 60).map(item => [item.text,workflowUrl(item.href),item.visible])
+  });
+}
+
+async function recordWorkflowAction(task, action, before, after) {
+  if (task.instructions?.workflowId) return;
+  const definition = workflowAction(action);
+  if (!definition || !before?.url || !after?.url) return;
+  const startUrl = workflowUrl(before.url);
+  const expectedUrl = workflowUrl(after.url);
+  if (!startUrl || !expectedUrl) return;
+  if (definition.action === "click" && workflowObservationSignature(before) === workflowObservationSignature(after)) return;
+  const stored = await chrome.storage.local.get("workflowRecording");
+  const recording = stored.workflowRecording;
+  if (!recording || typeof recording.id !== "string") return;
+  if (recording.taskId && recording.taskId !== task.id) return;
+  const steps = Array.isArray(recording.steps) ? recording.steps.slice(0, 40) : [];
+  if (steps.length >= 40) return;
+  steps.push({
+    action: definition,
+    beforeUrl: workflowUrl(before.url),
+    expectedUrl,
+    recordedAt: new Date().toISOString()
+  });
+  await chrome.storage.local.set({
+    workflowRecording: {
+      ...recording,
+      taskId: task.id,
+      startUrl: workflowUrl(recording.startUrl || startUrl) || startUrl,
+      origin: recording.origin || new URL(startUrl).origin,
+      steps
+    }
+  });
+}
+
+async function finalizeWorkflowRecording(taskId, verified) {
+  const stored = await chrome.storage.local.get(["workflowRecording", "savedWorkflows"]);
+  const recording = stored.workflowRecording;
+  if (!recording || recording.taskId !== taskId) return;
+  await chrome.storage.local.remove("workflowRecording");
+  const steps = Array.isArray(recording.steps) ? recording.steps.slice(0, 40) : [];
+  if (!verified || !steps.length || !workflowUrl(recording.startUrl)) return;
+  const workflow = {
+    id: recording.id,
+    name: String(recording.name || "Saved workflow").slice(0, 80),
+    origin: String(recording.origin || ""),
+    startUrl: workflowUrl(recording.startUrl),
+    endUrl: workflowUrl(steps[steps.length - 1]?.expectedUrl || recording.startUrl),
+    steps,
+    createdAt: new Date().toISOString(),
+    verified: true
+  };
+  const previous = Array.isArray(stored.savedWorkflows) ? stored.savedWorkflows : [];
+  await chrome.storage.local.set({
+    savedWorkflows: [workflow, ...previous.filter(item => item?.id !== workflow.id)].slice(0, 20)
+  });
+}
+
+async function replayRecordedWorkflow(base, token, task, workflow) {
+  if (!workflow || workflow.verified !== true || !Array.isArray(workflow.steps) || workflow.steps.length < 1 || workflow.steps.length > 40) {
+    throw new Error("Saved workflow is missing, unverified, or too large to replay.");
+  }
+  const startUrl = workflowUrl(workflow.startUrl);
+  const expectedEndUrl = workflowUrl(workflow.endUrl);
+  if (!startUrl || !expectedEndUrl) throw new Error("Saved workflow contains an invalid starting or ending URL.");
+  const steps = workflow.steps.map(step => workflowAction(step?.action));
+  if (steps.some(step => !step)) throw new Error("Saved workflow contains an unsupported or unsafe action.");
+  const tab = await chrome.tabs.create({ url: startUrl, active: activeTaskIds.size <= 1 });
+  if (!Number.isInteger(tab?.id)) throw new Error("Chrome could not allocate a tab for this saved workflow.");
+  let activeTabId = tab.id;
+  const observations = [];
+  const firstPage = await runAction({ action: "inspect" }, activeTabId);
+  if (workflowUrl(firstPage?.url) !== startUrl) throw new Error("Saved workflow did not open its verified starting page.");
+  observations.push("Workflow start: " + JSON.stringify({ url: firstPage.url, title: firstPage.title }));
+  await patchTask(base, token, task.id, "executing", {
+    result: {
+      executor: "chrome-extension",
+      workflowId: workflow.id,
+      summary: "Replaying " + String(workflow.name || "saved workflow"),
+      observations: observations.slice(-20),
+      stepCount: 0,
+      tabId: activeTabId,
+      verified: false
+    }
+  });
+  task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: 0 };
+  for (let i = 0; i < steps.length; i += 1) {
+    const action = steps[i];
+    const before = await runAction({ action: "inspect" }, activeTabId);
+    const result = await runAction(action, activeTabId);
+    if (Number.isInteger(result?.tabId)) activeTabId = result.tabId;
+    const after = await waitForPageChange(() => runAction({ action: "inspect" }, activeTabId), before, action.action);
+    const expectedUrl = workflowUrl(workflow.steps[i]?.expectedUrl || "");
+    if (expectedUrl && workflowUrl(after?.url) !== expectedUrl) {
+      throw new Error("Saved workflow diverged after step " + (i + 1) + ": expected " + expectedUrl + " but observed " + String(after?.url || "no URL"));
+    }
+    if (action.action === "click" && workflowObservationSignature(before) === workflowObservationSignature(after)) {
+      throw new Error("Saved workflow click did not produce an observable page change at step " + (i + 1) + ". Re-record this workflow.");
+    }
+    observations.push(
+      "WORKFLOW STEP " + (i + 1) + ": " + JSON.stringify({ action, result, observedUrl: after?.url, title: after?.title })
+    );
+    await patchTask(base, token, task.id, "executing", {
+      result: {
+        executor: "chrome-extension",
+        workflowId: workflow.id,
+        summary: "Replayed step " + (i + 1) + " of " + steps.length,
+        observations: observations.slice(-20),
+        stepCount: i + 1,
+        tabId: activeTabId,
+        verified: false
+      }
+    });
+    task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: i + 1 };
+  }
+  const finalPage = await runAction({ action: "inspect" }, activeTabId);
+  if (workflowUrl(finalPage?.url) !== expectedEndUrl) throw new Error("Saved workflow final page did not match its recorded verified destination.");
+  observations.push("WORKFLOW FINAL VERIFICATION: " + JSON.stringify({ url: finalPage.url, title: finalPage.title }));
+  await patchTask(base, token, task.id, "completed", {
+    result: {
+      executor: "chrome-extension",
+      workflowId: workflow.id,
+      summary: "Replayed and verified " + String(workflow.name || "saved workflow"),
+      observations: observations.slice(-20),
+      stepCount: steps.length,
+      tabId: activeTabId,
+      verified: true,
+      verification: "Every recorded action was re-observed and the final URL matched the saved verified destination."
+    },
+    completed_at: new Date().toISOString()
+  });
+  await badge("OK", "#4ade80");
+  await saveStatus("Replayed workflow: " + String(workflow.name || "saved workflow"), task.id);
+  task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: steps.length };
+}
+
 async function runIterativeBrowser(base, token, task) {
   const goal = String(task.instructions?.goal || task.title || "").slice(0, 24000);
   const observations = Array.isArray(task.result?.observations) ? [...task.result.observations] : [];
@@ -922,6 +1097,7 @@ async function runIterativeBrowser(base, token, task) {
         completed_at: new Date().toISOString(),
       });
       await badge("OK", "#4ade80");
+      await finalizeWorkflowRecording(task.id, true);
       await saveStatus("Completed and final page checked: " + task.title, task.id);
       return;
     }
@@ -944,6 +1120,9 @@ async function runIterativeBrowser(base, token, task) {
         beforeObservation,
         action.action,
       );
+      if (beforeObservation && postObservation) {
+        await recordWorkflowAction(task, action, beforeObservation, postObservation);
+      }
     }
     const safeResult = result && typeof result === "object" && "data" in result
       ? { ...result, data: undefined, screenshotCaptured: true }
@@ -987,6 +1166,14 @@ async function executeTask(base, token, task) {
   const results=[];
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
   try{
+    if (typeof task.instructions?.workflowId === "string" && task.instructions.workflowId) {
+      const saved = await chrome.storage.local.get("savedWorkflows");
+      const workflow = (Array.isArray(saved.savedWorkflows) ? saved.savedWorkflows : [])
+        .find(item => item?.id === task.instructions.workflowId);
+      if (!workflow) throw new Error("Saved workflow not found on this Chrome device. Record it again on this device.");
+      await replayRecordedWorkflow(base, token, task, workflow);
+      return;
+    }
     if(actions.length===0 && typeof task.instructions?.goal==="string" && task.instructions.goal.trim()){
       await runIterativeBrowser(base,token,task);
       return;
@@ -1010,6 +1197,7 @@ async function executeTask(base, token, task) {
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
     try {
+      await finalizeWorkflowRecording(task.id, false);
       const detail = error instanceof Error ? error.message : "Execution failed";
       await patchTask(base,token,task.id,"failed",{error:detail,result:{
         executor:"chrome-extension",
