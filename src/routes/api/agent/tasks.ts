@@ -79,6 +79,19 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (auth.device && auth.deviceId) {
           await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
         }
+        if (!auth.device) {
+          // Expire only tasks that were never claimed. Pending tasks older than
+          // the device pickup window cannot be executed safely and should not
+          // remain in the activity list as apparently live work.
+          const now = new Date().toISOString();
+          const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+          await (supabaseAdmin as any).from("agent_tasks").update({
+            status: "cancelled",
+            error: "Expired before an agent claimed this task. Submit it again to run it.",
+            completed_at: now,
+            updated_at: now,
+          }).eq("user_id", auth.userId).in("status", ["pending", "planning"]).lt("created_at", staleBefore);
+        }
 
         const url = new URL(request.url);
         const requestedStatus = url.searchParams.get("status");
@@ -132,7 +145,26 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown };
+        const fileIds = instructions.fileIds;
+        if (fileIds !== undefined && (
+          body.kind !== "browser" ||
+          !Array.isArray(fileIds) ||
+          fileIds.length > 6 ||
+          fileIds.some(id => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
+        )) {
+          return Response.json({ error: "Browser attachments must be selected in the Chrome panel (up to 6 files)." }, { status: 400 });
+        }
+        if (instructions.fileAttachments !== undefined) {
+          if (!Array.isArray(instructions.fileAttachments) || instructions.fileAttachments.length > 6 ||
+            !Array.isArray(fileIds) || instructions.fileAttachments.some(item =>
+              !item || typeof item !== "object" || !fileIds.includes((item as Record<string, unknown>).id) ||
+              typeof (item as Record<string, unknown>).name !== "string" ||
+              (item as Record<string, unknown>).name.length > 240
+            )) {
+            return Response.json({ error: "File attachment metadata does not match the selected local files." }, { status: 400 });
+          }
+        }
         if (auth.device) {
           if (typeof instructions.goal !== "string" || !instructions.goal.trim() || instructions.goal.length > 4000 || (instructions.actions?.length ?? 0) !== 0) {
             return Response.json({ error: "Paired Chrome tasks require a goal of up to 4,000 characters and no direct actions." }, { status: 400 });
