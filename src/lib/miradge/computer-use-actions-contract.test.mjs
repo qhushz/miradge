@@ -521,6 +521,17 @@ test("Windows desktop UI Automation validates handles before native interaction"
   assert.ok(runtime.includes('targetDescription: z.string().min(1).max(200)'), "local typing and key actions must retain their observed target descriptions");
 });
 
+test("Desktop installer preserves the local agent ESM package boundary", async () => {
+  const prepare = await read("../../../desktop/prepare-agent.cjs");
+  const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  const agentPackage = JSON.parse(await read("../../../agent/package.json"));
+  assert.equal(agentPackage.type, "module", "the local agent must remain ESM because it uses top-level await");
+  assert.ok(prepare.includes('fs.copyFileSync(agentPackage, path.join(destinationRoot, "package.json"))'), "desktop packaging must copy the agent package metadata beside the bundled src folder");
+  assert.ok(prepare.includes("metadata.type !== \"module\""), "packaging must fail fast if the agent package is not ESM");
+  assert.ok(workflow.includes('agent-build\\package.json'), "Windows CI must check the bundled ESM package metadata");
+  assert.ok(workflow.includes('$agentMetadata.type -ne "module"'), "Windows CI must reject CommonJS packaging for the top-level-await agent");
+});
+
 test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
   const main = await read("../../../desktop/main.cjs");
   const runtime = await read("../../../agent/src/index.ts");
