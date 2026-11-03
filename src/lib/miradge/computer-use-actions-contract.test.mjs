@@ -442,6 +442,16 @@ test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics",
   assert.ok(worker.includes("<= 15 * 60 * 1000"), "extension pickup age must match the backend's 15-minute task window");
 });
 
+test("Chrome side panel background refresh never locks the task composer", async () => {
+  const script = await read("../../../chrome-extension/sidepanel.js");
+  const start = script.indexOf("async function refresh()");
+  const end = script.indexOf("async function loadTasks()", start);
+  const refresh = script.slice(start, end);
+  assert.ok(refresh.includes("if(busy||refreshing)return"), "background refresh must have its own in-flight guard");
+  assert.ok(refresh.includes("refreshing=true") && refresh.includes("refreshing=false"), "refresh must track its own lifecycle");
+  assert.ok(!refresh.includes("busy=true") && !refresh.includes("busy=false"), "polling must not block new user submissions");
+});
+
 test("Chrome side panel supports persistent accent, chat background and local-only attachments", async () => {
   const html = await read("../../../chrome-extension/sidepanel.html");
   const script = await read("../../../chrome-extension/sidepanel.js");
