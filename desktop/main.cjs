@@ -45,7 +45,7 @@ function sendStatus() {
 let statusLineBuffer = "";
 function appendLog(chunk) {
   const combined = statusLineBuffer + String(chunk);
-  const lines = combined.split(/\\r?\\n/);
+  const lines = combined.split(/\r?\n/);
   statusLineBuffer = lines.pop() || "";
   const visibleLines = [];
   for (const line of lines) {
@@ -62,7 +62,7 @@ function appendLog(chunk) {
       visibleLines.push(line);
     }
   }
-  if (visibleLines.length) logBuffer = (logBuffer + visibleLines.join("\\n") + "\\n").slice(-5000);
+  if (visibleLines.length) logBuffer = (logBuffer + visibleLines.join("\n") + "\n").slice(-5000);
   sendStatus();
 }
 
