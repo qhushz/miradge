@@ -274,6 +274,47 @@ async function setDesktopControlValue(action:{handle:string;automationId?:string
   return {action:"set_control_value",targetDescription:action.targetDescription,chars:result.length,verified:true,isPassword:result.isPassword,method:"UIAutomation ValuePattern"};
 }
 
+async function runDesktopUiAutomationSmoke() {
+  const windows = await listWindows();
+  const target = windows.find(window => window.title === "MIRADGE UI Automation Smoke");
+  if (!target) throw new Error("Windows UI Automation smoke target was not found. The native form must remain visible.");
+  const initial = await inspectDesktopWindow(target.handle);
+  const edit = initial.controls.find((control:any) =>
+    control.controlType === "ControlType.Edit" &&
+    (control.automationId === "MiradgeSmokeTextBox" || control.name === "MIRADGE Smoke TextBox")
+  );
+  const button = initial.controls.find((control:any) =>
+    control.controlType === "ControlType.Button" &&
+    (control.automationId === "MiradgeSmokeButton" || control.name === "MIRADGE Smoke Button")
+  );
+  if (!edit || !button) {
+    throw new Error("Windows UI Automation did not expose the smoke text field and button by accessible identity.");
+  }
+  const valueResult = await setDesktopControlValue({
+    handle: target.handle,
+    automationId: edit.automationId || undefined,
+    name: edit.name || undefined,
+    controlType: edit.controlType,
+    targetDescription: "MIRADGE smoke text field",
+    value: "MIRADGE_UIA_VALUE_OK",
+    isPassword: Boolean(edit.isPassword),
+  });
+  if (!valueResult.verified) throw new Error("Windows UI Automation did not verify the smoke text field value.");
+  const buttonResult = await invokeDesktopControl({
+    handle: target.handle,
+    automationId: button.automationId || undefined,
+    name: button.name || undefined,
+    controlType: button.controlType,
+    targetDescription: "MIRADGE smoke button",
+  });
+  await new Promise(resolve => setTimeout(resolve, 250));
+  const after = await inspectDesktopWindow(target.handle);
+  if (!after.controls.some((control:any) => control.name === "MIRADGE_UIA_BUTTON_CLICKED")) {
+    throw new Error("Windows UI Automation invoked the button but the expected post-click UI state was not observed.");
+  }
+  process.stdout.write("MIRADGE_UIA_SMOKE_OK:" + valueResult.method + ":" + buttonResult.method + "\n");
+}
+
 async function readClipboard() {
   const output=await runPowerShell("[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))");
   return Buffer.from(output,"base64").toString("utf8").slice(0,12000);
@@ -726,6 +767,11 @@ async function execute(task:Task) {
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
   }
+}
+
+if (process.env.MIRADGE_AGENT_UIA_SMOKE === "1") {
+  await runDesktopUiAutomationSmoke();
+  process.exit(0);
 }
 
 let pollInFlight = false;
