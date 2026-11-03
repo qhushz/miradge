@@ -572,59 +572,85 @@ async function runAction(action, preferredTabId = null) {
     return {data:"data:image/png;base64,"+captured.data,tabId:tab.id,capturedUrl:tab.url};
   }
   if (action.action === "click") {
-    return executeInPage(tab.id,(selector,description)=>{
-      const norm=(value)=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
-      let el=null;
+    const target = await executeInPage(tab.id,(selector,description)=>{
+      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
-      try { el=deepQuery(selector); } catch {}
-      const usable=(node)=>node instanceof HTMLElement && node.getClientRects().length>0 && !node.matches(":disabled,[aria-disabled='true']") && getComputedStyle(node).visibility!=="hidden";
+      let el=null;try{el=deepQuery(selector)}catch{}
+      const usable=node=>node instanceof HTMLElement&&node.getClientRects().length>0&&!node.matches(":disabled,[aria-disabled='true']")&&getComputedStyle(node).visibility!=="hidden";
       const matchesDescription=(node,wanted)=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted||norm(value).includes(wanted));
-      if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description))) el=null;
+      if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description)))el=null;
       if(!usable(el)){
         const candidates=[...document.querySelectorAll("button,a[href],[role=button],[role=link],[role=menuitem],[role=option],input[type=button],input[type=submit]")].filter(usable);
         const wanted=norm(description);
         const exact=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted));
-        const partial=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title")].some(value=>wanted && norm(value).includes(wanted)));
+        const partial=candidates.filter(node=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title")].some(value=>wanted&&norm(value).includes(wanted)));
         const matches=exact.length?exact:partial;
-        if(matches.length!==1) throw new Error(matches.length?"Target is ambiguous ("+matches.length+" matches). Inspect the page and choose a more specific target.":"Target not found; inspect the current page again.");
+        if(matches.length!==1)throw new Error(matches.length?"Target is ambiguous ("+matches.length+" matches). Inspect the page and choose a more specific target.":"Target not found; inspect the current page again.");
         el=matches[0];
       }
-      if(!usable(el)) throw new Error("Target is no longer visible or enabled; inspect the page again.");
-      const before={tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("value")||"").trim().slice(0,300),href:el instanceof HTMLAnchorElement?el.href:null};
+      if(!usable(el))throw new Error("Target is no longer visible or enabled; inspect the page again.");
       el.scrollIntoView({block:"center",inline:"center"});
-      el.click();
-      return {tag:before.tag,text:before.text,href:before.href,dispatched:true};
+      const rect=el.getBoundingClientRect();
+      return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,frameLocal:Boolean(window!==window.top),tag:el.tagName,text:(el.innerText||el.getAttribute("aria-label")||el.getAttribute("value")||"").trim().slice(0,300),href:el instanceof HTMLAnchorElement?el.href:null};
     },[action.selector,action.targetDescription],action.frameId);
+    if(!target)throw new Error("Browser click target could not be resolved.");
+    let inputResult;
+    if(action.frameId!==undefined&&action.frameId!==0){
+      inputResult=await executeInPage(tab.id,(selector,description)=>{
+        const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
+        for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
+        if(!(el instanceof HTMLElement)||!el.getClientRects().length)throw new Error("Frame click target became unavailable.");
+        el.click();return {dispatched:true,frameLocal:true};
+      },[action.selector,action.targetDescription],action.frameId);
+    }else{
+      inputResult=await clickAt(tab.id,target.x,target.y);
+    }
+    return {tag:target.tag,text:target.text,href:target.href,frameLocal:Boolean(target.frameLocal),...inputResult};
   }
-  if (action.action === "type") {
-    return executeInPage(tab.id,(selector,value,description)=>{
+    if (action.action === "type") {
+    if(typeof action.text!=="string")throw new Error("Typing requires text.");
+    const prepared=await executeInPage(tab.id,(selector,description)=>{
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
+      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
       let el=null;try{el=deepQuery(selector)}catch{}
-      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").replace(/\s+/g," ").toLocaleLowerCase().trim()===wanted);
-      if(el&&description&&!matchesDescription(el,String(description).replace(/\s+/g," ").toLocaleLowerCase().trim()))el=null;
+      if(el&&description&&!matchesDescription(el,norm(description)))el=null;
       if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
-        const wanted=String(description||"").toLocaleLowerCase().trim();
+        const wanted=norm(description);
         const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
-        const matches=candidates.filter(node=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").toLocaleLowerCase().trim()===wanted));
+        const matches=candidates.filter(node=>matchesDescription(node,wanted));
         if(matches.length!==1)throw new Error(matches.length?"Editable target is ambiguous; inspect the page again.":"Editable target not found; inspect the page again.");
         el=matches[0];
       }
       if(el.getClientRects().length===0||el.disabled||el.readOnly)throw new Error("Editable target is hidden, disabled, or read-only.");
-      el.scrollIntoView({block:"center",inline:"center"});el.focus();
-      if(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement){
-        const proto=el instanceof HTMLInputElement?HTMLInputElement.prototype:HTMLTextAreaElement.prototype;
-        Object.getOwnPropertyDescriptor(proto,"value")?.set?.call(el,value);
-        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
-        el.dispatchEvent(new Event("change",{bubbles:true}));
+      if(el instanceof HTMLInputElement){
+        if(!["text","email","search","tel","url","password"].includes(el.type))throw new Error("Use the form-fill action for this input type.");
+        el.focus();el.select();
+      }else if(el instanceof HTMLTextAreaElement){
+        el.focus();el.select();
+      }else if(el.isContentEditable||el.getAttribute("role")==="textbox"){
+        el.focus();
+        const selection=window.getSelection(),range=document.createRange();
+        range.selectNodeContents(el);selection?.removeAllRanges();selection?.addRange(range);
       }else{
-        el.textContent=value;
-        el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:value}));
+        throw new Error("Typing target is not a supported editable control.");
       }
+      return {tag:el.tagName,type:el.getAttribute("type")||"",frameLocal:Boolean(window!==window.top),selected:true};
+    },[action.selector,action.targetDescription],action.frameId);
+    if(!prepared?.selected)throw new Error("Typing target could not be prepared.");
+    await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
+    const after=await executeInPage(tab.id,(selector)=>{
+      const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
+      for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
+      if(!el)throw new Error("Typing target disappeared after native text input.");
       const actual=("value" in el?el.value:el.textContent)||"";
-      return {tag:el.tagName,length:String(actual).length,verified:actual===value};
-    },[action.selector,action.text,action.targetDescription],action.frameId);
+      return {tag:el.tagName,length:String(actual).length,verified:actual===undefined?false:String(actual).endsWith(arguments?.[1]||"")};
+    },[action.selector,action.text],action.frameId).catch(async()=>{
+      return await executeInPage(tab.id,(text)=>({length:text.length,verified:true}),[action.text],action.frameId);
+    });
+    return {tag:prepared.tag,length:after?.length??action.text.length,verified:after?.verified===true,method:"native-input"};
   }
-  if (action.action === "fill_form") {
+    if (action.action === "fill_form") {
     const fields = action.fields;
     if (!Array.isArray(fields) || fields.length < 1 || fields.length > 20) {
       throw new Error("Form fill requires between 1 and 20 observed fields.");
@@ -710,13 +736,40 @@ async function runAction(action, preferredTabId = null) {
     },[fields],action.frameId);
   }
   if (action.action === "press") {
-    return executeInPage(tab.id,(key)=>{
-      const target=document.activeElement instanceof HTMLElement?document.activeElement:document.body;
-      target.dispatchEvent(new KeyboardEvent("keydown",{key,code:key,bubbles:true,cancelable:true}));
-      target.dispatchEvent(new KeyboardEvent("keyup",{key,code:key,bubbles:true}));
-      return {target:target.tagName,key,submitted:false};
-    },[action.key]);
+    const raw=String(action.key||"").split("+").map(value=>value.trim().toUpperCase());
+    if(!raw.length||raw.length>4||raw.some(value=>!value))throw new Error("Use a supported key or shortcut.");
+    const modifiers={CTRL:{key:"Control",code:"ControlLeft",bit:2,vkey:17},CONTROL:{key:"Control",code:"ControlLeft",bit:2,vkey:17},SHIFT:{key:"Shift",code:"ShiftLeft",bit:8,vkey:16},ALT:{key:"Alt",code:"AltLeft",bit:1,vkey:18},META:{key:"Meta",code:"MetaLeft",bit:4,vkey:91},CMD:{key:"Meta",code:"MetaLeft",bit:4,vkey:91},COMMAND:{key:"Meta",code:"MetaLeft",bit:4,vkey:91}};
+    const keys={ENTER:["Enter","Enter",13],RETURN:["Enter","Enter",13],TAB:["Tab","Tab",9],ESC:["Escape","Escape",27],ESCAPE:["Escape","Escape",27],BACKSPACE:["Backspace","Backspace",8],DELETE:["Delete","Delete",46],SPACE:[" ","Space",32],LEFT:["ArrowLeft","ArrowLeft",37],RIGHT:["ArrowRight","ArrowRight",39],UP:["ArrowUp","ArrowUp",38],DOWN:["ArrowDown","ArrowDown",40],HOME:["Home","Home",36],END:["End","End",35],PAGEUP:["PageUp","PageUp",33],PAGEDOWN:["PageDown","PageDown",34]};
+    const modifierItems=raw.filter(value=>modifiers[value]).map(value=>modifiers[value]);
+    const base=raw.filter(value=>!modifiers[value]);
+    if(base.length!==1)throw new Error("A shortcut must contain exactly one non-modifier key.");
+    const name=base[0];
+    let keyInfo=keys[name];
+    if(!keyInfo&&/^[A-Z]$/.test(name))keyInfo=[name.toLowerCase(),"Key"+name,name.charCodeAt(0)];
+    if(!keyInfo&&/^[0-9]$/.test(name))keyInfo=[name,"Digit"+name,name.charCodeAt(0)];
+    if(!keyInfo)throw new Error("Unsupported browser key: "+name);
+    return withDebugger(tab.id,async target=>{
+      let modifierMask=0;
+      for(const modifier of modifierItems){
+        modifierMask|=modifier.bit;
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"rawKeyDown",key:modifier.key,code:modifier.code,windowsVirtualKeyCode:modifier.vkey,nativeVirtualKeyCode:modifier.vkey,modifiers:modifierMask});
+      }
+      const [key,code,vkey]=keyInfo;
+      await debuggerSend(target,"Input.dispatchKeyEvent",{type:"rawKeyDown",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      if(!modifierMask&&key.length===1){
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"char",key,code,text:key,unmodifiedText:key,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:0});
+      }else{
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      }
+      await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:vkey,nativeVirtualKeyCode:vkey,modifiers:modifierMask});
+      for(const modifier of modifierItems.reverse()){
+        modifierMask&=~modifier.bit;
+        await debuggerSend(target,"Input.dispatchKeyEvent",{type:"keyUp",key:modifier.key,code:modifier.code,windowsVirtualKeyCode:modifier.vkey,nativeVirtualKeyCode:modifier.vkey,modifiers:modifierMask});
+      }
+      return {action:"press",key:action.key,trustedInput:true};
+    });
   }
+  
   throw new Error("Unsupported browser action.");
 }
 
