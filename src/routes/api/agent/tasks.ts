@@ -80,17 +80,46 @@ export const Route = createFileRoute("/api/agent/tasks")({
           await (supabaseAdmin as any).from("agent_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", auth.deviceId);
         }
         {
-          // Expire only tasks that were never claimed. Pending tasks older than
-          // the device pickup window cannot be executed safely and should not
-          // remain in the activity list as apparently live work.
           const now = new Date().toISOString();
           const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+          // Expire only tasks that were never claimed. A user approval refreshes
+          // updated_at, so a legitimately resumed task receives a fresh pickup window.
           await (supabaseAdmin as any).from("agent_tasks").update({
             status: "cancelled",
             error: "Expired before an agent claimed this task. Submit it again to run it.",
             completed_at: now,
             updated_at: now,
           }).eq("user_id", auth.userId).in("status", ["pending", "planning"]).lt("updated_at", staleBefore);
+
+          // Recover tasks whose paired executor disappeared while they were
+          // executing. The conditional updated_at filter makes this a single
+          // atomic transition; only the request that wins the update can refund.
+          const staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+          const { data: staleExecutingTasks, error: staleExecutionError } = await (supabaseAdmin as any)
+            .from("agent_tasks")
+            .update({
+              status: "failed",
+              error: "The paired agent stopped reporting progress for over 60 minutes. Retry this task to continue.",
+              completed_at: now,
+              updated_at: now,
+            })
+            .eq("user_id", auth.userId)
+            .eq("status", "executing")
+            .lt("updated_at", staleExecutionBefore)
+            .select("id,result");
+          if (!staleExecutionError && Array.isArray(staleExecutingTasks)) {
+            for (const staleTask of staleExecutingTasks) {
+              const result = staleTask?.result && typeof staleTask.result === "object"
+                ? staleTask.result as Record<string, unknown>
+                : {};
+              const billing = result.billing && typeof result.billing === "object"
+                ? result.billing as Record<string, unknown>
+                : {};
+              if (billing.coworkCharged === true) {
+                await refundCredit(request, "cowork");
+              }
+            }
+          }
         }
 
         const url = new URL(request.url);
