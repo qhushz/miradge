@@ -294,6 +294,26 @@ test("YouTube first-result shortcut checks visible title relevance before openin
 });
 
 
+test("Chrome Agent exposes a real accessibility tree and grounded AX clicks", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const route = await read("../../routes/api/agent/step.ts");
+  assert.ok(worker.includes('"Accessibility.getFullAXTree"'), "inspection must use the browser accessibility protocol");
+  assert.ok(worker.includes('"DOM.pushNodesByBackendIdsToFrontend"'), "AX clicks must resolve the observed backend node ID");
+  assert.ok(worker.includes('"DOM.getBoxModel"'), "AX clicks must ground their mouse target in the rendered element bounds");
+  assert.ok(worker.includes('action === "inspect_accessibility"'), "the browser worker must expose the AX snapshot action");
+  assert.ok(worker.includes('action === "click_accessibility"'), "the browser worker must expose an AX-targeted click");
+  assert.ok(route.includes('name === "click_accessibility"'), "server validation must restrict AX clicks to observed numeric node IDs");
+  assert.ok(!worker.includes("value: node.value?.value ||"), "AX snapshots must not persist raw field values");
+});
+
+test("Desktop workspace file tools reject symlink paths outside the workspace", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  assert.ok(runtime.includes("async function safeExistingWorkspacePath"), "file reads must resolve physical paths before accessing data");
+  assert.ok(runtime.includes("async function safeWorkspaceWritePath"), "file writes must resolve physical parent paths");
+  assert.ok(runtime.includes("entry.isSymbolicLink()"), "file writes must reject symbolic link targets");
+  assert.ok(runtime.includes("assertInsideWorkspace"), "resolved paths must remain under the actual workspace root");
+});
+
 test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const route = await read("../../routes/api/agent/step.ts");
