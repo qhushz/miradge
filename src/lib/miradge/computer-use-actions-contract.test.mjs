@@ -178,7 +178,7 @@ test("Chrome browser queue runs three isolated fresh tasks and drops stale work"
   assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "worker must allow bounded concurrency across isolated task tabs");
   assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
   assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000"), "worker pickup window must match the server's 15-minute expiry");
-  assert.ok(worker.includes("const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;"), "worker must fill three concurrency slots only when the worker queue is idle");
+  assert.ok(worker.includes("const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);"), "worker must fill three concurrency slots only when the worker queue is idle");
   assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "each claimed task must execute through the normal task runner");
   assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
   assert.ok(worker.includes('if (action.action === "open_new_tab")'), "explicit new-tab requests must use a dedicated browser action");
@@ -316,6 +316,14 @@ test("Desktop workspace file tools reject symlink paths outside the workspace", 
   assert.ok(runtime.includes("async function safeWorkspaceWritePath"), "file writes must resolve physical parent paths");
   assert.ok(runtime.includes("entry.isSymbolicLink()"), "file writes must reject symbolic link targets");
   assert.ok(runtime.includes("assertInsideWorkspace"), "resolved paths must remain under the actual workspace root");
+});
+
+test("Concurrent Chrome tasks clone the shared starting page into independent task tabs", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("async function ensureTaskTab(task)"), "all browser task execution paths must allocate a task-owned tab");
+  assert.ok(worker.includes("if (activeTaskIds.size <= 1 && source?.id && sourceUrl) return source.id"), "a single task may preserve the user's exact active page");
+  assert.ok(worker.includes("const taskTab = await chrome.tabs.create({ url: initialUrl, active: activeTaskIds.size <= 1 });"), "overlapping tasks must clone the supplied page URL into separate tabs");
+  assert.ok(worker.includes("const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);"), "the worker must refill free task slots while other tabs are still active");
 });
 
 test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics", async () => {
