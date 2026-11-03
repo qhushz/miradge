@@ -156,7 +156,7 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
     (isText(action.automationId, 200) || isText(action.name, 300)) &&
     (action.controlType === undefined || isText(action.controlType, 100)) &&
     isText(action.targetDescription, 200) && typeof action.value === "string" && action.value.length <= 5000 &&
-    (action.isPassword === undefined || typeof action.isPassword === "boolean);
+    (action.isPassword === undefined || typeof action.isPassword === "boolean");
   if (name === "type") return typeof action.text === "string" && action.text.length <= 10000 && isText(action.targetDescription, 200);
   if (name === "press") return isText(action.key, 50) && isText(action.targetDescription, 200);
   if (name === "move" || name === "click" || name === "double_click") return isNumber(action.x, 0, 10000) && isNumber(action.y, 0, 10000) && isText(action.targetDescription, 200);
