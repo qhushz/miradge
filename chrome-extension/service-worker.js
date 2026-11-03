@@ -578,6 +578,8 @@ async function runAction(action, preferredTabId = null) {
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
       try { el=deepQuery(selector); } catch {}
       const usable=(node)=>node instanceof HTMLElement && node.getClientRects().length>0 && !node.matches(":disabled,[aria-disabled='true']") && getComputedStyle(node).visibility!=="hidden";
+      const matchesDescription=(node,wanted)=>[node.innerText,node.getAttribute("aria-label"),node.getAttribute("title"),node.getAttribute("value")].some(value=>norm(value)===wanted||norm(value).includes(wanted));
+      if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description))) el=null;
       if(!usable(el)){
         const candidates=[...document.querySelectorAll("button,a[href],[role=button],[role=link],[role=menuitem],[role=option],input[type=button],input[type=submit]")].filter(usable);
         const wanted=norm(description);
@@ -598,6 +600,8 @@ async function runAction(action, preferredTabId = null) {
     return executeInPage(tab.id,(selector,value,description)=>{
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
       let el=null;try{el=deepQuery(selector)}catch{}
+      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(v=>String(v||"").replace(/\\s+/g," ").toLocaleLowerCase().trim()===wanted);
+      if(el&&description&&!matchesDescription(el,String(description).replace(/\\s+/g," ").toLocaleLowerCase().trim()))el=null;
       if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
         const wanted=String(description||"").toLocaleLowerCase().trim();
         const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
@@ -737,6 +741,9 @@ function workflowUrl(value) {
 
 function workflowAction(action) {
   if (!action || typeof action !== "object") return null;
+  const sensitive = /\\b(send|submit|pay|payment|purchase|buy|checkout|delete|remove|publish|post|book|booking|reserve|follow|subscribe|like|transfer|confirm|approve|share|invite|upload|download|sign|login|logout|password|credential|otp)\\b/i;
+  const targetText = [action.targetDescription, action.sourceDescription, action.selector, action.sourceSelector, action.url].filter(Boolean).join(" ");
+  if (sensitive.test(targetText)) return null;
   if (action.action === "open") {
     const url = workflowUrl(action.url);
     return url ? { action: "open", url } : null;
