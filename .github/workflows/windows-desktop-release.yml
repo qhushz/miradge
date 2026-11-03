@@ -104,6 +104,46 @@ jobs:
           } finally {
             Pop-Location
           }
+      - name: Verify bundled desktop agent starts and reports real API connectivity
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $unpacked = Join-Path $PWD "dist\win-unpacked\resources\app.asar.unpacked"
+          $nodeExe = Join-Path $PWD "dist\win-unpacked\resources\node\node.exe"
+          $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $entry = Join-Path $unpacked "agent-build\src\index.ts"
+          $stdout = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stderr.log"
+          Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $entry)) { throw "Bundled local agent entry is missing: $entry" }
+          $env:MIRADGE_URL = "http://127.0.0.1:9"
+          $env:MIRADGE_SESSION_TOKEN = "CI-SMOKE-TOKEN-NOT-REAL"
+          $env:MIRADGE_AGENT_POLL_MS = "1000"
+          $agent = Start-Process -FilePath $nodeExe -ArgumentList @("--import",$loader,$entry) -WorkingDirectory $unpacked -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $deadline = (Get-Date).AddSeconds(15)
+            $combined = ""
+            while ((Get-Date) -lt $deadline) {
+              if (Test-Path $stdout) { $combined = Get-Content -Raw $stdout -ErrorAction SilentlyContinue }
+              if ($combined -match "MIRADGE_AGENT_STATUS:error:") { break }
+              $agent.Refresh()
+              if ($agent.HasExited) {
+                $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
+                throw "Bundled desktop agent exited before its API handshake. $errors"
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            if ($combined -notmatch "MIRADGE_AGENT_STATUS:error:") {
+              $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
+              throw "Bundled desktop agent did not report its expected authenticated API failure state. Output: $combined $errors"
+            }
+            Write-Host "Bundled desktop agent TypeScript executed, polled the API, and reported an explicit connection error instead of a false Connected state."
+          } finally {
+            if ($agent -and -not $agent.HasExited) { Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:MIRADGE_URL,Env:MIRADGE_SESSION_TOKEN,Env:MIRADGE_AGENT_POLL_MS -ErrorAction SilentlyContinue
+            Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Install and launch smoke test
         shell: pwsh
         working-directory: desktop
