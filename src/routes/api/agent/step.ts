@@ -96,9 +96,10 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
       (isText(action.label, 300) || isText(action.value, 300));
     if (name === "click_at" || name === "move_to") return isNumber(action.x, 0, 10000) &&
       isNumber(action.y, 0, 10000) && isText(action.targetDescription, 200);
-    if (name === "hover" || name === "double_click") return isText(action.selector, 500) &&
-      isText(action.targetDescription, 200);
-    if (name === "drag") return isText(action.sourceSelector, 500) && isText(action.sourceDescription, 200) &&
+    if (name === "hover" || name === "double_click") return action.frameId === undefined &&
+      isText(action.selector, 500) && isText(action.targetDescription, 200);
+    if (name === "drag") return action.frameId === undefined &&
+      isText(action.sourceSelector, 500) && isText(action.sourceDescription, 200) &&
       isText(action.targetSelector, 500) && isText(action.targetDescription, 200);
     if (name === "file_upload") return isText(action.selector, 500) && isText(action.targetDescription, 200) &&
       Array.isArray(action.fileIds) && action.fileIds.length >= 1 && action.fileIds.length <= 6 &&
