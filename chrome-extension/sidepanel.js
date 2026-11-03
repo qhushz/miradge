@@ -1,6 +1,6 @@
 const el=(id)=>document.getElementById(id);
 const promptBox=el("prompt"),feedback=el("feedback"),list=el("task-list"),composer=document.querySelector(".composer-wrap");
-let busy=false,connected=false,recognition=null,listening=false,voiceBaseText="",attachments=[];
+let busy=false,refreshing=false,connected=false,recognition=null,listening=false,voiceBaseText="",attachments=[];
 const DEFAULT_APPEARANCE={accent:"#2dd4bf",chat:"#090f12",surface:"#14201f"};
 const PRESETS=["#090f12","#0b1020","#171411","#111315"];
 const fileById=(id)=>"agentFile_"+id;
@@ -139,11 +139,12 @@ async function submit(){
  finally{busy=false;el("send").disabled=!connected;}
 }
 async function refresh(){
- if(busy)return;busy=true;
+ if(busy||refreshing)return;
+ refreshing=true;
  try{
   const data=await request("/api/agent/tasks?kind=browser");connected=true;renderTasks(Array.isArray(data.tasks)?data.tasks.slice(0,15):[]);note("");
  }catch(e){connected=false;list.replaceChildren();note(e.message||"Could not refresh tasks.",true);}
- finally{busy=false;await connection(connected?undefined:"Connect to MIRADGE in settings to use the chat composer.");await activePage().catch(()=>{});}
+ finally{refreshing=false;await connection(connected?undefined:"Connect to MIRADGE in settings to use the chat composer.");await activePage().catch(()=>{});}
 }
 async function loadTasks(){
  try{const data=await request("/api/agent/tasks?kind=browser");connected=true;renderTasks(Array.isArray(data.tasks)?data.tasks.slice(0,15):[]);}
