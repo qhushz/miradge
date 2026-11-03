@@ -1,22 +1,84 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRADGE Agent</title><link rel="stylesheet" href="sidepanel.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>MIRADGE Agent</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
 <body>
-<header class="topbar">
-  <div class="brand-logo" aria-hidden="true"><img src="miradge-logo.svg" alt=""></div>
-  <div class="brand-copy"><strong>MIRADGE</strong><span>CHROME AGENT</span></div>
-  <button id="settings" class="icon-button" type="button" aria-label="Connection settings" title="Connection settings">⚙</button>
-</header>
-<main>
-  <section class="intro"><p class="eyebrow">YOUR BROWSER, WITH AN AI OPERATOR</p><h1>What can I do for you?</h1><p class="subtle">Ask MIRADGE to inspect this tab, open websites, find information, or complete browser tasks. You stay in control of sensitive actions.</p></section>
-  <section class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Checking connection…</span><button id="refresh" type="button">Refresh</button></section>
-  <section id="task-list" class="chat-thread" aria-live="polite"><div class="empty">Your browser activity will appear here.</div></section>
-</main>
-<footer class="composer-wrap" hidden>
-  <div class="page-chip"><span class="live-dot"></span> Active tab context included</div>
-  <textarea id="prompt" rows="3" maxlength="4000" placeholder="Message MIRADGE…"></textarea>
-  <div class="composer-actions"><span class="hint">Enter to run · Shift+Enter for newline</span><div class="composer-buttons"><button id="mic" class="mic-button" type="button" aria-label="Start voice input" title="Speak a browser task">🎙</button><button id="send" type="button">Run ↗</button></div></div>
-  <p id="feedback" role="status" aria-live="polite"></p>
-</footer>
-<script src="sidepanel.js"></script>
-</body></html>
+  <header class="topbar">
+    <div class="brand-logo"><img src="miradge-logo.svg" alt="MIRADGE"></div>
+    <div class="brand-copy"><strong>MIRADGE</strong><span>YOUR BROWSER OPERATOR</span></div>
+    <div class="header-actions">
+      <button id="appearance-toggle" class="icon-button" type="button" aria-label="Appearance settings" title="Customize chat appearance">◐</button>
+      <button id="settings" class="icon-button" type="button" aria-label="Connection settings" title="Connection settings">⚙</button>
+    </div>
+  </header>
+
+  <section id="appearance" class="appearance-panel" hidden aria-label="Chat appearance">
+    <div class="panel-heading"><div><strong>Appearance</strong><small>Personalize your MIRADGE panel</small></div><button id="appearance-close" class="quiet-button" type="button" aria-label="Close appearance">✕</button></div>
+    <div class="appearance-grid">
+      <label>Accent color<input id="accent-color" type="color" value="#2dd4bf"></label>
+      <label>Chat background<input id="chat-color" type="color" value="#090f12"></label>
+      <label>Message surface<input id="surface-color" type="color" value="#14201f"></label>
+    </div>
+    <div class="preset-heading">Quick backgrounds</div>
+    <div class="presets" id="background-presets">
+      <button type="button" data-chat="#090f12" data-surface="#14201f" aria-label="Obsidian background"><span style="background:#090f12"></span>Obsidian</button>
+      <button type="button" data-chat="#0b1020" data-surface="#171f34" aria-label="Midnight background"><span style="background:#0b1020"></span>Midnight</button>
+      <button type="button" data-chat="#171411" data-surface="#292018" aria-label="Warm background"><span style="background:#171411"></span>Warm</button>
+      <button type="button" data-chat="#111315" data-surface="#222629" aria-label="Graphite background"><span style="background:#111315"></span>Graphite</button>
+    </div>
+    <div class="appearance-footer"><span id="appearance-saved">Changes save automatically on this device.</span><button id="reset-appearance" class="quiet-button" type="button">Reset</button></div>
+  </section>
+
+  <main>
+    <section class="intro">
+      <div class="eyebrow"><span class="pulse"></span> MIRADGE CLOUD · CHROME AGENT</div>
+      <h1>What should I work on?</h1>
+      <p class="subtle">Give MIRADGE a goal. It observes the page, plans actions, and checks what actually happened.</p>
+    </section>
+
+    <section class="connection">
+      <span id="connection-dot" class="dot"></span>
+      <span id="connection-label">Checking connection…</span>
+      <button id="refresh" type="button">Refresh</button>
+    </section>
+
+    <section class="context-strip">
+      <span class="context-icon">◎</span>
+      <span id="active-page">Reading active tab…</span>
+      <span class="context-tag">LIVE PAGE</span>
+    </section>
+
+    <section class="thread-heading">
+      <span>ACTIVITY</span>
+      <button id="new-task" class="quiet-button" type="button">New task</button>
+    </section>
+    <section id="task-list" class="chat-thread" aria-live="polite">
+      <div class="empty"><div class="empty-mark">✳</div><strong>Your next task starts here.</strong><span>Ask MIRADGE to navigate, research, interact with a page or complete a workflow.</span></div>
+    </section>
+  </main>
+
+  <footer class="composer-wrap" hidden>
+    <div id="attachment-list" class="attachment-list"></div>
+    <div class="page-chip"><span class="live-dot"></span><span>Active tab context included</span><span class="chip-separator">·</span><span>Files stay on this device until used</span></div>
+    <div class="composer">
+      <textarea id="prompt" rows="3" maxlength="4000" placeholder="Message MIRADGE…"></textarea>
+      <div class="composer-actions">
+        <div class="composer-left">
+          <button id="attach" class="tool-button" type="button" title="Attach files" aria-label="Attach files">＋</button>
+          <button id="mic" class="tool-button mic-button" type="button" aria-label="Start voice input" title="Speak a browser task">🎙</button>
+          <span class="hint">Enter to run · Shift+Enter for newline</span>
+        </div>
+        <button id="send" type="button"><span>Run task</span><span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <input id="file-input" type="file" multiple hidden>
+    <p id="feedback" role="status" aria-live="polite"></p>
+  </footer>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
