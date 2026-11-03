@@ -534,6 +534,12 @@ test("Desktop app reports connected only after the local agent authenticates wit
   assert.ok(runtime.includes('reportRuntimeStatus("error"'), "API authentication/network failures must be shown instead of silently remaining connected");
   assert.ok(runtime.includes('void poll().catch'), "a startup connection error must not crash the runtime before retrying");
   assert.ok(html.includes("Connected · MIRADGE authenticated this PC"), "desktop UI must clearly distinguish authenticated connection from process startup");
+
+  assert.ok(main.includes('const { pathToFileURL } = require("node:url")'), "Electron must use the Node URL helper for Windows module paths");
+  assert.ok(main.includes("pathToFileURL(tsxLoader).href"), "the bundled tsx loader must be passed to --import as a file URL on Windows");
+  const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  assert.ok(workflow.includes("$loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri"), "Windows CI must convert the bundled loader path into a file URI");
+  assert.ok(workflow.includes('--import",$loaderUrl,$entry'), "Windows runtime smoke tests must use the same file-URL loader form");
 });
 
 test("Desktop Agent supports native mouse gestures, windows, clipboard and workspace files", async () => {
