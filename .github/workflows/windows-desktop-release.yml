@@ -144,6 +144,75 @@ jobs:
             Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Verify Windows UI Automation control recognition and interaction
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $appRoot = Join-Path $PWD "dist\win-unpacked"
+          $nodeExe = Join-Path $appRoot "resources\node\node.exe"
+          $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
+          $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $entry = Join-Path $unpacked "agent-build\src\index.ts"
+          $targetScript = Join-Path $env:RUNNER_TEMP "miradge-uia-target.ps1"
+          $formLines = @(
+            'Add-Type -AssemblyName System.Windows.Forms'
+            '$form = New-Object System.Windows.Forms.Form'
+            '$form.Text = "MIRADGE UI Automation Smoke"'
+            '$form.Name = "MIRADGE_UIA_SMOKE_WINDOW"'
+            '$form.StartPosition = "CenterScreen"'
+            '$form.Width = 640'
+            '$form.Height = 220'
+            '$textBox = New-Object System.Windows.Forms.TextBox'
+            '$textBox.Name = "MiradgeSmokeTextBox"'
+            '$textBox.AccessibleName = "MIRADGE Smoke TextBox"'
+            '$textBox.Location = New-Object System.Drawing.Point(24,24)'
+            '$textBox.Width = 560'
+            '$button = New-Object System.Windows.Forms.Button'
+            '$button.Name = "MiradgeSmokeButton"'
+            '$button.AccessibleName = "MIRADGE Smoke Button"'
+            '$button.Text = "Run UI Automation"'
+            '$button.Location = New-Object System.Drawing.Point(24,64)'
+            '$label = New-Object System.Windows.Forms.Label'
+            '$label.Name = "MiradgeSmokeResult"'
+            '$label.Location = New-Object System.Drawing.Point(24,112)'
+            '$label.Width = 560'
+            '$label.Text = "MIRADGE_UIA_READY"'
+            '$button.Add_Click({ $label.Text = "MIRADGE_UIA_BUTTON_CLICKED" })'
+            '$form.Controls.AddRange(@($textBox,$button,$label))'
+            '$timer = New-Object System.Windows.Forms.Timer'
+            '$timer.Interval = 60000'
+            '$timer.Add_Tick({ $timer.Stop(); $form.Close() })'
+            '$timer.Start()'
+            '[void]$form.ShowDialog()'
+          )
+          Set-Content -Path $targetScript -Value ($formLines -join [Environment]::NewLine) -Encoding utf8
+          $target = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile","-ExecutionPolicy","Bypass","-File",$targetScript) -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(15)
+            $windowHandle = [IntPtr]::Zero
+            while ((Get-Date) -lt $deadline -and $windowHandle -eq [IntPtr]::Zero) {
+              $target.Refresh()
+              $windowHandle = $target.MainWindowHandle
+              if ($windowHandle -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+            }
+            if ($windowHandle -eq [IntPtr]::Zero) { throw "Windows UI Automation target form did not open." }
+            $env:MIRADGE_URL = "http://127.0.0.1:9"
+            $env:MIRADGE_SESSION_TOKEN = "CI-UIA-SMOKE-TOKEN-NOT-REAL"
+            $env:MIRADGE_AGENT_UIA_SMOKE = "1"
+            $output = & $nodeExe --import $loader $entry 2>&1
+            $exitCode = $LASTEXITCODE
+            $joined = ($output | Out-String)
+            if ($exitCode -ne 0 -or $joined -notmatch "MIRADGE_UIA_SMOKE_OK:") {
+              throw "Windows UI Automation smoke test failed (exit $exitCode): $joined"
+            }
+            Write-Host $joined
+            Write-Host "Windows UI Automation inspected a real native window, set and verified a text field, invoked a real button, and observed the resulting UI state."
+          } finally {
+            if ($target -and -not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:MIRADGE_URL,Env:MIRADGE_SESSION_TOKEN,Env:MIRADGE_AGENT_UIA_SMOKE -ErrorAction SilentlyContinue
+            Remove-Item $targetScript -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Install and launch smoke test
         shell: pwsh
         working-directory: desktop
