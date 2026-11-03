@@ -194,11 +194,16 @@ test("MIRADGE page wake bridge can trigger an immediate extension queue poll", a
 });
 
 
-test("Approval pauses preserve the active Chrome tab for safe resume", async () => {
+test("Approval pauses preserve the exact server-persisted action and browser tab for safe resume", async () => {
   const step = await read("../../routes/api/agent/step.ts");
+  const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(step.includes("tabId?: number"), "task result must type the persisted Chrome tab ID");
   assert.ok(step.includes("...(taskResult ?? {})"), "approval and completion updates must retain existing task execution state");
   assert.ok(step.includes("pendingActions: requiresApproval ? step.actions : []"), "only approval-gated actions may be stored for resume");
+  const pause = worker.slice(worker.indexOf("if (step.requiresApproval)"), worker.indexOf("if (step.done && actions.length === 0)", worker.indexOf("if (step.requiresApproval)")));
+  assert.ok(pause.includes("pendingActions payload"), "extension must treat the step route as the owner of persisted approval state");
+  assert.ok(!pause.includes("patchTask("), "extension must not write the approval state a second time");
+  assert.ok(!pause.includes("pendingActions: []"), "extension must not erase the exact action waiting for user approval");
 });
 
 
@@ -318,12 +323,16 @@ test("Chrome Agent exposes a real accessibility tree and grounded AX clicks", as
   assert.ok(!worker.includes("value: node.value?.value ||"), "AX snapshots must not persist raw field values");
 });
 
-test("Desktop workspace file tools reject symlink paths outside the workspace", async () => {
+test("Desktop workspace file tools reject symlink escapes and sensitive credential files", async () => {
   const runtime = await read("../../../agent/src/index.ts");
   assert.ok(runtime.includes("async function safeExistingWorkspacePath"), "file reads must resolve physical paths before accessing data");
   assert.ok(runtime.includes("async function safeWorkspaceWritePath"), "file writes must resolve physical parent paths");
   assert.ok(runtime.includes("entry.isSymbolicLink()"), "file writes must reject symbolic link targets");
   assert.ok(runtime.includes("assertInsideWorkspace"), "resolved paths must remain under the actual workspace root");
+  assert.ok(runtime.includes("function assertSafeWorkspacePath"), "desktop file tools must check sensitive path names before read/write");
+  assert.ok(runtime.includes("\\.env") && runtime.includes("private[-_.]?key"), "environment and private-key files must be blocked");
+  assert.ok(runtime.includes("blockedExtensions") && runtime.includes("kdbx"), "private key stores and password vault files must be blocked");
+  assert.ok(runtime.includes("if(entry.isSymbolicLink()) continue") || runtime.includes("if (entry.isSymbolicLink()) continue"), "directory listings must not expose symlink targets");
 });
 
 test("Concurrent Chrome tasks clone the shared starting page into independent task tabs", async () => {
