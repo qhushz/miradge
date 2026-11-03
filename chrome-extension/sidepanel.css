@@ -85,3 +85,17 @@ textarea::placeholder{color:#778783}
 
 .review-button{align-self:flex-start;margin-top:4px;padding:7px 10px;border:1px solid rgba(var(--accent-rgb),.45);border-radius:9px;background:rgba(var(--accent-rgb),.1);color:var(--accent);font-size:10px;font-weight:800}
 .review-button:hover{background:rgba(var(--accent-rgb),.18);border-color:var(--accent)}
+
+.thread-actions{display:flex;align-items:center;gap:3px}
+#record-workflow[aria-pressed="true"]{color:#ff9b9b;border:1px solid #743c42;background:#35191e}
+.workflow-panel{margin:0 0 12px;padding:11px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+.workflow-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.workflow-heading strong{display:block;color:var(--text);font-size:11px}
+.workflow-heading small{display:block;color:var(--muted);font-size:8px;margin-top:2px}
+.workflow-list{display:flex;flex-direction:column;gap:7px}
+.workflow-card{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--surface)}
+.workflow-copy{min-width:0;flex:1}
+.workflow-copy strong{display:block;color:var(--text);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workflow-copy small{display:block;color:var(--muted);font-size:8px;margin-top:2px}
+.workflow-replay{border:1px solid rgba(var(--accent-rgb),.45);border-radius:8px;background:rgba(var(--accent-rgb),.1);color:var(--accent);font-size:9px;font-weight:800;padding:6px 8px}
+.workflow-empty{font-size:9px;color:var(--muted);margin:0;padding:8px 2px}
