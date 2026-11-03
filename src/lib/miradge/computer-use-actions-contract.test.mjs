@@ -12,7 +12,7 @@ test("Desktop agent exposes real cursor movement and native keyboard shortcuts",
   assert.ok(runtime.includes('z.literal("move")'), "local runtime must validate move actions");
   assert.ok(runtime.includes("await mouse.setPosition({x,y})"), "move must move the real OS cursor");
   assert.ok(runtime.includes("keyboard.type(...desktopKeys(action.key))"), "desktop key actions must support key combinations");
-  assert.ok(route.includes('if (name === "move" || name === "click")'), "server must validate desktop move coordinates and target context");
+  assert.ok(route.includes('if (name === "move" || name === "click" || name === "double_click")'), "server must validate desktop move coordinates and target context");
   assert.ok(planner.includes("CTRL+L"), "planner must know a browser address-bar shortcut");
 });
 
@@ -173,16 +173,18 @@ test("Chrome waits for an inspectable DOM instead of requiring tab complete", as
   assert.ok(worker.includes('pageStatus:document.readyState === "loading" ? "rendering" : "interactive"'), "page observations must expose live loading/rendering state");
 });
 
-test("Chrome browser queue runs one fresh task at a time and drops stale work", async () => {
+test("Chrome browser queue runs three isolated fresh tasks and drops stale work", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 1"), "worker must serialize browser tasks to prevent focus races");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "worker must allow bounded concurrency across isolated task tabs");
   assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
-  assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 2 * 60 * 1000"), "worker must ignore queued browser commands older than two minutes");
-  assert.ok(worker.includes("const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;"), "worker must not start a second browser task while one is active");
-  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "the single claimed task must execute through the normal task runner");
+  assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000"), "worker pickup window must match the server's 15-minute expiry");
+  assert.ok(worker.includes("const slots = activeTaskIds.size === 0 ? MAX_CONCURRENT_TASKS : 0;"), "worker must fill three concurrency slots only when the worker queue is idle");
+  assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "each claimed task must execute through the normal task runner");
   assert.ok(worker.includes('chrome.tabs.create({ url: "https://www.google.com/", active: false })'), "each task must allocate an isolated background tab");
   assert.ok(worker.includes('if (action.action === "open_new_tab")'), "explicit new-tab requests must use a dedicated browser action");
-  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "parallel execution must not race by switching the focused tab");
+  const execution = worker.slice(worker.indexOf("async function executeInPage"), worker.indexOf("function debuggerAttach"));
+  assert.ok(!execution.includes("chrome.tabs.update"), "page operations must not steal focus from task-owned tabs");
+  assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "parallel work must remain bounded");
 });
 
 test("MIRADGE page wake bridge can trigger an immediate extension queue poll", async () => {
@@ -205,7 +207,9 @@ test("Chrome page execution retains the task tab without stealing focus", async 
   assert.ok(worker.includes("if (page?.bodyReady)"), "readiness must be based on an inspectable document");
   assert.ok(worker.includes("if (Number.isInteger(result?.tabId)) activeTabId = result.tabId"), "observed actions must retain their tab ID");
   assert.ok(worker.includes("failedAt: new Date().toISOString()"), "failed tasks must retain diagnostic execution context");
-  assert.ok(!worker.includes('chrome.tabs.update(tabId, { active: true })'), "page execution must not steal focus or race concurrent tasks");
+  const execution = worker.slice(worker.indexOf("async function executeInPage"), worker.indexOf("function debuggerAttach"));
+  assert.ok(!execution.includes("chrome.tabs.update"), "page script execution must never activate or steal focus from the owned tab");
+  assert.ok(worker.includes('if (action.action === "switch_tab")'), "only an explicit tab-switch action may activate a user tab");
 });
 
 
@@ -245,7 +249,7 @@ test("Chrome side panel supports microphone voice commands with an explicit Run 
   assert.ok(html.includes('id="mic"'), "side panel must expose a microphone control");
   assert.ok(script.includes("window.SpeechRecognition||window.webkitSpeechRecognition"), "voice input must use the browser speech recognition API");
   assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
-  assert.ok(script.includes('note("Voice captured. Review the command, then press Run to execute it.")'), "voice capture must be reviewable before execution");
+  assert.ok(script.includes('note("Voice captured. Review the command, then press Run task.")'), "voice capture must be reviewable before execution");
   assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
   assert.equal(manifest.version, "0.6.0", "expanded browser and side-panel release must increment extension version");
 });
@@ -363,7 +367,8 @@ test("Desktop Agent supports native mouse gestures, windows, clipboard and works
     assert.ok(runtime.includes('action: z.literal("' + action + '")'), action + " must be validated by the local executor");
     assert.ok(route.includes('name === "' + action + '"') || route.includes('"' + action + '"'), action + " must be validated by the server");
   }
-  assert.ok(runtime.includes("safeCodeCwd(action.path)"), "desktop file access must remain inside the MIRADGE Workspace");
+  assert.ok(runtime.includes("safeWorkspaceDirectory(action.path || \".\")"), "desktop file access must remain inside the MIRADGE Workspace");
+  assert.ok(runtime.includes("safeExistingWorkspacePath(action.path)"), "file reads must resolve symlinks before opening files");
   assert.ok(runtime.includes("MIRADGEWindowApi"), "native window enumeration/focus must use a Windows window manager");
   assert.ok(approvals.includes('"clipboard_read"') && approvals.includes('"file_write"'), "clipboard reads and file writes must require approval");
 });
