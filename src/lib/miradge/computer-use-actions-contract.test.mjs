@@ -564,7 +564,9 @@ test("Windows installer is published from a tested main-branch deployment withou
   assert.ok(workflow.includes("target_commitish: ${{ github.sha }}"), "the desktop release tag must point at the exact tested main commit");
   assert.ok(workflow.includes('version = "1.0.0"'), "the public installer manifest must publish the semver version");
   assert.ok(!workflow.includes('tags:\n      - "desktop-v*"'), "the release workflow must not require a manual Git tag push");
-  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");
+  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");  assert.ok(workflow.includes('$releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"'), "the public manifest step must verify the actual GitHub release before publishing");
+  assert.ok(workflow.includes('$asset.size -le 0'), "the public manifest must not link an empty or missing installer asset");
+
 });
 
 test("Desktop installer preserves the local agent ESM package boundary", async () => {
