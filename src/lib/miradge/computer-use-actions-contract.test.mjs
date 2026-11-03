@@ -614,3 +614,25 @@ test("Desktop Agent supports native mouse gestures, windows, clipboard and works
   assert.ok(runtime.includes("MIRADGEWindowApi"), "native window enumeration/focus must use a Windows window manager");
   assert.ok(approvals.includes('"clipboard_read"') && approvals.includes('"file_write"'), "clipboard reads and file writes must require approval");
 });
+
+
+test("Paired-device queue polling batches desktop and code work and avoids per-poll cleanup writes", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  const runtime = await read("../../../agent/src/index.ts");
+  assert.ok(tasks.includes('url.searchParams.get("kinds")?.split(",")'), "task history must accept a validated multi-kind queue filter");
+  assert.ok(tasks.includes("query.in(\"kind\", kinds)"), "the database query must fetch multiple executor kinds in one round trip");
+  assert.ok(tasks.includes("if (!auth.device)"), "stale-task cleanup must not run on every paired-device poll");
+  assert.ok(runtime.includes("/api/agent/tasks?status=pending&kinds=desktop,code"), "desktop and code tasks must share one queue request");
+  assert.ok(!runtime.includes("/api/agent/tasks?status=pending&kind=desktop"), "desktop polling must not make a separate desktop request");
+  assert.ok(!runtime.includes("/api/agent/tasks?status=pending&kind=code"), "desktop polling must not make a separate code request");
+});
+
+test("Desktop agent uses a conservative polling interval and backs off on HTTP 429", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  assert.ok(runtime.includes("?? 3000"), "default desktop polling must be reduced from the aggressive 1.5-second interval");
+  assert.ok(runtime.includes("let pollBackoffMs = 0") && runtime.includes("let nextPollAt = 0"), "rate-limit backoff must survive between poll ticks");
+  assert.ok(runtime.includes("if (pollInFlight || Date.now() < nextPollAt) return"), "polling must respect in-flight work and retry deadlines");
+  assert.ok(runtime.includes("status === 429"), "HTTP 429 must be distinguished from other connection errors");
+  assert.ok(runtime.includes("Math.min(60_000"), "rate-limit backoff must be capped to a bounded interval");
+  assert.ok(runtime.includes('response.headers.get("retry-after")'), "the runtime must respect an explicit server Retry-After hint");
+});
