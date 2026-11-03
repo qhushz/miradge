@@ -111,6 +111,7 @@ jobs:
           $unpacked = Join-Path $PWD "dist\win-unpacked\resources\app.asar.unpacked"
           $nodeExe = Join-Path $PWD "dist\win-unpacked\resources\node\node.exe"
           $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri
           $entry = Join-Path $unpacked "agent-build\src\index.ts"
           $stdout = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stdout.log"
           $stderr = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stderr.log"
@@ -119,7 +120,7 @@ jobs:
           $env:MIRADGE_URL = "http://127.0.0.1:9"
           $env:MIRADGE_SESSION_TOKEN = "CI-SMOKE-TOKEN-NOT-REAL"
           $env:MIRADGE_AGENT_POLL_MS = "1000"
-          $agent = Start-Process -FilePath $nodeExe -ArgumentList @("--import",$loader,$entry) -WorkingDirectory $unpacked -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $agent = Start-Process -FilePath $nodeExe -ArgumentList @("--import",$loaderUrl,$entry) -WorkingDirectory $unpacked -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $deadline = (Get-Date).AddSeconds(15)
             $combined = ""
@@ -152,6 +153,7 @@ jobs:
           $nodeExe = Join-Path $appRoot "resources\node\node.exe"
           $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
           $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
+          $loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri
           $entry = Join-Path $unpacked "agent-build\src\index.ts"
           $targetScript = Join-Path $env:RUNNER_TEMP "miradge-uia-target.ps1"
           $formLines = @(
@@ -199,7 +201,7 @@ jobs:
             $env:MIRADGE_URL = "http://127.0.0.1:9"
             $env:MIRADGE_SESSION_TOKEN = "CI-UIA-SMOKE-TOKEN-NOT-REAL"
             $env:MIRADGE_AGENT_UIA_SMOKE = "1"
-            $output = & $nodeExe --import $loader $entry 2>&1
+            $output = & $nodeExe --import $loaderUrl $entry 2>&1
             $exitCode = $LASTEXITCODE
             $joined = ($output | Out-String)
             if ($exitCode -ne 0 -or $joined -notmatch "MIRADGE_UIA_SMOKE_OK:") {
