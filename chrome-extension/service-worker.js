@@ -413,7 +413,7 @@ async function runAction(action, preferredTabId = null) {
     if(!ids.length||ids.some(id=>typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))) throw new Error("File upload requires user-selected attachment IDs.");
     const keys=ids.map(id=>"agentFile_"+id),stored=await chrome.storage.local.get(keys),files=keys.map(key=>stored[key]).filter(Boolean);
     if(files.length!==ids.length) throw new Error("One or more selected files are no longer available on this device. Attach them again.");
-    if(files.reduce((sum,file)=>sum+Number(file.size||0),0)>8*1024*1024) throw new Error("Selected uploads exceed the 5 MB task limit.");
+    if(files.reduce((sum,file)=>sum+Number(file.size||0),0)>5*1024*1024) throw new Error("Selected uploads exceed the 5 MB task limit.");
     const uploaded=await executeInPage(tab.id,(selector,definitions)=>{
       const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,element=null;
       for(let i=0;i<parts.length;i++){try{element=root.querySelector(parts[i]);}catch{}if(!element)break;if(i<parts.length-1)root=element.shadowRoot;if(!root)break;}
@@ -462,7 +462,6 @@ async function runAction(action, preferredTabId = null) {
             role: node.role?.value || "",
             name: node.name?.value || "",
             description: node.description?.value || "",
-            value: node.value?.value || "",
             properties
           };
         })
@@ -502,7 +501,7 @@ async function runAction(action, preferredTabId = null) {
       const localPath=(element,root)=>{const parts=[];let node=element;while(node&&node!==root.host){parts.unshift(localSelector(node));node=node.parentElement;}return parts.join(" > ");};
       const selectorFor=element=>{const root=element.getRootNode();if(root instanceof ShadowRoot)return selectorFor(root.host)+" >>> "+localPath(element,root);const parts=[];let node=element;while(node&&node.nodeType===1){parts.unshift(localSelector(node));if(node.id)break;node=node.parentElement;}return parts.join(" > ");};
       const controls=[],links=[];
-      const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:("value"in element)?String(element.value||"").slice(0,120):""};if(element instanceof HTMLAnchorElement)links.push({...item,href:element.href});else controls.push(item);}
+      const scan=root=>{for(const element of root.querySelectorAll("button,input,textarea,select,a[href],[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")){if(!visible(element))continue;const r=element.getBoundingClientRect(),label=(element.labels?[...element.labels].map(x=>x.innerText.trim()).join(" "):"")||(element.closest("label")?.innerText||"").trim();const item={tag:element.tagName,role:element.getAttribute("role")||"",text:(element.innerText||element.getAttribute("aria-label")||element.getAttribute("placeholder")||element.getAttribute("title")||"").trim().replace(/\s+/g," ").slice(0,160),label,ariaLabel:element.getAttribute("aria-label")||"",placeholder:element.getAttribute("placeholder")||"",type:element.getAttribute("type")||"",selector:selectorFor(element),rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)},disabled:Boolean(element.disabled),value:element instanceof HTMLInputElement&&["password","hidden"].includes(element.type)?"":(("value"in element)?String(element.value||"").slice(0,120):"")};if(element instanceof HTMLAnchorElement)links.push({...item,href:element.href});else controls.push(item);}
       for(const host of root.querySelectorAll("*"))if(host.shadowRoot)scan(host.shadowRoot);};
       scan(document);return {url:location.href,title:document.title,text:(document.body?.innerText||"").slice(0,10000),controls:controls.slice(0,180),links:links.slice(0,160),viewport:{width:innerWidth,height:innerHeight}};
     }});
@@ -559,7 +558,7 @@ async function runAction(action, preferredTabId = null) {
           id:e.id||"",name:e.getAttribute("name")||"",
           type:e instanceof HTMLInputElement ? e.type : e instanceof HTMLTextAreaElement ? "textarea" : e instanceof HTMLSelectElement ? "select" : e instanceof HTMLElement && e.isContentEditable ? "contenteditable" : e.getAttribute("type")||"",
           placeholder:e.getAttribute("placeholder")||"",ariaLabel:e.getAttribute("aria-label")||"",role:e.getAttribute("role")||"",label:linked,nearbyText:nearby,
-          value:("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined,visible:true,
+          value:e instanceof HTMLInputElement&&["password","hidden"].includes(e.type)?"":(("value" in e && typeof e.value === "string") ? e.value.slice(0,160) : undefined),visible:true,
           rect:(()=>{const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})(),
           disabled:Boolean(e.disabled),readOnly:Boolean(e.readOnly),required:Boolean(e.required),checked:e instanceof HTMLInputElement ? e.checked : undefined,
           options:e instanceof HTMLSelectElement ? [...e.options].slice(0,40).map(option=>({label:(option.textContent||"").trim().slice(0,120),value:option.value,disabled:option.disabled})) : undefined,selector:selectorFor(e)
