@@ -188,6 +188,16 @@ function safeCodeCwd(requested?: string): string {
   return candidate;
 }
 
+function assertSafeWorkspacePath(requested: string) {
+  const parts = String(requested || "").split(/[\\/]+/).filter(Boolean);
+  const blockedSegments = /^(?:\\.env(?:\\..*)?|\\.npmrc|\\.pypirc|\\.netrc|\\.git-credentials|\\.ssh|\\.aws|\\.azure|\\.gnupg|\\.config)$/i;
+  const blockedNames = /(?:^|[._-])(secret|secrets|credential|credentials|password|passwd|token|private[-_.]?key|client[-_.]?secret|api[-_.]?key|service[-_.]?account)(?:[._-]|$)|^(?:id_rsa|id_ed25519|authorized_keys|known_hosts)(?:\\..*)?$/i;
+  const blockedExtensions = /\\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$/i;
+  if (parts.some(part => blockedSegments.test(part) || blockedNames.test(part) || blockedExtensions.test(part))) {
+    throw new Error("MIRADGE protects secret, credential, key, and private configuration files from desktop file tools.");
+  }
+}
+
 function assertInsideWorkspace(root: string, target: string) {
   const relative = path.relative(root, target);
   if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
@@ -201,6 +211,7 @@ async function workspaceRootReal() {
 }
 
 async function safeExistingWorkspacePath(requested: string) {
+  assertSafeWorkspacePath(requested);
   const lexical = safeCodeCwd(requested);
   const root = await workspaceRootReal();
   const target = await realpath(lexical);
@@ -209,6 +220,7 @@ async function safeExistingWorkspacePath(requested: string) {
 }
 
 async function safeWorkspaceDirectory(requested: string) {
+  assertSafeWorkspacePath(requested);
   const lexical = safeCodeCwd(requested);
   const root = await workspaceRootReal();
   const relative = path.relative(CODE_WORKSPACE, lexical);
@@ -232,6 +244,7 @@ async function safeWorkspaceDirectory(requested: string) {
 }
 
 async function safeWorkspaceWritePath(requested: string) {
+  assertSafeWorkspacePath(requested);
   const lexical = safeCodeCwd(requested);
   const parent = await safeWorkspaceDirectory(path.dirname(lexical));
   const target = path.join(parent, path.basename(lexical));
@@ -444,10 +457,13 @@ async function runDesktop(actions:unknown[]) {
         const directory=await safeWorkspaceDirectory(action.path || ".");
         const entries=await readdir(directory,{withFileTypes:true});
         const items=[];
-        for(const entry of entries.slice(0,100)){
+        for(const entry of entries){
+          if(entry.isSymbolicLink()) continue;
+          try { assertSafeWorkspacePath(entry.name); } catch { continue; }
           const full=path.join(directory,entry.name);
           const meta=entry.isFile()?await stat(full):null;
           items.push({name:entry.name,type:entry.isDirectory()?"directory":"file",size:meta?.size??null});
+          if(items.length>=100) break;
         }
         results.push({action:"file_list",path:path.relative(CODE_WORKSPACE,directory),items});
         break;
