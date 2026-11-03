@@ -320,6 +320,15 @@ test("Screenshot coordinate actions compensate for high-DPI browser viewports", 
   assert.ok(route.includes("pixel coordinates measured from the latest screenshot image"), "planner must use screenshot pixel coordinates rather than guessing CSS units");
 });
 
+test("Accessibility snapshots do not confuse Chrome frame IDs with DevTools protocol frame IDs", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const route = await read("../../routes/api/agent/step.ts");
+  assert.ok(worker.includes('if (action.frameId !== undefined) throw new Error("Accessibility snapshots are for the main frame.'), "AX snapshots must not pass numeric chrome.scripting frame IDs to the CDP protocol");
+  assert.ok(worker.includes('debuggerSend(target, "Accessibility.getFullAXTree")'), "main-frame AX snapshots must use the default CDP frame context");
+  assert.ok(route.includes('if (name === "inspect_accessibility") return action.frameId === undefined;'), "server validation must reject unsupported AX frame IDs");
+  assert.ok(route.includes("Use inspect_deep for iframe controls"), "the planner must use the dedicated frame-aware DOM inspection path for iframe controls");
+});
+
 test("Browser observations redact credential, OTP, recovery and sensitive URL values", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const panel = await read("../../../chrome-extension/sidepanel.js");
