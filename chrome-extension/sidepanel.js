@@ -111,7 +111,7 @@ async function submit(){
   const entries={};files.forEach((file,i)=>{const id=fileIds[i];fileKeys.push(fileById(id));entries[fileById(id)]={id,name:file.name,type:file.type,dataUrl:file.dataUrl,size:file.size};});
   if(Object.keys(entries).length)await chrome.storage.local.set(entries);
   const fullGoal=goal||"Use the attached file(s) in the active website.";
-  const created=await request("/api/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"browser",title:fullGoal.slice(0,200),instructions:{goal:fullGoal,actions:[],pageContext:page.pageContext,tabId:page.tabId,fileIds}})});
+  const created=await request("/api/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"browser",title:fullGoal.slice(0,200),instructions:{goal:fullGoal,actions:[],pageContext:page.pageContext,tabId:page.tabId,fileIds,fileAttachments:files.map((file,i)=>({id:fileIds[i],name:file.name,type:file.type,size:file.size}))}})});
   if(!created.task?.id)throw new Error("MIRADGE did not confirm task creation.");
   promptBox.value="";attachments=[];renderAttachments();el("file-input").value="";note("Task queued. MIRADGE is starting the browser agent.");chrome.runtime.sendMessage({type:"pollNow"},()=>void chrome.runtime.lastError);await loadTasks();
  }catch(e){if(fileKeys.length)await chrome.storage.local.remove(fileKeys).catch(()=>{});note(e.message||"Could not submit this task.",true);}
