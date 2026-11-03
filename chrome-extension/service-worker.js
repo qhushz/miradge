@@ -452,8 +452,11 @@ async function runAction(action, preferredTabId = null) {
   }
   if (action.action === "inspect_accessibility") {
     return withDebugger(tab.id, async target => {
-      const tree = await debuggerSend(target, "Accessibility.getFullAXTree",
-        Number.isInteger(action.frameId) ? { frameId: String(action.frameId) } : {});
+      // Chrome scripting frame IDs are numeric extension IDs, while CDP
+      // Accessibility.getFullAXTree expects a protocol frame ID string.
+      // Keep this snapshot scoped to the main frame; inspect_deep handles child frames.
+      if (action.frameId !== undefined) throw new Error("Accessibility snapshots are for the main frame. Use inspect_deep for iframe controls.");
+      const tree = await debuggerSend(target, "Accessibility.getFullAXTree");
       const nodes = Array.isArray(tree.nodes) ? tree.nodes : [];
       const snapshot = nodes
         .filter(node => !node.ignored)
