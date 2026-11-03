@@ -79,7 +79,8 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
     return name === "shell" && isText(action.command, 12000) && (action.cwd === undefined || isText(action.cwd, 1000));
   }
   if (kind === "browser") {
-    if (["back", "reload", "inspect", "inspect_deep", "inspect_accessibility", "inspect_diagnostics", "screenshot", "list_tabs"].includes(String(name))) return true;
+    if (name === "inspect_accessibility") return action.frameId === undefined;
+    if (["back", "reload", "inspect", "inspect_deep", "inspect_diagnostics", "screenshot", "list_tabs"].includes(String(name))) return true;
     if (name === "click_accessibility") return isNumber(action.backendDOMNodeId, 1, Number.MAX_SAFE_INTEGER) &&
       isText(action.targetDescription, 200) && action.frameId === undefined;
     const validFrame = action.frameId === undefined || isNumber(action.frameId, 0, Number.MAX_SAFE_INTEGER);
