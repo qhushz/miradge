@@ -320,6 +320,18 @@ test("Screenshot coordinate actions compensate for high-DPI browser viewports", 
   assert.ok(route.includes("pixel coordinates measured from the latest screenshot image"), "planner must use screenshot pixel coordinates rather than guessing CSS units");
 });
 
+test("Browser observations redact credential, OTP, recovery and sensitive URL values", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const panel = await read("../../../chrome-extension/sidepanel.js");
+  assert.ok(worker.includes("const isSensitiveField="), "browser page observations must classify sensitive editable controls");
+  assert.ok(worker.includes("sensitiveValueRedacted:isSensitiveField(e)"), "browser inspector must mark redacted input values");
+  assert.ok(worker.includes("const redactObservedUrl="), "browser inspection must sanitize URLs before sending them to the planner");
+  assert.ok(worker.includes("[redacted-sensitive-path]"), "sensitive token-bearing URL paths must not be exposed");
+  assert.ok(worker.includes("url.searchParams.set(key,\"[redacted]\")"), "sensitive URL query values must be redacted");
+  assert.ok(panel.includes("const isSensitiveField=e=>"), "side panel page context must use the same sensitive-field policy");
+  assert.ok(panel.includes("sensitiveValueRedacted:isSensitiveField(e)"), "side panel task context must not serialize sensitive field values");
+});
+
 test("Chrome Agent exposes a real accessibility tree and grounded AX clicks", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   const route = await read("../../routes/api/agent/step.ts");
