@@ -608,6 +608,11 @@ async function execute(task:Task) {
 
 let pollInFlight = false;
 
+function reportRuntimeStatus(status: "connected" | "error", detail = "") {
+  const safeDetail = String(detail || "").replace(/[\\r\\n]/g, " ").slice(0, 400);
+  process.stdout.write("MIRADGE_AGENT_STATUS:" + status + (safeDetail ? ":" + safeDetail : "") + "\\n");
+}
+
 async function poll() {
   // Polling must be single-flight: computer-use tasks can take longer than
   // the interval, and overlapping polls waste requests while racing to claim.
@@ -617,10 +622,20 @@ async function poll() {
     // Browser tasks belong exclusively to chrome-extension/service-worker.js.
     // The local process claims only desktop and code tasks to avoid racing the
     // extension and opening duplicate or unintended browser sessions.
-    const [desktopData, codeData] = await Promise.all([
-      api("/api/agent/tasks?status=pending&kind=desktop"),
-      api("/api/agent/tasks?status=pending&kind=code"),
-    ]);
+    let desktopData: { tasks?: unknown[] };
+    let codeData: { tasks?: unknown[] };
+    try {
+      [desktopData, codeData] = await Promise.all([
+        api("/api/agent/tasks?status=pending&kind=desktop"),
+        api("/api/agent/tasks?status=pending&kind=code"),
+      ]);
+      // This is the authenticated handshake: the server accepted the paired
+      // device token and returned both executor queues successfully.
+      reportRuntimeStatus("connected");
+    } catch (error) {
+      reportRuntimeStatus("error", error instanceof Error ? error.message : "MIRADGE connection failed.");
+      throw error;
+    }
     const tasks = [
       ...((desktopData.tasks ?? []) as Task[]),
       ...((codeData.tasks ?? []) as Task[]),
@@ -628,12 +643,17 @@ async function poll() {
     if (tasks.length === 0) return;
     // Prefer the oldest pending task across both queues.
     tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
-    await execute(tasks[0]);
+    try {
+      await execute(tasks[0]);
+    } catch (error) {
+      // A failed task does not mean that the paired agent lost its connection.
+      console.error("[MIRADGE agent task]", error);
+    }
   } finally {
     pollInFlight = false;
   }
 }
 
-console.log("MIRADGE local agent connected to "+BASE_URL);
-setInterval(()=>{poll().catch((error)=>console.error("[MIRADGE agent]",error));},POLL_MS);
-await poll();
+console.log("MIRADGE_AGENT_STARTING");
+void poll().catch((error) => console.error("[MIRADGE agent connection]", error));
+setInterval(() => { poll().catch((error) => console.error("[MIRADGE agent connection]", error)); }, POLL_MS);
