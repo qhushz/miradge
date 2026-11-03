@@ -342,6 +342,21 @@ test("Saved browser workflows record only safe actions and replay with per-step 
   assert.ok(taskRoute.includes("Invalid saved workflow reference"), "the backend must validate workflow references");
 });
 
+test("Browser form filling rejects an old selector that now points at a differently named field", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("const normalizedDescription = String(field.targetDescription"), "form filling must normalize the observed field description");
+  assert.ok(worker.includes("The observed form target no longer matches"), "form filling must stop when a selector now identifies a different field");
+});
+
+test("Reusable workflow recording removes query secrets and excludes consequential page actions", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("url.search = \"\""), "workflow URLs must not persist query parameters");
+  assert.ok(worker.includes("url.hash = \"\""), "workflow URLs must not persist hash fragments");
+  assert.ok(worker.includes("const sensitive = /\\\\b(send|submit|pay"), "workflow recording must reject sensitive action names and target labels");
+  assert.ok(worker.includes("/(?:reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment"), "workflow recording must reject sensitive URL path patterns");
+  assert.ok(worker.includes("const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || \"\"), "replay must verify each recorded precondition");
+});
+
 test("Browser click and typing reject stale selectors that point to a different named control", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description))) el=null"), "click must not accept a visible selector match that conflicts with the observed name");
