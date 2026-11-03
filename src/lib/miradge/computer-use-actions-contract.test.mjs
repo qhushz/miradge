@@ -446,6 +446,16 @@ test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics",
   assert.ok(worker.includes("<= 15 * 60 * 1000"), "extension pickup age must match the backend's 15-minute task window");
 });
 
+test("Chrome Agent side panel defaults to MIRADGE obsidian and antique-gold branding", async () => {
+  const css = await read("../../../chrome-extension/sidepanel.css");
+  const script = await read("../../../chrome-extension/sidepanel.js");
+  const html = await read("../../../chrome-extension/sidepanel.html");
+  assert.ok(css.includes("--accent:#C5A85A") && css.includes("--accent-rgb:197,168,90"), "side panel default accent must use MIRADGE antique gold");
+  assert.ok(css.includes("--chat-bg:#050505") && css.includes("--surface:#0D0D0D"), "side panel default surfaces must use the obsidian palette");
+  assert.ok(script.includes('DEFAULT_APPEARANCE={accent:"#C5A85A",chat:"#050505",surface:"#0D0D0D"}'), "the first-run theme and reset action must match the brand palette");
+  assert.ok(html.includes('id="accent-color" type="color" value="#C5A85A"'), "the visible picker must reflect the persisted first-run accent");
+});
+
 test("Chrome side panel background refresh never locks the task composer", async () => {
   const script = await read("../../../chrome-extension/sidepanel.js");
   const start = script.indexOf("async function refresh()");
