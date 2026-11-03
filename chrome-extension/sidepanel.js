@@ -63,7 +63,7 @@ function makeMessage(role,label,text,task){
   if(task.status==="awaiting_user_approval"){
    const review=document.createElement("button");review.type="button";review.className="review-button";review.textContent="Review in MIRADGE ↗";
    review.addEventListener("click",async()=>{
-    try{const c=await config();const base=(c.miradgeUrl||"https://miradge.in").replace(/\\/$/,"");await chrome.tabs.create({url:base+"/agent",active:true});}
+    try{const c=await config();const base=(c.miradgeUrl||"https://miradge.in").replace(/\/$/,"");await chrome.tabs.create({url:base+"/agent",active:true});}
     catch(error){note(error.message||"Could not open MIRADGE approval page.",true);}
    });
    wrap.append(review);
