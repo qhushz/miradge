@@ -413,7 +413,7 @@ async function runAction(action, preferredTabId = null) {
     if(!ids.length||ids.some(id=>typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))) throw new Error("File upload requires user-selected attachment IDs.");
     const keys=ids.map(id=>"agentFile_"+id),stored=await chrome.storage.local.get(keys),files=keys.map(key=>stored[key]).filter(Boolean);
     if(files.length!==ids.length) throw new Error("One or more selected files are no longer available on this device. Attach them again.");
-    if(files.reduce((sum,file)=>sum+Number(file.size||0),0)>8*1024*1024) throw new Error("Selected uploads exceed the 8 MB task limit.");
+    if(files.reduce((sum,file)=>sum+Number(file.size||0),0)>8*1024*1024) throw new Error("Selected uploads exceed the 5 MB task limit.");
     const uploaded=await executeInPage(tab.id,(selector,definitions)=>{
       const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,element=null;
       for(let i=0;i<parts.length;i++){try{element=root.querySelector(parts[i]);}catch{}if(!element)break;if(i<parts.length-1)root=element.shadowRoot;if(!root)break;}
