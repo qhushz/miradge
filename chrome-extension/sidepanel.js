@@ -110,7 +110,7 @@ async function activePage(){
    const links=[...document.querySelectorAll("a[href]")].filter(visible).slice(0,100).map(a=>({text:(a.innerText||a.getAttribute("aria-label")||"").trim().replace(/\s+/g," ").slice(0,100),href:redactObservedUrl(a.href),hrefRedacted:redactObservedUrl(a.href)!==a.href}));
    return {url:redactObservedUrl(location.href),title:document.title,text:(document.body?.innerText||"").slice(0,9000),links,controls,scrollY:scrollY,viewport:{width:innerWidth,height:innerHeight}};
   }});
-  return {pageContext:JSON.stringify(results?.[0]?.result||{}).slice(0,14000),tabId:tab.id};
+  return {pageContext:JSON.stringify(results?.[0]?.result||{}).slice(0,10000),tabId:tab.id};
  }catch{return {pageContext:"",tabId:tab.id};}
 }
 async function readFile(file){
