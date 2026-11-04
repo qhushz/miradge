@@ -834,7 +834,7 @@ async function runAction(action, preferredTabId = null) {
     });
   }
   
-  throw new Error("Unsupported browser action.");
+  throw new Error("Unsupported browser action: " + String(action?.action || "unknown") + ". Re-inspect the page and choose a supported action.");
 }
 
 async function ensureTaskTab(task) {

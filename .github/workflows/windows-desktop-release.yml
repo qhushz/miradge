@@ -249,6 +249,7 @@ jobs:
           path: desktop/dist/*.exe
           if-no-files-found: error
           retention-days: 30
+        continue-on-error: true
       - name: Publish versioned desktop installer release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
