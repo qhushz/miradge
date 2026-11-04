@@ -194,6 +194,16 @@ ipcMain.handle("agent:clearPairing", () => {
 });
 
 app.whenReady().then(() => {
+  // Initialize the local model service before the renderer can invoke its IPC handlers.
+  // Local chat events are delivered only to the local desktop window; no cloud API is involved.
+  localAI = new LocalAI({
+    app,
+    send: (event) => {
+      if (windowRef && !windowRef.isDestroyed()) {
+        windowRef.webContents.send("local-ai:event", event);
+      }
+    }
+  });
   createWindow();
   const token = loadToken();
   if (token) startAgent(token);
