@@ -17,6 +17,12 @@ button{border:1px solid #4b432f;background:#c5a85a;color:#111;border-radius:9px;
 input{width:100%;padding:12px;border-radius:9px;border:1px solid #393939;background:#080808;color:#fff;margin:8px 0 10px;outline:none}input:focus{border-color:var(--gold)}.wide{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap}.hint{font-size:12px;color:var(--muted);margin-top:10px}.error{color:#ff9a95;font-size:13px;margin-top:10px;white-space:pre-wrap}
 details{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}summary{cursor:pointer;font-size:13px;color:#d8d4ca}pre{white-space:pre-wrap;word-break:break-word;color:#aaa;font-size:11px;max-height:150px;overflow:auto}
 footer{padding:0 28px 22px;text-align:center;color:#68665f;font-size:11px}
+.local{margin-top:18px;border:1px solid #49412c;border-radius:16px;padding:20px;background:linear-gradient(145deg,#15120c,#0b0b0b)}
+.local-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.local-head h2{font-size:17px;margin:0}.local-badge{font-size:11px;color:#8de0ae;border:1px solid #315c42;padding:5px 8px;border-radius:20px}
+.chat-log{height:260px;overflow:auto;background:#080808;border:1px solid #282828;border-radius:12px;padding:12px;margin:14px 0;display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:88%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:#2a2416;color:#f4e8c6}.bubble.assistant{align-self:flex-start;background:#171717;border:1px solid #2e2e2e}
+.chat-form{display:flex;gap:8px}.chat-form input{flex:1;margin:0}.chat-meta{font-size:12px;color:var(--muted);margin-top:9px}.progress{height:5px;background:#242424;border-radius:10px;overflow:hidden;margin-top:10px}.progress>span{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+@media(max-width:620px){.chat-form{flex-direction:column}.chat-form button{width:100%}}
 @media(max-width:620px){.grid{grid-template-columns:1fr}main{padding:25px 16px}header{padding:0 16px}}
 </style>
 </head>
@@ -45,6 +51,17 @@ footer{padding:0 28px 22px;text-align:center;color:#68665f;font-size:11px}
       <button class="secondary" id="openWeb">Open MIRADGE</button>
     </section>
   </div>
+  <section class="local">
+    <div class="local-head"><h2>03 · Local Chat</h2><span class="local-badge">ON-DEVICE · NO CLOUD API</span></div>
+    <p>Chat with a small AI model running on this PC. Download the model once (about 491 MB); after that, casual chat works without internet and does not use Normal or BYO credits or keys.</p>
+    <div class="row"><button id="downloadModel" class="secondary">Download offline model · 491 MB</button><button id="clearLocal" class="secondary">Clear local history</button></div>
+    <div class="progress"><span id="modelProgress"></span></div>
+    <div class="chat-meta" id="localStatus">Checking local model…</div>
+    <div class="chat-log" id="chatLog" aria-live="polite"><div class="bubble assistant">Hi! I'm MIRADGE Local. Once the model is installed, we can chat here even when your PC is offline.</div></div>
+    <form class="chat-form" id="localForm"><input id="localInput" autocomplete="off" maxlength="4000" placeholder="Message MIRADGE Local…" aria-label="Message MIRADGE Local"><button id="localSend" type="submit">Send</button></form>
+    <div class="chat-meta">Local model: Qwen2.5 0.5B Instruct · Q4_K_M. Smaller and less capable than cloud models. Your chat history is stored on this PC.</div>
+    <div class="error" id="localError"></div>
+  </section>
   <details><summary>Connection diagnostics</summary><pre id="logs">No agent logs yet.</pre></details>
 </main>
 <footer>Keep your device token private. Only pair devices you trust. · <span id="version"></span></footer>
@@ -60,6 +77,70 @@ $("openPairing").onclick=()=>action(()=>window.miradgeDesktop.openPairing());
 $("openWeb").onclick=()=>action(()=>window.miradgeDesktop.openWeb());
 window.miradgeDesktop.onStatus(render);
 window.miradgeDesktop.status().then(render);
+const chatLog = $("chatLog");
+function drawLocalHistory(history) {
+  chatLog.replaceChildren();
+  for (const item of history || []) {
+    const bubble = document.createElement("div");
+    bubble.className = "bubble " + item.role;
+    bubble.textContent = item.content;
+    chatLog.appendChild(bubble);
+  }
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+function localEvent(event) {
+  if (event.type === "download") {
+    $("modelProgress").style.width = (event.progress || 0) + "%";
+    $("localStatus").textContent = event.message || "Downloading model…";
+  } else if (event.type === "status") {
+    const st = event.status || {};
+    $("localStatus").textContent = st.ready ? "Local model ready · chats run on this PC" : st.installed ? "Model installed · load it when you send a message" : "Offline model not installed yet";
+  }
+}
+window.miradgeDesktop.onLocalEvent(localEvent);
+window.miradgeDesktop.localStatus().then(({status,history}) => {
+  $("localStatus").textContent = status.ready ? "Local model ready · chats run on this PC" : status.installed ? "Model installed · load it when you send a message" : "Offline model not installed yet";
+  if (history && history.length) drawLocalHistory(history);
+}).catch(e => $("localError").textContent = e.message);
+$("downloadModel").onclick = async () => {
+  $("localError").textContent = "";
+  $("downloadModel").disabled = true;
+  try {
+    await window.miradgeDesktop.localDownload();
+    $("localStatus").textContent = "Model downloaded and verified. You can now chat offline.";
+    $("modelProgress").style.width = "100%";
+  } catch (e) { $("localError").textContent = e.message || String(e); }
+  finally { $("downloadModel").disabled = false; }
+};
+$("localForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const message = $("localInput").value.trim();
+  if (!message) return;
+  $("localInput").value = "";
+  $("localSend").disabled = true;
+  $("localError").textContent = "";
+  const userBubble = document.createElement("div");
+  userBubble.className = "bubble user";
+  userBubble.textContent = message;
+  chatLog.appendChild(userBubble);
+  const thinking = document.createElement("div");
+  thinking.className = "bubble assistant";
+  thinking.textContent = "Thinking locally…";
+  chatLog.appendChild(thinking);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  try {
+    const result = await window.miradgeDesktop.localChat(message);
+    drawLocalHistory(result.history);
+  } catch (e) {
+    thinking.textContent = e.message || String(e);
+    $("localError").textContent = "If the model is not installed, download it above while connected to the internet.";
+  } finally { $("localSend").disabled = false; $("localInput").focus(); }
+};
+$("clearLocal").onclick = async () => {
+  if (!confirm("Clear MIRADGE Local chat history stored on this PC?")) return;
+  try { await window.miradgeDesktop.localClear(); drawLocalHistory([]); $("localStatus").textContent = "Local history cleared."; }
+  catch (e) { $("localError").textContent = e.message || String(e); }
+};
 </script>
 </body>
 </html>
