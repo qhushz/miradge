@@ -653,3 +653,23 @@ test("Malformed browser or desktop planner actions cannot produce false task com
   assert.ok(step.includes("if (!done && validActions.length === 0)"), "malformed or empty non-final steps must recover with a safe observation");
   assert.ok(step.includes("rejectedActionCount > 0"), "the planner must receive actionable feedback when its output is rejected");
 });
+test("Chrome side panel keeps initial page context below the paired-device API limit", async () => {
+  const panel = await read("../../../chrome-extension/sidepanel.js");
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(panel.includes("JSON.stringify(results?.[0]?.result||{}).slice(0,10000)"), "initial tab context must leave headroom below the server limit");
+  assert.ok(tasks.includes("instructions.pageContext.length > 12000"), "server must retain its hard page-context limit");
+});
+
+test("Chrome executor names an unsupported browser action in its failure trace", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes('String(action?.action || "unknown")'), "unsupported actions must be named in the persisted failure trace");
+});
+
+test("Desktop agent pauses polling after a 401 and explains how to re-pair", async () => {
+  const runtime = await read("../../../agent/src/index.ts");
+  assert.ok(runtime.includes("let authenticationRejected = false"), "desktop runtime must remember rejected authentication");
+  assert.ok(runtime.includes("authenticationRejected || Date.now() < nextPollAt"), "401 must stop repeated background polling");
+  assert.ok(runtime.includes("status === 401"), "desktop runtime must distinguish rejected credentials");
+  assert.ok(runtime.includes("create a fresh token, and connect this PC again"), "desktop UI must tell the user the recovery action");
+  assert.ok(runtime.includes("payload.error"), "API error responses must be surfaced instead of hidden");
+});
