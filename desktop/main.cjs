@@ -158,7 +158,7 @@ function createWindow() {
 ipcMain.handle("local-ai:status", () => ({ status: localAI.status(), history: localAI.getHistory() }));
 ipcMain.handle("local-ai:download", async () => localAI.download());
 ipcMain.handle("local-ai:chat", async (_event, message) => localAI.chat(message));
-ipcMain.handle("local-ai:clear", () => ({ status: localAI.clearHistory(), history: localAI.getHistory() }));
+ipcMain.handle("local-ai:clear", async () => ({ status: await localAI.clearHistory(), history: localAI.getHistory() }));
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
