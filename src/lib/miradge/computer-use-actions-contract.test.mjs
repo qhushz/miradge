@@ -42,7 +42,7 @@ test("Desktop and Chrome workers prevent overlapping task polls", async () => {
   const serviceWorker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(desktopRuntime.includes("let pollInFlight = false;"), "desktop runtime must guard concurrent polls");
   assert.ok(serviceWorker.includes("let pollInFlight = false;"), "Chrome worker must guard concurrent polls");
-  assert.ok(desktopRuntime.includes("if (pollInFlight || Date.now() < nextPollAt) return;"), "desktop runtime must skip overlapping polls and respect rate-limit backoff");
+  assert.ok(desktopRuntime.includes("if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return;"), "desktop runtime must skip overlapping polls and respect rate-limit backoff");
   assert.ok(serviceWorker.includes("if (pollInFlight) return;"), "Chrome worker must skip overlapping polls");
   assert.ok(desktopRuntime.includes("finally {\n    pollInFlight = false;\n  }"), "desktop poll guard must reset after success or failure");
   assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n  }"), "Chrome poll guard must reset after success or failure");
@@ -631,7 +631,7 @@ test("Desktop agent uses a conservative polling interval and backs off on HTTP 4
   const runtime = await read("../../../agent/src/index.ts");
   assert.ok(runtime.includes("?? 3000"), "default desktop polling must be reduced from the aggressive 1.5-second interval");
   assert.ok(runtime.includes("let pollBackoffMs = 0") && runtime.includes("let nextPollAt = 0"), "rate-limit backoff must survive between poll ticks");
-  assert.ok(runtime.includes("if (pollInFlight || Date.now() < nextPollAt) return"), "polling must respect in-flight work and retry deadlines");
+  assert.ok(runtime.includes("if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return"), "polling must respect in-flight work and retry deadlines");
   assert.ok(runtime.includes("status === 429"), "HTTP 429 must be distinguished from other connection errors");
   assert.ok(runtime.includes("Math.min(60_000"), "rate-limit backoff must be capped to a bounded interval");
   assert.ok(runtime.includes('response.headers.get("retry-after")'), "the runtime must respect an explicit server Retry-After hint");
