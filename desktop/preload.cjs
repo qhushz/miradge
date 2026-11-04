@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("miradgeDesktop", {
+  localStatus: () => ipcRenderer.invoke("local-ai:status"),
+  localDownload: () => ipcRenderer.invoke("local-ai:download"),
+  localChat: (message) => ipcRenderer.invoke("local-ai:chat", message),
+  localClear: () => ipcRenderer.invoke("local-ai:clear"),
+  onLocalEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("local-ai:event", handler); return () => ipcRenderer.removeListener("local-ai:event", handler); },
   pair: (token) => ipcRenderer.invoke("agent:pair", token),
   start: () => ipcRenderer.invoke("agent:start"),
   stop: () => ipcRenderer.invoke("agent:stop"),

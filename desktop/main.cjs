@@ -3,6 +3,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
+const { LocalAI } = require("./local-ai.cjs");
 
 const BASE_URL = "https://miradge.in";
 let windowRef;
@@ -10,6 +11,7 @@ let agentProcess;
 let agentStatus = "not-paired";
 let lastError = "";
 let logBuffer = "";
+let localAI;
 
 function tokenFile() {
   return path.join(app.getPath("userData"), "agent-token.enc");
@@ -153,6 +155,11 @@ function createWindow() {
   windowRef.on("closed", () => { windowRef = null; });
 }
 
+ipcMain.handle("local-ai:status", () => ({ status: localAI.status(), history: localAI.getHistory() }));
+ipcMain.handle("local-ai:download", async () => localAI.download());
+ipcMain.handle("local-ai:chat", async (_event, message) => localAI.chat(message));
+ipcMain.handle("local-ai:clear", async () => ({ status: await localAI.clearHistory(), history: localAI.getHistory() }));
+
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
     throw new Error("Paste a valid pairing token from your signed-in MIRADGE account.");
@@ -187,6 +194,16 @@ ipcMain.handle("agent:clearPairing", () => {
 });
 
 app.whenReady().then(() => {
+  // Initialize the local model service before the renderer can invoke its IPC handlers.
+  // Local chat events are delivered only to the local desktop window; no cloud API is involved.
+  localAI = new LocalAI({
+    app,
+    send: (event) => {
+      if (windowRef && !windowRef.isDestroyed()) {
+        windowRef.webContents.send("local-ai:event", event);
+      }
+    }
+  });
   createWindow();
   const token = loadToken();
   if (token) startAgent(token);

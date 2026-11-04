@@ -560,9 +560,9 @@ test("Windows installer is published from a tested main-branch deployment withou
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
   assert.ok(workflow.includes('branches: [main]'), "a successful merge to main must trigger the Windows installer release pipeline");
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "public manifest and release steps must run only after the main-branch build");
-  assert.ok(workflow.includes("tag_name: desktop-v1.0.0"), "the release action must create the versioned installer tag itself");
+  assert.ok(workflow.includes("tag_name: desktop-v1.0.1"), "the release action must create the versioned installer tag itself");
   assert.ok(workflow.includes("target_commitish: ${{ github.sha }}"), "the desktop release tag must point at the exact tested main commit");
-  assert.ok(workflow.includes('version = "1.0.0"'), "the public installer manifest must publish the semver version");
+  assert.ok(workflow.includes('version = "1.0.1"'), "the public installer manifest must publish the semver version");
   assert.ok(!workflow.includes('tags:\n      - "desktop-v*"'), "the release workflow must not require a manual Git tag push");
   assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");  assert.ok(workflow.includes('$releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"'), "the public manifest step must verify the actual GitHub release before publishing");
   assert.ok(workflow.includes('$asset.size -le 0'), "the public manifest must not link an empty or missing installer asset");
@@ -672,4 +672,20 @@ test("Desktop agent pauses polling after a 401 and explains how to re-pair", asy
   assert.ok(runtime.includes("status === 401"), "desktop runtime must distinguish rejected credentials");
   assert.ok(runtime.includes("create a fresh token, and connect this PC again"), "desktop UI must tell the user the recovery action");
   assert.ok(runtime.includes("payload.error"), "API error responses must be surfaced instead of hidden");
+});
+
+test("MIRADGE Local Chat initializes its on-device runtime before the renderer loads", async () => {
+  const main = await read("../../../desktop/main.cjs");
+  const preload = await read("../../../desktop/preload.cjs");
+  const local = await read("../../../desktop/local-ai.cjs");
+  const ready = main.indexOf("app.whenReady().then(() => {");
+  const initialize = main.indexOf("localAI = new LocalAI({", ready);
+  const window = main.indexOf("createWindow();", ready);
+  assert.ok(ready >= 0 && initialize > ready && window > initialize, "LocalAI must be initialized after Electron is ready and before the renderer can invoke IPC");
+  assert.ok(main.includes('windowRef.webContents.send("local-ai:event", event)'), "local model download/status events must reach the desktop renderer");
+  assert.ok(preload.includes('ipcRenderer.invoke("local-ai:chat", message)'), "renderer chat must call the local IPC handler");
+  assert.ok(preload.includes('ipcRenderer.on("local-ai:event", handler)'), "renderer must receive local model progress events");
+  assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");
+  assert.ok(!local.includes("fetch(") || local.includes("fetch(MODEL_URL"), "the only network request in local AI must be the explicit first-time model download");
+  assert.ok(local.includes("MODEL_SHA256") && local.includes("hash.digest(\"hex\")"), "downloaded model bytes must be SHA-256 verified before installation");
 });
