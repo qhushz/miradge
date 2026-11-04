@@ -33,15 +33,15 @@ jobs:
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm install
-      - name: Build MIRADGE installer
-        working-directory: desktop
-        run: npm run dist
       - name: Verify offline local model download and real inference
         shell: pwsh
         working-directory: desktop
         run: |
           node local-ai.smoke.cjs
           if ($LASTEXITCODE -ne 0) { throw "Offline local model inference smoke test failed (exit $LASTEXITCODE)." }
+      - name: Build MIRADGE installer
+        working-directory: desktop
+        run: npm run dist
       - name: Smoke-test bundled Node and desktop automation dependencies
         shell: pwsh
         working-directory: desktop
