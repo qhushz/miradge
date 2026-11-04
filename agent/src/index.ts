@@ -66,7 +66,9 @@ async function api(path:string, init:RequestInit={}) {
   const response = await fetch(BASE_URL + path, { ...init, headers });
   if (!response.ok) {
     const retryAfter = Number(response.headers.get("retry-after") || 0);
-    throw Object.assign(new Error("MIRADGE API " + response.status), {
+    const payload = await response.json().catch(() => ({})) as { error?: unknown };
+    const serverMessage = typeof payload.error === "string" ? payload.error.slice(0, 240) : "";
+    throw Object.assign(new Error(serverMessage || "MIRADGE API " + response.status), {
       status: response.status,
       retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 0,
     });
@@ -791,6 +793,7 @@ if (process.env.MIRADGE_AGENT_UIA_SMOKE === "1") {
 let pollInFlight = false;
 let pollBackoffMs = 0;
 let nextPollAt = 0;
+let authenticationRejected = false;
 
 function reportRuntimeStatus(status: "connected" | "error", detail = "") {
   const safeDetail = String(detail || "").replace(/[\r\n]/g, " ").slice(0, 400);
@@ -800,7 +803,7 @@ function reportRuntimeStatus(status: "connected" | "error", detail = "") {
 async function poll() {
   // Computer-use tasks can outlive several poll intervals. Keep one queue read
   // in flight and back off explicitly when the API applies rate limits.
-  if (pollInFlight || Date.now() < nextPollAt) return;
+  if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return;
   pollInFlight = true;
   try {
     // Browser tasks belong exclusively to chrome-extension/service-worker.js.
@@ -815,7 +818,10 @@ async function poll() {
       reportRuntimeStatus("connected");
     } catch (error) {
       const status = Number((error as { status?: number })?.status ?? 0);
-      if (status === 429) {
+      if (status === 401) {
+        authenticationRejected = true;
+        reportRuntimeStatus("error", "MIRADGE rejected this device token. Open MIRADGE pairing, create a fresh token, and connect this PC again. Polling is paused until you re-pair.");
+      } else if (status === 429) {
         const retryAfterMs = Number((error as { retryAfterMs?: number })?.retryAfterMs ?? 0);
         pollBackoffMs = retryAfterMs || Math.min(60_000, Math.max(5_000, pollBackoffMs ? pollBackoffMs * 2 : 5_000));
         nextPollAt = Date.now() + pollBackoffMs;
