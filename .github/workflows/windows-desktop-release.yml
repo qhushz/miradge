@@ -36,6 +36,12 @@ jobs:
       - name: Build MIRADGE installer
         working-directory: desktop
         run: npm run dist
+      - name: Verify offline local model download and real inference
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          node local-ai.smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Offline local model inference smoke test failed (exit $LASTEXITCODE)." }
       - name: Smoke-test bundled Node and desktop automation dependencies
         shell: pwsh
         working-directory: desktop
@@ -226,7 +232,7 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: |
-          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.0.exe"
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.1.exe"
           if (-not (Test-Path $installer)) { throw "Installer executable was not produced." }
           $installDir = Join-Path $env:RUNNER_TEMP "miradge-installed-smoke"
           $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
@@ -254,9 +260,9 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: desktop-v1.0.0
+          tag_name: desktop-v1.0.1
           target_commitish: ${{ github.sha }}
-          name: MIRADGE Desktop Agent 1.0.0
+          name: MIRADGE Desktop Agent 1.0.1
           files: desktop/dist/*.exe
           generate_release_notes: true
 
@@ -268,23 +274,23 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         shell: pwsh
         run: |
-          $tag = "desktop-v1.0.0"
-          $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.0.exe"
+          $tag = "desktop-v1.0.1"
+          $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.1.exe"
           $releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"
           $release = Invoke-RestMethod -Uri $releaseApi -Headers @{
             Authorization = "Bearer $env:GITHUB_TOKEN"
             Accept = "application/vnd.github+json"
             "X-GitHub-Api-Version" = "2022-11-28"
           } -Method Get
-          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.0.exe" -and $_.state -eq "uploaded" }
+          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.1.exe" -and $_.state -eq "uploaded" }
           if (-not $asset -or $asset.size -le 0) {
             throw "The versioned Windows installer release does not contain a verified, non-empty EXE asset. The public manifest was not updated."
           }
           $manifest = @{
             url = $url
-            version = "1.0.0"
+            version = "1.0.1"
             publishedAt = (Get-Date).ToUniversalTime().ToString("o")
-            filename = "MIRADGE-Setup-1.0.0.exe"
+            filename = "MIRADGE-Setup-1.0.1.exe"
           } | ConvertTo-Json
           $path = Join-Path $env:RUNNER_TEMP "windows-installer.json"
           Set-Content -Path $path -Value $manifest -Encoding utf8
