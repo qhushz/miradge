@@ -673,3 +673,19 @@ test("Desktop agent pauses polling after a 401 and explains how to re-pair", asy
   assert.ok(runtime.includes("create a fresh token, and connect this PC again"), "desktop UI must tell the user the recovery action");
   assert.ok(runtime.includes("payload.error"), "API error responses must be surfaced instead of hidden");
 });
+
+test("MIRADGE Local Chat initializes its on-device runtime before the renderer loads", async () => {
+  const main = await read("../../../desktop/main.cjs");
+  const preload = await read("../../../desktop/preload.cjs");
+  const local = await read("../../../desktop/local-ai.cjs");
+  const ready = main.indexOf("app.whenReady().then(() => {");
+  const initialize = main.indexOf("localAI = new LocalAI({", ready);
+  const window = main.indexOf("createWindow();", ready);
+  assert.ok(ready >= 0 && initialize > ready && window > initialize, "LocalAI must be initialized after Electron is ready and before the renderer can invoke IPC");
+  assert.ok(main.includes('windowRef.webContents.send("local-ai:event", event)'), "local model download/status events must reach the desktop renderer");
+  assert.ok(preload.includes('ipcRenderer.invoke("local-ai:chat", message)'), "renderer chat must call the local IPC handler");
+  assert.ok(preload.includes('ipcRenderer.on("local-ai:event", handler)'), "renderer must receive local model progress events");
+  assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");
+  assert.ok(!local.includes("fetch(") || local.includes("fetch(MODEL_URL"), "the only network request in local AI must be the explicit first-time model download");
+  assert.ok(local.includes("MODEL_SHA256") && local.includes("hash.digest(\"hex\")"), "downloaded model bytes must be SHA-256 verified before installation");
+});
