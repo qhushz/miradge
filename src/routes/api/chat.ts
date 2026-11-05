@@ -260,7 +260,7 @@ export const Route = createFileRoute("/api/chat")({
               goal: personaInstruction
                 ? `${personaInstruction}\n\nUSER TASK:\n${agentIntent.instructions.goal}`
                 : agentIntent.instructions.goal,
-            }) as Json,
+            }) as unknown as Json,
             status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
           if (error || !task) {
