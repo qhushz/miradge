@@ -464,7 +464,7 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
-        const { stream, provider, unavailableReason } = await streamMiradge(full, effort);
+        const { stream, provider, unavailableReason } = await streamMiradge(full, effort, { maxTokens: effort === "smart" ? 4096 : 2048 });
         if (provider === "unavailable") {
           if (quota.allowed) await refundCredit(request, "requests");
           return Response.json(
