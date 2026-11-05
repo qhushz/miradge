@@ -6,7 +6,7 @@ function normalizeAgentBase(value) {
  const input=/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw;
  const url=new URL(input);
  if(url.protocol!=="https:"&&url.protocol!=="http:")throw new Error("MIRADGE URL must use HTTP or HTTPS.");
- if(url.hostname.toLowerCase()==="miradge.in")url.hostname="www.miradge.in";
+ if(url.hostname.toLowerCase()==="miradge.in"){url.hostname="www.miradge.in";url.protocol="https:";}
  return url.origin;
 }
 
