@@ -586,6 +586,8 @@ test("Desktop installer preserves the local agent ESM package boundary", async (
 test("Windows desktop agent calls the canonical host so pairing Authorization survives redirects", async () => {
   const main = await read("../../../desktop/main.cjs");
   assert.ok(main.includes('const BASE_URL = "https://www.miradge.in";'), "desktop API calls must use the canonical www host");
+  const agent = await read("../../../agent/src/index.ts");
+  assert.ok(agent.includes('redirect: "error"'), "the desktop agent must fail closed instead of following a redirect that can strip Authorization");
   assert.ok(!main.includes('const BASE_URL = "https://miradge.in";'), "desktop API calls must not cross the apex-to-www 308 redirect");
 });
 
