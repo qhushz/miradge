@@ -18,6 +18,7 @@ type Tool = {
   title?: string;
   description?: string;
   inputSchema?: unknown;
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 };
 
 type Connector = {
@@ -29,6 +30,7 @@ type Connector = {
   status: string;
   server_info?: { name?: string; version?: string };
   tools?: Tool[];
+  chat_read_only_enabled?: boolean;
   last_error?: string | null;
 };
 
@@ -56,6 +58,7 @@ function Connectors() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [runs, setRuns] = useState<RunState>({});
+  const [chatAccessBusy, setChatAccessBusy] = useState<string | null>(null);
 
   async function load() {
     const response = await apiFetch("/api/mcp");
@@ -122,6 +125,7 @@ function Connectors() {
     const body = (await response.json().catch(() => ({}))) as {
       tools?: Tool[];
       serverInfo?: Connector["server_info"];
+      chat_read_only_enabled?: boolean;
       error?: string;
     };
 
@@ -138,12 +142,42 @@ function Connectors() {
               status: "connected",
               tools: body.tools ?? [],
               server_info: body.serverInfo,
+              chat_read_only_enabled: body.chat_read_only_enabled === true,
               last_error: null,
             }
           : item,
       ),
     );
     setStatus("Connector refreshed.");
+  }
+
+  async function setChatAccess(connector: Connector, enabled: boolean) {
+    if (chatAccessBusy) return;
+    setChatAccessBusy(connector.id);
+    setStatus(enabled ? "Enabling Chat access for this connector…" : "Disabling Chat access…");
+    try {
+      const response = await apiFetch("/api/mcp", {
+        method: "POST",
+        body: JSON.stringify({ action: "set_chat_access", id: connector.id, enabled }),
+      });
+      const body = await response.json().catch(() => ({})) as {
+        chat_read_only_enabled?: boolean;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(body.error ?? "Could not update Chat access.");
+      setItems((value) => value.map((item) =>
+        item.id === connector.id
+          ? { ...item, chat_read_only_enabled: body.chat_read_only_enabled === true }
+          : item
+      ));
+      setStatus(enabled
+        ? "Chat access enabled. Chat may call tools that this server currently declares read-only."
+        : "Chat access disabled. Tools remain available for manual runs in Connectors.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not update Chat access.");
+    } finally {
+      setChatAccessBusy(null);
+    }
   }
 
   async function remove(id: string) {
@@ -377,6 +411,30 @@ function Connectors() {
                   {connector.last_error}
                 </div>
               )}
+
+              <div className="mt-4 rounded-xl border border-border bg-background/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">Allow MIRADGE Chat to use this connector</div>
+                    <div className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                      Enables automatic calls only for tools the server currently labels read-only. That label is an untrusted hint, not a guarantee. Enable only for a server you trust.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void setChatAccess(connector, connector.chat_read_only_enabled !== true)}
+                    disabled={chatAccessBusy !== null || connector.status !== "connected" || !(connector.tools ?? []).some((tool) => tool.annotations?.readOnlyHint === true && (tool.inputSchema as { type?: string } | undefined)?.type === "object")}
+                    className="shrink-0 rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary disabled:opacity-40"
+                  >
+                    {chatAccessBusy === connector.id ? "Updating…" : connector.chat_read_only_enabled ? "Disable Chat access" : "Enable read-only Chat"}
+                  </button>
+                </div>
+                <div className="mt-2 text-[10px] text-muted-foreground">
+                  {connector.chat_read_only_enabled
+                    ? "Chat access is enabled. Refresh the connector if its tools or schemas change."
+                    : "Chat access is off. Manual tool runs below still require your click."}
+                </div>
+              </div>
 
               <div className="mt-5 text-xs font-semibold text-muted-foreground">
                 {connector.tools?.length ?? 0} discovered tools
