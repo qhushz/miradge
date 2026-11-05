@@ -76,6 +76,7 @@ async function patchTask(base, token, taskId, status, extra = {}) {
     method: "PATCH",
     headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
     body: JSON.stringify({taskId,status,...extra}),
+    redirect: "error",
   });
   if (!res.ok) throw new Error("Agent task status update failed (" + res.status + ").");
 }
@@ -85,6 +86,7 @@ async function claim(base, token, taskId) {
     method: "PATCH",
     headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
     body: JSON.stringify({taskId,status:"executing"}),
+    redirect: "error",
   });
   if (res.status === 409) return false;
   if (!res.ok) {
@@ -1376,7 +1378,6 @@ async function poll(){
       const res = await fetch(base + "/api/agent/tasks?status=pending&kind=browser", {
         headers: { "X-MIRADGE-AGENT-TOKEN": value.agentToken },
         cache: "no-store",
-    redirect: "error",
         redirect: "error",
       });
       if (!res.ok) {
