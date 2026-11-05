@@ -13,6 +13,7 @@ test("authenticated chat can invoke only explicitly read-only MCP tools", async 
   assert.ok(chat.includes("loadUserMcpReadOnlyTools(authenticatedUserId)"));
   assert.ok(chat.includes("if (shouldUseMcpTools(query, mcpTools ?? []))"));
   assert.ok(chat.includes("execute: executeUserMcpReadOnlyTool"));
+  assert.ok(chat.includes('code: "MCP_PLANNING_FAILED"'), "invalid planner output must fail closed instead of falling back to a hallucinated normal answer");
   assert.ok(chat.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort)"), "BYO tool planning must use only the user's saved BYO credentials");
   assert.ok(chat.includes("streamMiradge(messages, effort, { maxTokens: 2048 })"), "Normal tool planning must use the Normal provider driver");
   assert.ok(server.includes("annotations.readOnlyHint !== true"), "unannotated and write-capable tools must not enter the automatic catalog");
