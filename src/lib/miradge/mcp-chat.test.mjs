@@ -6,6 +6,11 @@ import {
   validateMcpToolArguments,
 } from "./mcp-chat.ts";
 
+const runWithMessageQuery = (input) => runWithMessageQuery({
+  ...input,
+  query: input.query ?? String([...input.messages].reverse().find((message) => message.role === "user")?.content ?? ""),
+});
+
 const tool = {
   connectorId: "connector-1",
   connectorName: "Notion",
@@ -38,7 +43,7 @@ test("read-only MCP tool calls are validated against the user's connector catalo
     JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "launch notes" } }),
     JSON.stringify({ kind: "final", answer: "I found the launch notes." }),
   ];
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search my Notion workspace for launch notes." }],
     tools: [tool],
     generate: async (messages) => {
@@ -67,7 +72,7 @@ test("MCP orchestration never executes an unlisted tool", async () => {
     JSON.stringify({ kind: "tool_call", connectorId: "other-user-connector", toolName: "delete_all", arguments: {} }),
     JSON.stringify({ kind: "final", answer: "That tool is not available." }),
   ];
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Use the connector." }],
     tools: [tool],
     generate: async () => decisions.shift(),
@@ -80,7 +85,7 @@ test("MCP orchestration never executes an unlisted tool", async () => {
 
 test("MCP orchestration caps automatic read-only tool calls at one", async () => {
   let calls = 0;
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Use the connected tools." }],
     tools: [tool],
     generate: async () => JSON.stringify({
@@ -103,7 +108,7 @@ test("MCP tool failures are passed back as untrusted errors instead of being cla
     JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "x" } }),
     JSON.stringify({ kind: "final", answer: "The connector returned an error, so I could not find the data." }),
   ];
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search Notion." }],
     tools: [tool],
     generate: async (messages) => {
@@ -119,7 +124,7 @@ test("MCP tool failures are passed back as untrusted errors instead of being cla
 
 test("invalid model planning output never executes a connector tool", async () => {
   let calls = 0;
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search Notion." }],
     tools: [tool],
     generate: async () => "I will search Notion now.",
@@ -159,7 +164,7 @@ test("MCP argument validation rejects prototype-sensitive keys and unresolved sc
 
 test("invalid MCP arguments never reach the external tool executor", async () => {
   let calls = 0;
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search Notion." }],
     tools: [tool],
     generate: async (messages) => messages.at(-1).content.includes("UNTRUSTED DATA ONLY")
@@ -174,7 +179,7 @@ test("invalid MCP arguments never reach the external tool executor", async () =>
 
 test("MCP tools cannot be auto-executed until the connector owner explicitly enables Chat access", async () => {
   let calls = 0;
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search my Notion workspace." }],
     tools: [{ ...tool, chatEnabled: false }],
     generate: async () => JSON.stringify({ kind: "final", answer: "I searched Notion." }),
@@ -186,7 +191,7 @@ test("MCP tools cannot be auto-executed until the connector owner explicitly ena
 });
 
 test("enabled connectors with no server-declared read-only tools remain manual-only", async () => {
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search my Notion workspace." }],
     tools: [{ ...tool, readOnly: false, chatEnabled: true }],
     generate: async () => JSON.stringify({ kind: "final", answer: "I searched Notion." }),
@@ -197,7 +202,7 @@ test("enabled connectors with no server-declared read-only tools remain manual-o
 
 test("MCP chat does not run tools from a disconnected connector", async () => {
   let calls = 0;
-  const result = await runMcpReadOnlyConversation({
+  const result = await runWithMessageQuery({
     messages: [{ role: "user", content: "Search my Notion workspace." }],
     tools: [{ ...tool, connectorStatus: "error" }],
     generate: async () => JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "launch" } }),
