@@ -52,6 +52,7 @@ jobs:
           The folder must contain:
           manifest.json
           service-worker.js
+          queue-utils.js
           page-observer.js
           content-bridge.js
           popup.html
@@ -70,7 +71,7 @@ jobs:
           const dir = process.env.RUNNER_TEMP + '/package/MIRADGE-Chrome-Agent';
           const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
           if (!manifest.permissions?.includes('sidePanel')) throw new Error('Chrome sidePanel permission is missing.');
-          if (manifest.version !== '0.6.1') throw new Error('Expected Chrome extension package version 0.6.0, found ' + manifest.version);
+          if (manifest.version !== '0.6.1') throw new Error('Expected Chrome extension package version 0.6.1, found ' + manifest.version);
           if (!manifest.side_panel?.default_path) throw new Error('Chrome side panel default path is missing.');
           const refs = [
             manifest.background?.service_worker,
