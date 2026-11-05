@@ -14,7 +14,7 @@ test("TTS provider failure is machine-readable and refunds both audio and reques
 test("chat uses device speech only for an explicit TTS provider-unavailable response", async () => {
   const chat = await read("../../components/miradge/Chat.tsx");
   const speakStart = chat.indexOf("const speak = useCallback");
-  const speakEnd = chat.indexOf("const ", speakStart + 10);
+  const speakEnd = chat.indexOf("const runAgentCommand", speakStart);
   const speak = chat.slice(speakStart, speakEnd > speakStart ? speakEnd : undefined);
   assert.ok(chat.includes("window.speechSynthesis"));
   assert.ok(chat.includes("new SpeechSynthesisUtterance"));
