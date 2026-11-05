@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { deviceOwnsTask, withDeviceOwner, withoutDeviceOwner } from "./agent-device-lease.ts";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("task ownership is bound to the exact paired device", () => {
+  const result = withDeviceOwner({ summary: "working" }, "device-a");
+  assert.equal(deviceOwnsTask(result, "device-a"), true);
+  assert.equal(deviceOwnsTask(result, "device-b"), false);
+  assert.equal(deviceOwnsTask(result, null), false);
+  assert.equal(deviceOwnsTask({}, "device-a"), false);
+});
+
+test("user approval clears the previous executor while preserving task state", () => {
+  const result = withoutDeviceOwner({
+    executorDeviceId: "old-device",
+    pendingActions: [{ action: "click" }],
+    billing: { coworkCharged: true },
+  });
+  assert.equal("executorDeviceId" in result, false);
+  assert.deepEqual(result.pendingActions, [{ action: "click" }]);
+  assert.deepEqual(result.billing, { coworkCharged: true });
+});
+
+test("task mutation and planner-step APIs enforce the paired-device owner", async () => {
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  assert.ok(tasks.includes("deviceOwnsTask(currentResult, auth.deviceId)"));
+  assert.ok(tasks.includes('query.contains("result", { executorDeviceId: auth.deviceId })'));
+  assert.ok(step.includes("deviceOwnsTask(taskResult, auth.deviceId)"));
+  assert.ok(step.includes('contains("result", { executorDeviceId: auth.deviceId })'));
+});
