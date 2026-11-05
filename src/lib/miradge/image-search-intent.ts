@@ -29,7 +29,7 @@ function resolvePronoun(text: string, context: string, matchIndex: number): stri
 export function detectImageSearchIntent(text: string, context = ""): string | null {
   if (!text || text.trim().length < 4) return null;
 
-  const ofPattern = /\b(?:show|find|search|display|get|fetch|give)\s+(?:me\s+)?(?:some|the|a|an)?\s*(?:photos?|pics?|pictures?|images?)\s+(?:of|for|showing)\s+(.+?)(?=$|[?.!,;])/i;
+  const ofPattern = /\b(?:show|find|search(?:\s+for)?|display|get|fetch|give)\s+(?:me\s+)?(?:some|the|a|an)?\s*(?:photos?|pics?|pictures?|images?)\s+(?:of|for|showing)\s+(.+?)(?=$|[?.!,;])/i;
   const ofMatch = ofPattern.exec(text);
   if (ofMatch) return cleanSubject(ofMatch[1]);
 
