@@ -14,6 +14,8 @@ const { LocalAI } = require("./local-ai.cjs");
     }
 
     const timeoutAI = new LocalAI({ app: { getPath: () => dataDir + "-timeout" }, send: () => {} });
+    fs.mkdirSync(path.dirname(timeoutAI.modelPath), { recursive: true });
+    fs.writeFileSync(timeoutAI.modelPath, "test-model-placeholder");
     timeoutAI.session = {
       prompt: (_prompt, options) => new Promise((_resolve, reject) => {
         options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
