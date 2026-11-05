@@ -197,6 +197,10 @@ async function secureMcpFetch(endpoint: string, init: RequestInit): Promise<Resp
   const resolved = await resolvePublicMcpAddress(hostname);
   const headers = Object.fromEntries(new Headers(init.headers).entries());
   headers["accept-encoding"] ??= "identity";
+  const requestBody = typeof init.body === "string" ? init.body : undefined;
+  if (requestBody !== undefined && headers["content-length"] === undefined) {
+    headers["content-length"] = String(Buffer.byteLength(requestBody));
+  }
 
   return new Promise<Response>((resolve, reject) => {
     const options: any = {
@@ -255,7 +259,7 @@ async function secureMcpFetch(endpoint: string, init: RequestInit): Promise<Resp
 
     request.setTimeout(12_000, () => request.destroy(new Error("MCP server request timed out.")));
     request.on("error", reject);
-    if (typeof init.body === "string") request.write(init.body);
+    if (requestBody !== undefined) request.write(requestBody);
     request.end();
   });
 }
