@@ -6,7 +6,7 @@ import {
   validateMcpToolArguments,
 } from "./mcp-chat.ts";
 
-const runWithMessageQuery = (input) => runWithMessageQuery({
+const runWithMessageQuery = (input) => runMcpReadOnlyConversation({
   ...input,
   query: input.query ?? String([...input.messages].reverse().find((message) => message.role === "user")?.content ?? ""),
 });
