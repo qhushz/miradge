@@ -397,11 +397,7 @@ async function rpc(
 
     const payload = await parseRpcResponse(response);
     if (payload?.error) {
-      throw new Error(
-        typeof payload.error.message === "string"
-          ? payload.error.message.slice(0, 500)
-          : "MCP request failed.",
-      );
+      throw new Error("MCP server returned a protocol error.");
     }
 
     return {
