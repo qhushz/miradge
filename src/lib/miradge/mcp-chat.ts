@@ -73,7 +73,11 @@ function validateValue(schemaValue: unknown, value: unknown, path: string, depth
   }
 
   const schema = schemaValue;
+  if (Array.isArray(schema.type)) return "This MCP tool uses a union type that is not supported for automatic calls.";
+  if (typeof schema.pattern === "string") return "This MCP tool uses a string pattern constraint that is not supported for automatic calls.";
   const expected = typeof schema.type === "string" ? schema.type : undefined;
+  const supportedTypes: string[] = ["object", "array", "string", "integer", "number", "boolean", "null"];
+  if (expected && !supportedTypes.includes(expected)) return "This MCP tool uses an unsupported JSON Schema type.";
   if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => Object.is(candidate, value))) {
     return path + " must match one of the allowed values.";
   }
@@ -105,6 +109,9 @@ function validateValue(schemaValue: unknown, value: unknown, path: string, depth
     if (!Array.isArray(value)) return path + " must be an array.";
     if (typeof schema.maxItems === "number" && value.length > schema.maxItems) return path + " has too many items.";
     if (typeof schema.minItems === "number" && value.length < schema.minItems) return path + " has too few items.";
+    if (schema.uniqueItems === true && new Set(value.map((item) => JSON.stringify(item))).size !== value.length) {
+      return path + " must contain unique items.";
+    }
     if (schema.items !== undefined) {
       for (let index = 0; index < value.length; index++) {
         const error = validateValue(schema.items, value[index], path + "[" + index + "]", depth + 1);
@@ -119,8 +126,18 @@ function validateValue(schemaValue: unknown, value: unknown, path: string, depth
     if (typeof schema.minLength === "number" && value.length < schema.minLength) return path + " is too short.";
     return null;
   }
-  if (expected === "integer") return Number.isSafeInteger(value) ? null : path + " must be an integer.";
-  if (expected === "number") return typeof value === "number" && Number.isFinite(value) ? null : path + " must be a number.";
+  if (expected === "integer") {
+    if (!Number.isSafeInteger(value)) return path + " must be an integer.";
+    if (typeof schema.minimum === "number" && (value as number) < schema.minimum) return path + " is below the allowed minimum.";
+    if (typeof schema.maximum === "number" && (value as number) > schema.maximum) return path + " exceeds the allowed maximum.";
+    return null;
+  }
+  if (expected === "number") {
+    if (typeof value !== "number" || !Number.isFinite(value)) return path + " must be a number.";
+    if (typeof schema.minimum === "number" && value < schema.minimum) return path + " is below the allowed minimum.";
+    if (typeof schema.maximum === "number" && value > schema.maximum) return path + " exceeds the allowed maximum.";
+    return null;
+  }
   if (expected === "boolean") return typeof value === "boolean" ? null : path + " must be a boolean.";
   if (expected === "null") return value === null ? null : path + " must be null.";
   return null;
