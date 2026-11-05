@@ -6,8 +6,38 @@ import {
   type UserMcpTool,
 } from "@/lib/miradge/mcp-chat";
 
-const MAX_TOOLS = 30;
-const MAX_SCHEMA_CHARS = 8_000;
+const MAX_TOOLS = 20;
+const MAX_SCHEMA_CHARS = 4_000;
+const MAX_CATALOG_CHARS = 24_000;
+const SAFE_SCHEMA_KEYS = new Set([
+  "type", "title", "description", "properties", "required", "items", "enum",
+  "additionalProperties", "minLength", "maxLength", "minimum", "maximum",
+  "minItems", "maxItems", "format", "pattern",
+]);
+
+function sanitizeSchema(value: unknown, depth = 0): unknown {
+  if (depth > 8) return undefined;
+  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeSchema(item, depth + 1));
+  if (!value || typeof value !== "object") {
+    return typeof value === "string" ? value.slice(0, 500) : value;
+  }
+  const output: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (!SAFE_SCHEMA_KEYS.has(key)) continue;
+    if (key === "properties" && child && typeof child === "object" && !Array.isArray(child)) {
+      const properties: Record<string, unknown> = {};
+      for (const [propertyName, propertySchema] of Object.entries(child).slice(0, 40)) {
+        properties[propertyName.slice(0, 120)] = sanitizeSchema(propertySchema, depth + 1);
+      }
+      output.properties = properties;
+    } else if (key === "description" || key === "title") {
+      output[key] = typeof child === "string" ? child.slice(0, 500) : undefined;
+    } else {
+      output[key] = sanitizeSchema(child, depth + 1);
+    }
+  }
+  return output;
+}
 
 export { shouldUseMcpTools, runMcpReadOnlyConversation } from "@/lib/miradge/mcp-chat";
 export type { UserMcpTool } from "@/lib/miradge/mcp-chat";
@@ -25,8 +55,10 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
   if (error) throw new Error("Could not load your connected MCP tools.");
 
   const output: UserMcpTool[] = [];
+  let catalogChars = 0;
   for (const connector of data ?? []) {
     if (typeof connector.id !== "string" || typeof connector.endpoint_url !== "string") continue;
+    const outputStart = output.length;
     const storedTools = Array.isArray(connector.tools) ? connector.tools : [];
     for (const tool of storedTools) {
       if (!tool || typeof tool !== "object" || Array.isArray(tool) || typeof tool.name !== "string") continue;
@@ -35,9 +67,20 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
         : {};
       const schema = tool.inputSchema;
       if (!schema || typeof schema !== "object" || Array.isArray(schema) || schema.type !== "object") continue;
+      if (schema.$ref || schema.oneOf || schema.anyOf || schema.allOf || schema.not) continue;
+      const safeSchema = sanitizeSchema(schema);
       let schemaText = "";
-      try { schemaText = JSON.stringify(schema); } catch { continue; }
+      try { schemaText = JSON.stringify(safeSchema); } catch { continue; }
       if (schemaText.length > MAX_SCHEMA_CHARS) continue;
+      const entryChars = JSON.stringify({
+        connectorName: connector.name,
+        toolName: tool.name,
+        title: tool.title,
+        description: tool.description,
+        inputSchema: safeSchema,
+      }).length;
+      if (catalogChars + entryChars > MAX_CATALOG_CHARS) continue;
+      catalogChars += entryChars;
 
       output.push({
         connectorId: connector.id,
@@ -45,7 +88,7 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
         toolName: tool.name.slice(0, 200),
         title: typeof tool.title === "string" ? tool.title.slice(0, 200) : tool.name.slice(0, 200),
         description: typeof tool.description === "string" ? tool.description.slice(0, 1200) : "",
-        inputSchema: schema,
+        inputSchema: safeSchema,
         readOnly: annotations.readOnlyHint === true,
         chatEnabled: connector.chat_read_only_enabled === true,
         endpointUrl: connector.endpoint_url,
@@ -55,7 +98,7 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
       });
       if (output.length >= MAX_TOOLS) return output;
     }
-    if (!storedTools.length) {
+    if (output.length === outputStart) {
       output.push({
         connectorId: connector.id,
         connectorName: String(connector.name ?? "MCP connector").slice(0, 120),
