@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const os = require("node:os");
 const { pipeline } = require("node:stream/promises");
 const { Transform } = require("node:stream");
 const { Readable } = require("node:stream");
@@ -25,6 +26,7 @@ class LocalAI {
     this.loading = null;
     this.downloading = false;
     this.history = this.readHistory();
+    this.responseTimeoutMs = 12_000;
   }
 
   readHistory() {
@@ -114,7 +116,9 @@ class LocalAI {
       const { getLlama, LlamaChatSession } = await import("node-llama-cpp");
       this.llama = await getLlama();
       this.model = await this.llama.loadModel({ modelPath: this.modelPath });
-      const context = await this.model.createContext({ contextSize: 4096 });
+      const cpuCount = os.cpus().length || 2;
+      const threads = Math.max(2, Math.min(8, cpuCount - 1));
+      const context = await this.model.createContext({ contextSize: 2048, threads });
       this.session = new LlamaChatSession({
         contextSequence: context.getSequence(),
         systemPrompt: SYSTEM_PROMPT
@@ -133,20 +137,69 @@ class LocalAI {
     return this.loading;
   }
 
+  async warm() {
+    if (!fs.existsSync(this.modelPath)) return this.status();
+    await this.ensureModel();
+    return this.status();
+  }
+
+  instantReply(prompt) {
+    const normalized = prompt.toLowerCase().replace(/[.!?]+$/g, "").trim();
+    if (/^(good\s+)?(morning|afternoon|evening|night)$/.test(normalized) ||
+        /^(hi|hello|hey|hey there|good morning|good afternoon|good evening)( there)?$/.test(normalized)) {
+      const greeting = /morning/.test(normalized) ? "Good morning!" :
+        /afternoon/.test(normalized) ? "Good afternoon!" :
+        /evening/.test(normalized) ? "Good evening!" :
+        /night/.test(normalized) ? "Good night!" : "Hey!";
+      return greeting + " ☀️ I'm here and ready. What are we working on?";
+    }
+    if (/^(thanks|thank you|thx|ty)$/.test(normalized)) return "You're welcome! What else can I help with?";
+    if (/^(how are you|how are you doing)$/.test(normalized)) return "I'm doing well and ready to help. What would you like to work on?";
+    if (/^(who are you|what are you)$/.test(normalized)) return "I'm MIRADGE Local, your on-device assistant. I can chat offline, but I don't have internet access or computer control in Local Chat.";
+    return null;
+  }
+
   async chat(message) {
     const prompt = String(message || "").trim();
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+    const startedAt = Date.now();
+    const instant = this.instantReply(prompt);
+    if (instant) {
+      this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
+      this.history.push({ role: "assistant", content: instant, at: new Date().toISOString() });
+      this.history = this.history.slice(-MAX_HISTORY);
+      this.saveHistory();
+      this.emit({ type: "token", text: instant });
+      const durationMs = Date.now() - startedAt;
+      this.emit({ type: "status", status: this.status(), message: "Instant offline reply · " + durationMs + "ms" });
+      return { answer: instant, history: this.history, status: this.status(), durationMs, instant: true };
+    }
     await this.ensureModel();
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
-    const startedAt = Date.now();
     let streamedText = "";
-    const answer = await this.session.prompt(prompt, {
-      maxTokens: 128,
-      onTextChunk: (chunk) => {
-        streamedText += chunk;
-        this.emit({ type: "token", text: chunk });
+    const abortController = new AbortController();
+    const timeout = setTimeout(() => {
+      abortController.abort(new Error("Local reply timed out."));
+    }, this.responseTimeoutMs);
+    let answer = "";
+    try {
+      answer = await this.session.prompt(prompt, {
+        maxTokens: 64,
+        signal: abortController.signal,
+        stopOnAbortSignal: true,
+        onTextChunk: (chunk) => {
+          streamedText += chunk;
+          this.emit({ type: "token", text: chunk });
+        }
+      });
+    } catch (error) {
+      if (abortController.signal.aborted && !streamedText.trim()) {
+        throw new Error("Local reply timed out after " + Math.round(this.responseTimeoutMs / 1000) + " seconds. Your PC may be too slow for this model; try a shorter prompt.");
       }
-    });
+      if (!abortController.signal.aborted) throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     const clean = String(answer || streamedText || "").trim();
     if (!clean) throw new Error("The local model returned an empty response. Try a shorter message.");
     this.history.push({ role: "assistant", content: clean, at: new Date().toISOString() });
