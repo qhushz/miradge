@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { decryptMcpSecret, encryptMcpSecret } from "./mcp.server.ts";
+import { callMcpTool, decryptMcpSecret, encryptMcpSecret, validateMcpUrl } from "./mcp.server.ts";
 
 const KEY_NAMES = [
   "SUPABASE_SECRET_KEY_2",
@@ -43,4 +43,101 @@ test("MCP credentials encrypted with the legacy key survive adding an active _2 
   }, async () => {
     assert.equal(await decryptMcpSecret(legacyEncrypted), "existing-connector-token");
   });
+});
+
+async function withMockFetch(mock, action) {
+  const previous = globalThis.fetch;
+  globalThis.fetch = mock;
+  try { await action(); }
+  finally { globalThis.fetch = previous; }
+}
+
+function jsonResponse(payload) {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("MCP endpoint validation blocks insecure and private destinations", () => {
+  assert.throws(() => validateMcpUrl("http://example.com/mcp"), /HTTPS/);
+  assert.throws(() => validateMcpUrl("https://localhost/mcp"), /Private or local/);
+  assert.throws(() => validateMcpUrl("https://127.0.0.1/mcp"), /Private or local/);
+  assert.throws(() => validateMcpUrl("https://metadata.google.internal/mcp"), /Private or local/);
+  assert.throws(() => validateMcpUrl("https://user:pass@example.com/mcp"), /embedded credentials/);
+  assert.equal(validateMcpUrl("https://mcp.example.com/server#fragment"), "https://mcp.example.com/server");
+});
+
+test("MCP tool execution rechecks readOnlyHint from the live server before calling", async () => {
+  const calls = [];
+  await withMockFetch(async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.method);
+    if (body.method === "server/discover") {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          supportedVersions: ["2026-07-28"],
+          _meta: { "io.modelcontextprotocol/serverInfo": { name: "Mock MCP" } },
+        },
+      });
+    }
+    if (body.method === "tools/list") {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id: 2,
+        result: { tools: [{ name: "search_pages", annotations: { readOnlyHint: false }, inputSchema: { type: "object" } }] },
+      });
+    }
+    if (body.method === "tools/call") {
+      return jsonResponse({ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: "unexpected" }] } });
+    }
+    throw new Error("Unexpected MCP method: " + body.method);
+  }, async () => {
+    await assert.rejects(
+      callMcpTool("https://mcp.example.com/server", { type: "none" }, "search_pages", {}, { requireReadOnly: true }),
+      /no longer marks this tool as read-only/,
+    );
+  });
+  assert.deepEqual(calls, ["server/discover", "tools/list"]);
+});
+
+test("MCP tool execution calls a currently read-only tool after fresh discovery", async () => {
+  const calls = [];
+  await withMockFetch(async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.method);
+    if (body.method === "server/discover") {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          supportedVersions: ["2026-07-28"],
+          _meta: { "io.modelcontextprotocol/serverInfo": { name: "Mock MCP" } },
+        },
+      });
+    }
+    if (body.method === "tools/list") {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id: 2,
+        result: { tools: [{ name: "search_pages", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } }] },
+      });
+    }
+    if (body.method === "tools/call") {
+      return jsonResponse({ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: "Found one page." }] } });
+    }
+    throw new Error("Unexpected MCP method: " + body.method);
+  }, async () => {
+    const result = await callMcpTool(
+      "https://mcp.example.com/server",
+      { type: "none" },
+      "search_pages",
+      { query: "launch" },
+      { requireReadOnly: true },
+    );
+    assert.equal(result.content[0].text, "Found one page.");
+  });
+  assert.deepEqual(calls, ["server/discover", "tools/list", "tools/call"]);
 });
