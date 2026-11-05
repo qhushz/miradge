@@ -577,6 +577,7 @@ export type Database = {
           auth_header_name: string | null
           auth_secret_encrypted: string | null
           status: string
+          chat_read_only_enabled: boolean
           server_info: Json
           tools: Json
           last_error: string | null
@@ -593,6 +594,7 @@ export type Database = {
           auth_header_name?: string | null
           auth_secret_encrypted?: string | null
           status?: string
+          chat_read_only_enabled?: boolean
           server_info?: Json
           tools?: Json
           last_error?: string | null
@@ -609,6 +611,7 @@ export type Database = {
           auth_header_name?: string | null
           auth_secret_encrypted?: string | null
           status?: string
+          chat_read_only_enabled?: boolean
           server_info?: Json
           tools?: Json
           last_error?: string | null
