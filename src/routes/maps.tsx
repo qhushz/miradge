@@ -47,7 +47,7 @@ type Place = {
   placeId?: string;
 };
 
-let googleMapsLoader: Promise<typeof google> | null = null;
+let googleMapsLoader: Promise<GoogleMapsApi> | null = null;
 
 function loadGoogleMaps(): Promise<GoogleMapsApi> {
   if (typeof window === "undefined") return Promise.reject(new Error("Maps only runs in a browser."));
@@ -178,8 +178,6 @@ function MapsWorkspace() {
         textQuery: value,
         fields: ["displayName", "formattedAddress", "location", "id"],
         maxResultCount: 8,
-        language: "en",
-        region: "in",
       });
 
       const next: Place[] = (response.places ?? []).flatMap((result) => {
