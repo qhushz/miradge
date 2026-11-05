@@ -12,7 +12,12 @@ const { LocalAI } = require("./local-ai.cjs");
     if (!result.answer || !/LOCAL CHAT WORKS/i.test(result.answer)) {
       throw new Error("The on-device model did not produce the expected smoke-test response: " + result.answer);
     }
-    console.log("MIRADGE_LOCAL_AI_SMOKE_OK: verified model download, SHA-256, local inference, and local history.");
+    const resumed = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
+    const followUp = await resumed.chat("What exact words did I ask you to say?");
+    if (!/LOCAL CHAT WORKS/i.test(followUp.answer)) {
+      throw new Error("The offline chat did not restore its saved native conversation state: " + followUp.answer);
+    }
+    console.log("MIRADGE_LOCAL_AI_SMOKE_OK: verified model download, SHA-256, local inference, native history restore, and local history.");
   } finally {
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {}
   }
