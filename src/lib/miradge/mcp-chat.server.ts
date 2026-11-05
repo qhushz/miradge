@@ -36,7 +36,7 @@ export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpT
       if (annotations.readOnlyHint !== true) continue;
 
       const schema = tool.inputSchema;
-      if (!schema || typeof schema !== "object" || Array.isArray(schema)) continue;
+      if (!schema || typeof schema !== "object" || Array.isArray(schema) || schema.type !== "object") continue;
       let schemaText = "";
       try { schemaText = JSON.stringify(schema); } catch { continue; }
       if (schemaText.length > MAX_SCHEMA_CHARS) continue;
