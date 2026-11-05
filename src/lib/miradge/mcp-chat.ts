@@ -23,7 +23,7 @@ type McpDecision =
 
 const MAX_ARGUMENT_CHARS = 20_000;
 const MAX_RESULT_CHARS = 12_000;
-const MAX_TOOL_CALLS = 3;
+const MAX_TOOL_CALLS = 1;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
