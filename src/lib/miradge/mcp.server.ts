@@ -1,3 +1,7 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
+import { isIP } from "node:net";
+
 type McpAuth = {
   type: "none" | "bearer" | "header";
   secret?: string | null;
@@ -112,9 +116,10 @@ function isPrivateIpv4(host: string): boolean {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 192 && (b === 0 || b === 168) && (b !== 0 || parts[2] === 0 || parts[2] === 2)) ||
+    (a === 192 && b === 88 && parts[2] === 99) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && parts[2] === 100))) ||
+    (a === 203 && b === 0 && parts[2] === 113) ||
     a >= 224
   );
 }
@@ -145,12 +150,111 @@ function isPrivateHost(hostname: string): boolean {
     ip === "::1" ||
     ip === "::" ||
     /^f[cd][0-9a-f]{2}:/i.test(ip) ||
-    /^fe8[0-9a-f]:/i.test(ip) ||
+    /^fe[89ab][0-9a-f]:/i.test(ip) ||
+    /^fec[0-9a-f]:/i.test(ip) ||
+    /^ff[0-9a-f]{2}:/i.test(ip) ||
+    /^2001:db8:/i.test(ip) ||
     /^127\./.test(ip)
   ) {
     return true;
   }
   return false;
+}
+
+type ResolvedMcpAddress = { address: string; family: number };
+type McpDnsResolver = (hostname: string) => Promise<ResolvedMcpAddress[]>;
+
+export async function resolvePublicMcpAddress(
+  hostname: string,
+  resolver: McpDnsResolver = async (host) => dnsLookup(host, { all: true, verbatim: true }),
+): Promise<ResolvedMcpAddress> {
+  const normalized = hostname.replace(/^\\[|\\]$/g, "");
+  const literalFamily = isIP(normalized);
+  const addresses = literalFamily
+    ? [{ address: normalized, family: literalFamily }]
+    : await resolver(normalized);
+
+  if (!addresses.length || addresses.some(({ address, family }) =>
+    !isIP(address) || (family !== 4 && family !== 6) || isPrivateHost(address)
+  )) {
+    throw new Error("MCP endpoint resolves to a private, local, or non-public network address.");
+  }
+  return addresses[0];
+}
+
+const nativeFetch = globalThis.fetch;
+const MAX_MCP_RESPONSE_BYTES = 2_000_000;
+
+async function secureMcpFetch(endpoint: string, init: RequestInit): Promise<Response> {
+  // Keep the transport mockable in protocol tests; production requests use a pinned DNS result.
+  if (globalThis.fetch !== nativeFetch) return globalThis.fetch(endpoint, init);
+
+  const url = new URL(endpoint);
+  if (url.protocol !== "https:") throw new Error("MCP endpoints must use HTTPS.");
+  const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
+  const resolved = await resolvePublicMcpAddress(hostname);
+  const headers = Object.fromEntries(new Headers(init.headers).entries());
+
+  return new Promise<Response>((resolve, reject) => {
+    const options: any = {
+      protocol: "https:",
+      hostname,
+      port: url.port ? Number(url.port) : 443,
+      path: url.pathname + url.search,
+      method: init.method ?? "GET",
+      headers,
+      agent: false,
+      signal: init.signal ?? undefined,
+      servername: isIP(hostname) ? undefined : hostname,
+      // Pin the socket to the already-validated address to prevent DNS rebinding.
+      lookup: (_host: string, lookupOptions: any, callback: (...args: any[]) => void) => {
+        if (lookupOptions?.all) callback(null, [resolved]);
+        else callback(null, resolved.address, resolved.family);
+      },
+    };
+
+    const request = httpsRequest(options, (response) => {
+      const declaredLength = Number(response.headers["content-length"] ?? 0);
+      if (Number.isFinite(declaredLength) && declaredLength > MAX_MCP_RESPONSE_BYTES) {
+        request.destroy(new Error("MCP server response exceeded the 2 MB safety limit."));
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      response.on("data", (chunk: Buffer | string) => {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += bytes.length;
+        if (totalBytes > MAX_MCP_RESPONSE_BYTES) {
+          request.destroy(new Error("MCP server response exceeded the 2 MB safety limit."));
+          return;
+        }
+        chunks.push(bytes);
+      });
+      response.on("end", () => {
+        const responseHeaders = new Headers();
+        for (const [name, value] of Object.entries(response.headers)) {
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const item of value) responseHeaders.append(name, item);
+          } else {
+            responseHeaders.set(name, value);
+          }
+        }
+        resolve(new Response(Buffer.concat(chunks), {
+          status: response.statusCode ?? 502,
+          headers: responseHeaders,
+        }));
+      });
+      response.on("error", reject);
+      response.on("aborted", () => reject(new Error("MCP server closed the response before it completed.")));
+    });
+
+    request.setTimeout(12_000, () => request.destroy(new Error("MCP server request timed out.")));
+    request.on("error", reject);
+    if (typeof init.body === "string") request.write(init.body);
+    request.end();
+  });
 }
 
 export function validateMcpUrl(raw: string): string {
@@ -261,7 +365,7 @@ async function rpc(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(endpoint, {
+    const response = await secureMcpFetch(endpoint, {
       method: "POST",
       headers: requestHeaders(auth, sessionId, version, method, name),
       body: JSON.stringify(body),
@@ -315,7 +419,7 @@ async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
   const timer = setTimeout(() => controller.abort(), 12000);
 
   try {
-    const response = await fetch(endpoint, {
+    const response = await secureMcpFetch(endpoint, {
       method: "POST",
       headers: requestHeaders(auth, undefined, "2026-07-28", "server/discover"),
       body: JSON.stringify(body),
