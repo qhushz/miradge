@@ -39,6 +39,9 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
   if (/\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b.{0,60}\b(?:my\s+)?(?:mcp|connector|connected app|connected tools?)\b/i.test(text)) return true;
   if (/\b(?:mcp|connector|connected app|connected tools?)\b.{0,60}\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b/i.test(text)) return true;
 
+  const hasLookupAction = /\\b(?:get|list|search|read|find|show|check|look up|fetch|query|retrieve|what(?:'s| is) in|how many)\\b/i.test(text);
+  if (!hasLookupAction) return false;
+
   const queryWords = new Set(text.split(" "));
   const stopWords = new Set(["get", "list", "search", "read", "fetch", "find", "query", "lookup", "check", "run", "call", "tool", "tools", "data", "all", "my", "the", "and", "for", "from"]);
   return tools.some((tool) => {
@@ -46,7 +49,21 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
       .map(normalize)
       .filter((value) => value.length >= 3);
     return candidates.some((candidate) =>
+      candidate.split(" ").some((word) => {
+        if (word.length < 3 || stopWords.has(word) || !queryWords.has(word)) return false;
+        const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\  const queryWords = new Set(text.split(" "));
+  const stopWords = new Set(["get", "list", "search", "read", "fetch", "find", "query", "lookup", "check", "run", "call", "tool", "tools", "data", "all", "my", "the", "and", "for", "from"]);
+  return tools.some((tool) => {
+    const candidates = [tool.connectorName, tool.toolName, tool.title]
+      .map(normalize)
+      .filter((value) => value.length >= 3);
+    return candidates.some((candidate) =>
       candidate.split(" ").some((word) => word.length >= 3 && !stopWords.has(word) && queryWords.has(word))
+    );
+  });");
+        return new RegExp("\\\\b(?:my|our|in|from|via|through|using|on|at)\\\\s+(?:the\\\\s+)?(?:[a-z0-9]+\\\\s+){0,2}" + escaped + "\\\\b", "i").test(text)
+          || new RegExp("\\\\b" + escaped + "\\\\s+(?:for|with|to|in|about)\\\\b", "i").test(text);
+      })
     );
   });
 }
@@ -152,7 +169,7 @@ function toolInstructions(tools: UserMcpTool[]): string {
   }));
   return [
     "MIRADGE CONNECTED MCP TOOLS — READ-ONLY EXECUTION MODE.",
-    "You may use one of the listed tools when it is necessary to answer the user's current request.",
+    "The user explicitly asked to access a connected service. You must call at least one matching listed read-only tool before claiming you checked or retrieved the user's data.",
     "Only the exact connectorId and tool name listed below are executable. Never invent a tool or connector.",
     "These tools were explicitly marked readOnlyHint=true by their MCP server. No write, send, delete, purchase, publish, or other state-changing tools are available here.",
     "If a tool is needed, respond with ONLY one JSON object: {\"kind\":\"tool_call\",\"connectorId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}.",
@@ -190,6 +207,13 @@ export async function runMcpReadOnlyConversation(input: {
     if (!decision) return { handled: false, toolCalls };
 
     if (decision.kind === "final") {
+      if (toolCalls === 0) {
+        return {
+          handled: true,
+          answer: "I couldn't safely find and run a matching read-only tool in your connected MCP services, so I haven't accessed or verified that data. Refresh the connector or choose a matching read-only tool in Connectors.",
+          toolCalls,
+        };
+      }
       return { handled: true, answer: decision.answer, toolCalls };
     }
 
