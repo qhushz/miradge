@@ -189,6 +189,7 @@ async function callProvider(
   messages: ChatMsg[],
   signal: AbortSignal,
   effort: EffortLevel,
+  maxTokens?: number,
 ): Promise<Response> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -203,6 +204,7 @@ async function callProvider(
       model: provider.model,
       messages,
       stream: true,
+      ...(maxTokens ? { max_tokens: maxTokens } : {}),
       ...(provider.name.startsWith("deepseek")
         ? {
             reasoning_effort: effort === "low" ? "none" : effort === "smart" ? "max" : "high",
@@ -403,6 +405,7 @@ async function tryProvider(
   timeoutMs = FIRST_TOKEN_TIMEOUT_MS,
   apiKeyOverride?: string,
   controllerOverride?: AbortController,
+  maxTokens?: number,
 ): Promise<Attempt> {
   const key = apiKeyOverride ?? process.env[p.keyEnv];
   if (!key) throw new Error(`${p.name}:no-key`);
@@ -410,7 +413,7 @@ async function tryProvider(
   const started = Date.now();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await callProvider(p, key, messages, controller.signal, effort);
+    const res = await callProvider(p, key, messages, controller.signal, effort, maxTokens);
     if (!res.ok || !res.body) {
       controller.abort();
       throw new Error(`${p.name}:${res.status}`);
@@ -579,7 +582,11 @@ export async function streamMiradgeWithUserKeys(
  * Race the currently-fastest providers in parallel; first byte wins.
  * Losers get aborted. If all fail, cascade the rest sequentially.
  */
-export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "medium"): Promise<{
+export async function streamMiradge(
+  messages: ChatMsg[],
+  effort: EffortLevel = "medium",
+  options: { maxTokens?: number } = {},
+): Promise<{
   stream: ReadableStream<Uint8Array>;
   provider: string;
   unavailableReason?: ProviderUnavailableReason;
@@ -642,7 +649,9 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     return Number(racedHosts.has(host(a))) - Number(racedHosts.has(host(b)));
   });
 
-  const attempts = racers.map((p) => tryProvider(p, messages, effort));
+  const attempts = racers.map((p) =>
+    tryProvider(p, messages, effort, FIRST_TOKEN_TIMEOUT_MS, undefined, undefined, options.maxTokens),
+  );
 
   try {
     const winner = await Promise.any(attempts);
@@ -671,7 +680,7 @@ export async function streamMiradge(messages: ChatMsg[], effort: EffortLevel = "
     for (let offset = 0; offset < rest.length; offset += 3) {
       const batch = rest.slice(offset, offset + 3);
       const fallbackAttempts = batch.map((p) =>
-        tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS),
+        tryProvider(p, messages, effort, FALLBACK_FIRST_TOKEN_TIMEOUT_MS, undefined, undefined, options.maxTokens),
       );
       try {
         const winner = await Promise.any(fallbackAttempts);
