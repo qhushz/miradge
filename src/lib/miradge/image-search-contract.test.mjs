@@ -16,8 +16,8 @@ test("chat only starts image retrieval for explicit requests and appends results
 test("image search uses Wikimedia file namespace and validates image/source URLs", async () => {
   const server = await read("./image-search.server.ts");
   assert.ok(server.includes('gsrnamespace: "6"'), "search must be limited to Wikimedia file pages");
-  assert.ok(server.includes("safeHttpsUrl(info.thumburl ?? info.url)"), "only HTTPS image URLs may be rendered");
-  assert.ok(server.includes("safeHttpsUrl(info.descriptionurl)"), "source links must be validated HTTPS URLs");
+  assert.ok(server.includes('safeHttpsUrl(info.thumburl ?? info.url, "upload.wikimedia.org")'), "only Wikimedia-hosted HTTPS image URLs may be rendered");
+  assert.ok(server.includes('safeHttpsUrl(info.descriptionurl, "commons.wikimedia.org")'), "source links must be validated Wikimedia HTTPS URLs");
   assert.ok(server.includes("LicenseShortName"), "license attribution must be included when available");
   assert.ok(server.includes("setTimeout(() => controller.abort(), 7000)"), "image search must have a bounded network request");
 });
