@@ -8,6 +8,8 @@ test("image retrieval triggers only when the user explicitly asks for photos or 
   assert.equal(detectImageSearchIntent("Generate an image of a dragon"), null);
   assert.equal(detectImageSearchIntent("Create a picture of a dragon"), null);
   assert.equal(detectImageSearchIntent("Show me pictures"), null);
+  assert.equal(detectImageSearchIntent("Search images for Einstein and download the first result"), null);
+  assert.equal(detectImageSearchIntent("Show me photos of Bugatti and open the first image"), null);
 });
 
 test("explicit image requests extract a concrete subject", () => {
