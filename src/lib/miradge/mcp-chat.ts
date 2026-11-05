@@ -184,22 +184,69 @@ function toolInstructions(tools: UserMcpTool[]): string {
   ].join("\n");
 }
 
+function selectMcpToolsForQuery(query: string, tools: UserMcpTool[]): { tools: UserMcpTool[]; ambiguous: boolean } {
+  const text = normalize(query);
+  const queryWords = new Set(text.split(" "));
+  const stopWords = new Set(["mcp", "server", "connector", "connectors", "connected", "tools", "tool", "my", "our", "the", "use", "call", "run", "query", "check", "read", "search", "fetch", "access", "look", "up", "get", "list", "find", "show", "open", "for", "from", "in", "via", "through", "using", "with", "to", "about", "and", "me"]);
+  const connectorMatches = tools.filter((tool) =>
+    normalize(tool.connectorName).split(" ").some((word) =>
+      word.length >= 3 && !stopWords.has(word) && queryWords.has(word)
+    )
+  );
+  const connectorIds = [...new Set(connectorMatches.map((tool) => tool.connectorId))];
+  if (connectorIds.length === 1) return { tools: tools.filter((tool) => tool.connectorId === connectorIds[0]), ambiguous: false };
+  if (connectorIds.length > 1) return { tools: [], ambiguous: true };
+
+  const genericMcpRequest = /\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b.{0,60}\b(?:my\s+)?(?:mcp|connector|connected app|connected tools?)\b/i.test(text)
+    || /\b(?:mcp|connector|connected app|connected tools?)\b.{0,60}\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b/i.test(text);
+  if (genericMcpRequest) {
+    const allIds = [...new Set(tools.map((tool) => tool.connectorId))];
+    if (allIds.length === 1) return { tools, ambiguous: false };
+    if (allIds.length > 1) return { tools: [], ambiguous: true };
+  }
+
+  const toolMatches = tools.filter((tool) =>
+    [tool.toolName, tool.title].some((candidate) =>
+      normalize(candidate).split(" ").some((word) =>
+        word.length >= 3 && !stopWords.has(word) && queryWords.has(word)
+      )
+    )
+  );
+  const toolConnectorIds = [...new Set(toolMatches.map((tool) => tool.connectorId))];
+  if (toolConnectorIds.length === 1) {
+    return { tools: tools.filter((tool) => tool.connectorId === toolConnectorIds[0]), ambiguous: false };
+  }
+  if (toolConnectorIds.length > 1) return { tools: [], ambiguous: true };
+  return { tools: [], ambiguous: false };
+}
+
 export async function runMcpReadOnlyConversation(input: {
   messages: McpChatMessage[];
+  query: string;
   tools: UserMcpTool[];
   generate: (messages: McpChatMessage[]) => Promise<string>;
   execute: (tool: UserMcpTool, args: Record<string, unknown>) => Promise<unknown>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
-  const { messages, tools, generate, execute } = input;
-  const enabledTools = tools.filter((tool) => tool.chatEnabled && tool.readOnly && tool.connectorStatus === "connected");
+  const { messages, query, tools, generate, execute } = input;
+  if (!tools.length) {
+    return { handled: true, answer: "No MCP connector is connected yet. Open Connectors to add a server first.", toolCalls: 0 };
+  }
+  const selection = selectMcpToolsForQuery(query, tools);
+  if (selection.ambiguous) {
+    const names = [...new Set(tools.map((tool) => tool.connectorName))].slice(0, 6);
+    return { handled: true, answer: "I found multiple connected MCP servers. Tell me which connector to use: " + names.join(", ") + ".", toolCalls: 0 };
+  }
+  if (!selection.tools.length) {
+    return { handled: true, answer: "I couldn't identify a matching connected MCP service from your request. Name the connector you want me to use.", toolCalls: 0 };
+  }
+  const selectedTools = selection.tools;
+  const enabledTools = selectedTools.filter((tool) => tool.chatEnabled && tool.readOnly && tool.connectorStatus === "connected");
   if (!enabledTools.length) {
-    const answer = !tools.length
-      ? "No MCP connector is connected yet. Open Connectors to add a server first."
-      : tools.some((tool) => tool.connectorStatus !== "connected")
-        ? "The matching MCP connector is disconnected or in an error state. Refresh or reconnect it in Connectors before using it in Chat."
-        : !tools.some((tool) => tool.chatEnabled)
-          ? "Chat access is currently disabled for this MCP connector. Open Connectors and explicitly enable read-only Chat access for a server you trust."
-          : "This MCP connector has no tools currently declared read-only. You can inspect and run tools manually from Connectors.";
+    const answer = selectedTools.some((tool) => tool.connectorStatus !== "connected")
+      ? "The matching MCP connector is disconnected or in an error state. Refresh or reconnect it in Connectors before using it in Chat."
+      : !selectedTools.some((tool) => tool.chatEnabled)
+        ? "Chat access is currently disabled for this MCP connector. Open Connectors and explicitly enable read-only Chat access for a server you trust."
+        : "This MCP connector has no tools currently declared read-only. You can inspect and run tools manually from Connectors.";
     return { handled: true, answer, toolCalls: 0 };
   }
 
