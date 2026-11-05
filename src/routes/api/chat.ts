@@ -544,6 +544,10 @@ export const Route = createFileRoute("/api/chat")({
                 { status: 502, headers: { "Cache-Control": "no-store" } },
               );
             }
+            return Response.json(
+              { error: "MIRADGE couldn't safely plan a connected MCP tool call. No connected data was accessed; please retry.", code: "MCP_PLANNING_FAILED" },
+              { status: 502, headers: { "Cache-Control": "no-store" } },
+            );
           } catch (error) {
             console.warn("[MIRADGE MCP chat]", error instanceof Error ? error.message : "unknown");
             return Response.json(
