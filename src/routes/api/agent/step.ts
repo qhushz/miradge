@@ -7,6 +7,7 @@ import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { deviceOwnsTask } from "@/lib/miradge/agent-device-lease";
 
 type Body = {
   taskId?: unknown;
@@ -31,7 +32,7 @@ function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function authenticated(request: Request): Promise<{ userId: string; device: boolean } | null> {
+async function authenticated(request: Request): Promise<{ userId: string; device: boolean; deviceId?: string } | null> {
   const token = bearer(request);
   if (!token) return null;
 
@@ -40,10 +41,10 @@ async function authenticated(request: Request): Promise<{ userId: string; device
   const db = supabaseAdmin as any;
   if (token.split(".").length !== 3) {
     const { data: device } = await db.from("agent_devices")
-      .select("user_id,revoked_at,expires_at")
+      .select("id,user_id,revoked_at,expires_at")
       .eq("token_hash", hash(token)).maybeSingle();
     if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return { userId: device.user_id, device: true };
+    return { userId: device.user_id, device: true, deviceId: device.id };
   }
 
   const expectedUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
@@ -61,10 +62,10 @@ async function authenticated(request: Request): Promise<{ userId: string; device
     } catch { /* fall through to hashed device-token lookup */ }
   }
   const { data: device } = await db.from("agent_devices")
-    .select("user_id,revoked_at,expires_at")
+    .select("id,user_id,revoked_at,expires_at")
     .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-  return { userId: device.user_id, device: true };
+  return { userId: device.user_id, device: true, deviceId: device.id };
 }
 
 
@@ -364,6 +365,12 @@ export const Route = createFileRoute("/api/agent/step")({
           task.result && typeof task.result === "object"
             ? (task.result as { pendingActions?: unknown[]; stepCount?: number; tabId?: number; [key: string]: unknown })
             : null;
+        if (!auth.deviceId || !deviceOwnsTask(taskResult, auth.deviceId)) {
+          return Response.json(
+            { error: "This task is assigned to a different paired device. Re-queue it from MIRADGE to transfer execution." },
+            { status: 409 },
+          );
+        }
 
         const stepCount = Number(taskResult?.stepCount ?? 0);
         if (stepCount >= 24) {
@@ -405,7 +412,7 @@ export const Route = createFileRoute("/api/agent/step")({
             .eq("id", taskId)
             .eq("user_id", auth.userId)
             .eq("status", "executing")
-            .contains("result", { pendingActions: approvedActions })
+            .contains("result", { pendingActions: approvedActions, executorDeviceId: auth.deviceId })
             .select("id")
             .maybeSingle();
 
@@ -534,6 +541,7 @@ export const Route = createFileRoute("/api/agent/step")({
           .eq("id", taskId)
           .eq("user_id", auth.userId)
           .eq("status", "executing")
+          .contains("result", { executorDeviceId: auth.deviceId })
           .select("id")
           .maybeSingle();
 
