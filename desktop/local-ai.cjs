@@ -174,7 +174,17 @@ class LocalAI {
       this.emit({ type: "status", status: this.status(), message: "Instant offline reply · " + durationMs + "ms" });
       return { answer: instant, history: this.history, status: this.status(), durationMs, instant: true };
     }
-    await this.ensureModel();
+    let loadTimer;
+    try {
+      await Promise.race([
+        this.ensureModel(),
+        new Promise((_, reject) => {
+          loadTimer = setTimeout(() => reject(new Error("Local model did not finish loading within 30 seconds. Close other heavy apps and try again.")), 30_000);
+        })
+      ]);
+    } finally {
+      if (loadTimer) clearTimeout(loadTimer);
+    }
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
     let streamedText = "";
     const abortController = new AbortController();
