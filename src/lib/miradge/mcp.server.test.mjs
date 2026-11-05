@@ -89,6 +89,14 @@ test("MCP DNS resolution rejects private, link-local and mixed public/private an
     resolvePublicMcpAddress("mcp.example.com", async () => [{ address: "fe80::1", family: 6 }]),
     /private, local, or non-public/,
   );
+  await assert.rejects(
+    resolvePublicMcpAddress("mcp.example.com", async () => [{ address: "::ffff:0a00:0001", family: 6 }]),
+    /private, local, or non-public/,
+  );
+  await assert.rejects(
+    resolvePublicMcpAddress("mcp.example.com", async () => [{ address: "64:ff9b::0a00:0001", family: 6 }]),
+    /private, local, or non-public/,
+  );
   await assert.rejects(resolvePublicMcpAddress("127.0.0.1"), /private, local, or non-public/);
 });
 
