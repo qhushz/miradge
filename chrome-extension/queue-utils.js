@@ -41,3 +41,21 @@ export function selectFreshBrowserTasks(
     return Number.isFinite(lastActivity) && now - lastActivity <= maxAgeMs;
   }).slice(0, limit);
 }
+
+
+export function youtubeShortcutCompletion({
+  searchVerified,
+  wantsFirstResult,
+  firstResultVerified,
+  remainingGoal = "",
+}) {
+  if (!searchVerified) return null;
+  const remaining = String(remainingGoal || "").trim();
+  if (!wantsFirstResult) return remaining ? null : "search";
+  const afterFirstResult = remaining
+    .replace(/^(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?(?:open|click|play|watch)\\s+(?:the\\s+)?(?:1st|first|top)\\s+(?:results?|resulst|video)\\b/i, "")
+    .replace(/^[\\s,;:.!?]+/, "")
+    .replace(/^(?:(?:and|then|than)\\s+)/i, "")
+    .trim();
+  return firstResultVerified && !afterFirstResult ? "first-result" : null;
+}
