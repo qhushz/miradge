@@ -118,8 +118,8 @@ export const Route = createFileRoute("/api/chat")({
         const latestUserMessage = [...convo].reverse().find((message) => message.role === "user");
         const latestUserText = latestUserMessage ? plainText(latestUserMessage.content).trim() : "";
         const previousUserContext = convo
-          .slice(0, -1)
           .filter((message) => message.role === "user")
+          .slice(0, -1)
           .map((message) => plainText(message.content))
           .join("\n");
         const imageSearchQuery = detectImageSearchIntent(latestUserText, previousUserContext);
