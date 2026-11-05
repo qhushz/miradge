@@ -66,6 +66,26 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
     );
   });
 }
+const UNSUPPORTED_SCHEMA_CONSTRAINTS = new Set([
+  "$ref", "oneOf", "anyOf", "allOf", "not", "pattern", "patternProperties", "propertyNames",
+  "dependentRequired", "dependentSchemas", "contains", "minContains", "maxContains",
+  "prefixItems", "unevaluatedProperties", "unevaluatedItems", "if", "then", "else",
+  "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+]);
+
+export function hasUnsupportedSchemaConstraints(value: unknown, depth = 0): boolean {
+  if (depth > 8 || !isObject(value)) return depth > 8;
+  if (Array.isArray(value.type) || Object.keys(value).some((key) => UNSUPPORTED_SCHEMA_CONSTRAINTS.has(key))) return true;
+  if (isObject(value.properties)) {
+    for (const child of Object.values(value.properties)) {
+      if (hasUnsupportedSchemaConstraints(child, depth + 1)) return true;
+    }
+  }
+  if (isObject(value.items) && hasUnsupportedSchemaConstraints(value.items, depth + 1)) return true;
+  if (isObject(value.additionalProperties) && hasUnsupportedSchemaConstraints(value.additionalProperties, depth + 1)) return true;
+  return false;
+}
+
 function validateValue(schemaValue: unknown, value: unknown, path: string, depth: number): string | null {
   if (!isObject(schemaValue) || depth > 8) return "The MCP tool schema is invalid or too deeply nested.";
   if (typeof schemaValue.$ref === "string" || schemaValue.oneOf || schemaValue.anyOf || schemaValue.allOf || schemaValue.not) {
@@ -84,6 +104,9 @@ function validateValue(schemaValue: unknown, value: unknown, path: string, depth
 
   if (expected === "object") {
     if (!isObject(value)) return path + " must be an object.";
+    const propertyCount = Object.keys(value).length;
+    if (typeof schema.maxProperties === "number" && propertyCount > schema.maxProperties) return path + " has too many properties.";
+    if (typeof schema.minProperties === "number" && propertyCount < schema.minProperties) return path + " has too few properties.";
     const properties = isObject(schema.properties) ? schema.properties : {};
     const required = Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [];
     for (const key of required) {
