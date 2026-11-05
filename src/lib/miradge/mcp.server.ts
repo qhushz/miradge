@@ -9,6 +9,13 @@ export type McpTool = {
   title?: string;
   description?: string;
   inputSchema?: unknown;
+  annotations?: {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
 };
 
 type RpcResponse = {
@@ -434,6 +441,16 @@ export async function inspectMcp(endpointRaw: string, auth: McpAuth): Promise<{
           description:
             typeof tool?.description === "string" ? tool.description.slice(0, 4000) : undefined,
           inputSchema: tool?.inputSchema,
+          annotations:
+            tool?.annotations && typeof tool.annotations === "object" && !Array.isArray(tool.annotations)
+              ? {
+                  title: typeof tool.annotations.title === "string" ? tool.annotations.title.slice(0, 200) : undefined,
+                  readOnlyHint: tool.annotations.readOnlyHint === true,
+                  destructiveHint: tool.annotations.destructiveHint === true,
+                  idempotentHint: tool.annotations.idempotentHint === true,
+                  openWorldHint: tool.annotations.openWorldHint === true,
+                }
+              : undefined,
         }))
         .filter((tool: McpTool) => Boolean(tool.name))
     : [];
@@ -449,6 +466,7 @@ export async function callMcpTool(
   auth: McpAuth,
   toolName: string,
   args: Record<string, unknown>,
+  options: { requireReadOnly?: boolean } = {},
 ) {
   if (!/^[A-Za-z0-9._:-]{1,200}$/.test(toolName)) {
     throw new Error("Invalid MCP tool name.");
@@ -469,6 +487,9 @@ export async function callMcpTool(
     : [];
   const registered = tools.find((tool: any) => tool?.name === toolName);
   if (!registered) throw new Error("That MCP tool is not registered by the server.");
+  if (options.requireReadOnly && registered?.annotations?.readOnlyHint !== true) {
+    throw new Error("The MCP server no longer marks this tool as read-only. Refresh the connector before using it from chat.");
+  }
 
   const called = await rpc(
     endpoint,
