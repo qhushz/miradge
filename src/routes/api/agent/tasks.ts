@@ -360,7 +360,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
           updated_at: new Date().toISOString(),
         };
 
-        if (body.status === "executing") update.started_at = new Date().toISOString();
+        if (body.status === "executing" && currentStatus !== "executing") {
+          update.started_at = new Date().toISOString();
+        }
         if (["completed", "failed", "cancelled"].includes(body.status)) {
           update.completed_at = new Date().toISOString();
         }
