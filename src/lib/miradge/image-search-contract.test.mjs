@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("chat only starts image retrieval for explicit requests and appends results to both Normal and BYO streams", async () => {
+  const chat = await read("../../routes/api/chat.ts");
+  assert.ok(chat.includes("detectImageSearchIntent(latestUserText, previousUserContext)"));
+  assert.ok(chat.includes("mode === \"cowork\" && !imageSearchQuery"), "explicit image search must not be misrouted to the computer agent");
+  assert.ok(chat.includes("searchWikimediaImages(imageSearchQuery)"), "image retrieval must only start after request authorization and quota checks");
+  assert.ok(chat.includes("appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)"), "BYO responses must append the same sourced images");
+  assert.ok(chat.includes("appendImageSearchResults(stream, imageSearchPromise, imageSearchQuery)"), "Normal responses must append sourced images");
+});
+
+test("image search uses Wikimedia file namespace and validates image/source URLs", async () => {
+  const server = await read("./image-search.server.ts");
+  assert.ok(server.includes('gsrnamespace: "6"'), "search must be limited to Wikimedia file pages");
+  assert.ok(server.includes("safeHttpsUrl(info.thumburl ?? info.url)"), "only HTTPS image URLs may be rendered");
+  assert.ok(server.includes("safeHttpsUrl(info.descriptionurl)"), "source links must be validated HTTPS URLs");
+  assert.ok(server.includes("LicenseShortName"), "license attribution must be included when available");
+  assert.ok(server.includes("setTimeout(() => controller.abort(), 7000)"), "image search must have a bounded network request");
+});
