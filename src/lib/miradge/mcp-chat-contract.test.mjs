@@ -30,6 +30,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   assert.ok(ui.includes("untrusted hint, not a guarantee"));
   assert.ok(migration.includes("chat_read_only_enabled boolean NOT NULL DEFAULT false"), "Chat access must default off for existing and new connectors");
   assert.ok(mcp.includes("options.requireReadOnly && registered?.annotations?.readOnlyHint !== true"), "the live MCP server must still mark the tool read-only at execution time");
+  assert.ok(!api.includes("console.error(\"[MIRADGE MCP"), "remote MCP errors must not be logged with untrusted server messages");
   assert.ok(mcp.includes("JSON.stringify(registered?.inputSchema) !== JSON.stringify(options.expectedInputSchema)"), "the live tool schema must still match the version the user enabled");
 });
 
