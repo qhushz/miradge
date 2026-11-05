@@ -538,7 +538,7 @@ export const Route = createFileRoute("/api/agent/step")({
           .from("agent_tasks")
           .update({
             status: nextStatus,
-            result: nextResult as Json,
+            result: nextResult as unknown as Json,
             updated_at: new Date().toISOString(),
             ...(step.done && kind !== "browser" ? { completed_at: new Date().toISOString() } : {}),
           })
