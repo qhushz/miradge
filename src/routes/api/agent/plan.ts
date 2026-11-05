@@ -199,7 +199,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
           let output = "";
           try {
-            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
+            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low", { maxTokens: 512 });
             if (provider === "unavailable") {
               await refundCredit(request, "requests");
               return Response.json(
@@ -217,7 +217,11 @@ export const Route = createFileRoute("/api/agent/plan")({
                 const { done, value } = await reader.read();
                 if (done) break;
                 output += decoder.decode(value, { stream: true });
-                if (output.length > 30000) break;
+                if (output.length > 30000) {
+                  output = output.slice(0, 30000);
+                  await reader.cancel("Agent planner output limit reached.").catch(() => {});
+                  break;
+                }
               }
             } finally {
               reader.releaseLock();
