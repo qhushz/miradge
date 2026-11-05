@@ -136,11 +136,13 @@ export async function executeUserMcpReadOnlyTool(
 
 export async function runUserMcpReadOnlyConversation(input: {
   userId: string;
+  query: string;
   messages: McpChatMessage[];
   generate: (messages: McpChatMessage[]) => Promise<string>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
   const tools = await loadUserMcpTools(input.userId);
   return runMcpReadOnlyConversation({
+    query: input.query,
     messages: input.messages,
     tools,
     generate: input.generate,
