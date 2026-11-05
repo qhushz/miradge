@@ -1,12 +1,22 @@
 export function normalizeAgentBase(value, fallback = "https://www.miradge.in") {
   const raw = typeof value === "string" && value.trim() ? value.trim() : fallback;
-  const input = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw;
-  const url = new URL(input);
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw);
+  if (hasScheme && !/^https?:\/\//i.test(raw)) {
+    throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
+  }
+  const input = hasScheme ? raw : "https://" + raw;
+  let url;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
+  }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
   }
   if (url.hostname.toLowerCase() === "miradge.in") {
     url.hostname = "www.miradge.in";
+    url.protocol = "https:";
   }
   return url.origin;
 }
