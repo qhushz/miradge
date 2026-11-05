@@ -1,5 +1,5 @@
 import { waitForPageChange } from "./page-observer.js";
-import { normalizeAgentBase, selectFreshBrowserTasks } from "./queue-utils.js";
+import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
@@ -1078,7 +1078,7 @@ async function runIterativeBrowser(base, token, task) {
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
   // and open the real results URL in one browser action. The next model step
   // inspects the live results and chooses the first matching video.
-  const youtubeSearch = /^(?:please\s+)?(?:(?:open|go to|visit)\s+)?youtube(?:\.com)?\s+(?:and\s+)?(?:search|find)\s+(?:for\s+)?(.+?)(?=\s+(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\b|[.!?]|$)/i.exec(goal);
+  const youtubeSearch = /^(?:please\s+)?(?:(?:open|go to|visit)\s+)?youtube(?:\.com)?\s+(?:and\s+)?(?:search|find)\s+(?:for\s+)?(.+?)(?=\s+(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\b|\s+(?:(?:and|then|than)\s+)(?:like|subscribe|comment|share|save|follow)\b|[.!?]|$)/i.exec(goal);
   if (startingStep === 0 && observations.length === 0 && youtubeSearch?.[1]) {
     const query = youtubeSearch[1].replace(/[.!?]+$/, "").trim();
     if (query) {
@@ -1115,7 +1115,7 @@ async function runIterativeBrowser(base, token, task) {
         .replace(/^[\s,;:.!?]+/, "")
         .replace(/^(?:(?:and|then|than)\s+)?/i, "")
         .trim();
-            const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?open\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst)\b/i.test(remainingGoal);
+            const wantsFirstResult = /^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst|video)\b/i.test(remainingGoal);
       let firstResultVerified = false;
       if (searchVerified && wantsFirstResult) {
         const queryTerms = query.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length > 2);
@@ -1148,8 +1148,14 @@ async function runIterativeBrowser(base, token, task) {
           observations.push("STEP 2: Opened first YouTube result\\nACTION: open\\nRESULT: " + JSON.stringify(openedVideo) + "\\nPOST-ACTION OBSERVATION: " + JSON.stringify(videoPage));
         }
       }
-      const isSearchOnly = searchVerified && !remainingGoal;
-      const isSearchAndFirstResult = searchVerified && wantsFirstResult && firstResultVerified;
+      const shortcutCompletion = youtubeShortcutCompletion({
+        searchVerified,
+        wantsFirstResult,
+        firstResultVerified,
+        remainingGoal,
+      });
+      const isSearchOnly = shortcutCompletion === "search";
+      const isSearchAndFirstResult = shortcutCompletion === "first-result";
       await patchTask(base, token, task.id, (isSearchOnly || isSearchAndFirstResult) ? "completed" : "executing", {
         result: {
           executor: "chrome-extension",
