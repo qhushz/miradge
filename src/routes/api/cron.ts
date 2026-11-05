@@ -20,7 +20,6 @@ type ScheduledAgentRow = {
   schedule_time: string | null;
   schedule_timezone: string | null;
   schedule_day: number | null;
-  enabled: boolean;
   next_run_at: string;
 };
 
