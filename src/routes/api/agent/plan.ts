@@ -283,7 +283,7 @@ export const Route = createFileRoute("/api/agent/plan")({
             // using the actual page/screen observations before each next step.
             instructions: (isIterativeTask
               ? { goal, actions: [] }
-              : { ...planned.instructions, goal }) as Json,
+              : { ...planned.instructions, goal }) as unknown as Json,
             status,
           })
           .select("id,kind,status,title,instructions,created_at")
