@@ -29,11 +29,11 @@ function stripHtml(value: string): string {
     .slice(0, 120);
 }
 
-function safeHttpsUrl(value: string | undefined): string | null {
+function safeHttpsUrl(value: string | undefined, allowedHost: string): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : null;
+    return url.protocol === "https:" && url.hostname === allowedHost ? url.toString() : null;
   } catch {
     return null;
   }
@@ -76,8 +76,8 @@ export async function searchWikimediaImages(query: string): Promise<WikimediaIma
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       if (!info || (info.mime && !info.mime.startsWith("image/"))) continue;
-      const thumbnailUrl = safeHttpsUrl(info.thumburl ?? info.url);
-      const sourceUrl = safeHttpsUrl(info.descriptionurl);
+      const thumbnailUrl = safeHttpsUrl(info.thumburl ?? info.url, "upload.wikimedia.org");
+      const sourceUrl = safeHttpsUrl(info.descriptionurl, "commons.wikimedia.org");
       if (!thumbnailUrl || !sourceUrl) continue;
 
       const rawTitle = String(page.title ?? "Image").replace(/^File:/i, "").replace(/_/g, " ");
