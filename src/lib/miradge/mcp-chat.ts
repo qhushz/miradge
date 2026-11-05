@@ -51,6 +51,64 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
   });
 }
 
+function validateValue(schemaValue: unknown, value: unknown, path: string, depth: number): string | null {
+  if (!isObject(schemaValue) || depth > 8) return "The MCP tool schema is invalid or too deeply nested.";
+  if (typeof schemaValue.$ref === "string") return "Remote JSON Schema references are not supported for automatic tool calls.";
+
+  const schema = schemaValue;
+  const expected = typeof schema.type === "string" ? schema.type : undefined;
+  if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => Object.is(candidate, value))) {
+    return path + " must match one of the allowed values.";
+  }
+
+  if (expected === "object") {
+    if (!isObject(value)) return path + " must be an object.";
+    const properties = isObject(schema.properties) ? schema.properties : {};
+    const required = Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [];
+    for (const key of required) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) return path + "." + key + " is required.";
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (["__proto__", "prototype", "constructor"].includes(key)) return path + " contains a forbidden property.";
+      const childSchema = properties[key];
+      if (childSchema === undefined) {
+        if (schema.additionalProperties === false) return path + "." + key + " is not allowed.";
+        continue;
+      }
+      const error = validateValue(childSchema, child, path + "." + key, depth + 1);
+      if (error) return error;
+    }
+    return null;
+  }
+  if (expected === "array") {
+    if (!Array.isArray(value)) return path + " must be an array.";
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) return path + " has too many items.";
+    if (typeof schema.minItems === "number" && value.length < schema.minItems) return path + " has too few items.";
+    if (schema.items !== undefined) {
+      for (let index = 0; index < value.length; index++) {
+        const error = validateValue(schema.items, value[index], path + "[" + index + "]", depth + 1);
+        if (error) return error;
+      }
+    }
+    return null;
+  }
+  if (expected === "string") {
+    if (typeof value !== "string") return path + " must be a string.";
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return path + " is too long.";
+    if (typeof schema.minLength === "number" && value.length < schema.minLength) return path + " is too short.";
+    return null;
+  }
+  if (expected === "integer") return Number.isSafeInteger(value) ? null : path + " must be an integer.";
+  if (expected === "number") return typeof value === "number" && Number.isFinite(value) ? null : path + " must be a number.";
+  if (expected === "boolean") return typeof value === "boolean" ? null : path + " must be a boolean.";
+  if (expected === "null") return value === null ? null : path + " must be null.";
+  return null;
+}
+
+export function validateMcpToolArguments(schema: unknown, args: Record<string, unknown>): string | null {
+  return validateValue(schema, args, "arguments", 0);
+}
+
 function decisionFromText(raw: string): McpDecision | null {
   const cleaned = raw.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
   const first = cleaned.indexOf("{");
@@ -158,10 +216,15 @@ export async function runMcpReadOnlyConversation(input: {
     }
 
     let result: unknown;
-    try {
-      result = await execute(tool, decision.arguments);
-    } catch (error) {
-      result = { error: error instanceof Error ? error.message.slice(0, 500) : "MCP tool execution failed." };
+    const argumentError = validateMcpToolArguments(tool.inputSchema, decision.arguments);
+    if (argumentError) {
+      result = { error: "The model supplied invalid arguments: " + argumentError };
+    } else {
+      try {
+        result = await execute(tool, decision.arguments);
+      } catch (error) {
+        result = { error: error instanceof Error ? error.message.slice(0, 500) : "MCP tool execution failed." };
+      }
     }
 
     let resultText = "";
