@@ -95,7 +95,9 @@ export async function decryptMcpSecret(value: string): Promise<string> {
   for (const secret of secrets) {
     try {
       const key = await encryptionKey(secret);
-      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+      const ivBuffer = Uint8Array.from(iv).buffer as ArrayBuffer;
+      const cipherBuffer = Uint8Array.from(cipher).buffer as ArrayBuffer;
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivBuffer }, key, cipherBuffer);
       return new TextDecoder().decode(plain);
     } catch {
       // A different configured key may have encrypted this existing connector.
@@ -474,7 +476,9 @@ async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
   }
 }
 
-async function initialize(endpoint: string, auth: McpAuth) {
+type McpSession = { version: string; sessionId?: string; serverInfo: Record<string, unknown> };
+
+async function initialize(endpoint: string, auth: McpAuth): Promise<McpSession> {
   try {
     return await discoverModern(endpoint, auth);
   } catch {
