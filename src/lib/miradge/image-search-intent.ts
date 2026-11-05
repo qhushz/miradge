@@ -1,5 +1,5 @@
 const PRONOUN = /^(?:his|her|their|its|him|them|those|these|that|this)$/i;
-const COMPUTER_ACTION_FOLLOWUP = /\\b(?:open|click|download|save|like|subscribe|comment|fill|submit|scroll|type|navigate|visit|upload|send|post|share|delete|edit|book|purchase|buy|play|watch)\\b/i;
+const COMPUTER_ACTION_FOLLOWUP = /\b(?:open|click|download|save|like|subscribe|comment|fill|submit|scroll|type|navigate|visit|upload|send|post|share|delete|edit|book|purchase|buy|play|watch)\b/i;
 
 function cleanSubject(value: string): string | null {
   const subject = value
