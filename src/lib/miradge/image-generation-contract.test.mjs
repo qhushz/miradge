@@ -20,6 +20,7 @@ test("normal chat, image, and video responses do not reveal internal provider na
   const video = await read("../../routes/api/generate-video.ts");
   assert.ok(chat.includes('"X-Miradge-Provider": `byo-${result.provider}`'), "the BYO-only provider indicator must remain");
   assert.ok(!chat.includes('"X-Miradge-Provider": provider'), "Normal Mode must not expose its internal provider");
+  assert.ok(chat.includes('streamMiradge(full, effort, { maxTokens: effort === "smart" ? 4096 : 2048 })'), "Normal chat output must be bounded without changing BYO provider routing");
   assert.ok(image.includes("JSON.stringify({ url })"), "image generation must return the asset without provider metadata");
   assert.ok(video.includes("JSON.stringify({ url })"), "video generation must return the asset without provider metadata");
   assert.ok(!image.includes("JSON.stringify({ url, provider: a.name })"), "image provider names must not appear in public response bodies");
