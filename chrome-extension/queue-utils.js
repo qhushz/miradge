@@ -1,0 +1,61 @@
+export function normalizeAgentBase(value, fallback = "https://www.miradge.in") {
+  const raw = typeof value === "string" && value.trim() ? value.trim() : fallback;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw);
+  if (hasScheme && !/^https?:\/\//i.test(raw)) {
+    throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
+  }
+  const input = hasScheme ? raw : "https://" + raw;
+  let url;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
+  }
+  if (url.hostname.toLowerCase() === "miradge.in") {
+    url.hostname = "www.miradge.in";
+    url.protocol = "https:";
+  }
+  return url.origin;
+}
+
+export function selectFreshBrowserTasks(
+  tasks,
+  { now = Date.now(), activeIds = [], slots = 3, maxAgeMs = 15 * 60 * 1000 } = {},
+) {
+  const active = activeIds instanceof Set ? activeIds : new Set(activeIds);
+  const limit = Math.max(0, Math.floor(Number(slots) || 0));
+  if (!Array.isArray(tasks) || limit === 0) return [];
+  return tasks.filter((task) => {
+    if (
+      task?.kind !== "browser" ||
+      task?.status !== "pending" ||
+      typeof task.id !== "string" ||
+      active.has(task.id)
+    ) return false;
+    // A user-approved task can be old by created_at but is newly eligible
+    // after its updated_at timestamp is refreshed by the approval transition.
+    const lastActivity = Date.parse(task.updated_at || task.created_at || "");
+    return Number.isFinite(lastActivity) && now - lastActivity <= maxAgeMs;
+  }).slice(0, limit);
+}
+
+
+export function youtubeShortcutCompletion({
+  searchVerified,
+  wantsFirstResult,
+  firstResultVerified,
+  remainingGoal = "",
+}) {
+  if (!searchVerified) return null;
+  const remaining = String(remainingGoal || "").trim();
+  if (!wantsFirstResult) return remaining ? null : "search";
+  const afterFirstResult = remaining
+    .replace(/^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst|video)\b/i, "")
+    .replace(/^[\s,;:.!?]+/, "")
+    .replace(/^(?:(?:and|then|than)\s+)/i, "")
+    .trim();
+  return firstResultVerified && !afterFirstResult ? "first-result" : null;
+}

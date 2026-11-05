@@ -5,6 +5,14 @@ const DEFAULT_APPEARANCE={accent:"#C5A85A",chat:"#050505",surface:"#0D0D0D"};
 const PRESETS=["#050505","#0b1020","#171411","#111315"];
 const fileById=(id)=>"agentFile_"+id;
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance","workflowRecording","savedWorkflows"]);}
+function normalizeAgentBase(value) {
+ const raw=typeof value==="string"&&value.trim()?value.trim():"https://www.miradge.in";
+ const input=/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw;
+ const url=new URL(input);
+ if(url.protocol!=="https:"&&url.protocol!=="http:")throw new Error("MIRADGE URL must use HTTP or HTTPS.");
+ if(url.hostname.toLowerCase()==="miradge.in"){url.hostname="www.miradge.in";url.protocol="https:";}
+ return url.origin;
+}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
 function hexRgb(hex){const value=hex.replace("#","");return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)).join(",");}
 function applyAppearance(value=DEFAULT_APPEARANCE){
@@ -38,8 +46,8 @@ function toggleVoice(){
 }
 async function request(path,options={}){
  const c=await config();if(!c.agentToken)throw new Error("Pair this extension first. Open connection settings.");
- const base=(c.miradgeUrl||"https://miradge.in").replace(/\/$/,"");
- const response=await fetch(base+path,{...options,headers:{...(options.headers||{}),"X-MIRADGE-AGENT-TOKEN":c.agentToken},cache:"no-store"});
+ const base=normalizeAgentBase(c.miradgeUrl);
+ const response=await fetch(base+path,{...options,headers:{...(options.headers||{}),"X-MIRADGE-AGENT-TOKEN":c.agentToken},cache:"no-store",redirect:"error"});
  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"MIRADGE request failed ("+response.status+").");return data;
 }
 async function connection(message){
@@ -63,7 +71,7 @@ function makeMessage(role,label,text,task){
   if(task.status==="awaiting_user_approval"){
    const review=document.createElement("button");review.type="button";review.className="review-button";review.textContent="Review in MIRADGE ↗";
    review.addEventListener("click",async()=>{
-    try{const c=await config();const base=(c.miradgeUrl||"https://miradge.in").replace(/\/$/,"");await chrome.tabs.create({url:base+"/agent",active:true});}
+    try{const c=await config();const base=normalizeAgentBase(c.miradgeUrl);await chrome.tabs.create({url:base+"/agent",active:true});}
     catch(error){note(error.message||"Could not open MIRADGE approval page.",true);}
    });
    wrap.append(review);

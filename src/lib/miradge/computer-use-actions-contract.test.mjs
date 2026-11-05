@@ -43,9 +43,10 @@ test("Desktop and Chrome workers prevent overlapping task polls", async () => {
   assert.ok(desktopRuntime.includes("let pollInFlight = false;"), "desktop runtime must guard concurrent polls");
   assert.ok(serviceWorker.includes("let pollInFlight = false;"), "Chrome worker must guard concurrent polls");
   assert.ok(desktopRuntime.includes("if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return;"), "desktop runtime must skip overlapping polls and respect rate-limit backoff");
-  assert.ok(serviceWorker.includes("if (pollInFlight) return;"), "Chrome worker must skip overlapping polls");
+  assert.ok(serviceWorker.includes("if (pollInFlight) { pollRequested = true; return; }"), "Chrome worker must coalesce wake requests that arrive during an active poll");
+  assert.ok(serviceWorker.includes("if (pollRequested)"), "Chrome worker must run one follow-up poll after a wake arrives during an active poll");
   assert.ok(desktopRuntime.includes("finally {\n    pollInFlight = false;\n  }"), "desktop poll guard must reset after success or failure");
-  assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n  }"), "Chrome poll guard must reset after success or failure");
+  assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n    if (pollRequested)"), "Chrome poll guard must reset and service a queued wake after success or failure");
 });
 
 
@@ -60,8 +61,8 @@ test("Browser agent requires approval for social actions and verifies every requ
   assert.ok(step.includes("slice(-6).map((item) => String(item).slice(0, 3000))"), "server must bound observation context");
   assert.ok(worker.includes("observations.slice(-6).map((item) => String(item).slice(0, 3000))"), "extension must send compact recent observations");
   assert.ok(!step.includes("content: MIRADGE_SYSTEM_PROMPT"), "agent step calls must not resend the full conversational persona");
-  assert.ok(step.includes('streamMiradge(messages, "low")'), "step decisions must use low-latency reasoning");
-  assert.ok(planner.includes('streamMiradge(messages, "low")'), "initial planning must use low-latency reasoning");
+  assert.ok(step.includes('streamMiradge(messages, "low", { maxTokens: 512 })'), "step decisions must use low-latency reasoning with bounded planner output");
+  assert.ok(planner.includes('streamMiradge(messages, "low", { maxTokens: 512 })'), "initial planning must use low-latency reasoning with bounded planner output");
 });
 
 test("YouTube multi-step requests isolate the search query from follow-up actions", async () => {
@@ -111,7 +112,9 @@ test("Agent step parser tolerates prose and fenced JSON without merging separate
 
 test("Plain YouTube searches finish on verified results without another planner call", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes('const isSearchOnly = searchVerified && !remainingGoal'), "search-only goals must use the deterministic fast path");
+  assert.ok(worker.includes("const shortcutCompletion = youtubeShortcutCompletion({"), "YouTube shortcuts must use the full-goal completion gate");
+  assert.ok(worker.includes('const isSearchOnly = shortcutCompletion === "search";'), "search-only goals must use the deterministic fast path");
+  assert.ok(worker.includes('const isSearchAndFirstResult = shortcutCompletion === "first-result";'), "first-result shortcuts must only finish when no follow-up remains");
   assert.ok(worker.includes('if (isSearchOnly || isSearchAndFirstResult) {'), "verified search-only and first-result tasks must return without another model step");
   assert.ok(worker.includes('searchUrl.pathname === "/results"'), "completion must require the actual YouTube results route");
 });
@@ -149,7 +152,7 @@ test("Cowork reserves native desktop tasks for the desktop executor", async () =
 test("Cowork plan route applies deterministic executor detection before model planning", async () => {
   const route = await read("../../routes/api/agent/plan.ts");
   const detected = route.indexOf("const detectedIntent = detectAgentIntent");
-  const modelCall = route.indexOf("streamMiradge(messages, \"low\")");
+  const modelCall = route.indexOf("streamMiradge(messages, \"low\", { maxTokens: 512 })");
   assert.ok(detected >= 0, "Cowork plan route must reuse deterministic intent detection");
   assert.ok(modelCall > detected, "model planning must be skipped for clearly classified browser/desktop work");
   assert.ok(route.includes("if (!planned)"), "model planning must remain available for ambiguous tasks");
@@ -177,7 +180,9 @@ test("Chrome browser queue runs three isolated fresh tasks and drops stale work"
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "worker must allow bounded concurrency across isolated task tabs");
   assert.ok(worker.includes("const activeTaskIds = new Set()"), "worker must deduplicate active tasks locally");
-  assert.ok(worker.includes("Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000"), "worker pickup window must match the server's 15-minute expiry");
+  const queue = await read("../../../chrome-extension/queue-utils.js");
+  assert.ok(worker.includes("selectFreshBrowserTasks(data.tasks"), "worker must use the shared fresh-task selector");
+  assert.ok(queue.includes("maxAgeMs = 15 * 60 * 1000"), "worker pickup window must match the server's 15-minute expiry");
   assert.ok(worker.includes("const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);"), "worker must fill three concurrency slots only when the worker queue is idle");
   assert.ok(worker.includes("void executeTask(base, value.agentToken, task)"), "each claimed task must execute through the normal task runner");
   assert.ok(worker.includes("async function ensureTaskTab(task)") && worker.includes("const taskTab = await chrome.tabs.create({ url: initialUrl, active: activeTaskIds.size <= 1 });"), "the task allocator must clone the user-shared page into independent background tabs when tasks overlap");
@@ -256,7 +261,7 @@ test("Chrome side panel supports microphone voice commands with an explicit Run 
   assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
   assert.ok(script.includes('note("Voice captured. Review the command, then press Run task.")'), "voice capture must be reviewable before execution");
   assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
-  assert.equal(manifest.version, "0.6.0", "expanded browser and side-panel release must increment extension version");
+  assert.equal(manifest.version, "0.6.1", "expanded browser and side-panel release must increment extension version");
 });
 
 
@@ -443,7 +448,8 @@ test("Chrome Agent v2 exposes native visual mouse actions and page diagnostics",
   assert.ok(worker.includes("Page.captureScreenshot"), "screenshots must not activate or steal focus from the task tab");
   assert.ok(worker.includes("Input.dispatchMouseEvent"), "visual hover/click/drag must use trusted browser input events");
   assert.ok(worker.includes("const MAX_CONCURRENT_TASKS = 3"), "isolated browser tabs must support bounded parallel tasks");
-  assert.ok(worker.includes("<= 15 * 60 * 1000"), "extension pickup age must match the backend's 15-minute task window");
+  const queue = await read("../../../chrome-extension/queue-utils.js");
+  assert.ok(queue.includes("maxAgeMs = 15 * 60 * 1000"), "extension pickup age must match the backend's 15-minute task window");
 });
 
 test("Chrome Agent side panel defaults to MIRADGE obsidian and antique-gold branding", async () => {
@@ -494,7 +500,8 @@ test("A stale executing task is failed once and refunds its reserved cowork cred
 test("User approval refreshes an agent task pickup window without rewriting creation history", async () => {
   const tasks = await read("../../routes/api/agent/tasks.ts");
   assert.ok(tasks.includes('.in("status", ["pending", "planning"]).lt("updated_at", staleBefore)'), "only pending work not updated in the pickup window should expire");
-  assert.ok(tasks.includes('if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())'), "paired devices must claim recently refreshed tasks");
+  assert.ok(tasks.includes('.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())'), "paired devices must claim recently refreshed tasks");
+  assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "recently approved tasks must be prioritized in the device queue");
   assert.ok(tasks.includes('.select("status,result,updated_at")'), "the claim guard must use the last refreshed state timestamp");
   assert.ok(tasks.includes("currentTask?.updated_at &&"), "paired-device claim must reject tasks whose last state update is stale");
   const patch = tasks.slice(tasks.indexOf("PATCH: async"), tasks.indexOf("return Response.json({ task: data })", tasks.indexOf("PATCH: async")));
@@ -726,4 +733,51 @@ test("MIRADGE Local Chat initializes its on-device runtime before the renderer l
   assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");
   assert.ok(!local.includes("fetch(") || local.includes("fetch(MODEL_URL"), "the only network request in local AI must be the explicit first-time model download");
   assert.ok(local.includes("MODEL_SHA256") && local.includes("hash.digest(\"hex\")"), "downloaded model bytes must be SHA-256 verified before installation");
+});
+
+
+test("agent planner streams cancel upstream generation after the output cap", async () => {
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const driver = await read("./driver.server.ts");
+  assert.ok(plan.includes('await reader.cancel("Agent planner output limit reached.")'), "initial planner must cancel an oversized upstream stream");
+  assert.ok(step.includes('await reader.cancel("Agent planner output limit reached.")'), "step planner must cancel an oversized upstream stream");
+  assert.ok(driver.includes("options: { maxTokens?: number }"), "agent planner calls must support a bounded token budget");
+  assert.ok(driver.includes("max_tokens: maxTokens"), "the provider request must enforce the planner token budget");
+});
+
+
+test("Chrome API calls use the canonical host, reject redirects, and keep resumed tasks visible", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const panel = await read("../../../chrome-extension/sidepanel.js");
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.ok(worker.includes('const DEFAULT_URL = "https://www.miradge.in"'), "Chrome worker must use the canonical production host");
+  assert.equal((worker.match(/redirect: "error"/g) ?? []).length, 4, "all Chrome API calls must fail closed on cross-host redirects");
+  assert.ok(panel.includes("const base=normalizeAgentBase(c.miradgeUrl)"), "side-panel API and approval links must normalize saved apex URLs");
+  assert.ok(worker.includes("selectFreshBrowserTasks(data.tasks"), "browser pickup must use the tested queue selector");
+  assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "paired-device queues must prioritize recently approved or updated tasks");
+});
+
+
+test("YouTube shortcut cannot mark a multi-action request complete after opening the first result", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const queue = await read("../../../chrome-extension/queue-utils.js");
+  assert.ok(worker.includes("youtubeShortcutCompletion({"), "YouTube shortcut must use the tested completion gate");
+  assert.ok(worker.includes("(?:like|subscribe|comment|share|save|follow)"), "YouTube search parsing must preserve follow-up actions");
+  assert.ok(queue.includes("afterFirstResult"), "completion gate must account for actions after opening the first result");
+});
+
+
+test("planner routes research and MCP actions only through the desktop executor", async () => {
+  const planner = await read("../../routes/api/agent/plan.ts");
+  assert.ok(planner.includes('choose kind "desktop"'), "research and MCP tasks must target the runtime that implements those actions");
+  assert.ok(planner.includes('Never return kind "browser" or kind "code" with research or mcp_call actions.'), "research/MCP schemas must not be sent to incompatible executors");
+});
+
+
+test("agent planner rejects research or MCP actions routed to incompatible or mixed executors", async () => {
+  const planner = await read("../../routes/api/agent/plan.ts");
+  assert.ok(planner.includes("const invalidServerActionPlan = hasServerAction"), "planner must validate the executor kind before inserting a task");
+  assert.ok(planner.includes('planned.kind !== "desktop"'), "server actions must never be routed to Chrome or the code executor");
+  assert.ok(planner.includes("new Set(serverActionTypes).size > 1"), "research and MCP action types must not be mixed in one task");
 });

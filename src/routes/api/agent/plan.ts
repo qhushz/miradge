@@ -86,11 +86,10 @@ Allowed desktop actions:
 Allowed code actions:
 {"action":"shell","command":"...","cwd":"..."}
 
-Allowed research action:
-{"action":"research","query":"..."}
-
-Allowed connected-tool action:
-{"action":"mcp_call","connectorId":"...","toolName":"...","arguments":{}}
+Research and connected-tool tasks:
+- When the goal requires deep research or a connected MCP tool, choose kind "desktop" and use only the matching research or mcp_call action. These actions are executed by the paired desktop runtime.
+- Never return kind "browser" or kind "code" with research or mcp_call actions.
+- Never mix research/MCP actions with browser, desktop-UI, or shell actions in one task. If the goal requires multiple executor kinds, return "Needs clarification".
 
 Rules:
 - Never claim an action already happened.
@@ -199,7 +198,7 @@ export const Route = createFileRoute("/api/agent/plan")({
 
           let output = "";
           try {
-            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
+            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low", { maxTokens: 512 });
             if (provider === "unavailable") {
               await refundCredit(request, "requests");
               return Response.json(
@@ -217,7 +216,11 @@ export const Route = createFileRoute("/api/agent/plan")({
                 const { done, value } = await reader.read();
                 if (done) break;
                 output += decoder.decode(value, { stream: true });
-                if (output.length > 30000) break;
+                if (output.length > 30000) {
+                  output = output.slice(0, 30000);
+                  await reader.cancel("Agent planner output limit reached.").catch(() => {});
+                  break;
+                }
               }
             } finally {
               reader.releaseLock();
@@ -244,9 +247,22 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const isCodeTask = planned.kind === "code";
-        const hasServerAction = planned.instructions.actions.some((action) =>
-          ["research", "mcp_call"].includes(String(action.action ?? "")),
+        const serverActionTypes = planned.instructions.actions
+          .map((action) => String(action.action ?? ""))
+          .filter((action) => ["research", "mcp_call"].includes(action));
+        const hasServerAction = serverActionTypes.length > 0;
+        const invalidServerActionPlan = hasServerAction && (
+          planned.kind !== "desktop" ||
+          planned.instructions.actions.some((action) => !["research", "mcp_call"].includes(String(action.action ?? ""))) ||
+          new Set(serverActionTypes).size > 1
         );
+        if (invalidServerActionPlan) {
+          await refundCredit(request, "requests");
+          return Response.json(
+            { error: "Research and connected-tool actions must be separate desktop-agent tasks." },
+            { status: 422 },
+          );
+        }
         const isIterativeComputerTask =
           !hasServerAction && (planned.kind === "browser" || planned.kind === "desktop");
         const isIterativeTask = isCodeTask || isIterativeComputerTask;
