@@ -9,6 +9,11 @@ test("chat only starts image retrieval for explicit requests and appends results
   assert.ok(chat.includes("detectImageSearchIntent(latestUserText, previousUserContext)"));
   assert.ok(chat.includes("mode === \"cowork\" && !imageSearchQuery"), "explicit image search must not be misrouted to the computer agent");
   assert.ok(chat.includes("searchWikimediaImages(imageSearchQuery)"), "image retrieval must only start after request authorization and quota checks");
+  assert.ok(chat.includes('const responseMode = imageSearchQuery ? "chat" : mode'), "image search in Cowork mode must still receive a direct chat response");
+  assert.ok(chat.includes("Your saved provider couldn't complete the text response"), "BYO provider failures must still return independently found images");
+  const quotaCheck = chat.indexOf("if (!quota.allowed)");
+  const searchStart = chat.indexOf("const imageSearchPromise =");
+  assert.ok(searchStart > quotaCheck, "image retrieval must not start before quota authorization");
   assert.ok(chat.includes("appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)"), "BYO responses must append the same sourced images");
   assert.ok(chat.includes("appendImageSearchResults(stream, imageSearchPromise, imageSearchQuery)"), "Normal responses must append sourced images");
 });
