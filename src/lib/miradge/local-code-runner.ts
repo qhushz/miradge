@@ -94,9 +94,10 @@ function getWorker(): Worker {
       }
       return;
     }
-    const task = pending.get(reply?.id ?? -1);
+    const replyId = typeof reply?.id === "number" ? reply.id : -1;
+    const task = pending.get(replyId);
     if (!task) return;
-    pending.delete(reply.id);
+    pending.delete(replyId);
     clearTimeout(task.timeout);
 
     const output = String(reply.output ?? "").slice(0, MAX_OUTPUT_CHARS);
