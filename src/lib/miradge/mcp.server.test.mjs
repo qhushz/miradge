@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { callMcpTool, decryptMcpSecret, encryptMcpSecret, validateMcpUrl } from "./mcp.server.ts";
+import { callMcpTool, decryptMcpSecret, encryptMcpSecret, resolvePublicMcpAddress, validateMcpUrl } from "./mcp.server.ts";
 
 const KEY_NAMES = [
   "SUPABASE_SECRET_KEY_2",
@@ -66,6 +66,30 @@ test("MCP endpoint validation blocks insecure and private destinations", () => {
   assert.throws(() => validateMcpUrl("https://metadata.google.internal/mcp"), /Private or local/);
   assert.throws(() => validateMcpUrl("https://user:pass@example.com/mcp"), /embedded credentials/);
   assert.equal(validateMcpUrl("https://mcp.example.com/server#fragment"), "https://mcp.example.com/server");
+});
+
+test("MCP DNS resolution rejects private, link-local and mixed public/private answers", async () => {
+  const publicAddress = await resolvePublicMcpAddress("mcp.example.com", async () => [
+    { address: "8.8.8.8", family: 4 },
+  ]);
+  assert.deepEqual(publicAddress, { address: "8.8.8.8", family: 4 });
+
+  await assert.rejects(
+    resolvePublicMcpAddress("mcp.example.com", async () => [{ address: "10.0.0.8", family: 4 }]),
+    /private, local, or non-public/,
+  );
+  await assert.rejects(
+    resolvePublicMcpAddress("mcp.example.com", async () => [
+      { address: "8.8.8.8", family: 4 },
+      { address: "169.254.169.254", family: 4 },
+    ]),
+    /private, local, or non-public/,
+  );
+  await assert.rejects(
+    resolvePublicMcpAddress("mcp.example.com", async () => [{ address: "fe80::1", family: 6 }]),
+    /private, local, or non-public/,
+  );
+  await assert.rejects(resolvePublicMcpAddress("127.0.0.1"), /private, local, or non-public/);
 });
 
 test("MCP tool execution rechecks readOnlyHint from the live server before calling", async () => {
