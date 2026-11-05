@@ -3,6 +3,7 @@ import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, streamMiradgeWithUserKeys, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
+import type { Json } from "@/integrations/supabase/types";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { detectImageSearchIntent } from "@/lib/miradge/image-search-intent";
@@ -254,12 +255,12 @@ export const Route = createFileRoute("/api/chat")({
             user_id: authData.user.id,
             kind: agentIntent.kind,
             title: agentIntent.title,
-            instructions: {
+            instructions: ({
               ...agentIntent.instructions,
               goal: personaInstruction
                 ? `${personaInstruction}\n\nUSER TASK:\n${agentIntent.instructions.goal}`
                 : agentIntent.instructions.goal,
-            },
+            }) as Json,
             status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
           if (error || !task) {
