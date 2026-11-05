@@ -123,6 +123,7 @@ export type Database = {
           name: string
           goal: string
           schedule_type: string
+          task_kind: string
           schedule_time: string
           schedule_timezone: string
           schedule_day: number | null
@@ -140,6 +141,7 @@ export type Database = {
           name: string
           goal: string
           schedule_type?: string
+          task_kind?: string
           schedule_time?: string
           schedule_timezone?: string
           schedule_day?: number | null
@@ -157,6 +159,7 @@ export type Database = {
           name?: string
           goal?: string
           schedule_type?: string
+          task_kind?: string
           schedule_time?: string
           schedule_timezone?: string
           schedule_day?: number | null
