@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const os = require("node:os");
 const { pipeline } = require("node:stream/promises");
 const { Transform } = require("node:stream");
 const { Readable } = require("node:stream");
@@ -18,12 +19,14 @@ class LocalAI {
     this.send = send;
     this.modelPath = path.join(app.getPath("userData"), "models", "qwen2.5-0.5b-instruct-q4_k_m.gguf");
     this.historyPath = path.join(app.getPath("userData"), "local-chat-history.json");
+    this.sessionHistoryPath = path.join(app.getPath("userData"), "local-chat-session.json");
     this.llama = null;
     this.model = null;
     this.session = null;
     this.loading = null;
     this.downloading = false;
     this.history = this.readHistory();
+    this.responseTimeoutMs = 12_000;
   }
 
   readHistory() {
@@ -36,6 +39,19 @@ class LocalAI {
   saveHistory() {
     fs.mkdirSync(path.dirname(this.historyPath), { recursive: true });
     fs.writeFileSync(this.historyPath, JSON.stringify(this.history.slice(-MAX_HISTORY), null, 2), { mode: 0o600 });
+  }
+
+  saveSessionHistory() {
+    if (!this.session) return;
+    fs.mkdirSync(path.dirname(this.sessionHistoryPath), { recursive: true });
+    fs.writeFileSync(this.sessionHistoryPath, JSON.stringify(this.session.getChatHistory()), { mode: 0o600 });
+  }
+
+  readSessionHistory() {
+    try {
+      const value = JSON.parse(fs.readFileSync(this.sessionHistoryPath, "utf8"));
+      return Array.isArray(value) ? value : [];
+    } catch { return []; }
   }
 
   status() {
@@ -100,19 +116,17 @@ class LocalAI {
       const { getLlama, LlamaChatSession } = await import("node-llama-cpp");
       this.llama = await getLlama();
       this.model = await this.llama.loadModel({ modelPath: this.modelPath });
-      const context = await this.model.createContext({ contextSize: 4096 });
+      const cpuCount = os.cpus().length || 2;
+      const threads = Math.max(2, Math.min(8, cpuCount - 1));
+      const context = await this.model.createContext({ contextSize: 2048, threads });
       this.session = new LlamaChatSession({
         contextSequence: context.getSequence(),
         systemPrompt: SYSTEM_PROMPT
       });
-      const prior = this.history.slice(-MAX_HISTORY);
-      for (let i = 0; i < prior.length; i += 2) {
-        if (prior[i]?.role !== "user") continue;
-        const next = prior[i + 1]?.role === "assistant" ? prior[i + 1].content : "";
-        const prompt = prior[i].content;
-        const answer = await this.session.prompt(prompt, { maxTokens: 160 });
-        if (next && answer !== next) { /* Replay rebuilds context; saved transcript remains authoritative. */ }
-      }
+      // Restore native llama.cpp chat state without re-running inference for every
+      // saved message. Replaying old prompts can take minutes on CPU-only PCs.
+      const savedSession = this.readSessionHistory();
+      if (savedSession.length) this.session.setChatHistory(savedSession);
       this.emit({ type: "status", status: this.status(), message: "Local model ready. Chat stays on this PC." });
     })().catch(error => {
       this.session = null;
@@ -123,18 +137,88 @@ class LocalAI {
     return this.loading;
   }
 
+  async warm() {
+    if (!fs.existsSync(this.modelPath)) return this.status();
+    await this.ensureModel();
+    return this.status();
+  }
+
+  instantReply(prompt) {
+    const normalized = prompt.toLowerCase().replace(/[.!?]+$/g, "").trim();
+    if (/^(good\s+)?(morning|afternoon|evening|night)$/.test(normalized) ||
+        /^(hi|hello|hey|hey there|good morning|good afternoon|good evening)( there)?$/.test(normalized)) {
+      const greeting = /morning/.test(normalized) ? "Good morning!" :
+        /afternoon/.test(normalized) ? "Good afternoon!" :
+        /evening/.test(normalized) ? "Good evening!" :
+        /night/.test(normalized) ? "Good night!" : "Hey!";
+      return greeting + " ☀️ I'm here and ready. What are we working on?";
+    }
+    if (/^(thanks|thank you|thx|ty)$/.test(normalized)) return "You're welcome! What else can I help with?";
+    if (/^(how are you|how are you doing)$/.test(normalized)) return "I'm doing well and ready to help. What would you like to work on?";
+    if (/^(who are you|what are you)$/.test(normalized)) return "I'm MIRADGE Local, your on-device assistant. I can chat offline, but I don't have internet access or computer control in Local Chat.";
+    return null;
+  }
+
   async chat(message) {
     const prompt = String(message || "").trim();
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
-    await this.ensureModel();
+    const startedAt = Date.now();
+    const instant = this.instantReply(prompt);
+    if (instant) {
+      this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
+      this.history.push({ role: "assistant", content: instant, at: new Date().toISOString() });
+      this.history = this.history.slice(-MAX_HISTORY);
+      this.saveHistory();
+      this.emit({ type: "token", text: instant });
+      const durationMs = Date.now() - startedAt;
+      this.emit({ type: "status", status: this.status(), message: "Instant offline reply · " + durationMs + "ms" });
+      return { answer: instant, history: this.history, status: this.status(), durationMs, instant: true };
+    }
+    let loadTimer;
+    try {
+      await Promise.race([
+        this.ensureModel(),
+        new Promise((_, reject) => {
+          loadTimer = setTimeout(() => reject(new Error("Local model did not finish loading within 30 seconds. Close other heavy apps and try again.")), 30_000);
+        })
+      ]);
+    } finally {
+      if (loadTimer) clearTimeout(loadTimer);
+    }
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
-    const answer = await this.session.prompt(prompt, { maxTokens: 320 });
-    const clean = String(answer || "").trim();
+    let streamedText = "";
+    const abortController = new AbortController();
+    const timeout = setTimeout(() => {
+      abortController.abort(new Error("Local reply timed out."));
+    }, this.responseTimeoutMs);
+    let answer = "";
+    try {
+      answer = await this.session.prompt(prompt, {
+        maxTokens: 48,
+        signal: abortController.signal,
+        stopOnAbortSignal: true,
+        onTextChunk: (chunk) => {
+          streamedText += chunk;
+          this.emit({ type: "token", text: chunk });
+        }
+      });
+    } catch (error) {
+      if (abortController.signal.aborted && !streamedText.trim()) {
+        throw new Error("Local reply timed out after " + Math.round(this.responseTimeoutMs / 1000) + " seconds. Your PC may be too slow for this model; try a shorter prompt.");
+      }
+      if (!abortController.signal.aborted) throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+    const clean = String(answer || streamedText || "").trim();
     if (!clean) throw new Error("The local model returned an empty response. Try a shorter message.");
     this.history.push({ role: "assistant", content: clean, at: new Date().toISOString() });
     this.history = this.history.slice(-MAX_HISTORY);
     this.saveHistory();
-    return { answer: clean, history: this.history, status: this.status() };
+    this.saveSessionHistory();
+    const durationMs = Date.now() - startedAt;
+    this.emit({ type: "status", status: this.status(), message: "Reply generated in " + (durationMs / 1000).toFixed(1) + "s · local inference" });
+    return { answer: clean, history: this.history, status: this.status(), durationMs };
   }
 
   getHistory() { return this.history; }
@@ -142,6 +226,7 @@ class LocalAI {
   async clearHistory() {
     this.history = [];
     this.saveHistory();
+    try { fs.rmSync(this.sessionHistoryPath, { force: true }); } catch {}
     if (this.model) {
       const { LlamaChatSession } = await import("node-llama-cpp");
       const context = await this.model.createContext({ contextSize: 4096 });

@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 
-const BASE_URL = "https://miradge.in";
+const BASE_URL = "https://www.miradge.in";
 let windowRef;
 let agentProcess;
 let agentStatus = "not-paired";
@@ -205,6 +205,20 @@ app.whenReady().then(() => {
     }
   });
   createWindow();
+  // Warm an already-downloaded model in the background so the first substantive
+  // offline prompt does not also pay the model-loading cost. Greeting replies
+  // remain instant and do not wait for this warm-up.
+  if (localAI.status().installed) {
+    localAI.warm().catch((error) => {
+      if (windowRef && !windowRef.isDestroyed()) {
+        windowRef.webContents.send("local-ai:event", {
+          type: "status",
+          status: localAI.status(),
+          message: "Local model could not start: " + String(error?.message || error).slice(0, 240)
+        });
+      }
+    });
+  }
   const token = loadToken();
   if (token) startAgent(token);
   app.setLoginItemSettings({ openAtLogin: true });

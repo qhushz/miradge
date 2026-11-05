@@ -558,11 +558,14 @@ test("Windows desktop UI Automation validates handles before native interaction"
 
 test("Windows installer is published from a tested main-branch deployment without manual tag creation", async () => {
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  const desktopPackage = JSON.parse(await read("../../../desktop/package.json"));
+  const version = desktopPackage.version;
   assert.ok(workflow.includes('branches: [main]'), "a successful merge to main must trigger the Windows installer release pipeline");
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "public manifest and release steps must run only after the main-branch build");
-  assert.ok(workflow.includes("tag_name: desktop-v1.0.1"), "the release action must create the versioned installer tag itself");
+  assert.ok(workflow.includes("tag_name: desktop-v" + version), "the release action must create the versioned installer tag itself");
   assert.ok(workflow.includes("target_commitish: ${{ github.sha }}"), "the desktop release tag must point at the exact tested main commit");
-  assert.ok(workflow.includes('version = "1.0.1"'), "the public installer manifest must publish the semver version");
+  assert.ok(workflow.includes('version = "' + version + '" '.trim()), "the public installer manifest must publish the semver version");
+  assert.ok(workflow.includes('filename = "MIRADGE-Setup-' + version + '.exe"'), "the manifest filename must match the installer version");
   assert.ok(!workflow.includes('tags:\n      - "desktop-v*"'), "the release workflow must not require a manual Git tag push");
   assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");  assert.ok(workflow.includes('$releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"'), "the public manifest step must verify the actual GitHub release before publishing");
   assert.ok(workflow.includes('$asset.size -le 0'), "the public manifest must not link an empty or missing installer asset");
@@ -576,8 +579,42 @@ test("Desktop installer preserves the local agent ESM package boundary", async (
   assert.equal(agentPackage.type, "module", "the local agent must remain ESM because it uses top-level await");
   assert.ok(prepare.includes('fs.copyFileSync(agentPackage, path.join(destinationRoot, "package.json"))'), "desktop packaging must copy the agent package metadata beside the bundled src folder");
   assert.ok(prepare.includes("metadata.type !== \"module\""), "packaging must fail fast if the agent package is not ESM");
-  assert.ok(workflow.includes('agent-build\\package.json'), "Windows CI must check the bundled ESM package metadata");
-  assert.ok(workflow.includes('$agentMetadata.type -ne "module"'), "Windows CI must reject CommonJS packaging for the top-level-await agent");
+  const handshake = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(workflow.includes("agent-auth.smoke.cjs"), "Windows CI must execute the bundled agent handshake smoke test");
+  assert.ok(handshake.includes('agentPackage.type !== "module"'), "the bundled handshake test must reject CommonJS packaging for the top-level-await agent");
+});
+
+test("Windows desktop agent calls the canonical host so pairing Authorization survives redirects", async () => {
+  const main = await read("../../../desktop/main.cjs");
+  assert.ok(main.includes('const BASE_URL = "https://www.miradge.in";'), "desktop API calls must use the canonical www host");
+  const agent = await read("../../../agent/src/index.ts");
+  assert.ok(agent.includes('redirect: "error"'), "the desktop agent must fail closed instead of following a redirect that can strip Authorization");
+  assert.ok(!main.includes('const BASE_URL = "https://miradge.in";'), "desktop API calls must not cross the apex-to-www 308 redirect");
+});
+
+test("Local Chat answers greetings instantly and bounds model generation time", async () => {
+  const local = await read("../../../desktop/local-ai.cjs");
+  assert.ok(local.includes("instantReply(prompt)"), "common greetings must bypass slow model inference");
+  assert.ok(local.includes("responseTimeoutMs = 12_000"), "local generation must have a finite timeout");
+  assert.ok(local.includes("signal: abortController.signal"), "timed-out generation must be abortable");
+  assert.ok(local.includes("maxTokens: 48"), "offline replies should be concise by default");
+  const main = await read("../../../desktop/main.cjs");
+  assert.ok(main.includes("localAI.warm()"), "an installed local model should warm in the background at startup");
+});
+
+test("Local Chat restores native history without replaying old generations", async () => {
+  const local = await read("../../../desktop/local-ai.cjs");
+  assert.ok(local.includes("this.session.setChatHistory(savedSession)"), "saved llama.cpp chat history must be restored directly");
+  assert.ok(local.includes("this.session.getChatHistory()"), "native session history must be persisted for later restoration");
+  assert.ok(!local.includes("const prior = this.history.slice(-MAX_HISTORY)"), "startup must not regenerate every saved answer");
+});
+
+test("Windows release verifies a real bearer-token handshake for the bundled desktop agent", async () => {
+  const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  const smoke = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(workflow.includes("agent-auth.smoke.cjs"), "Windows release must run the authenticated agent handshake smoke test");
+  assert.ok(smoke.includes('request.headers.authorization === "Bearer " + token'), "the smoke server must verify the exact bearer token");
+  assert.ok(smoke.includes("MIRADGE_AGENT_STATUS:connected"), "the smoke test must wait for a successful agent handshake");
 });
 
 test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
@@ -598,7 +635,8 @@ test("Desktop app reports connected only after the local agent authenticates wit
   assert.ok(main.includes("pathToFileURL(tsxLoader).href"), "the bundled tsx loader must be passed to --import as a file URL on Windows");
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
   assert.ok(workflow.includes("$loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri"), "Windows CI must convert the bundled loader path into a file URI");
-  assert.ok(workflow.includes('--import",$loaderUrl,$entry'), "Windows runtime smoke tests must use the same file-URL loader form");
+  const handshake = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(handshake.includes('["--import", loaderUrl, entry]'), "the auth smoke test must launch the bundled agent with the file-URL loader");
 });
 
 test("Desktop Agent supports native mouse gestures, windows, clipboard and workspace files", async () => {

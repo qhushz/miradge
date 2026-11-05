@@ -113,50 +113,18 @@ jobs:
           } finally {
             Pop-Location
           }
-      - name: Verify bundled desktop agent starts and reports real API connectivity
+      - name: Verify bundled desktop agent authenticates with a bearer token
         shell: pwsh
         working-directory: desktop
         run: |
-          $unpacked = Join-Path $PWD "dist\win-unpacked\resources\app.asar.unpacked"
-          $nodeExe = Join-Path $PWD "dist\win-unpacked\resources\node\node.exe"
+          $appRoot = Join-Path $PWD "dist\win-unpacked"
+          $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
+          $nodeExe = Join-Path $appRoot "resources\node\node.exe"
           $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
           $loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri
           $entry = Join-Path $unpacked "agent-build\src\index.ts"
-          $agentPackage = Join-Path $unpacked "agent-build\package.json"
-          if (-not (Test-Path $agentPackage)) { throw "Bundled agent package metadata is missing: $agentPackage" }
-          $agentMetadata = Get-Content -Raw $agentPackage | ConvertFrom-Json
-          if ($agentMetadata.type -ne "module") { throw "Bundled agent must preserve type=module so TSX supports top-level await." }
-          $stdout = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stdout.log"
-          $stderr = Join-Path $env:RUNNER_TEMP "miradge-agent-handshake.stderr.log"
-          Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
-          if (-not (Test-Path $entry)) { throw "Bundled local agent entry is missing: $entry" }
-          $env:MIRADGE_URL = "http://127.0.0.1:9"
-          $env:MIRADGE_SESSION_TOKEN = "CI-SMOKE-TOKEN-NOT-REAL"
-          $env:MIRADGE_AGENT_POLL_MS = "1000"
-          $agent = Start-Process -FilePath $nodeExe -ArgumentList @("--import",$loaderUrl,$entry) -WorkingDirectory $unpacked -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-          try {
-            $deadline = (Get-Date).AddSeconds(15)
-            $combined = ""
-            while ((Get-Date) -lt $deadline) {
-              if (Test-Path $stdout) { $combined = Get-Content -Raw $stdout -ErrorAction SilentlyContinue }
-              if ($combined -match "MIRADGE_AGENT_STATUS:error:") { break }
-              $agent.Refresh()
-              if ($agent.HasExited) {
-                $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
-                throw "Bundled desktop agent exited before its API handshake. $errors"
-              }
-              Start-Sleep -Milliseconds 250
-            }
-            if ($combined -notmatch "MIRADGE_AGENT_STATUS:error:") {
-              $errors = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
-              throw "Bundled desktop agent did not report its expected authenticated API failure state. Output: $combined $errors"
-            }
-            Write-Host "Bundled desktop agent TypeScript executed, polled the API, and reported an explicit connection error instead of a false Connected state."
-          } finally {
-            if ($agent -and -not $agent.HasExited) { Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue }
-            Remove-Item Env:MIRADGE_URL,Env:MIRADGE_SESSION_TOKEN,Env:MIRADGE_AGENT_POLL_MS -ErrorAction SilentlyContinue
-            Remove-Item $stdout,$stderr -Force -ErrorAction SilentlyContinue
-          }
+          node agent-auth.smoke.cjs $nodeExe $loaderUrl $entry
+          if ($LASTEXITCODE -ne 0) { throw "Bundled desktop agent bearer-token handshake failed (exit $LASTEXITCODE)." }
 
       - name: Verify Windows UI Automation control recognition and interaction
         shell: pwsh
@@ -232,7 +200,7 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: |
-          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.1.exe"
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.2.exe"
           if (-not (Test-Path $installer)) { throw "Installer executable was not produced." }
           $installDir = Join-Path $env:RUNNER_TEMP "miradge-installed-smoke"
           $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
@@ -260,9 +228,9 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: desktop-v1.0.1
+          tag_name: desktop-v1.0.2
           target_commitish: ${{ github.sha }}
-          name: MIRADGE Desktop Agent 1.0.1
+          name: MIRADGE Desktop Agent 1.0.2
           files: desktop/dist/*.exe
           generate_release_notes: true
 
@@ -274,23 +242,23 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         shell: pwsh
         run: |
-          $tag = "desktop-v1.0.1"
-          $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.1.exe"
+          $tag = "desktop-v1.0.2"
+          $url = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/MIRADGE-Setup-1.0.2.exe"
           $releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"
           $release = Invoke-RestMethod -Uri $releaseApi -Headers @{
             Authorization = "Bearer $env:GITHUB_TOKEN"
             Accept = "application/vnd.github+json"
             "X-GitHub-Api-Version" = "2022-11-28"
           } -Method Get
-          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.1.exe" -and $_.state -eq "uploaded" }
+          $asset = $release.assets | Where-Object { $_.name -eq "MIRADGE-Setup-1.0.2.exe" -and $_.state -eq "uploaded" }
           if (-not $asset -or $asset.size -le 0) {
             throw "The versioned Windows installer release does not contain a verified, non-empty EXE asset. The public manifest was not updated."
           }
           $manifest = @{
             url = $url
-            version = "1.0.1"
+            version = "1.0.2"
             publishedAt = (Get-Date).ToUniversalTime().ToString("o")
-            filename = "MIRADGE-Setup-1.0.1.exe"
+            filename = "MIRADGE-Setup-1.0.2.exe"
           } | ConvertTo-Json
           $path = Join-Path $env:RUNNER_TEMP "windows-installer.json"
           Set-Content -Path $path -Value $manifest -Encoding utf8
