@@ -22,6 +22,8 @@ const tool = {
 
 test("MCP intent detection avoids generic MCP explanations and recognizes explicit connector use", () => {
   assert.equal(shouldUseMcpTools("What is MCP?", []), false);
+  assert.equal(shouldUseMcpTools("What is Notion?", [tool]), false);
+  assert.equal(shouldUseMcpTools("Search the web for Notion pricing", [tool]), false);
   assert.equal(shouldUseMcpTools("Use my connected MCP tools to find the latest notes", []), true);
   assert.equal(shouldUseMcpTools("Search my Notion workspace for launch notes", [tool]), true);
   assert.equal(shouldUseMcpTools("Explain the word connector", [tool]), false);
@@ -74,7 +76,7 @@ test("MCP orchestration never executes an unlisted tool", async () => {
   assert.equal(result.toolCalls, 0);
 });
 
-test("MCP orchestration caps automatic read-only tool calls at three", async () => {
+test("MCP orchestration caps automatic read-only tool calls at one", async () => {
   let calls = 0;
   const result = await runMcpReadOnlyConversation({
     messages: [{ role: "user", content: "Use the connected tools." }],
@@ -87,8 +89,8 @@ test("MCP orchestration caps automatic read-only tool calls at three", async () 
     }),
     execute: async () => { calls++; return { ok: true }; },
   });
-  assert.equal(calls, 3);
-  assert.equal(result.toolCalls, 3);
+  assert.equal(calls, 1);
+  assert.equal(result.toolCalls, 1);
   assert.equal(result.handled, true);
   assert.match(result.answer, /tool-call limit/);
 });
