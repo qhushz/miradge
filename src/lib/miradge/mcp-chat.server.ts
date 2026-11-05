@@ -10,7 +10,7 @@ const MAX_TOOLS = 20;
 const MAX_SCHEMA_CHARS = 4_000;
 const MAX_CATALOG_CHARS = 24_000;
 const SAFE_SCHEMA_KEYS = new Set([
-  "type", "title", "description", "properties", "required", "items", "enum",
+  "type", "title", "description", "properties", "required", "items", "enum", "uniqueItems",
   "additionalProperties", "minLength", "maxLength", "minimum", "maximum",
   "minItems", "maxItems", "format", "pattern",
 ]);
