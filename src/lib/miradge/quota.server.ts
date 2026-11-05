@@ -11,6 +11,7 @@ export type QuotaReason =
   | "rate"
   | "credit_exhausted"
   | "service_unavailable"
+  | "invalid"
   | null;
 
 export type QuotaResult = {
