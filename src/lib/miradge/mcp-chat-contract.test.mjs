@@ -6,6 +6,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("authenticated chat can invoke only owner-enabled MCP tools declared read-only by the server", async () => {
   const chat = await read("../../routes/api/chat.ts");
+  const pure = await read("./mcp-chat.ts");
   const server = await read("./mcp-chat.server.ts");
   const mcp = await read("./mcp.server.ts");
   const api = await read("../../routes/api/mcp.ts");
@@ -15,6 +16,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   assert.ok(chat.includes("authenticatedUserId = authData.user.id"));
   assert.ok(chat.includes("loadUserMcpTools(authenticatedUserId)"));
   assert.ok(chat.includes("if (shouldUseMcpTools(query, mcpTools ?? []))"));
+  assert.ok(chat.includes("query,\n              messages: full"), "the user's query must be passed to the MCP planner");
   assert.ok(chat.includes("execute: executeUserMcpReadOnlyTool"));
   assert.ok(chat.includes('code: "MCP_PLANNING_FAILED"'), "invalid planner output must fail closed instead of falling back to a hallucinated normal answer");
   assert.ok(chat.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort)"), "BYO tool planning must use only the user's saved BYO credentials");
