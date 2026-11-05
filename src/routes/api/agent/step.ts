@@ -479,7 +479,7 @@ export const Route = createFileRoute("/api/agent/step")({
           { role: "user", content: userContent },
         ];
 
-        const { stream, provider, unavailableReason } = await streamMiradge(messages, "low");
+        const { stream, provider, unavailableReason } = await streamMiradge(messages, "low", { maxTokens: 512 });
         if (provider === "unavailable") {
           return Response.json({ error: providerUnavailableMessage(unavailableReason), code: providerUnavailableCode(unavailableReason) }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
@@ -492,7 +492,11 @@ export const Route = createFileRoute("/api/agent/step")({
             const { done, value } = await reader.read();
             if (done) break;
             output += decoder.decode(value, { stream: true });
-            if (output.length > 30000) break;
+            if (output.length > 30000) {
+              output = output.slice(0, 30000);
+              await reader.cancel("Agent planner output limit reached.").catch(() => {});
+              break;
+            }
           }
         } finally {
           reader.releaseLock();
