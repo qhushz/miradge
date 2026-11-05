@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { callMcpTool, decryptMcpSecret } from "@/lib/miradge/mcp.server";
 import {
   runMcpReadOnlyConversation,
+  hasUnsupportedSchemaConstraints,
   type McpChatMessage,
   type UserMcpTool,
 } from "@/lib/miradge/mcp-chat";
@@ -12,7 +13,7 @@ const MAX_CATALOG_CHARS = 24_000;
 const SAFE_SCHEMA_KEYS = new Set([
   "type", "title", "description", "properties", "required", "items", "enum", "uniqueItems",
   "additionalProperties", "minLength", "maxLength", "minimum", "maximum",
-  "minItems", "maxItems", "format", "pattern",
+  "minItems", "maxItems", "minProperties", "maxProperties", "format", "pattern",
 ]);
 
 function sanitizeSchema(value: unknown, depth = 0): unknown {
@@ -66,7 +67,7 @@ export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpT
         : {};
       const schema = tool.inputSchema;
       if (!schema || typeof schema !== "object" || Array.isArray(schema) || schema.type !== "object") continue;
-      if (schema.$ref || schema.oneOf || schema.anyOf || schema.allOf || schema.not) continue;
+      if (hasUnsupportedSchemaConstraints(schema)) continue;
       const safeSchema = sanitizeSchema(schema);
       let schemaText = "";
       try { schemaText = JSON.stringify(safeSchema); } catch { continue; }
