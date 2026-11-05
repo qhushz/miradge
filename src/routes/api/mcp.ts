@@ -200,7 +200,7 @@ export const Route = createFileRoute("/api/mcp")({
 
             return Response.json({ connector: data }, { status: 201 });
           } catch (error) {
-            console.error("[MIRADGE MCP connect]", error);
+            console.warn("[MIRADGE MCP connect] Remote server details redacted.");
             return Response.json(
               { error: "MIRADGE could not connect to that MCP server." },
               { status: 502 },
@@ -259,7 +259,7 @@ export const Route = createFileRoute("/api/mcp")({
               chat_read_only_enabled: chatReadOnlyEnabled,
             });
           } catch (error) {
-            console.error("[MIRADGE MCP refresh]", error);
+            console.warn("[MIRADGE MCP refresh] Remote server details redacted.");
             await db
               .from("mcp_connections")
               .update({
@@ -340,7 +340,7 @@ export const Route = createFileRoute("/api/mcp")({
             });
           } catch (error) {
             await refundCredit(request, "requests");
-            console.error("[MIRADGE MCP tool]", error);
+            console.warn("[MIRADGE MCP tool] Remote server details redacted.");
             return Response.json(
               { error: "MCP tool execution failed." },
               { status: 502 },
