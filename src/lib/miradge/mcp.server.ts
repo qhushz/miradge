@@ -194,6 +194,7 @@ async function secureMcpFetch(endpoint: string, init: RequestInit): Promise<Resp
   const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
   const resolved = await resolvePublicMcpAddress(hostname);
   const headers = Object.fromEntries(new Headers(init.headers).entries());
+  headers["accept-encoding"] ??= "identity";
 
   return new Promise<Response>((resolve, reject) => {
     const options: any = {
@@ -325,8 +326,15 @@ function modernRequestBody(body: Record<string, unknown>): Record<string, unknow
 
 async function parseRpcResponse(response: Response): Promise<any> {
   if (response.status === 202 || response.status === 204) return {};
+  const declaredLength = Number(response.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_MCP_RESPONSE_BYTES) {
+    throw new Error("MCP server response exceeded the 2 MB safety limit.");
+  }
   const contentType = response.headers.get("content-type") ?? "";
   const text = await response.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_MCP_RESPONSE_BYTES) {
+    throw new Error("MCP server response exceeded the 2 MB safety limit.");
+  }
   if (!text.trim()) return {};
   if (contentType.includes("text/event-stream")) {
     const candidates = text
