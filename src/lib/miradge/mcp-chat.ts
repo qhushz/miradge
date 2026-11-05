@@ -10,7 +10,8 @@ export type UserMcpTool = {
   title: string;
   description: string;
   inputSchema: unknown;
-  readOnly: true;
+  readOnly: boolean;
+  chatEnabled: boolean;
   endpointUrl: string;
   authType: "none" | "bearer" | "header";
   authHeaderName: string | null;
@@ -189,17 +190,19 @@ export async function runMcpReadOnlyConversation(input: {
   execute: (tool: UserMcpTool, args: Record<string, unknown>) => Promise<unknown>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
   const { messages, tools, generate, execute } = input;
-  if (!tools.length) {
-    return {
-      handled: true,
-      answer: "No connected MCP tools are currently marked as safe for automatic read-only use. Open Connectors to connect a server; tools that can change data require a separate approval workflow.",
-      toolCalls: 0,
-    };
+  const enabledTools = tools.filter((tool) => tool.chatEnabled && tool.readOnly);
+  if (!enabledTools.length) {
+    const answer = !tools.length
+      ? "No MCP connector is connected yet. Open Connectors to add a server first."
+      : !tools.some((tool) => tool.chatEnabled)
+        ? "Chat access is currently disabled for this MCP connector. Open Connectors and explicitly enable read-only Chat access for a server you trust."
+        : "This MCP connector has no tools currently declared read-only. You can inspect and run tools manually from Connectors.";
+    return { handled: true, answer, toolCalls: 0 };
   }
 
   let working: McpChatMessage[] = [
     ...messages,
-    { role: "system", content: toolInstructions(tools) },
+    { role: "system", content: toolInstructions(enabledTools) },
   ];
   let toolCalls = 0;
 
@@ -227,10 +230,11 @@ export async function runMcpReadOnlyConversation(input: {
       };
     }
 
-    const tool = tools.find((candidate) =>
+    const tool = enabledTools.find((candidate) =>
       candidate.connectorId === decision.connectorId &&
       candidate.toolName === decision.toolName &&
-      candidate.readOnly === true
+      candidate.readOnly === true &&
+      candidate.chatEnabled === true
     );
     if (!tool) {
       working = [
