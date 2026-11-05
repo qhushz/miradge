@@ -14,7 +14,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   const migration = await read("../../../supabase/migrations/20261105100000_mcp_chat_access_opt_in.sql");
 
   assert.ok(chat.includes("authenticatedUserId = authData.user.id"));
-  assert.ok(chat.includes("loadUserMcpTools(authenticatedUserId)"));
+  assert.ok(chat.includes("loadUserMcpReadOnlyTools(authenticatedUserId)"));
   assert.ok(chat.includes("if (shouldUseMcpTools(query, mcpTools ?? []))"));
   assert.ok(chat.includes("query,\n              messages: full"), "the user's query must be passed to the MCP planner");
   assert.ok(chat.includes("execute: executeUserMcpReadOnlyTool"));
