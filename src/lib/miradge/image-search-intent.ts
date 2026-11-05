@@ -1,4 +1,5 @@
 const PRONOUN = /^(?:his|her|their|its|him|them|those|these|that|this)$/i;
+const COMPUTER_ACTION_FOLLOWUP = /\\b(?:open|click|download|save|like|subscribe|comment|fill|submit|scroll|type|navigate|visit|upload|send|post|share|delete|edit|book|purchase|buy|play|watch)\\b/i;
 
 function cleanSubject(value: string): string | null {
   const subject = value
@@ -28,6 +29,7 @@ function resolvePronoun(text: string, context: string, matchIndex: number): stri
  */
 export function detectImageSearchIntent(text: string, context = ""): string | null {
   if (!text || text.trim().length < 4) return null;
+  if (COMPUTER_ACTION_FOLLOWUP.test(text)) return null;
 
   const ofPattern = /\b(?:show|find|search(?:\s+for)?|display|get|fetch|give)\s+(?:me\s+)?(?:some|the|a|an)?\s*(?:photos?|pics?|pictures?|images?)\s+(?:of|for|showing)\s+(.+?)(?=$|[?.!,;])/i;
   const ofMatch = ofPattern.exec(text);
