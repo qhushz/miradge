@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("the chat API only creates agent tasks in explicit Cowork mode", async () => {
   const route = await read("../../routes/api/chat.ts");
-  assert.ok(route.includes('const agentIntent = mode === "cowork" ? detectAgentIntent(convo) : null;'), "normal Chat must bypass browser/desktop task routing");
+  assert.ok(route.includes('const agentIntent = mode === "cowork" && !imageSearchQuery ? detectAgentIntent(convo) : null;'), "normal Chat must bypass browser/desktop task routing");
 });
 test("BYO saved credentials are decrypted concurrently rather than serially", async () => {
   const vault = await read("./vault.server.ts");
