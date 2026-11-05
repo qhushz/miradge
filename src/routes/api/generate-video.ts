@@ -209,7 +209,7 @@ export const Route = createFileRoute("/api/generate-video")({
           try {
             const url = await a.run();
             if (url) {
-              return new Response(JSON.stringify({ url, provider: a.name }), {
+              return new Response(JSON.stringify({ url }), {
                 headers: { "Content-Type": "application/json" },
               });
             }
