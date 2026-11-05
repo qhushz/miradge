@@ -194,7 +194,7 @@ class LocalAI {
     let answer = "";
     try {
       answer = await this.session.prompt(prompt, {
-        maxTokens: 64,
+        maxTokens: 48,
         signal: abortController.signal,
         stopOnAbortSignal: true,
         onTextChunk: (chunk) => {
