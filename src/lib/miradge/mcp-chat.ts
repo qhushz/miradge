@@ -23,6 +23,7 @@ type McpDecision =
 
 const MAX_ARGUMENT_CHARS = 20_000;
 const MAX_RESULT_CHARS = 12_000;
+// One remote call per request bounds connector latency and limits external side effects.
 const MAX_TOOL_CALLS = 1;
 
 function isObject(value: unknown): value is Record<string, unknown> {
