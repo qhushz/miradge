@@ -46,9 +46,8 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
   const db = supabaseAdmin as any;
   const { data, error } = await db
     .from("mcp_connections")
-    .select("id,name,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools,chat_read_only_enabled")
+    .select("id,name,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools,chat_read_only_enabled,status")
     .eq("user_id", userId)
-    .eq("status", "connected")
     .order("updated_at", { ascending: false })
     .limit(10);
 
@@ -90,7 +89,8 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
         description: typeof tool.description === "string" ? tool.description.slice(0, 1200) : "",
         inputSchema: safeSchema,
         readOnly: annotations.readOnlyHint === true,
-        chatEnabled: connector.chat_read_only_enabled === true,
+        chatEnabled: connector.status === "connected" && connector.chat_read_only_enabled === true,
+        connectorStatus: String(connector.status ?? "disconnected"),
         endpointUrl: connector.endpoint_url,
         authType: connector.auth_type === "bearer" || connector.auth_type === "header" ? connector.auth_type : "none",
         authHeaderName: typeof connector.auth_header_name === "string" ? connector.auth_header_name : null,
@@ -107,7 +107,8 @@ export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
         description: "",
         inputSchema: {},
         readOnly: false,
-        chatEnabled: connector.chat_read_only_enabled === true,
+        chatEnabled: connector.status === "connected" && connector.chat_read_only_enabled === true,
+        connectorStatus: String(connector.status ?? "disconnected"),
         endpointUrl: connector.endpoint_url,
         authType: connector.auth_type === "bearer" || connector.auth_type === "header" ? connector.auth_type : "none",
         authHeaderName: typeof connector.auth_header_name === "string" ? connector.auth_header_name : null,
