@@ -389,14 +389,14 @@ export const Route = createFileRoute("/api/agent/tasks")({
             : nextResult) as unknown as Json;
         } else if (body.status === "executing" && !coworkCharged) {
           const nextResult = { ...currentResult, billing: nextBilling };
-          update.result = auth.device && auth.deviceId
+          update.result = (auth.device && auth.deviceId
             ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult;
+            : nextResult) as unknown as Json;
         } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
           const nextResult = { ...currentResult, billing };
-          update.result = auth.device && auth.deviceId
+          update.result = (auth.device && auth.deviceId
             ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult;
+            : nextResult) as unknown as Json;
         }
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
 
