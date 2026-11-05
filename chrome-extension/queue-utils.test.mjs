@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeAgentBase, selectFreshBrowserTasks } from "./queue-utils.js";
+import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 
 test("canonicalizes the MIRADGE apex host to the authentication-safe www host", () => {
   assert.equal(normalizeAgentBase("https://miradge.in"), "https://www.miradge.in");
@@ -41,4 +41,14 @@ test("stale tasks, other executors, duplicate active tasks and excess work are e
     task("three"),
   ], { now, activeIds: new Set(["active"]), slots: 2 });
   assert.deepEqual(result.map((item) => item.id), ["one", "two"]);
+});
+
+
+test("YouTube shortcut only completes after every requested follow-up is satisfied", () => {
+  const completion = (options) => youtubeShortcutCompletion(options);
+  assert.equal(completion({ searchVerified: true, remainingGoal: "" }), "search");
+  assert.equal(completion({ searchVerified: true, wantsFirstResult: true, firstResultVerified: true, remainingGoal: "open first result" }), "first-result");
+  assert.equal(completion({ searchVerified: true, wantsFirstResult: true, firstResultVerified: true, remainingGoal: "open first result and like this video" }), null);
+  assert.equal(completion({ searchVerified: true, wantsFirstResult: false, remainingGoal: "and subscribe to the channel" }), null);
+  assert.equal(completion({ searchVerified: true, wantsFirstResult: true, firstResultVerified: false, remainingGoal: "open first result" }), null);
 });
