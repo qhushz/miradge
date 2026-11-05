@@ -53,9 +53,9 @@ export function youtubeShortcutCompletion({
   const remaining = String(remainingGoal || "").trim();
   if (!wantsFirstResult) return remaining ? null : "search";
   const afterFirstResult = remaining
-    .replace(/^(?:(?:and|then|than)\\s+)?(?:search it\\s+and\\s+)?(?:open|click|play|watch)\\s+(?:the\\s+)?(?:1st|first|top)\\s+(?:results?|resulst|video)\\b/i, "")
-    .replace(/^[\\s,;:.!?]+/, "")
-    .replace(/^(?:(?:and|then|than)\\s+)/i, "")
+    .replace(/^(?:(?:and|then|than)\s+)?(?:search it\s+and\s+)?(?:open|click|play|watch)\s+(?:the\s+)?(?:1st|first|top)\s+(?:results?|resulst|video)\b/i, "")
+    .replace(/^[\s,;:.!?]+/, "")
+    .replace(/^(?:(?:and|then|than)\s+)/i, "")
     .trim();
   return firstResultVerified && !afterFirstResult ? "first-result" : null;
 }
