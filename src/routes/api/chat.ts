@@ -502,7 +502,12 @@ export const Route = createFileRoute("/api/chat")({
             if (images?.length) {
               return new Response(
                 `${providerUnavailableMessage(unavailableReason)}\n\n${formatImageSearchMarkdown(imageSearchQuery, images)}`,
-                { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } },
+                { headers: {
+                  "Content-Type": "text/plain; charset=utf-8",
+                  "X-Miradge-Used": String(quota.used),
+                  "X-Miradge-Limit": quota.unlimited ? "unlimited" : String(quota.limit),
+                  "Cache-Control": "no-store",
+                } },
               );
             }
           }
