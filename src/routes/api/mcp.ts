@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/mcp")({
         const { data, error } = await db
           .from("mcp_connections")
           .select(
-            "id,name,endpoint_url,auth_type,status,server_info,tools,last_error,last_checked_at,created_at,updated_at",
+            "id,name,endpoint_url,auth_type,status,server_info,tools,chat_read_only_enabled,last_error,last_checked_at,created_at,updated_at",
           )
           .eq("user_id", uid)
           .order("updated_at", { ascending: false });
@@ -85,6 +85,7 @@ export const Route = createFileRoute("/api/mcp")({
           headerName?: unknown;
           toolName?: unknown;
           arguments?: unknown;
+          enabled?: unknown;
         };
 
         try {
@@ -98,6 +99,44 @@ export const Route = createFileRoute("/api/mcp")({
 
         if (auth.device && action !== "call_tool") {
           return Response.json({ error: "Only the account owner can manage MCP connectors." }, { status: 403 });
+        }
+
+        if (action === "set_chat_access") {
+          const id = typeof body.id === "string" ? body.id : "";
+          const enabled = body.enabled === true;
+          if (!id) return Response.json({ error: "Connector id required." }, { status: 400 });
+
+          const { data: connector } = await db
+            .from("mcp_connections")
+            .select("id,tools")
+            .eq("id", id)
+            .eq("user_id", uid)
+            .maybeSingle();
+          if (!connector) return Response.json({ error: "Connector not found." }, { status: 404 });
+
+          if (enabled) {
+            const hasReadOnlyTool = Array.isArray(connector.tools) && connector.tools.some((tool: any) =>
+              tool?.annotations?.readOnlyHint === true &&
+              tool?.inputSchema &&
+              typeof tool.inputSchema === "object" &&
+              !Array.isArray(tool.inputSchema) &&
+              tool.inputSchema.type === "object"
+            );
+            if (!hasReadOnlyTool) {
+              return Response.json(
+                { error: "This connector has no tools currently marked read-only with an object input schema." },
+                { status: 400 },
+              );
+            }
+          }
+
+          const { error } = await db
+            .from("mcp_connections")
+            .update({ chat_read_only_enabled: enabled, updated_at: new Date().toISOString() })
+            .eq("id", id)
+            .eq("user_id", uid);
+          if (error) return Response.json({ error: "Could not update Chat access." }, { status: 500 });
+          return Response.json({ ok: true, chat_read_only_enabled: enabled });
         }
 
         if (action === "connect") {
