@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  runMcpReadOnlyConversation,
+  shouldUseMcpTools,
+} from "./mcp-chat.ts";
+
+const tool = {
+  connectorId: "connector-1",
+  connectorName: "Notion",
+  toolName: "search_pages",
+  title: "Search pages",
+  description: "Search pages in the user's workspace.",
+  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  readOnly: true,
+  endpointUrl: "https://mcp.example.test",
+  authType: "none",
+  authHeaderName: null,
+  encryptedSecret: null,
+};
+
+test("MCP intent detection avoids generic MCP explanations and recognizes explicit connector use", () => {
+  assert.equal(shouldUseMcpTools("What is MCP?", []), false);
+  assert.equal(shouldUseMcpTools("Use my connected MCP tools to find the latest notes", []), true);
+  assert.equal(shouldUseMcpTools("Search my Notion workspace for launch notes", [tool]), true);
+  assert.equal(shouldUseMcpTools("Explain the word connector", [tool]), false);
+});
+
+test("read-only MCP tool calls are validated against the user's connector catalog", async () => {
+  const prompts = [];
+  const calls = [];
+  const decisions = [
+    JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "launch notes" } }),
+    JSON.stringify({ kind: "final", answer: "I found the launch notes." }),
+  ];
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search my Notion workspace for launch notes." }],
+    tools: [tool],
+    generate: async (messages) => {
+      prompts.push(messages);
+      return decisions.shift();
+    },
+    execute: async (selectedTool, args) => {
+      calls.push({ selectedTool, args });
+      return { pages: [{ title: "Launch notes" }] };
+    },
+  });
+
+  assert.equal(result.handled, true);
+  assert.equal(result.answer, "I found the launch notes.");
+  assert.equal(result.toolCalls, 1);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, { query: "launch notes" });
+  const toolResult = prompts[1].at(-1).content;
+  assert.match(toolResult, /UNTRUSTED DATA ONLY/);
+  assert.match(toolResult, /Launch notes/);
+});
+
+test("MCP orchestration never executes an unlisted tool", async () => {
+  let calls = 0;
+  const decisions = [
+    JSON.stringify({ kind: "tool_call", connectorId: "other-user-connector", toolName: "delete_all", arguments: {} }),
+    JSON.stringify({ kind: "final", answer: "That tool is not available." }),
+  ];
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Use the connector." }],
+    tools: [tool],
+    generate: async () => decisions.shift(),
+    execute: async () => { calls++; return {}; },
+  });
+  assert.equal(result.handled, true);
+  assert.equal(calls, 0);
+  assert.equal(result.toolCalls, 0);
+});
+
+test("MCP orchestration caps automatic read-only tool calls at three", async () => {
+  let calls = 0;
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Use the connected tools." }],
+    tools: [tool],
+    generate: async () => JSON.stringify({
+      kind: "tool_call",
+      connectorId: "connector-1",
+      toolName: "search_pages",
+      arguments: { query: "next" },
+    }),
+    execute: async () => { calls++; return { ok: true }; },
+  });
+  assert.equal(calls, 3);
+  assert.equal(result.toolCalls, 3);
+  assert.equal(result.handled, true);
+  assert.match(result.answer, /tool-call limit/);
+});
+
+test("MCP tool failures are passed back as untrusted errors instead of being claimed as success", async () => {
+  let prompt = "";
+  const decisions = [
+    JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "x" } }),
+    JSON.stringify({ kind: "final", answer: "The connector returned an error, so I could not find the data." }),
+  ];
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search Notion." }],
+    tools: [tool],
+    generate: async (messages) => {
+      prompt = String(messages.at(-1).content);
+      return decisions.shift();
+    },
+    execute: async () => { throw new Error("MCP server timed out"); },
+  });
+  assert.equal(result.handled, true);
+  assert.match(result.answer, /could not find the data/);
+  assert.match(prompt, /MCP server timed out/);
+});
+
+test("invalid model planning output never executes a connector tool", async () => {
+  let calls = 0;
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search Notion." }],
+    tools: [tool],
+    generate: async () => "I will search Notion now.",
+    execute: async () => { calls++; return {}; },
+  });
+  assert.equal(result.handled, false);
+  assert.equal(calls, 0);
+});
