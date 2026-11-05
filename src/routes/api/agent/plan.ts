@@ -247,9 +247,22 @@ export const Route = createFileRoute("/api/agent/plan")({
         }
 
         const isCodeTask = planned.kind === "code";
-        const hasServerAction = planned.instructions.actions.some((action) =>
-          ["research", "mcp_call"].includes(String(action.action ?? "")),
+        const serverActionTypes = planned.instructions.actions
+          .map((action) => String(action.action ?? ""))
+          .filter((action) => ["research", "mcp_call"].includes(action));
+        const hasServerAction = serverActionTypes.length > 0;
+        const invalidServerActionPlan = hasServerAction && (
+          planned.kind !== "desktop" ||
+          planned.instructions.actions.some((action) => !["research", "mcp_call"].includes(String(action.action ?? ""))) ||
+          new Set(serverActionTypes).size > 1
         );
+        if (invalidServerActionPlan) {
+          await refundCredit(request, "requests");
+          return Response.json(
+            { error: "Research and connected-tool actions must be separate desktop-agent tasks." },
+            { status: 422 },
+          );
+        }
         const isIterativeComputerTask =
           !hasServerAction && (planned.kind === "browser" || planned.kind === "desktop");
         const isIterativeTask = isCodeTask || isIterativeComputerTask;
