@@ -717,3 +717,12 @@ test("Chrome API calls use the canonical host, reject redirects, and keep resume
   assert.ok(worker.includes("selectFreshBrowserTasks(data.tasks"), "browser pickup must use the tested queue selector");
   assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "paired-device queues must prioritize recently approved or updated tasks");
 });
+
+
+test("YouTube shortcut cannot mark a multi-action request complete after opening the first result", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  const queue = await read("../../../chrome-extension/queue-utils.js");
+  assert.ok(worker.includes("youtubeShortcutCompletion({"), "YouTube shortcut must use the tested completion gate");
+  assert.ok(worker.includes("(?:like|subscribe|comment|share|save|follow)"), "YouTube search parsing must preserve follow-up actions");
+  assert.ok(queue.includes("afterFirstResult"), "completion gate must account for actions after opening the first result");
+});
