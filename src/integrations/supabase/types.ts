@@ -534,6 +534,39 @@ export type Database = {
         }
         Relationships: []
       }
+      miradge_gmail_drafts: {
+        Row: {
+          id: string
+          user_id: string
+          google_email: string
+          gmail_draft_id: string
+          recipient_email: string
+          subject: string
+          created_at: string
+          sent_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          google_email: string
+          gmail_draft_id: string
+          recipient_email: string
+          subject: string
+          created_at?: string
+          sent_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          google_email?: string
+          gmail_draft_id?: string
+          recipient_email?: string
+          subject?: string
+          created_at?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
       mcp_connections: {
         Row: {
           id: string
@@ -698,6 +731,10 @@ export type Database = {
       }
       miradge_peek_credits: {
         Args: { _subject: string; _user_id: string }
+        Returns: Json
+      }
+      consume_auth_attempt_quota: {
+        Args: { _subject: string; _per_minute?: number; _free_limit?: number; _lock_seconds?: number }
         Returns: Json
       }
       miradge_refund_credit: {
