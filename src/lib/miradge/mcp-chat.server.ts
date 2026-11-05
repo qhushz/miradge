@@ -70,6 +70,7 @@ export async function executeUserMcpReadOnlyTool(
     { type: tool.authType, secret, headerName: tool.authHeaderName ?? undefined },
     tool.toolName,
     args,
+    { requireReadOnly: true },
   );
 }
 
