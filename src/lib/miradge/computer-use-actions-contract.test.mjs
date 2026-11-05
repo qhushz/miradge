@@ -61,8 +61,8 @@ test("Browser agent requires approval for social actions and verifies every requ
   assert.ok(step.includes("slice(-6).map((item) => String(item).slice(0, 3000))"), "server must bound observation context");
   assert.ok(worker.includes("observations.slice(-6).map((item) => String(item).slice(0, 3000))"), "extension must send compact recent observations");
   assert.ok(!step.includes("content: MIRADGE_SYSTEM_PROMPT"), "agent step calls must not resend the full conversational persona");
-  assert.ok(step.includes('streamMiradge(messages, "low")'), "step decisions must use low-latency reasoning");
-  assert.ok(planner.includes('streamMiradge(messages, "low")'), "initial planning must use low-latency reasoning");
+  assert.ok(step.includes('streamMiradge(messages, "low", { maxTokens: 512 })'), "step decisions must use low-latency reasoning with bounded planner output");
+  assert.ok(planner.includes('streamMiradge(messages, "low", { maxTokens: 512 })'), "initial planning must use low-latency reasoning with bounded planner output");
 });
 
 test("YouTube multi-step requests isolate the search query from follow-up actions", async () => {
@@ -689,4 +689,15 @@ test("MIRADGE Local Chat initializes its on-device runtime before the renderer l
   assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");
   assert.ok(!local.includes("fetch(") || local.includes("fetch(MODEL_URL"), "the only network request in local AI must be the explicit first-time model download");
   assert.ok(local.includes("MODEL_SHA256") && local.includes("hash.digest(\"hex\")"), "downloaded model bytes must be SHA-256 verified before installation");
+});
+
+
+test("agent planner streams cancel upstream generation after the output cap", async () => {
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const driver = await read("./driver.server.ts");
+  assert.ok(plan.includes('await reader.cancel("Agent planner output limit reached.")'), "initial planner must cancel an oversized upstream stream");
+  assert.ok(step.includes('await reader.cancel("Agent planner output limit reached.")'), "step planner must cancel an oversized upstream stream");
+  assert.ok(driver.includes("options: { maxTokens?: number }"), "agent planner calls must support a bounded token budget");
+  assert.ok(driver.includes("max_tokens: maxTokens"), "the provider request must enforce the planner token budget");
 });
