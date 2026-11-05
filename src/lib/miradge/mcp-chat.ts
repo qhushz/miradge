@@ -53,11 +53,13 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
         if (word.length < 3 || stopWords.has(word) || !queryWords.has(word)) return false;
         // A connector/tool noun must be explicitly targeted as a source or destination.
         // The token is normalized to [a-z0-9], so it is safe to interpolate.
-        const before = new RegExp("\\b(?:my|our|the|in|from|via|through|using|on|at)\\s+(?:the\\s+)?(?:[a-z0-9]+\\s+){0,2}" + word + "\\b", "i");
+        const before = new RegExp("\\b(?:my|our|in|from|via|through|using|on|at)\\s+(?:the\\s+)?(?:[a-z0-9]+\\s+){0,2}" + word + "\\b", "i");
+        const directThe = new RegExp("\\bthe\\s+" + word + "\\b", "i");
         const after = new RegExp("\\b" + word + "\\s+(?:for|with|to|in|about|issues?|repos?|pages?|files?|events?|messages?|emails?|tickets?)\\b", "i");
         const isConnectorName = normalize(tool.connectorName).split(" ").includes(word);
-        const explicitServiceSearch = isConnectorName && !/\bweb\b/i.test(text);
-        return before.test(text) || after.test(text) || explicitServiceSearch;
+        const ordinaryWebSearch = /\b(?:search|look up|find)\s+(?:the\s+)?web\b/i.test(text);
+        const explicitServiceSearch = isConnectorName && !ordinaryWebSearch;
+        return before.test(text) || directThe.test(text) || after.test(text) || explicitServiceSearch;
       })
     );
   });
