@@ -12,11 +12,11 @@ const MAX_SCHEMA_CHARS = 8_000;
 export { shouldUseMcpTools, runMcpReadOnlyConversation } from "@/lib/miradge/mcp-chat";
 export type { UserMcpTool } from "@/lib/miradge/mcp-chat";
 
-export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpTool[]> {
+export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
   const db = supabaseAdmin as any;
   const { data, error } = await db
     .from("mcp_connections")
-    .select("id,name,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools")
+    .select("id,name,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools,chat_read_only_enabled")
     .eq("user_id", userId)
     .eq("status", "connected")
     .order("updated_at", { ascending: false })
@@ -33,8 +33,6 @@ export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpT
       const annotations = tool.annotations && typeof tool.annotations === "object" && !Array.isArray(tool.annotations)
         ? tool.annotations
         : {};
-      if (annotations.readOnlyHint !== true) continue;
-
       const schema = tool.inputSchema;
       if (!schema || typeof schema !== "object" || Array.isArray(schema) || schema.type !== "object") continue;
       let schemaText = "";
@@ -48,13 +46,30 @@ export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpT
         title: typeof tool.title === "string" ? tool.title.slice(0, 200) : tool.name.slice(0, 200),
         description: typeof tool.description === "string" ? tool.description.slice(0, 1200) : "",
         inputSchema: schema,
-        readOnly: true,
+        readOnly: annotations.readOnlyHint === true,
+        chatEnabled: connector.chat_read_only_enabled === true,
         endpointUrl: connector.endpoint_url,
         authType: connector.auth_type === "bearer" || connector.auth_type === "header" ? connector.auth_type : "none",
         authHeaderName: typeof connector.auth_header_name === "string" ? connector.auth_header_name : null,
         encryptedSecret: typeof connector.auth_secret_encrypted === "string" ? connector.auth_secret_encrypted : null,
       });
       if (output.length >= MAX_TOOLS) return output;
+    }
+    if (!storedTools.length) {
+      output.push({
+        connectorId: connector.id,
+        connectorName: String(connector.name ?? "MCP connector").slice(0, 120),
+        toolName: "",
+        title: String(connector.name ?? "MCP connector").slice(0, 120),
+        description: "",
+        inputSchema: {},
+        readOnly: false,
+        chatEnabled: connector.chat_read_only_enabled === true,
+        endpointUrl: connector.endpoint_url,
+        authType: connector.auth_type === "bearer" || connector.auth_type === "header" ? connector.auth_type : "none",
+        authHeaderName: typeof connector.auth_header_name === "string" ? connector.auth_header_name : null,
+        encryptedSecret: typeof connector.auth_secret_encrypted === "string" ? connector.auth_secret_encrypted : null,
+      });
     }
   }
   return output;
@@ -64,13 +79,14 @@ export async function executeUserMcpReadOnlyTool(
   tool: UserMcpTool,
   args: Record<string, unknown>,
 ): Promise<unknown> {
+  if (!tool.chatEnabled || !tool.readOnly) throw new Error("This MCP tool has not been explicitly enabled for Chat read-only access.");
   const secret = tool.encryptedSecret ? await decryptMcpSecret(tool.encryptedSecret) : undefined;
   return callMcpTool(
     tool.endpointUrl,
     { type: tool.authType, secret, headerName: tool.authHeaderName ?? undefined },
     tool.toolName,
     args,
-    { requireReadOnly: true },
+    { requireReadOnly: true, expectedInputSchema: tool.inputSchema },
   );
 }
 
@@ -79,7 +95,7 @@ export async function runUserMcpReadOnlyConversation(input: {
   messages: McpChatMessage[];
   generate: (messages: McpChatMessage[]) => Promise<string>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
-  const tools = await loadUserMcpReadOnlyTools(input.userId);
+  const tools = await loadUserMcpTools(input.userId);
   return runMcpReadOnlyConversation({
     messages: input.messages,
     tools,
