@@ -1,8 +1,12 @@
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const [nodeExe, loaderUrl, entry] = process.argv.slice(2);
 if (!nodeExe || !loaderUrl || !entry) throw new Error("Pass the bundled node.exe, TSX loader URL, and agent entry path.");
+const agentPackage = JSON.parse(fs.readFileSync(path.join(path.dirname(entry), "..", "package.json"), "utf8"));
+if (agentPackage.type !== "module") throw new Error("Bundled local agent package must preserve type=module.");
 
 const token = "CI-LOCAL-AGENT-AUTH-SMOKE-TOKEN";
 let authenticatedRequest = false;
