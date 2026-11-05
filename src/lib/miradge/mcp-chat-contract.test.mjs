@@ -22,7 +22,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   assert.ok(chat.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort)"), "BYO tool planning must use only the user's saved BYO credentials");
   assert.ok(chat.includes("streamMiradge(messages, effort, { maxTokens: 2048 })"), "Normal tool planning must use the Normal provider driver");
   assert.ok(server.includes("readOnly: annotations.readOnlyHint === true"));
-  assert.ok(server.includes("chatEnabled: connector.chat_read_only_enabled === true"));
+  assert.ok(server.includes('chatEnabled: connector.status === "connected" && connector.chat_read_only_enabled === true'));
   assert.ok(pure.includes("tool.chatEnabled && tool.readOnly"), "both owner opt-in and the server's current read-only hint are required");
   assert.ok(api.includes('action === "set_chat_access"'));
   assert.ok(api.includes("chat_read_only_enabled: enabled"));
