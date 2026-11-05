@@ -14,6 +14,7 @@ const tool = {
   description: "Search pages in the user's workspace.",
   inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   readOnly: true,
+  chatEnabled: true,
   endpointUrl: "https://mcp.example.test",
   authType: "none",
   authHeaderName: null,
@@ -168,4 +169,27 @@ test("invalid MCP arguments never reach the external tool executor", async () =>
   assert.equal(calls, 0);
   assert.equal(result.handled, true);
   assert.match(result.answer, /invalid/);
+});
+
+test("MCP tools cannot be auto-executed until the connector owner explicitly enables Chat access", async () => {
+  let calls = 0;
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search my Notion workspace." }],
+    tools: [{ ...tool, chatEnabled: false }],
+    generate: async () => JSON.stringify({ kind: "final", answer: "I searched Notion." }),
+    execute: async () => { calls++; return {}; },
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.handled, true);
+  assert.match(result.answer, /explicitly enable read-only Chat access/);
+});
+
+test("enabled connectors with no server-declared read-only tools remain manual-only", async () => {
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search my Notion workspace." }],
+    tools: [{ ...tool, readOnly: false, chatEnabled: true }],
+    generate: async () => JSON.stringify({ kind: "final", answer: "I searched Notion." }),
+    execute: async () => { throw new Error("must not run"); },
+  });
+  assert.match(result.answer, /no tools currently declared read-only/);
 });
