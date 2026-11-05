@@ -492,6 +492,7 @@ export const Route = createFileRoute("/api/chat")({
         ];
         if (shouldUseMcpTools(query, mcpTools ?? [])) {
           if (mcpTools === null) {
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
             return Response.json(
               { error: "MIRADGE couldn't verify your connected MCP tools. No tool was called; retry shortly.", code: "MCP_CATALOG_UNAVAILABLE" },
               { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -540,17 +541,20 @@ export const Route = createFileRoute("/api/chat")({
               });
             }
             if (mcpResult.toolCalls > 0) {
+              if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
               return Response.json(
                 { error: "A read-only MCP tool returned data, but MIRADGE could not safely complete the final response. Retry the request.", code: "MCP_FINAL_RESPONSE_FAILED" },
                 { status: 502, headers: { "Cache-Control": "no-store" } },
               );
             }
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
             return Response.json(
               { error: "MIRADGE couldn't safely plan a connected MCP tool call. No connected data was accessed; please retry.", code: "MCP_PLANNING_FAILED" },
               { status: 502, headers: { "Cache-Control": "no-store" } },
             );
           } catch (error) {
-            console.warn("[MIRADGE MCP chat]", error instanceof Error ? error.message : "unknown");
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
+            console.warn("[MIRADGE MCP chat] Planner failed; details redacted.");
             return Response.json(
               { error: "MIRADGE could not complete the connected MCP request. No write action was performed.", code: "MCP_CHAT_FAILED" },
               { status: 502, headers: { "Cache-Control": "no-store" } },
