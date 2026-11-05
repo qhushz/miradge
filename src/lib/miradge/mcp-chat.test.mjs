@@ -4,6 +4,7 @@ import {
   runMcpReadOnlyConversation,
   shouldUseMcpTools,
   validateMcpToolArguments,
+  hasUnsupportedSchemaConstraints,
 } from "./mcp-chat.ts";
 
 const runWithMessageQuery = (input) => runMcpReadOnlyConversation({
@@ -132,6 +133,13 @@ test("invalid model planning output never executes a connector tool", async () =
   });
   assert.equal(result.handled, false);
   assert.equal(calls, 0);
+});
+
+test("MCP chat fails closed on unsupported JSON Schema constraints", () => {
+  assert.equal(hasUnsupportedSchemaConstraints({ type: "object", properties: { query: { type: "string", minLength: 1 } } }), false);
+  assert.equal(hasUnsupportedSchemaConstraints({ type: "object", properties: { query: { type: "string", pattern: "^[a-z]+$" } } }), true);
+  assert.equal(hasUnsupportedSchemaConstraints({ type: "object", patternProperties: { ".*": { type: "string" } } }), true);
+  assert.equal(hasUnsupportedSchemaConstraints({ type: "object", properties: { value: { type: ["string", "null"] } } }), true);
 });
 
 test("MCP arguments are validated against required fields, types and additionalProperties", () => {
