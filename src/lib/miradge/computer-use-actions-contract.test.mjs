@@ -43,7 +43,8 @@ test("Desktop and Chrome workers prevent overlapping task polls", async () => {
   assert.ok(desktopRuntime.includes("let pollInFlight = false;"), "desktop runtime must guard concurrent polls");
   assert.ok(serviceWorker.includes("let pollInFlight = false;"), "Chrome worker must guard concurrent polls");
   assert.ok(desktopRuntime.includes("if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return;"), "desktop runtime must skip overlapping polls and respect rate-limit backoff");
-  assert.ok(serviceWorker.includes("if (pollInFlight) return;"), "Chrome worker must skip overlapping polls");
+  assert.ok(serviceWorker.includes("if (pollInFlight) { pollRequested = true; return; }"), "Chrome worker must coalesce wake requests that arrive during an active poll");
+  assert.ok(serviceWorker.includes("if (pollRequested)"), "Chrome worker must run one follow-up poll after a wake arrives during an active poll");
   assert.ok(desktopRuntime.includes("finally {\n    pollInFlight = false;\n  }"), "desktop poll guard must reset after success or failure");
   assert.ok(serviceWorker.includes("finally {\n    pollInFlight = false;\n  }"), "Chrome poll guard must reset after success or failure");
 });
