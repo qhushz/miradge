@@ -1,0 +1,89 @@
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { callMcpTool, decryptMcpSecret } from "@/lib/miradge/mcp.server";
+import {
+  runMcpReadOnlyConversation,
+  type McpChatMessage,
+  type UserMcpTool,
+} from "@/lib/miradge/mcp-chat";
+
+const MAX_TOOLS = 30;
+const MAX_SCHEMA_CHARS = 8_000;
+
+export { shouldUseMcpTools, runMcpReadOnlyConversation } from "@/lib/miradge/mcp-chat";
+export type { UserMcpTool } from "@/lib/miradge/mcp-chat";
+
+export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpTool[]> {
+  const db = supabaseAdmin as any;
+  const { data, error } = await db
+    .from("mcp_connections")
+    .select("id,name,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,tools")
+    .eq("user_id", userId)
+    .eq("status", "connected")
+    .order("updated_at", { ascending: false })
+    .limit(10);
+
+  if (error) throw new Error("Could not load your connected MCP tools.");
+
+  const output: UserMcpTool[] = [];
+  for (const connector of data ?? []) {
+    if (typeof connector.id !== "string" || typeof connector.endpoint_url !== "string") continue;
+    const storedTools = Array.isArray(connector.tools) ? connector.tools : [];
+    for (const tool of storedTools) {
+      if (!tool || typeof tool !== "object" || Array.isArray(tool) || typeof tool.name !== "string") continue;
+      const annotations = tool.annotations && typeof tool.annotations === "object" && !Array.isArray(tool.annotations)
+        ? tool.annotations
+        : {};
+      if (annotations.readOnlyHint !== true) continue;
+
+      const schema = tool.inputSchema;
+      if (!schema || typeof schema !== "object" || Array.isArray(schema) || schema.type !== "object") continue;
+      let schemaText = "";
+      try { schemaText = JSON.stringify(schema); } catch { continue; }
+      if (schemaText.length > MAX_SCHEMA_CHARS) continue;
+
+      output.push({
+        connectorId: connector.id,
+        connectorName: String(connector.name ?? "MCP connector").slice(0, 120),
+        toolName: tool.name.slice(0, 200),
+        title: typeof tool.title === "string" ? tool.title.slice(0, 200) : tool.name.slice(0, 200),
+        description: typeof tool.description === "string" ? tool.description.slice(0, 1200) : "",
+        inputSchema: schema,
+        readOnly: true,
+        endpointUrl: connector.endpoint_url,
+        authType: connector.auth_type === "bearer" || connector.auth_type === "header" ? connector.auth_type : "none",
+        authHeaderName: typeof connector.auth_header_name === "string" ? connector.auth_header_name : null,
+        encryptedSecret: typeof connector.auth_secret_encrypted === "string" ? connector.auth_secret_encrypted : null,
+      });
+      if (output.length >= MAX_TOOLS) return output;
+    }
+  }
+  return output;
+}
+
+export async function executeUserMcpReadOnlyTool(
+  tool: UserMcpTool,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const secret = tool.encryptedSecret ? await decryptMcpSecret(tool.encryptedSecret) : undefined;
+  return callMcpTool(
+    tool.endpointUrl,
+    { type: tool.authType, secret, headerName: tool.authHeaderName ?? undefined },
+    tool.toolName,
+    args,
+    { requireReadOnly: true },
+  );
+}
+
+export async function runUserMcpReadOnlyConversation(input: {
+  userId: string;
+  messages: McpChatMessage[];
+  generate: (messages: McpChatMessage[]) => Promise<string>;
+}): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
+  const tools = await loadUserMcpReadOnlyTools(input.userId);
+  return runMcpReadOnlyConversation({
+    messages: input.messages,
+    tools,
+    generate: input.generate,
+    execute: executeUserMcpReadOnlyTool,
+  });
+}
