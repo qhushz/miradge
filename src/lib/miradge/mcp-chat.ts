@@ -40,7 +40,7 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
   if (/\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b.{0,60}\b(?:my\s+)?(?:mcp|connector|connected app|connected tools?)\b/i.test(text)) return true;
   if (/\b(?:mcp|connector|connected app|connected tools?)\b.{0,60}\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b/i.test(text)) return true;
 
-  const hasLookupAction = /\b(?:use|get|list|search|read|find|show|check|look up|fetch|query|retrieve|what(?:'s| is) in|how many)\b/i.test(text);
+  const hasLookupAction = /\b(?:use|get|list|search|read|find|show|open|check|look up|fetch|query|retrieve|what(?:'s| is) in|how many)\b/i.test(text);
   if (!hasLookupAction) return false;
 
   const queryWords = new Set(text.split(" "));
@@ -174,7 +174,7 @@ function toolInstructions(tools: UserMcpTool[]): string {
     "MIRADGE CONNECTED MCP TOOLS — READ-ONLY EXECUTION MODE.",
     "The user explicitly asked to access a connected service. You must call at least one matching listed read-only tool before claiming you checked or retrieved the user's data.",
     "Only the exact connectorId and tool name listed below are executable. Never invent a tool or connector.",
-    "These tools were explicitly marked readOnlyHint=true by their MCP server. No write, send, delete, purchase, publish, or other state-changing tools are available here.",
+    "The connector owner explicitly enabled Chat access for this server. The server currently marks these tools readOnlyHint=true, but that annotation is an untrusted hint and not a security guarantee. Only use them within the user's request. No tool marked write-capable is available here.",
     "If a tool is needed, respond with ONLY one JSON object: {\"kind\":\"tool_call\",\"connectorId\":\"...\",\"toolName\":\"...\",\"arguments\":{}}.",
     "If no tool is needed, or after considering returned results, respond with ONLY one JSON object: {\"kind\":\"final\",\"answer\":\"your complete user-facing answer\"}.",
     "Use at most one tool call. Do not put markdown fences around the JSON.",
