@@ -7,6 +7,7 @@ import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { quotaResponse } from "@/lib/miradge/quota.server";
+import { deviceOwnsTask, withDeviceOwner, withoutDeviceOwner } from "@/lib/miradge/agent-device-lease";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
 type TaskKind = "browser" | "desktop" | "code";
@@ -146,12 +147,17 @@ export const Route = createFileRoute("/api/agent/tasks")({
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
-          .eq("user_id", auth.userId)
-          .order("created_at", { ascending: false })
-          .limit(20);
-        // User-authenticated history must retain older tasks. Only paired-device
-        // polling is restricted to fresh work so reconnects cannot replay stale commands.
-        if (auth.device) query = query.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
+          .eq("user_id", auth.userId);
+        // Paired executors order by last activity so a freshly approved older task
+        // cannot be hidden behind newer rows. User history stays creation-ordered.
+        if (auth.device) {
+          query = query
+            .gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())
+            .order("updated_at", { ascending: false });
+        } else {
+          query = query.order("created_at", { ascending: false });
+        }
+        query = query.limit(20);
         if (status) query = query.eq("status", status);
         if (kinds.length === 1) query = query.eq("kind", kinds[0]);
         else if (kinds.length > 1) query = query.in("kind", kinds);
@@ -292,6 +298,15 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!currentStatus) {
           return Response.json({ error: "Task not found" }, { status: 404 });
         }
+        if (
+          auth.device &&
+          (!auth.deviceId || (currentStatus === "executing" && !deviceOwnsTask(currentResult, auth.deviceId)))
+        ) {
+          return Response.json(
+            { error: "This task is assigned to a different paired device. Re-queue it from MIRADGE to transfer execution." },
+            { status: 409 },
+          );
+        }
 
         // Never let a newly paired browser execute a task left pending from an
         // earlier session. Old tasks require the user to submit them again.
@@ -354,12 +369,28 @@ export const Route = createFileRoute("/api/agent/tasks")({
             ? { ...billing, coworkCharged: true }
             : billing;
 
-        if (body.result !== undefined && body.result && typeof body.result === "object") {
-          update.result = { ...(body.result as Record<string, unknown>), billing: nextBilling };
+        const incomingResult = body.result && typeof body.result === "object" && !Array.isArray(body.result)
+          ? body.result as Record<string, unknown>
+          : null;
+        if (body.status === "pending" && currentStatus === "awaiting_user_approval" && !auth.device) {
+          // Approval releases the previous device lease so another currently
+          // paired executor can safely resume the task.
+          update.result = withoutDeviceOwner(currentResult);
+        } else if (incomingResult) {
+          const nextResult = { ...incomingResult, billing: nextBilling };
+          update.result = auth.device && auth.deviceId
+            ? withDeviceOwner(nextResult, auth.deviceId)
+            : nextResult;
         } else if (body.status === "executing" && !coworkCharged) {
-          update.result = { ...currentResult, billing: nextBilling };
+          const nextResult = { ...currentResult, billing: nextBilling };
+          update.result = auth.device && auth.deviceId
+            ? withDeviceOwner(nextResult, auth.deviceId)
+            : nextResult;
         } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
-          update.result = { ...currentResult, ...(body.result && typeof body.result === "object" ? (body.result as Record<string, unknown>) : {}), billing };
+          const nextResult = { ...currentResult, billing };
+          update.result = auth.device && auth.deviceId
+            ? withDeviceOwner(nextResult, auth.deviceId)
+            : nextResult;
         }
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
 
@@ -375,6 +406,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
           query = currentStatus === "executing"
             ? query.eq("status", "executing")
             : query.in("status", ["pending", "planning"]);
+          if (auth.device && auth.deviceId && currentStatus === "executing") {
+            query = query.contains("result", { executorDeviceId: auth.deviceId });
+          }
         } else if (body.status === "pending") {
           if (auth.device) {
             return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
@@ -382,6 +416,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           query = query.eq("status", "awaiting_user_approval");
         } else if (auth.device) {
           query = query.in("status", ["executing"]);
+          if (auth.deviceId) query = query.contains("result", { executorDeviceId: auth.deviceId });
         } else if (["completed", "failed"].includes(body.status)) {
           return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
         }
