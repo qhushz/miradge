@@ -466,7 +466,7 @@ export async function callMcpTool(
   auth: McpAuth,
   toolName: string,
   args: Record<string, unknown>,
-  options: { requireReadOnly?: boolean } = {},
+  options: { requireReadOnly?: boolean; expectedInputSchema?: unknown } = {},
 ) {
   if (!/^[A-Za-z0-9._:-]{1,200}$/.test(toolName)) {
     throw new Error("Invalid MCP tool name.");
@@ -489,6 +489,9 @@ export async function callMcpTool(
   if (!registered) throw new Error("That MCP tool is not registered by the server.");
   if (options.requireReadOnly && registered?.annotations?.readOnlyHint !== true) {
     throw new Error("The MCP server no longer marks this tool as read-only. Refresh the connector before using it from chat.");
+  }
+  if (options.requireReadOnly && JSON.stringify(registered?.inputSchema) !== JSON.stringify(options.expectedInputSchema)) {
+    throw new Error("The MCP tool schema changed since it was approved. Refresh the connector and review its Chat access again.");
   }
 
   const called = await rpc(
