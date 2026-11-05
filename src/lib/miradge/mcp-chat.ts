@@ -39,7 +39,7 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
   if (/\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b.{0,60}\b(?:my\s+)?(?:mcp|connector|connected app|connected tools?)\b/i.test(text)) return true;
   if (/\b(?:mcp|connector|connected app|connected tools?)\b.{0,60}\b(?:use|call|run|query|check|read|search|fetch|access|look up)\b/i.test(text)) return true;
 
-  const hasLookupAction = /\\b(?:get|list|search|read|find|show|check|look up|fetch|query|retrieve|what(?:'s| is) in|how many)\\b/i.test(text);
+  const hasLookupAction = /\b(?:use|get|list|search|read|find|show|check|look up|fetch|query|retrieve|what(?:'s| is) in|how many)\b/i.test(text);
   if (!hasLookupAction) return false;
 
   const queryWords = new Set(text.split(" "));
@@ -51,81 +51,15 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
     return candidates.some((candidate) =>
       candidate.split(" ").some((word) => {
         if (word.length < 3 || stopWords.has(word) || !queryWords.has(word)) return false;
-        const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\  const queryWords = new Set(text.split(" "));
-  const stopWords = new Set(["get", "list", "search", "read", "fetch", "find", "query", "lookup", "check", "run", "call", "tool", "tools", "data", "all", "my", "the", "and", "for", "from"]);
-  return tools.some((tool) => {
-    const candidates = [tool.connectorName, tool.toolName, tool.title]
-      .map(normalize)
-      .filter((value) => value.length >= 3);
-    return candidates.some((candidate) =>
-      candidate.split(" ").some((word) => word.length >= 3 && !stopWords.has(word) && queryWords.has(word))
-    );
-  });");
-        return new RegExp("\\\\b(?:my|our|in|from|via|through|using|on|at)\\\\s+(?:the\\\\s+)?(?:[a-z0-9]+\\\\s+){0,2}" + escaped + "\\\\b", "i").test(text)
-          || new RegExp("\\\\b" + escaped + "\\\\s+(?:for|with|to|in|about)\\\\b", "i").test(text);
+        // A connector/tool noun must be explicitly targeted as a source or destination.
+        // The token is normalized to [a-z0-9], so it is safe to interpolate.
+        const before = new RegExp("\\b(?:my|our|in|from|via|through|using|on|at)\\s+(?:the\\s+)?(?:[a-z0-9]+\\s+){0,2}" + word + "\\b", "i");
+        const after = new RegExp("\\b" + word + "\\s+(?:for|with|to|in|about)\\b", "i");
+        return before.test(text) || after.test(text);
       })
     );
   });
 }
-
-function validateValue(schemaValue: unknown, value: unknown, path: string, depth: number): string | null {
-  if (!isObject(schemaValue) || depth > 8) return "The MCP tool schema is invalid or too deeply nested.";
-  if (typeof schemaValue.$ref === "string") return "Remote JSON Schema references are not supported for automatic tool calls.";
-
-  const schema = schemaValue;
-  const expected = typeof schema.type === "string" ? schema.type : undefined;
-  if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => Object.is(candidate, value))) {
-    return path + " must match one of the allowed values.";
-  }
-
-  if (expected === "object") {
-    if (!isObject(value)) return path + " must be an object.";
-    const properties = isObject(schema.properties) ? schema.properties : {};
-    const required = Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [];
-    for (const key of required) {
-      if (!Object.prototype.hasOwnProperty.call(value, key)) return path + "." + key + " is required.";
-    }
-    for (const [key, child] of Object.entries(value)) {
-      if (["__proto__", "prototype", "constructor"].includes(key)) return path + " contains a forbidden property.";
-      const childSchema = properties[key];
-      if (childSchema === undefined) {
-        if (schema.additionalProperties === false) return path + "." + key + " is not allowed.";
-        continue;
-      }
-      const error = validateValue(childSchema, child, path + "." + key, depth + 1);
-      if (error) return error;
-    }
-    return null;
-  }
-  if (expected === "array") {
-    if (!Array.isArray(value)) return path + " must be an array.";
-    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) return path + " has too many items.";
-    if (typeof schema.minItems === "number" && value.length < schema.minItems) return path + " has too few items.";
-    if (schema.items !== undefined) {
-      for (let index = 0; index < value.length; index++) {
-        const error = validateValue(schema.items, value[index], path + "[" + index + "]", depth + 1);
-        if (error) return error;
-      }
-    }
-    return null;
-  }
-  if (expected === "string") {
-    if (typeof value !== "string") return path + " must be a string.";
-    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return path + " is too long.";
-    if (typeof schema.minLength === "number" && value.length < schema.minLength) return path + " is too short.";
-    return null;
-  }
-  if (expected === "integer") return Number.isSafeInteger(value) ? null : path + " must be an integer.";
-  if (expected === "number") return typeof value === "number" && Number.isFinite(value) ? null : path + " must be a number.";
-  if (expected === "boolean") return typeof value === "boolean" ? null : path + " must be a boolean.";
-  if (expected === "null") return value === null ? null : path + " must be null.";
-  return null;
-}
-
-export function validateMcpToolArguments(schema: unknown, args: Record<string, unknown>): string | null {
-  return validateValue(schema, args, "arguments", 0);
-}
-
 function decisionFromText(raw: string): McpDecision | null {
   const cleaned = raw.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
   const first = cleaned.indexOf("{");
