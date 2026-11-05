@@ -733,3 +733,11 @@ test("planner routes research and MCP actions only through the desktop executor"
   assert.ok(planner.includes('choose kind "desktop"'), "research and MCP tasks must target the runtime that implements those actions");
   assert.ok(planner.includes('Never return kind "browser" or kind "code" with research or mcp_call actions.'), "research/MCP schemas must not be sent to incompatible executors");
 });
+
+
+test("agent planner rejects research or MCP actions routed to incompatible or mixed executors", async () => {
+  const planner = await read("../../routes/api/agent/plan.ts");
+  assert.ok(planner.includes("const invalidServerActionPlan = hasServerAction"), "planner must validate the executor kind before inserting a task");
+  assert.ok(planner.includes('planned.kind !== "desktop"'), "server actions must never be routed to Chrome or the code executor");
+  assert.ok(planner.includes("new Set(serverActionTypes).size > 1"), "research and MCP action types must not be mixed in one task");
+});
