@@ -235,7 +235,7 @@ export const Route = createFileRoute("/api/mcp")({
               tool.inputSchema &&
               typeof tool.inputSchema === "object" &&
               !Array.isArray(tool.inputSchema) &&
-              tool.inputSchema.type === "object"
+              (tool.inputSchema as Record<string, unknown>).type === "object"
             );
             const chatReadOnlyEnabled = connector.chat_read_only_enabled === true && hasReadOnlyTool;
             await db
