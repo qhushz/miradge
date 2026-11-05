@@ -27,6 +27,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Type-check application
+        run: npx tsc --noEmit
+
       - name: Run build and tests
         run: npm run build
 
