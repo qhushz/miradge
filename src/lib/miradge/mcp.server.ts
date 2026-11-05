@@ -147,8 +147,10 @@ function isPrivateHost(hostname: string): boolean {
   if (mappedIpv4 && isPrivateIpv4(mappedIpv4)) return true;
 
   if (
-    ip === "::1" ||
-    ip === "::" ||
+    ip.startsWith("::") ||
+    /^64:ff9b:/i.test(ip) ||
+    /^2002:/i.test(ip) ||
+    /^2001:0:/i.test(ip) ||
     /^f[cd][0-9a-f]{2}:/i.test(ip) ||
     /^fe[89ab][0-9a-f]:/i.test(ip) ||
     /^fec[0-9a-f]:/i.test(ip) ||
