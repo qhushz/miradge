@@ -42,7 +42,7 @@ function sanitizeSchema(value: unknown, depth = 0): unknown {
 export { shouldUseMcpTools, runMcpReadOnlyConversation } from "@/lib/miradge/mcp-chat";
 export type { UserMcpTool } from "@/lib/miradge/mcp-chat";
 
-export async function loadUserMcpTools(userId: string): Promise<UserMcpTool[]> {
+export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpTool[]> {
   const db = supabaseAdmin as any;
   const { data, error } = await db
     .from("mcp_connections")
@@ -140,7 +140,7 @@ export async function runUserMcpReadOnlyConversation(input: {
   messages: McpChatMessage[];
   generate: (messages: McpChatMessage[]) => Promise<string>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
-  const tools = await loadUserMcpTools(input.userId);
+  const tools = await loadUserMcpReadOnlyTools(input.userId);
   return runMcpReadOnlyConversation({
     query: input.query,
     messages: input.messages,
