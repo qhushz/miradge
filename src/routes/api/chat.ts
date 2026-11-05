@@ -478,7 +478,6 @@ export const Route = createFileRoute("/api/chat")({
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
-            "X-Miradge-Provider": provider,
             "X-Miradge-Used": String(quota.used),
             "X-Miradge-Limit": quota.unlimited ? "unlimited" : String(quota.limit),
             "Cache-Control": "no-cache, no-transform",
