@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/integrations/supabase/types";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduling";
 
@@ -49,11 +50,11 @@ async function logActivity(userId: string, category: string, action: string, sum
     category,
     action,
     summary: summary.slice(0, 500),
-    metadata,
+    metadata: JSON.parse(JSON.stringify(metadata)) as Json,
   });
 }
 
-function text(value: unknown, max = LIMITS.messageChars): string {
+function text(value: unknown, max: number = LIMITS.messageChars): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
