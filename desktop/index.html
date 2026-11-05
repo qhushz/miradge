@@ -92,9 +92,16 @@ function localEvent(event) {
   if (event.type === "download") {
     $("modelProgress").style.width = (event.progress || 0) + "%";
     $("localStatus").textContent = event.message || "Downloading model…";
+  } else if (event.type === "token") {
+    const thinking = $("chatLog").lastElementChild;
+    if (thinking && thinking.classList.contains("assistant")) {
+      if (thinking.textContent === "Thinking locally…") thinking.textContent = "";
+      thinking.textContent += event.text || "";
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
   } else if (event.type === "status") {
     const st = event.status || {};
-    $("localStatus").textContent = st.ready ? "Local model ready · chats run on this PC" : st.installed ? "Model installed · load it when you send a message" : "Offline model not installed yet";
+    $("localStatus").textContent = event.message || (st.ready ? "Local model ready · chats run on this PC" : st.installed ? "Model installed · load it when you send a message" : "Offline model not installed yet");
   }
 }
 window.miradgeDesktop.onLocalEvent(localEvent);
@@ -131,6 +138,7 @@ $("localForm").onsubmit = async (event) => {
   try {
     const result = await window.miradgeDesktop.localChat(message);
     drawLocalHistory(result.history);
+    if (result.durationMs) $("localStatus").textContent = "Reply generated in " + (result.durationMs / 1000).toFixed(1) + "s · local inference";
   } catch (e) {
     thinking.textContent = e.message || String(e);
     $("localError").textContent = "If the model is not installed, download it above while connected to the internet.";

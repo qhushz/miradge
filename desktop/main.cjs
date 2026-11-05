@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 
-const BASE_URL = "https://miradge.in";
+const BASE_URL = "https://www.miradge.in";
 let windowRef;
 let agentProcess;
 let agentStatus = "not-paired";

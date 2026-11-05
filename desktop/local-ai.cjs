@@ -18,6 +18,7 @@ class LocalAI {
     this.send = send;
     this.modelPath = path.join(app.getPath("userData"), "models", "qwen2.5-0.5b-instruct-q4_k_m.gguf");
     this.historyPath = path.join(app.getPath("userData"), "local-chat-history.json");
+    this.sessionHistoryPath = path.join(app.getPath("userData"), "local-chat-session.json");
     this.llama = null;
     this.model = null;
     this.session = null;
@@ -36,6 +37,19 @@ class LocalAI {
   saveHistory() {
     fs.mkdirSync(path.dirname(this.historyPath), { recursive: true });
     fs.writeFileSync(this.historyPath, JSON.stringify(this.history.slice(-MAX_HISTORY), null, 2), { mode: 0o600 });
+  }
+
+  saveSessionHistory() {
+    if (!this.session) return;
+    fs.mkdirSync(path.dirname(this.sessionHistoryPath), { recursive: true });
+    fs.writeFileSync(this.sessionHistoryPath, JSON.stringify(this.session.getChatHistory()), { mode: 0o600 });
+  }
+
+  readSessionHistory() {
+    try {
+      const value = JSON.parse(fs.readFileSync(this.sessionHistoryPath, "utf8"));
+      return Array.isArray(value) ? value : [];
+    } catch { return []; }
   }
 
   status() {
@@ -105,14 +119,10 @@ class LocalAI {
         contextSequence: context.getSequence(),
         systemPrompt: SYSTEM_PROMPT
       });
-      const prior = this.history.slice(-MAX_HISTORY);
-      for (let i = 0; i < prior.length; i += 2) {
-        if (prior[i]?.role !== "user") continue;
-        const next = prior[i + 1]?.role === "assistant" ? prior[i + 1].content : "";
-        const prompt = prior[i].content;
-        const answer = await this.session.prompt(prompt, { maxTokens: 160 });
-        if (next && answer !== next) { /* Replay rebuilds context; saved transcript remains authoritative. */ }
-      }
+      // Restore native llama.cpp chat state without re-running inference for every
+      // saved message. Replaying old prompts can take minutes on CPU-only PCs.
+      const savedSession = this.readSessionHistory();
+      if (savedSession.length) this.session.setChatHistory(savedSession);
       this.emit({ type: "status", status: this.status(), message: "Local model ready. Chat stays on this PC." });
     })().catch(error => {
       this.session = null;
@@ -128,13 +138,24 @@ class LocalAI {
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
     await this.ensureModel();
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
-    const answer = await this.session.prompt(prompt, { maxTokens: 320 });
-    const clean = String(answer || "").trim();
+    const startedAt = Date.now();
+    let streamedText = "";
+    const answer = await this.session.prompt(prompt, {
+      maxTokens: 128,
+      onTextChunk: (chunk) => {
+        streamedText += chunk;
+        this.emit({ type: "token", text: chunk });
+      }
+    });
+    const clean = String(answer || streamedText || "").trim();
     if (!clean) throw new Error("The local model returned an empty response. Try a shorter message.");
     this.history.push({ role: "assistant", content: clean, at: new Date().toISOString() });
     this.history = this.history.slice(-MAX_HISTORY);
     this.saveHistory();
-    return { answer: clean, history: this.history, status: this.status() };
+    this.saveSessionHistory();
+    const durationMs = Date.now() - startedAt;
+    this.emit({ type: "status", status: this.status(), message: "Reply generated in " + (durationMs / 1000).toFixed(1) + "s · local inference" });
+    return { answer: clean, history: this.history, status: this.status(), durationMs };
   }
 
   getHistory() { return this.history; }
@@ -142,6 +163,7 @@ class LocalAI {
   async clearHistory() {
     this.history = [];
     this.saveHistory();
+    try { fs.rmSync(this.sessionHistoryPath, { force: true }); } catch {}
     if (this.model) {
       const { LlamaChatSession } = await import("node-llama-cpp");
       const context = await this.model.createContext({ contextSize: 4096 });
