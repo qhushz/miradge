@@ -149,6 +149,11 @@ test("MCP arguments are validated against required fields, types and additionalP
   assert.match(validateMcpToolArguments(schema, { query: 5 }), /must be a string/);
   assert.match(validateMcpToolArguments(schema, { query: "launch", admin: true }), /not allowed/);
   assert.match(validateMcpToolArguments(schema, { query: "x".repeat(41) }), /too long/);
+  assert.match(validateMcpToolArguments({ type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 5 } } }, { limit: 0 }), /minimum/);
+  assert.match(validateMcpToolArguments({ type: "object", properties: { limit: { type: "number", maximum: 3 } } }, { limit: 4 }), /maximum/);
+  assert.match(validateMcpToolArguments({ type: "object", properties: { value: { type: "string", pattern: "^[a-z]+$" } } }, { value: "unsafe" }), /pattern constraint/);
+  assert.match(validateMcpToolArguments({ type: "object", properties: { tags: { type: "array", uniqueItems: true } } }, { tags: ["a", "a"] }), /unique items/);
+  assert.match(validateMcpToolArguments({ type: "object", properties: { value: { type: ["string", "null"] } } }, { value: "x" }), /union type/);
 });
 
 test("MCP argument validation rejects prototype-sensitive keys and unresolved schema references", () => {
