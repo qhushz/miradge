@@ -579,8 +579,9 @@ test("Desktop installer preserves the local agent ESM package boundary", async (
   assert.equal(agentPackage.type, "module", "the local agent must remain ESM because it uses top-level await");
   assert.ok(prepare.includes('fs.copyFileSync(agentPackage, path.join(destinationRoot, "package.json"))'), "desktop packaging must copy the agent package metadata beside the bundled src folder");
   assert.ok(prepare.includes("metadata.type !== \"module\""), "packaging must fail fast if the agent package is not ESM");
-  assert.ok(workflow.includes('agent-build\\package.json'), "Windows CI must check the bundled ESM package metadata");
-  assert.ok(workflow.includes('$agentMetadata.type -ne "module"'), "Windows CI must reject CommonJS packaging for the top-level-await agent");
+  const handshake = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(workflow.includes("agent-auth.smoke.cjs"), "Windows CI must execute the bundled agent handshake smoke test");
+  assert.ok(handshake.includes('agentPackage.type !== "module"'), "the bundled handshake test must reject CommonJS packaging for the top-level-await agent");
 });
 
 test("Windows desktop agent calls the canonical host so pairing Authorization survives redirects", async () => {
@@ -634,7 +635,8 @@ test("Desktop app reports connected only after the local agent authenticates wit
   assert.ok(main.includes("pathToFileURL(tsxLoader).href"), "the bundled tsx loader must be passed to --import as a file URL on Windows");
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
   assert.ok(workflow.includes("$loaderUrl = ([System.Uri]::new($loader)).AbsoluteUri"), "Windows CI must convert the bundled loader path into a file URI");
-  assert.ok(workflow.includes('--import",$loaderUrl,$entry'), "Windows runtime smoke tests must use the same file-URL loader form");
+  const handshake = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(handshake.includes('["--import", loaderUrl, entry]'), "the auth smoke test must launch the bundled agent with the file-URL loader");
 });
 
 test("Desktop Agent supports native mouse gestures, windows, clipboard and workspace files", async () => {
