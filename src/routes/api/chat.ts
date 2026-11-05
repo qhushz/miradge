@@ -464,7 +464,7 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
-        const { stream, provider, unavailableReason } = await streamMiradge(full, effort);
+        const { stream, provider, unavailableReason } = await streamMiradge(full, effort, { maxTokens: effort === "smart" ? 4096 : 2048 });
         if (provider === "unavailable") {
           if (quota.allowed) await refundCredit(request, "requests");
           return Response.json(
@@ -478,7 +478,6 @@ export const Route = createFileRoute("/api/chat")({
         return new Response(stream, {
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
-            "X-Miradge-Provider": provider,
             "X-Miradge-Used": String(quota.used),
             "X-Miradge-Limit": quota.unlimited ? "unlimited" : String(quota.limit),
             "Cache-Control": "no-cache, no-transform",

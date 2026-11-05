@@ -5,6 +5,9 @@ import { LIMITS, badRequest, readJson, requireString } from "@/lib/miradge/valid
 
 type Body = { prompt?: unknown };
 
+const IMAGE_PROVIDER_TIMEOUT_MS = 25_000;
+const IMAGE_TOTAL_BUDGET_MS = 120_000;
+
 
 async function bytesToDataUrl(buf: ArrayBuffer, mime = "image/png"): Promise<string> {
   const bytes = new Uint8Array(buf);
@@ -17,9 +20,10 @@ async function bytesToDataUrl(buf: ArrayBuffer, mime = "image/png"): Promise<str
 }
 
 // ModelsLab — text2img realtime
-async function modelslab(prompt: string, key: string): Promise<string | null> {
+async function modelslab(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch("https://modelslab.com/api/v6/realtime/text2img", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key, prompt, width: "1024", height: "1024", samples: "1" }),
   });
@@ -30,9 +34,10 @@ async function modelslab(prompt: string, key: string): Promise<string | null> {
 }
 
 // Pixazo — text2img (OpenAI-compatible-ish)
-async function pixazo(prompt: string, key: string): Promise<string | null> {
+async function pixazo(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch("https://api.pixazo.com/v1/images/generations", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, size: "1024x1024", n: 1 }),
   });
@@ -46,7 +51,7 @@ async function pixazo(prompt: string, key: string): Promise<string | null> {
 }
 
 // Stability AI — SD3 core
-async function stability(prompt: string, key: string): Promise<string | null> {
+async function stability(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const form = new FormData();
   form.append("prompt", prompt);
   form.append("output_format", "png");
@@ -55,6 +60,7 @@ async function stability(prompt: string, key: string): Promise<string | null> {
     "https://api.stability.ai/v2beta/stable-image/generate/core",
     {
       method: "POST",
+    signal,
       headers: { Authorization: `Bearer ${key}`, Accept: "image/*" },
       body: form,
     },
@@ -68,11 +74,13 @@ async function cloudflare(
   prompt: string,
   accountId: string,
   key: string,
+  signal: AbortSignal,
 ): Promise<string | null> {
   const res = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/stabilityai/stable-diffusion-xl-base-1.0`,
     {
       method: "POST",
+    signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ prompt }),
     },
@@ -82,9 +90,10 @@ async function cloudflare(
 }
 
 // Lovable Gemini image — via gateway
-async function lovableGemini(prompt: string, key: string): Promise<string | null> {
+async function lovableGemini(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "google/gemini-2.5-flash-image",
@@ -99,11 +108,12 @@ async function lovableGemini(prompt: string, key: string): Promise<string | null
 }
 
 // Direct Google Gemini image (native API) — brain-model fallback
-async function geminiDirect(prompt: string, key: string): Promise<string | null> {
+async function geminiDirect(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${key}`,
     {
       method: "POST",
+    signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -123,9 +133,10 @@ async function geminiDirect(prompt: string, key: string): Promise<string | null>
 }
 
 // OpenAI gpt-image-1 — brain-model fallback
-async function openaiImage(prompt: string, key: string): Promise<string | null> {
+async function openaiImage(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: "gpt-image-1", prompt, size: "1024x1024", n: 1 }),
   });
@@ -139,11 +150,12 @@ async function openaiImage(prompt: string, key: string): Promise<string | null> 
 }
 
 // HuggingFace FLUX schnell — brain-model fallback
-async function hfFlux(prompt: string, key: string): Promise<string | null> {
+async function hfFlux(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch(
     "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
     {
       method: "POST",
+    signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ inputs: prompt }),
     },
@@ -155,9 +167,10 @@ async function hfFlux(prompt: string, key: string): Promise<string | null> {
 }
 
 // OpenRouter image-capable model — brain-model fallback
-async function openrouterImage(prompt: string, key: string): Promise<string | null> {
+async function openrouterImage(prompt: string, key: string, signal: AbortSignal): Promise<string | null> {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "google/gemini-2.5-flash-image-preview",
@@ -195,7 +208,7 @@ export const Route = createFileRoute("/api/generate-image")({
         }
 
 
-        const attempts: Array<{ name: string; run: () => Promise<string | null> }> = [];
+        const attempts: Array<{ name: string; run: (signal: AbortSignal) => Promise<string | null> }> = [];
         const modelsKey = process.env.MODELSLAB_API_KEY;
         const modelsKeyAlt = process.env.MODELSLAB_API_KEY_ALT;
         const pixKey = process.env.PIXAZO_API_KEY;
@@ -222,38 +235,50 @@ export const Route = createFileRoute("/api/generate-image")({
         ].filter(Boolean) as string[];
         const hfKey = process.env.HUGGINGFACE_API_KEY;
 
-        if (modelsKey) attempts.push({ name: "modelslab", run: () => modelslab(prompt, modelsKey) });
-        if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: () => modelslab(prompt, modelsKeyAlt) });
-        if (pixKey) attempts.push({ name: "pixazo", run: () => pixazo(prompt, pixKey) });
-        if (pixKey2) attempts.push({ name: "pixazo-2", run: () => pixazo(prompt, pixKey2) });
-        if (pixKey3) attempts.push({ name: "pixazo-3", run: () => pixazo(prompt, pixKey3) });
-        if (stabKey) attempts.push({ name: "stability", run: () => stability(prompt, stabKey) });
+        if (modelsKey) attempts.push({ name: "modelslab", run: (signal) => modelslab(prompt, modelsKey, signal) });
+        if (modelsKeyAlt) attempts.push({ name: "modelslab-2", run: (signal) => modelslab(prompt, modelsKeyAlt, signal) });
+        if (pixKey) attempts.push({ name: "pixazo", run: (signal) => pixazo(prompt, pixKey, signal) });
+        if (pixKey2) attempts.push({ name: "pixazo-2", run: (signal) => pixazo(prompt, pixKey2, signal) });
+        if (pixKey3) attempts.push({ name: "pixazo-3", run: (signal) => pixazo(prompt, pixKey3, signal) });
+        if (stabKey) attempts.push({ name: "stability", run: (signal) => stability(prompt, stabKey, signal) });
         if (cfKey && cfAcct)
-          attempts.push({ name: "cloudflare", run: () => cloudflare(prompt, cfAcct, cfKey) });
+          attempts.push({ name: "cloudflare", run: (signal) => cloudflare(prompt, cfAcct, cfKey, signal) });
 
         // Brain-model fallbacks — text APIs that can also render images
-        if (lovKey) attempts.push({ name: "gemini-gateway", run: () => lovableGemini(prompt, lovKey) });
+        if (lovKey) attempts.push({ name: "gemini-gateway", run: (signal) => lovableGemini(prompt, lovKey, signal) });
         geminiKeys.forEach((k, i) =>
-          attempts.push({ name: `gemini-direct${i ? `-${i + 1}` : ""}`, run: () => geminiDirect(prompt, k) }),
+          attempts.push({ name: `gemini-direct${i ? `-${i + 1}` : ""}`, run: (signal) => geminiDirect(prompt, k, signal) }),
         );
         openaiKeys.forEach((k, i) =>
-          attempts.push({ name: `openai${i ? `-${i + 1}` : ""}`, run: () => openaiImage(prompt, k) }),
+          attempts.push({ name: `openai${i ? `-${i + 1}` : ""}`, run: (signal) => openaiImage(prompt, k, signal) }),
         );
         openrouterKeys.forEach((k, i) =>
-          attempts.push({ name: `openrouter${i ? `-${i + 1}` : ""}`, run: () => openrouterImage(prompt, k) }),
+          attempts.push({ name: `openrouter${i ? `-${i + 1}` : ""}`, run: (signal) => openrouterImage(prompt, k, signal) }),
         );
-        if (hfKey) attempts.push({ name: "hf-flux", run: () => hfFlux(prompt, hfKey) });
+        if (hfKey) attempts.push({ name: "hf-flux", run: (signal) => hfFlux(prompt, hfKey, signal) });
 
+        const totalDeadline = Date.now() + IMAGE_TOTAL_BUDGET_MS;
         for (const a of attempts) {
+          const remainingMs = totalDeadline - Date.now();
+          if (remainingMs <= 0) break;
+          const controller = new AbortController();
+          const timeoutMs = Math.min(IMAGE_PROVIDER_TIMEOUT_MS, remainingMs);
+          const timer = setTimeout(() => controller.abort(), timeoutMs);
           try {
-            const url = await a.run();
+            const url = await a.run(controller.signal);
             if (url) {
-              return new Response(JSON.stringify({ url, provider: a.name }), {
-                headers: { "Content-Type": "application/json" },
+              console.info("[MIRADGE image generation] provider succeeded", { provider: a.name });
+              return new Response(JSON.stringify({ url }), {
+                headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
               });
             }
-          } catch {
-            /* silent failover */
+          } catch (error) {
+            console.warn("[MIRADGE image generation] provider attempt failed", {
+              provider: a.name,
+              reason: controller.signal.aborted ? "timeout" : error instanceof Error ? error.name : "unknown",
+            });
+          } finally {
+            clearTimeout(timer);
           }
         }
 
