@@ -52,6 +52,19 @@ type ChatMode = "chat" | "cowork";
 type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
 type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
+function startSystemVoiceFallback(text: string): boolean {
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return false;
+  }
+  const speech = window.speechSynthesis;
+  if (!speech) return false;
+  speech.cancel();
+  const utterance = new SpeechSynthesisUtterance(text.slice(0, 12_000));
+  utterance.lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en-US";
+  speech.speak(utterance);
+  return true;
+}
+
 function makePrompts(base: string[], endings: string[]): string[] {
   const prompts: string[] = [];
   for (const prompt of base) {
@@ -621,8 +634,12 @@ export function Chat({
           setQuotaNotice(blocked.message);
           return;
         }
-        const data = (await res.json().catch(() => ({}))) as { audio?: string };
+        const data = (await res.json().catch(() => ({}))) as { audio?: string; code?: string };
         if (!res.ok || !data.audio) {
+          if (data.code === "TTS_PROVIDER_UNAVAILABLE" && startSystemVoiceFallback(text)) {
+            await appendAssistant("Online voice generation is unavailable, so I played this with your device's built-in voice instead.");
+            return;
+          }
           await appendAssistant("Traffic is high right now — please retry.");
           return;
         }
