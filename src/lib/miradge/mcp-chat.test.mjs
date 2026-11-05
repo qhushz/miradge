@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   runMcpReadOnlyConversation,
   shouldUseMcpTools,
+  validateMcpToolArguments,
 } from "./mcp-chat.ts";
 
 const tool = {
@@ -122,4 +123,47 @@ test("invalid model planning output never executes a connector tool", async () =
   });
   assert.equal(result.handled, false);
   assert.equal(calls, 0);
+});
+
+test("MCP arguments are validated against required fields, types and additionalProperties", () => {
+  const schema = {
+    type: "object",
+    required: ["query"],
+    additionalProperties: false,
+    properties: {
+      query: { type: "string", minLength: 1, maxLength: 40 },
+      limit: { type: "integer" },
+    },
+  };
+  assert.equal(validateMcpToolArguments(schema, { query: "launch", limit: 5 }), null);
+  assert.match(validateMcpToolArguments(schema, {}), /query is required/);
+  assert.match(validateMcpToolArguments(schema, { query: 5 }), /must be a string/);
+  assert.match(validateMcpToolArguments(schema, { query: "launch", admin: true }), /not allowed/);
+  assert.match(validateMcpToolArguments(schema, { query: "x".repeat(41) }), /too long/);
+});
+
+test("MCP argument validation rejects prototype-sensitive keys and unresolved schema references", () => {
+  assert.match(
+    validateMcpToolArguments({ type: "object", properties: {} }, JSON.parse('{"__proto__":{"polluted":true}}')),
+    /forbidden property/,
+  );
+  assert.match(
+    validateMcpToolArguments({ type: "object", properties: { query: { $ref: "https://example.test/schema.json" } } }, { query: "x" }),
+    /references are not supported/,
+  );
+});
+
+test("invalid MCP arguments never reach the external tool executor", async () => {
+  let calls = 0;
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search Notion." }],
+    tools: [tool],
+    generate: async (messages) => messages.at(-1).content.includes("UNTRUSTED DATA ONLY")
+      ? JSON.stringify({ kind: "final", answer: "The requested search arguments were invalid." })
+      : JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { unexpected: true } }),
+    execute: async () => { calls++; return {}; },
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.handled, true);
+  assert.match(result.answer, /invalid/);
 });
