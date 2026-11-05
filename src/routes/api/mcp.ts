@@ -120,7 +120,7 @@ export const Route = createFileRoute("/api/mcp")({
               tool?.inputSchema &&
               typeof tool.inputSchema === "object" &&
               !Array.isArray(tool.inputSchema) &&
-              tool.inputSchema.type === "object"
+              (tool.inputSchema as Record<string, unknown>).type === "object"
             );
             if (!hasReadOnlyTool) {
               return Response.json(
