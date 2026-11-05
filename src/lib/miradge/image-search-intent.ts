@@ -35,7 +35,7 @@ export function detectImageSearchIntent(text: string, context = ""): string | nu
   const ofMatch = ofPattern.exec(text);
   if (ofMatch) return cleanSubject(ofMatch[1]);
 
-  const possessivePattern = /\b(?:show|find|display|get|fetch|give)\s+(?:me\s+)?(.+?)\s+(?:photos?|pics?|pictures?|images?)\b/i;
+  const possessivePattern = /\b(?:show|find|display|get|fetch|give)\s+(?:me\s+)?(?!me\b)(.+?)\s+(?:photos?|pics?|pictures?|images?)\b/i;
   const possessiveMatch = possessivePattern.exec(text);
   if (!possessiveMatch) return null;
 
