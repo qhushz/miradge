@@ -15,6 +15,7 @@ type ScheduledAgentRow = {
   user_id: string;
   name: string;
   goal: string;
+  task_kind: string;
   schedule_type: string;
   schedule_time: string | null;
   schedule_timezone: string | null;
