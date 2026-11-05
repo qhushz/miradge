@@ -12,6 +12,7 @@ export type UserMcpTool = {
   inputSchema: unknown;
   readOnly: boolean;
   chatEnabled: boolean;
+  connectorStatus: string;
   endpointUrl: string;
   authType: "none" | "bearer" | "header";
   authHeaderName: string | null;
@@ -190,13 +191,15 @@ export async function runMcpReadOnlyConversation(input: {
   execute: (tool: UserMcpTool, args: Record<string, unknown>) => Promise<unknown>;
 }): Promise<{ handled: boolean; answer?: string; toolCalls: number }> {
   const { messages, tools, generate, execute } = input;
-  const enabledTools = tools.filter((tool) => tool.chatEnabled && tool.readOnly);
+  const enabledTools = tools.filter((tool) => tool.chatEnabled && tool.readOnly && tool.connectorStatus === "connected");
   if (!enabledTools.length) {
     const answer = !tools.length
       ? "No MCP connector is connected yet. Open Connectors to add a server first."
-      : !tools.some((tool) => tool.chatEnabled)
-        ? "Chat access is currently disabled for this MCP connector. Open Connectors and explicitly enable read-only Chat access for a server you trust."
-        : "This MCP connector has no tools currently declared read-only. You can inspect and run tools manually from Connectors.";
+      : tools.some((tool) => tool.connectorStatus !== "connected")
+        ? "The matching MCP connector is disconnected or in an error state. Refresh or reconnect it in Connectors before using it in Chat."
+        : !tools.some((tool) => tool.chatEnabled)
+          ? "Chat access is currently disabled for this MCP connector. Open Connectors and explicitly enable read-only Chat access for a server you trust."
+          : "This MCP connector has no tools currently declared read-only. You can inspect and run tools manually from Connectors.";
     return { handled: true, answer, toolCalls: 0 };
   }
 
