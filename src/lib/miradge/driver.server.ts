@@ -559,7 +559,8 @@ export async function streamMiradgeWithUserKeys(
       if (!credential || !Object.prototype.hasOwnProperty.call(VAULT_PROVIDERS, credential.provider)) return null;
       // Guard diagnostic formatting itself: an unexpected provider value must
       // never throw here and collapse all useful diagnostics into a generic error.
-      const label = VAULT_PROVIDERS[credential.provider].label;
+      const providerKey = credential.provider as keyof typeof VAULT_PROVIDERS;
+      const label = VAULT_PROVIDERS[providerKey].label;
       if (reason === "no-key") return `${label}: credential unavailable`;
       if (reason === "empty") return `${label}: no usable reply`;
       if (reason === "timeout") return `${label}: request timed out`;
