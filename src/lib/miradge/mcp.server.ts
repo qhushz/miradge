@@ -9,6 +9,13 @@ export type McpTool = {
   title?: string;
   description?: string;
   inputSchema?: unknown;
+  annotations?: {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
 };
 
 type RpcResponse = {
@@ -434,6 +441,16 @@ export async function inspectMcp(endpointRaw: string, auth: McpAuth): Promise<{
           description:
             typeof tool?.description === "string" ? tool.description.slice(0, 4000) : undefined,
           inputSchema: tool?.inputSchema,
+          annotations:
+            tool?.annotations && typeof tool.annotations === "object" && !Array.isArray(tool.annotations)
+              ? {
+                  title: typeof tool.annotations.title === "string" ? tool.annotations.title.slice(0, 200) : undefined,
+                  readOnlyHint: tool.annotations.readOnlyHint === true,
+                  destructiveHint: tool.annotations.destructiveHint === true,
+                  idempotentHint: tool.annotations.idempotentHint === true,
+                  openWorldHint: tool.annotations.openWorldHint === true,
+                }
+              : undefined,
         }))
         .filter((tool: McpTool) => Boolean(tool.name))
     : [];
