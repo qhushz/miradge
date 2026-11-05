@@ -86,11 +86,10 @@ Allowed desktop actions:
 Allowed code actions:
 {"action":"shell","command":"...","cwd":"..."}
 
-Allowed research action:
-{"action":"research","query":"..."}
-
-Allowed connected-tool action:
-{"action":"mcp_call","connectorId":"...","toolName":"...","arguments":{}}
+Research and connected-tool tasks:
+- When the goal requires deep research or a connected MCP tool, choose kind "desktop" and use only the matching research or mcp_call action. These actions are executed by the paired desktop runtime.
+- Never return kind "browser" or kind "code" with research or mcp_call actions.
+- Never mix research/MCP actions with browser, desktop-UI, or shell actions in one task. If the goal requires multiple executor kinds, return "Needs clarification".
 
 Rules:
 - Never claim an action already happened.
