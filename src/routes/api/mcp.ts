@@ -214,7 +214,7 @@ export const Route = createFileRoute("/api/mcp")({
 
           const { data: connector } = await db
             .from("mcp_connections")
-            .select("id,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted")
+            .select("id,endpoint_url,auth_type,auth_header_name,auth_secret_encrypted,chat_read_only_enabled")
             .eq("id", id)
             .eq("user_id", uid)
             .maybeSingle();
@@ -230,12 +230,21 @@ export const Route = createFileRoute("/api/mcp")({
               headerName: connector.auth_header_name ?? undefined,
             });
 
+            const hasReadOnlyTool = inspected.tools.some((tool) =>
+              tool.annotations?.readOnlyHint === true &&
+              tool.inputSchema &&
+              typeof tool.inputSchema === "object" &&
+              !Array.isArray(tool.inputSchema) &&
+              tool.inputSchema.type === "object"
+            );
+            const chatReadOnlyEnabled = connector.chat_read_only_enabled === true && hasReadOnlyTool;
             await db
               .from("mcp_connections")
               .update({
                 status: "connected",
                 server_info: inspected.serverInfo,
                 tools: inspected.tools,
+                chat_read_only_enabled: chatReadOnlyEnabled,
                 last_error: null,
                 last_checked_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
@@ -247,6 +256,7 @@ export const Route = createFileRoute("/api/mcp")({
               ok: true,
               tools: inspected.tools,
               serverInfo: inspected.serverInfo,
+              chat_read_only_enabled: chatReadOnlyEnabled,
             });
           } catch (error) {
             console.error("[MIRADGE MCP refresh]", error);
