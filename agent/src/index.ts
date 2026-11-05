@@ -63,7 +63,7 @@ async function api(path:string, init:RequestInit={}) {
   const headers = new Headers(init.headers);
   headers.set("Authorization", "Bearer " + SESSION_TOKEN);
   headers.set("Content-Type", "application/json");
-  const response = await fetch(BASE_URL + path, { ...init, headers });
+  const response = await fetch(BASE_URL + path, { ...init, headers, redirect: "error" });
   if (!response.ok) {
     const retryAfter = Number(response.headers.get("retry-after") || 0);
     const payload = await response.json().catch(() => ({})) as { error?: unknown };
