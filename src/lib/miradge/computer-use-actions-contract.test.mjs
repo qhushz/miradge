@@ -608,6 +608,14 @@ test("Local Chat restores native history without replaying old generations", asy
   assert.ok(!local.includes("const prior = this.history.slice(-MAX_HISTORY)"), "startup must not regenerate every saved answer");
 });
 
+test("Windows release verifies a real bearer-token handshake for the bundled desktop agent", async () => {
+  const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
+  const smoke = await read("../../../desktop/agent-auth.smoke.cjs");
+  assert.ok(workflow.includes("agent-auth.smoke.cjs"), "Windows release must run the authenticated agent handshake smoke test");
+  assert.ok(smoke.includes('request.headers.authorization === "Bearer " + token'), "the smoke server must verify the exact bearer token");
+  assert.ok(smoke.includes("MIRADGE_AGENT_STATUS:connected"), "the smoke test must wait for a successful agent handshake");
+});
+
 test("Desktop app reports connected only after the local agent authenticates with MIRADGE", async () => {
   const main = await read("../../../desktop/main.cjs");
   const runtime = await read("../../../agent/src/index.ts");
