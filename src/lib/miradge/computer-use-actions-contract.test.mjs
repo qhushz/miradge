@@ -726,3 +726,10 @@ test("YouTube shortcut cannot mark a multi-action request complete after opening
   assert.ok(worker.includes("(?:like|subscribe|comment|share|save|follow)"), "YouTube search parsing must preserve follow-up actions");
   assert.ok(queue.includes("afterFirstResult"), "completion gate must account for actions after opening the first result");
 });
+
+
+test("planner routes research and MCP actions only through the desktop executor", async () => {
+  const planner = await read("../../routes/api/agent/plan.ts");
+  assert.ok(planner.includes('choose kind "desktop"'), "research and MCP tasks must target the runtime that implements those actions");
+  assert.ok(planner.includes('Never return kind "browser" or kind "code" with research or mcp_call actions.'), "research/MCP schemas must not be sent to incompatible executors");
+});
