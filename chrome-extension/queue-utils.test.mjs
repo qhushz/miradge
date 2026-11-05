@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeAgentBase, selectFreshBrowserTasks } from "./queue-utils.js";
+
+test("canonicalizes the MIRADGE apex host to the authentication-safe www host", () => {
+  assert.equal(normalizeAgentBase("https://miradge.in"), "https://www.miradge.in");
+  assert.equal(normalizeAgentBase("miradge.in/"), "https://www.miradge.in");
+  assert.equal(normalizeAgentBase("https://www.miradge.in"), "https://www.miradge.in");
+});
+
+test("preserves explicit local and preview endpoints", () => {
+  assert.equal(normalizeAgentBase("http://127.0.0.1:3000/path"), "http://127.0.0.1:3000");
+  assert.equal(normalizeAgentBase("https://preview.example.test"), "https://preview.example.test");
+  assert.throws(() => normalizeAgentBase("javascript:alert(1)"), /HTTP or HTTPS/);
+});
+
+test("re-queued old tasks use updated_at rather than their original created_at", () => {
+  const now = Date.now();
+  const resumed = {
+    id: "resumed",
+    kind: "browser",
+    status: "pending",
+    created_at: new Date(now - 8 * 60 * 60 * 1000).toISOString(),
+    updated_at: new Date(now - 30 * 1000).toISOString(),
+  };
+  assert.deepEqual(selectFreshBrowserTasks([resumed], { now }), [resumed]);
+});
+
+test("stale tasks, other executors, duplicate active tasks and excess work are excluded", () => {
+  const now = Date.now();
+  const task = (id, kind = "browser", age = 1000) => ({
+    id, kind, status: "pending", created_at: new Date(now - age).toISOString(),
+    updated_at: new Date(now - age).toISOString(),
+  });
+  const result = selectFreshBrowserTasks([
+    task("one"),
+    task("active"),
+    task("desktop", "desktop"),
+    task("stale", "browser", 16 * 60 * 1000),
+    task("two"),
+    task("three"),
+  ], { now, activeIds: new Set(["active"]), slots: 2 });
+  assert.deepEqual(result.map((item) => item.id), ["one", "two"]);
+});
