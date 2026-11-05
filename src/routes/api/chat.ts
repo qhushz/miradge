@@ -515,6 +515,7 @@ export const Route = createFileRoute("/api/chat")({
 
           try {
             const mcpResult = await runMcpReadOnlyConversation({
+              query,
               messages: full,
               tools: mcpTools,
               generate: generatePlannerText,
