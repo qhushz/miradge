@@ -1,5 +1,6 @@
 import { waitForPageChange } from "./page-observer.js";
-const DEFAULT_URL = "https://miradge.in";
+import { normalizeAgentBase, selectFreshBrowserTasks } from "./queue-utils.js";
+const DEFAULT_URL = "https://www.miradge.in";
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
@@ -1180,6 +1181,7 @@ async function runIterativeBrowser(base, token, task) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-MIRADGE-AGENT-TOKEN": token },
       body: JSON.stringify(payload),
+      redirect: "error",
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -1352,6 +1354,7 @@ async function executeTask(base, token, task) {
 }
 
 let pollInFlight = false;
+let pollRequested = false;
 const activeTaskIds = new Set();
 const MAX_CONCURRENT_TASKS = 3;
 
@@ -1359,7 +1362,7 @@ async function poll(){
   // Serialize only queue reads. Each claimed task then runs independently in
   // its own tab; the server-side pending->executing transition is the atomic
   // cross-device claim guard.
-  if (pollInFlight) return;
+  if (pollInFlight) { pollRequested = true; return; }
   pollInFlight = true;
   try {
     const value = await config();
@@ -1368,11 +1371,13 @@ async function poll(){
       await saveConnection("disconnected", "No pairing token saved.");
       return;
     }
-    const base = (value.miradgeUrl || DEFAULT_URL).replace(/\/$/, "");
+    const base = normalizeAgentBase(value.miradgeUrl || DEFAULT_URL);
     try {
       const res = await fetch(base + "/api/agent/tasks?status=pending&kind=browser", {
         headers: { "X-MIRADGE-AGENT-TOKEN": value.agentToken },
         cache: "no-store",
+    redirect: "error",
+        redirect: "error",
       });
       if (!res.ok) {
         const message = "Task check failed (HTTP " + res.status + ").";
@@ -1382,17 +1387,8 @@ async function poll(){
       }
       const data = await res.json();
       await saveConnection("connected", "MIRADGE reached this Chrome agent successfully.");
-      const tasks = Array.isArray(data.tasks)
-        ? data.tasks.filter(task =>
-            task?.kind === "browser" &&
-            task?.status === "pending" &&
-            typeof task.id === "string" &&
-            typeof task.created_at === "string" &&
-            Date.now() - Date.parse(task.created_at) <= 15 * 60 * 1000
-          )
-        : [];
       const slots = Math.max(0, MAX_CONCURRENT_TASKS - activeTaskIds.size);
-      const nextTasks = tasks.filter(task => !activeTaskIds.has(task.id)).slice(0, slots);
+      const nextTasks = selectFreshBrowserTasks(data.tasks, { activeIds: activeTaskIds, slots });
       if (!nextTasks.length) {
         await badge(activeTaskIds.size ? String(Math.min(9, activeTaskIds.size)) : "•");
         return;
@@ -1415,6 +1411,10 @@ async function poll(){
     }
   } finally {
     pollInFlight = false;
+    if (pollRequested) {
+      pollRequested = false;
+      void poll();
+    }
   }
 }
 
