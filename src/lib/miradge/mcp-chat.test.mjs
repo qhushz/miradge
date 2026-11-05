@@ -151,7 +151,7 @@ test("MCP argument validation rejects prototype-sensitive keys and unresolved sc
   );
   assert.match(
     validateMcpToolArguments({ type: "object", properties: { query: { $ref: "https://example.test/schema.json" } } }, { query: "x" }),
-    /references are not supported/,
+    /complex JSON Schema/,
   );
 });
 
