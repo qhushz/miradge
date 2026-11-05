@@ -56,7 +56,7 @@ export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean 
         const before = new RegExp("\\b(?:my|our|the|in|from|via|through|using|on|at)\\s+(?:the\\s+)?(?:[a-z0-9]+\\s+){0,2}" + word + "\\b", "i");
         const after = new RegExp("\\b" + word + "\\s+(?:for|with|to|in|about|issues?|repos?|pages?|files?|events?|messages?|emails?|tickets?)\\b", "i");
         const isConnectorName = normalize(tool.connectorName).split(" ").includes(word);
-        const explicitServiceSearch = isConnectorName && !/\\bweb\\b/i.test(text);
+        const explicitServiceSearch = isConnectorName && !/\bweb\b/i.test(text);
         return before.test(text) || after.test(text) || explicitServiceSearch;
       })
     );
