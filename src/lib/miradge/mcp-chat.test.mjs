@@ -15,6 +15,7 @@ const tool = {
   inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   readOnly: true,
   chatEnabled: true,
+  connectorStatus: "connected",
   endpointUrl: "https://mcp.example.test",
   authType: "none",
   authHeaderName: null,
@@ -192,4 +193,17 @@ test("enabled connectors with no server-declared read-only tools remain manual-o
     execute: async () => { throw new Error("must not run"); },
   });
   assert.match(result.answer, /no tools currently declared read-only/);
+});
+
+test("MCP chat does not run tools from a disconnected connector", async () => {
+  let calls = 0;
+  const result = await runMcpReadOnlyConversation({
+    messages: [{ role: "user", content: "Search my Notion workspace." }],
+    tools: [{ ...tool, connectorStatus: "error" }],
+    generate: async () => JSON.stringify({ kind: "tool_call", connectorId: "connector-1", toolName: "search_pages", arguments: { query: "launch" } }),
+    execute: async () => { calls++; return {}; },
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.handled, true);
+  assert.match(result.answer, /disconnected or in an error state/);
 });
