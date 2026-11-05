@@ -103,6 +103,36 @@ test("MCP tool execution rechecks readOnlyHint from the live server before calli
   assert.deepEqual(calls, ["server/discover", "tools/list"]);
 });
 
+test("MCP tool execution refuses a schema that changed after connector approval", async () => {
+  await withMockFetch(async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.method === "server/discover") {
+      return jsonResponse({
+        jsonrpc: "2.0", id: 1,
+        result: { supportedVersions: ["2026-07-28"], _meta: { "io.modelcontextprotocol/serverInfo": { name: "Mock MCP" } } },
+      });
+    }
+    if (body.method === "tools/list") {
+      return jsonResponse({
+        jsonrpc: "2.0", id: 2,
+        result: { tools: [{ name: "search_pages", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { scope: { type: "string" } } } }] },
+      });
+    }
+    throw new Error("A changed schema must stop before tools/call.");
+  }, async () => {
+    await assert.rejects(
+      callMcpTool(
+        "https://mcp.example.com/server",
+        { type: "none" },
+        "search_pages",
+        {},
+        { requireReadOnly: true, expectedInputSchema: { type: "object" } },
+      ),
+      /schema changed since it was approved/,
+    );
+  });
+});
+
 test("MCP tool execution calls a currently read-only tool after fresh discovery", async () => {
   const calls = [];
   await withMockFetch(async (url, init) => {
@@ -135,7 +165,7 @@ test("MCP tool execution calls a currently read-only tool after fresh discovery"
       { type: "none" },
       "search_pages",
       { query: "launch" },
-      { requireReadOnly: true },
+      { requireReadOnly: true, expectedInputSchema: { type: "object" } },
     );
     assert.equal(result.content[0].text, "Found one page.");
   });
