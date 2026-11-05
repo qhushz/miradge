@@ -117,10 +117,10 @@ async function geminiGenerateContentGroundedContext(
       .map((chunk) => {
         const web = chunk.web;
         return web?.uri
-          ? { url: web.uri, title: web.title }
+          ? { url: web.uri, title: typeof web.title === "string" ? web.title : web.uri }
           : null;
       })
-      .filter((source): source is GroundedSource => Boolean(source));
+      .filter((source): source is { url: string; title: string } => source !== null);
 
     return buildGroundedContext(evidence, metadata?.webSearchQueries ?? [], sources);
   } catch {
