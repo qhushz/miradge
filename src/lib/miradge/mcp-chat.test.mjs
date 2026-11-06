@@ -225,3 +225,12 @@ test("MCP chat does not run tools from a disconnected connector", async () => {
   assert.equal(result.handled, true);
   assert.match(result.answer, /disconnected or in an error state/);
 });
+
+test("MCP catalog lookup is skipped for ordinary chat and web search", async () => {
+  const { mayNeedMcpTools } = await import("./mcp-chat.ts");
+  assert.equal(mayNeedMcpTools("What is photosynthesis?"), false);
+  assert.equal(mayNeedMcpTools("Search the web for Notion pricing"), false);
+  assert.equal(mayNeedMcpTools("Search my Notion workspace for launch notes"), true);
+  assert.equal(mayNeedMcpTools("Use my connected MCP tools"), true);
+  assert.equal(mayNeedMcpTools("Read my Gmail inbox"), true);
+});
