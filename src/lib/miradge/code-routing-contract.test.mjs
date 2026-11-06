@@ -19,6 +19,7 @@ test("MIRADGE CODE uses the account's verified AI mode and never bills platform 
 test("MIRADGE CODE prompt requires evidence-based, language-aware, focused output", async () => {
   const route = await read("../../routes/api/code.ts");
   assert.ok(route.includes("CORRECTNESS FIRST"));
+  assert.doesNotMatch(route, /MIRADGE_SYSTEM_PROMPT|persona\.ts/, "coding requests must not inherit the unrelated chat roleplay prompt");
   assert.ok(route.includes("Never invent repository files, APIs, package versions"));
   assert.ok(route.includes("Requested language/framework: "));
   assert.ok(route.includes("Every SEARCH block must be unique"));
