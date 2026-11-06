@@ -242,29 +242,32 @@ export async function consumeCredit(
 export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const id = await resolve(request);
 
-  // Keep the usage endpoint on the original Lovable/Supabase quota first.
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
-      _subject: id.subject,
-      _free_limit: 20,
-    });
-    if (!legacy.error && legacy.data) {
-      const result = legacy.data as Record<string, unknown>;
-      const used = Number(result.used ?? 0);
-      const limit = Number(result.limit ?? 20);
-      return {
-        plan: "free",
-        periodStart: new Date().toISOString(),
-        requests: { used, limit, remaining: Math.max(0, limit - used) },
-        images: { used: 0, limit: 0, remaining: 0 },
-        videos: { used: 0, limit: 0, remaining: 0 },
-        audio_minutes: { used: 0, limit: 0, remaining: 0 },
-        research: { used: 0, limit: 0, remaining: 0 },
-        cowork: { used: 0, limit: 0, remaining: 0 },
-      };
-    }
-  } catch {}
+  // Signed-in users must read the same subscription-backed wallet that
+  // consumeCredit enforces. The legacy quota is retained only for guests.
+  if (id.userId === null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
+        _subject: id.subject,
+        _free_limit: 20,
+      });
+      if (!legacy.error && legacy.data) {
+        const result = legacy.data as Record<string, unknown>;
+        const used = Number(result.used ?? 0);
+        const limit = Number(result.limit ?? 20);
+        return {
+          plan: "free",
+          periodStart: new Date().toISOString(),
+          requests: { used, limit, remaining: Math.max(0, limit - used) },
+          images: { used: 0, limit: 0, remaining: 0 },
+          videos: { used: 0, limit: 0, remaining: 0 },
+          audio_minutes: { used: 0, limit: 0, remaining: 0 },
+          research: { used: 0, limit: 0, remaining: 0 },
+          cowork: { used: 0, limit: 0, remaining: 0 },
+        };
+      }
+    } catch {}
+  }
 
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -273,21 +276,39 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
       _user_id: id.userId,
     });
 
-    if (!error && data) return data as CreditSnapshot;
+    if (!error && data) {
+      const raw = data as Record<string, unknown>;
+      const bucket = (key: string): CreditBucket => {
+        const value = (raw[key] && typeof raw[key] === "object" ? raw[key] : {}) as Record<string, unknown>;
+        const used = Number(value.used ?? 0);
+        const limit = Number(value.limit ?? 0);
+        return { used, limit, remaining: Math.max(0, limit - used) };
+      };
+      const plan = ["free", "daily", "weekly", "pro", "max"].includes(String(raw.plan)) ? raw.plan as CreditSnapshot["plan"] : "free";
+      return {
+        plan,
+        periodStart: typeof raw.periodStart === "string" ? raw.periodStart : new Date().toISOString(),
+        requests: bucket("requests"),
+        images: bucket("images"),
+        videos: bucket("videos"),
+        audio_minutes: bucket("audio_minutes"),
+        research: bucket("research"),
+        cowork: bucket("cowork"),
+      };
+    }
 
-    // Legacy Lovable/Supabase quota fallback used by MIRADGE before the
-    // newer multi-wallet credit RPCs were introduced.
+    // Do not fall back to the guest quota for an authenticated account:
+    // that would conceal a broken paid-credit wallet and misreport entitlements.
+    if (id.userId !== null) return null;
     const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
       _subject: id.subject,
       _free_limit: 20,
     });
     if (legacy.error || !legacy.data) return null;
-
     const result = legacy.data as Record<string, unknown>;
     const used = Number(result.used ?? 0);
     const limit = Number(result.limit ?? 20);
     const bucket = { used, limit, remaining: Math.max(0, limit - used) };
-
     return {
       plan: "free",
       periodStart: new Date().toISOString(),
