@@ -39,9 +39,10 @@ function Pricing() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("byo") === "success") {
-      setCheckoutNotice("Payment return received. Your BYO pass activates after Razorpay's signed confirmation arrives.");
+    if (params.get("byo") === "success" || params.get("payment") === "success") {
+      setCheckoutNotice("Payment return received. Your access and credits activate only after Razorpay's signed payment confirmation is verified.");
       params.delete("byo");
+      params.delete("payment");
       const query = params.toString();
       window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
     }
