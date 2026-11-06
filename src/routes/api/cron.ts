@@ -207,6 +207,7 @@ export const Route = createFileRoute("/api/cron")({
 
         let completed = 0;
         for (const schedule of schedules ?? []) {
+          let reservedResource: "cowork" | "research" | null = null;
           try {
             // Claim this run atomically so overlapping cron invocations cannot
             // execute the same schedule twice.
@@ -284,6 +285,7 @@ export const Route = createFileRoute("/api/cron")({
               continue;
             }
 
+            reservedResource = resource;
             const result = isResearch
               ? await runDeepResearch(schedule.goal)
               : { report: await runGeneral(schedule.goal) };
@@ -318,9 +320,9 @@ export const Route = createFileRoute("/api/cron")({
             completed += 1;
           } catch (error) {
             try {
-              const lower = schedule.goal.toLowerCase();
-              const isResearch = /\b(research|investigate|latest|news|compare|market|report|sources?)\b/i.test(lower);
-              await refundScheduledCredits(schedule.user_id, isResearch ? "research" : "cowork");
+              if (reservedResource) {
+                await refundScheduledCredits(schedule.user_id, reservedResource);
+              }
             } catch {
               // Keep scheduled-job failure handling independent from best-effort refunds.
             }

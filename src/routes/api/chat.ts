@@ -19,6 +19,7 @@ import {
 import {
   runMcpReadOnlyConversation,
   shouldUseMcpTools,
+  mayNeedMcpTools,
 } from "@/lib/miradge/mcp-chat";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -276,7 +277,7 @@ export const Route = createFileRoute("/api/chat")({
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         // Load independent global context in parallel with project context.
         // Previously these Supabase reads ran sequentially before model streaming.
-        const mcpToolsPromise = authenticatedUserId
+        const mcpToolsPromise = authenticatedUserId && mayNeedMcpTools(latestUserText)
           ? loadUserMcpReadOnlyTools(authenticatedUserId).catch((error) => {
               console.warn("[MIRADGE MCP catalog] Could not load connected tools.", error instanceof Error ? error.message : "unknown");
               return null;
