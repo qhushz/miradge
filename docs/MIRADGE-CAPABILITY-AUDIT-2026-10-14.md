@@ -2,7 +2,7 @@
 
 ## Scope and confidence
 
-This is a source-level audit of the current application and server routes, compared with the user-visible capability pattern of ChatGPT (chat/reasoning, web search, files and data analysis, image generation, coding, agents, connectors, memory/projects, voice and scheduled work). It is not a claim that MIRADGE matches ChatGPT's frontier-model quality or product infrastructure. Static code inspection cannot prove production API keys, third-party quotas, OAuth provider configuration, browser permissions, and live runtime behavior.
+This is a source-level audit of the current application and server routes, compared with the user-visible capability pattern of ChatGPT (chat/reasoning, web search, files and data analysis, image generation, coding, agents, memory/projects, voice and scheduled work). It is not a claim that MIRADGE matches ChatGPT's frontier-model quality or product infrastructure. Static code inspection cannot prove production API keys, third-party quotas, OAuth provider configuration, browser permissions, and live runtime behavior.
 
 Labels: **Implemented** = a code path exists; **Partial** = a path exists but has material capability or integration limits; **Blocked / unverified** = requires external configuration or a runtime test.
 
