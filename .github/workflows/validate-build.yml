@@ -30,6 +30,9 @@ jobs:
       - name: Run build and tests
         run: npm run build
 
+      - name: Type-check generated application routes and source
+        run: npx tsc --noEmit
+
       - name: Assemble a clean unpacked Chrome extension
         shell: bash
         run: |

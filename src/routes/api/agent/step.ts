@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
@@ -538,7 +538,7 @@ export const Route = createFileRoute("/api/agent/step")({
           .from("agent_tasks")
           .update({
             status: nextStatus,
-            result: nextResult,
+            result: nextResult as unknown as Json,
             updated_at: new Date().toISOString(),
             ...(step.done && kind !== "browser" ? { completed_at: new Date().toISOString() } : {}),
           })

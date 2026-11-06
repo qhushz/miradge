@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
@@ -182,10 +182,12 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (!["browser", "desktop", "code"].includes(body.kind ?? "")) {
           return Response.json({ error: "Invalid task kind" }, { status: 400 });
         }
-        if (!body.title?.trim() || body.title.length > 200) {
+        const kind = body.kind as TaskKind;
+        if (typeof body.title !== "string" || !body.title.trim() || body.title.length > 200) {
           return Response.json({ error: "Invalid task title" }, { status: 400 });
         }
-        if (!body.instructions || typeof body.instructions !== "object") {
+        const title = body.title.trim();
+        if (!body.instructions || typeof body.instructions !== "object" || Array.isArray(body.instructions)) {
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
@@ -210,17 +212,19 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (fileIds !== undefined) {
           const metadata = instructions.fileAttachments;
           if (!Array.isArray(metadata) || metadata.length !== fileIds.length ||
-            metadata.some(item =>
-              !item || typeof item !== "object" || !fileIds.includes((item as Record<string, unknown>).id) ||
-              typeof (item as Record<string, unknown>).name !== "string" ||
-              (item as Record<string, unknown>).name.length > 240 ||
-              typeof (item as Record<string, unknown>).type !== "string" ||
-              (item as Record<string, unknown>).type.length > 120 ||
-              !Number.isSafeInteger((item as Record<string, unknown>).size) ||
-              Number((item as Record<string, unknown>).size) < 0 ||
-              Number((item as Record<string, unknown>).size) > 5 * 1024 * 1024
-            ) ||
-            metadata.reduce((sum, item) => sum + Number((item as Record<string, unknown>).size), 0) > 5 * 1024 * 1024
+            metadata.some((item) => {
+              if (!item || typeof item !== "object" || Array.isArray(item)) return true;
+              const attachment = item as Record<string, unknown>;
+              return !fileIds.includes(attachment.id) ||
+                typeof attachment.name !== "string" || attachment.name.length > 240 ||
+                typeof attachment.type !== "string" || attachment.type.length > 120 ||
+                !Number.isSafeInteger(attachment.size) ||
+                Number(attachment.size) < 0 || Number(attachment.size) > 5 * 1024 * 1024;
+            }) ||
+            metadata.reduce((sum, item) => {
+              if (!item || typeof item !== "object" || Array.isArray(item)) return sum;
+              return sum + Number((item as Record<string, unknown>).size);
+            }, 0) > 5 * 1024 * 1024
           ) {
             return Response.json({ error: "File attachment metadata is invalid or exceeds the 5 MB local limit." }, { status: 400 });
           }
@@ -240,9 +244,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
           .from("agent_tasks")
           .insert({
             user_id: auth.userId,
-            kind: body.kind,
-            title: body.title.trim(),
-            instructions,
+            kind,
+            title,
+            instructions: instructions as unknown as Json,
             status,
           })
           .select("id,kind,status,title,instructions,created_at")
@@ -355,7 +359,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
         }
 
-        const update: Record<string, unknown> = {
+        const update: Database["public"]["Tables"]["agent_tasks"]["Update"] = {
           status: body.status,
           updated_at: new Date().toISOString(),
         };
@@ -377,22 +381,22 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (body.status === "pending" && currentStatus === "awaiting_user_approval" && !auth.device) {
           // Approval releases the previous device lease so another currently
           // paired executor can safely resume the task.
-          update.result = withoutDeviceOwner(currentResult);
+          update.result = withoutDeviceOwner(currentResult) as unknown as Json;
         } else if (incomingResult) {
           const nextResult = { ...incomingResult, billing: nextBilling };
-          update.result = auth.device && auth.deviceId
+          update.result = (auth.device && auth.deviceId
             ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult;
+            : nextResult) as unknown as Json;
         } else if (body.status === "executing" && !coworkCharged) {
           const nextResult = { ...currentResult, billing: nextBilling };
-          update.result = auth.device && auth.deviceId
+          update.result = (auth.device && auth.deviceId
             ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult;
+            : nextResult) as unknown as Json;
         } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
           const nextResult = { ...currentResult, billing };
-          update.result = auth.device && auth.deviceId
+          update.result = (auth.device && auth.deviceId
             ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult;
+            : nextResult) as unknown as Json;
         }
         if (body.error !== undefined) update.error = body.error.slice(0, 2000);
 

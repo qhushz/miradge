@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
@@ -280,9 +281,9 @@ export const Route = createFileRoute("/api/agent/plan")({
             title: planned.title,
             // Browser and desktop workers ask the model for one action at a time,
             // using the actual page/screen observations before each next step.
-            instructions: isIterativeTask
+            instructions: (isIterativeTask
               ? { goal, actions: [] }
-              : { ...planned.instructions, goal },
+              : { ...planned.instructions, goal }) as unknown as Json,
             status,
           })
           .select("id,kind,status,title,instructions,created_at")

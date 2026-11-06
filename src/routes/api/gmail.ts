@@ -49,6 +49,8 @@ type GmailMessage = {
   };
 };
 
+type ServerDraft = { google_email: string | null; recipient_email: string; subject: string; sent_at: string | null };
+
 type GmailDraft = {
   id?: string;
   message?: GmailMessage;
@@ -536,7 +538,7 @@ export const Route = createFileRoute("/api/gmail")({
         }
 
         const db = supabaseAdmin as any;
-        let serverDraft: { google_email: string | null; recipient_email: string; subject: string; sent_at: string | null } | null = null;
+        let serverDraft: ServerDraft | null = null;
         if (action === "send_draft") {
           const { data, error } = await db
             .from("miradge_gmail_drafts")
@@ -551,7 +553,7 @@ export const Route = createFileRoute("/api/gmail")({
           if (!data || data.sent_at) {
             return Response.json({ error: "This is not an unsent draft created by MIRADGE for your account. Draft an email first; nothing was sent." }, { status: 404 });
           }
-          serverDraft = data as typeof serverDraft;
+          serverDraft = data as ServerDraft;
           if (serverDraft!.recipient_email.toLowerCase() !== expectedTo.toLowerCase()) {
             return Response.json({ error: "The saved draft does not match the recipient you reviewed. Nothing was sent." }, { status: 409 });
           }

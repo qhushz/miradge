@@ -344,11 +344,11 @@ function CodeWorkspace() {
         </div>
 
         <section className="mt-5 grid gap-3 sm:grid-cols-3">
-          {[
+          {([
             ["Generate & refactor", "Create complete code files, functions, components, and scripts.", Code2],
             ["Debug & review", "Analyze supplied code and errors, then return focused patches and risks.", GitBranch],
             ["Run & verify", "Run Python, JavaScript, or TypeScript in Workspace → Data Analysis. Code generated here is not executed automatically.", TerminalSquare],
-          ].map(([title, description, Icon]) => (
+          ] as const).map(([title, description, Icon]) => (
             <div key={String(title)} className="rounded-2xl border border-border bg-card/60 p-4">
               <Icon className="h-4 w-4 text-primary" />
               <div className="mt-3 text-sm font-semibold">{title}</div>

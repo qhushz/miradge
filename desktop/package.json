@@ -9,7 +9,8 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run prepare:agent && electron-builder --win nsis"
+    "dist": "npm run test:appearance && npm run prepare:agent && electron-builder --win nsis",
+    "test:appearance": "node --test appearance.test.cjs"
   },
   "dependencies": {
     "node": "^24.10.0",

@@ -12,6 +12,7 @@ export type ChatMsg = {
 
 export type EffortLevel = "low" | "medium" | "smart";
 import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
+import { VAULT_PROVIDERS } from "@/lib/miradge/vault.server";
 
 type Provider = {
   name: string;
@@ -317,8 +318,8 @@ export async function analyzeImageForSearch(
 ): Promise<string | null> {
   const imageContent = imageMessages
     .filter((message) => message.role === "user" && Array.isArray(message.content))
-    .flatMap((message) => message.content)
-    .filter((part) => part.type === "image_url")
+    .flatMap((message) => Array.isArray(message.content) ? message.content : [])
+    .filter((part): part is Extract<ContentPart, { type: "image_url" }> => part.type === "image_url")
     .slice(0, 4);
 
   if (imageContent.length === 0) return null;
@@ -558,7 +559,8 @@ export async function streamMiradgeWithUserKeys(
       if (!credential || !Object.prototype.hasOwnProperty.call(VAULT_PROVIDERS, credential.provider)) return null;
       // Guard diagnostic formatting itself: an unexpected provider value must
       // never throw here and collapse all useful diagnostics into a generic error.
-      const label = VAULT_PROVIDERS[credential.provider].label;
+      const providerKey = credential.provider as keyof typeof VAULT_PROVIDERS;
+      const label = VAULT_PROVIDERS[providerKey].label;
       if (reason === "no-key") return `${label}: credential unavailable`;
       if (reason === "empty") return `${label}: no usable reply`;
       if (reason === "timeout") return `${label}: request timed out`;

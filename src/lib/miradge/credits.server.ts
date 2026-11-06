@@ -144,7 +144,7 @@ async function consumeGuestIpLimit(request: Request): Promise<GuestIpLimitResult
   return pending;
 }
 
-async function legacyConsume(request: Request, id: { subject: string }, units: number, resource: CreditResource) {
+async function legacyConsume(request: Request, id: { subject: string }, units: number, resource: CreditResource): Promise<CreditResult> {
   // Keep MIRADGE usable on the existing Lovable-managed Supabase backend while
   // the newer credit RPCs are absent. This is intentionally fail-closed except
   // for the legacy request quota that previously powered chat.

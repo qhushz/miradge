@@ -3,6 +3,7 @@ import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, streamMiradgeWithUserKeys, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
+import type { Json } from "@/integrations/supabase/types";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { detectImageSearchIntent } from "@/lib/miradge/image-search-intent";
@@ -11,6 +12,14 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
+import {
+  loadUserMcpReadOnlyTools,
+  executeUserMcpReadOnlyTool,
+} from "@/lib/miradge/mcp-chat.server";
+import {
+  runMcpReadOnlyConversation,
+  shouldUseMcpTools,
+} from "@/lib/miradge/mcp-chat";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -27,6 +36,24 @@ const PERSONA_DIRECTIVES: Record<Exclude<PersonaMode, "default">, string> = {
   closer: "PERSONA CONTRACT — THE CLOSER: Identify audience, desired outcome, value proposition, likely objections, and ethical next step. Provide persuasive wording or negotiation strategy when useful; never use deception, coercion, or fabricated scarcity.",
   realist: "PERSONA CONTRACT — THE REALIST: Stress-test plans. Lead with the key constraint, downside, failure mode, or opportunity cost, then provide practical mitigations and a viable alternative. Be candid, not cynical or insulting.",
 };
+
+async function collectPlannerText(stream: ReadableStream<Uint8Array>, maxChars = 16_000): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let output = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      output += decoder.decode(value, { stream: true });
+      if (output.length > maxChars) throw new Error("MCP planning response exceeded its size limit.");
+    }
+    output += decoder.decode();
+    return output.trim();
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function isPersonaMode(value: unknown): value is PersonaMode {
   return typeof value === "string" && ["default", "coach", "sprinter", "operator", "analyst", "mirror", "scholar", "closer", "realist"].includes(value);
@@ -135,6 +162,7 @@ export const Route = createFileRoute("/api/chat")({
         const authHeaderForMode = request.headers.get("authorization") ?? "";
         const bearerForMode = /^Bearer\s+(.+)$/i.exec(authHeaderForMode.trim())?.[1];
         let aiMode: "normal" | "byo" = "normal";
+        let authenticatedUserId: string | null = null;
         if (bearerForMode) {
           try {
             const userClient = createUserSupabaseClient(bearerForMode);
@@ -151,6 +179,7 @@ export const Route = createFileRoute("/api/chat")({
               console.error("[MIRADGE chat] AI mode lookup failed.", { code: profileError?.code ?? (profile ? "unknown" : "profile-missing") });
               return Response.json({ error: "Your AI Mode preference could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
             }
+            authenticatedUserId = authData.user.id;
             aiMode = profile.ai_mode === "byo" ? "byo" : "normal";
             // Apply BYO request limiting immediately after verified identity and mode lookup,
             // before checking entitlements, decrypting the saved key, or starting agent/search/image work.
@@ -226,12 +255,12 @@ export const Route = createFileRoute("/api/chat")({
             user_id: authData.user.id,
             kind: agentIntent.kind,
             title: agentIntent.title,
-            instructions: {
+            instructions: ({
               ...agentIntent.instructions,
               goal: personaInstruction
                 ? `${personaInstruction}\n\nUSER TASK:\n${agentIntent.instructions.goal}`
                 : agentIntent.instructions.goal,
-            },
+            }) as unknown as Json,
             status: agentIntent.requiresApproval ? "awaiting_user_approval" : "pending"
           }).select("id").single();
           if (error || !task) {
@@ -247,6 +276,13 @@ export const Route = createFileRoute("/api/chat")({
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         // Load independent global context in parallel with project context.
         // Previously these Supabase reads ran sequentially before model streaming.
+        const mcpToolsPromise = authenticatedUserId
+          ? loadUserMcpReadOnlyTools(authenticatedUserId).catch((error) => {
+              console.warn("[MIRADGE MCP catalog] Could not load connected tools.", error instanceof Error ? error.message : "unknown");
+              return null;
+            })
+          : Promise.resolve([]);
+
         const globalMemoryPromise = (async () => {
           let memoryContext: string | null = null;
           if (bearer) {
@@ -372,9 +408,10 @@ export const Route = createFileRoute("/api/chat")({
           return globalFileContext;
         })();
 
-        const [memoryContext, globalFileContext] = await Promise.all([
+        const [memoryContext, globalFileContext, mcpTools] = await Promise.all([
           globalMemoryPromise,
           globalFilePromise,
+          mcpToolsPromise,
         ]);
 
         const lastUser = latestUserMessage;
@@ -454,6 +491,78 @@ export const Route = createFileRoute("/api/chat")({
           ].join("\n") },
           ...convo,
         ];
+        if (shouldUseMcpTools(query, mcpTools ?? [])) {
+          if (mcpTools === null) {
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
+            return Response.json(
+              { error: "MIRADGE couldn't verify your connected MCP tools. No tool was called; retry shortly.", code: "MCP_CATALOG_UNAVAILABLE" },
+              { status: 503, headers: { "Cache-Control": "no-store" } },
+            );
+          }
+
+          let plannerProvider = "";
+          const generatePlannerText = async (messages: ChatMsg[]): Promise<string> => {
+            if (byoAccess.kind === "active") {
+              const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort);
+              plannerProvider = "byo-" + result.provider;
+              return collectPlannerText(result.stream);
+            }
+            const result = await streamMiradge(messages, effort, { maxTokens: 2048 });
+            if (result.provider === "unavailable") {
+              throw new Error(providerUnavailableMessage(result.unavailableReason));
+            }
+            plannerProvider = result.provider;
+            return collectPlannerText(result.stream);
+          };
+
+          try {
+            const mcpResult = await runMcpReadOnlyConversation({
+              query,
+              messages: full,
+              tools: mcpTools,
+              generate: generatePlannerText,
+              execute: executeUserMcpReadOnlyTool,
+            });
+            if (mcpResult.handled) {
+              return new Response(mcpResult.answer ?? "", {
+                headers: {
+                  "Content-Type": "text/plain; charset=utf-8",
+                  "X-Miradge-MCP-Calls": String(mcpResult.toolCalls),
+                  ...(byoAccess.kind === "active" ? {
+                    "X-Miradge-Access": "byo",
+                    "X-Miradge-Provider": plannerProvider,
+                    "X-Miradge-Used": "0",
+                    "X-Miradge-Limit": "BYO pass",
+                  } : {
+                    "X-Miradge-Used": String(quota.used),
+                    "X-Miradge-Limit": quota.unlimited ? "unlimited" : String(quota.limit),
+                  }),
+                  "Cache-Control": "no-store",
+                },
+              });
+            }
+            if (mcpResult.toolCalls > 0) {
+              if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
+              return Response.json(
+                { error: "A read-only MCP tool returned data, but MIRADGE could not safely complete the final response. Retry the request.", code: "MCP_FINAL_RESPONSE_FAILED" },
+                { status: 502, headers: { "Cache-Control": "no-store" } },
+              );
+            }
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
+            return Response.json(
+              { error: "MIRADGE couldn't safely plan a connected MCP tool call. No connected data was accessed; please retry.", code: "MCP_PLANNING_FAILED" },
+              { status: 502, headers: { "Cache-Control": "no-store" } },
+            );
+          } catch (error) {
+            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
+            console.warn("[MIRADGE MCP chat] Planner failed; details redacted.");
+            return Response.json(
+              { error: "MIRADGE could not complete the connected MCP request. No write action was performed.", code: "MCP_CHAT_FAILED" },
+              { status: 502, headers: { "Cache-Control": "no-store" } },
+            );
+          }
+        }
+
         if (byoAccess.kind === "active") {
           try {
             const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
