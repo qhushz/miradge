@@ -33,6 +33,6 @@ test("MCP routes and implementations are absent from the active product", async 
 });
 
 test("MCP storage retirement migration drops connector credentials and catalogs", async () => {
-  const migration = await read("../../../supabase/migrations/20261106130000_remove_mcp_connectors.sql");
+  const migration = await read("../../../supabase/migrations/20261106125644_remove_mcp_connectors.sql");
   assert.match(migration, /drop table if exists public\.mcp_connections cascade/i);
 });
