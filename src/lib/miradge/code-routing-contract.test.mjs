@@ -12,7 +12,7 @@ test("MIRADGE CODE uses the account's verified AI mode and never bills platform 
   assert.ok(route.includes("resolveByoAccess(request)"));
   assert.ok(route.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, \"smart\")"));
   assert.ok(route.includes("streamMiradge(messages, \"smart\", { maxTokens: 8192 })"));
-  assert.ok(route.indexOf("if (byoAccess.kind === \"active\") < route.indexOf("streamMiradge(messages, \"smart\""));
+  assert.ok(route.indexOf('if (byoAccess.kind === "active")') < route.indexOf('streamMiradge(messages, "smart"'));
   assert.ok(route.includes("BYO_PROVIDER_FAILED"));
 });
 
