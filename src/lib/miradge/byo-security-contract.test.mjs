@@ -116,3 +116,34 @@ test("BYO vision uses any saved vision-capable credential and cancels losing pro
   assert.ok(driver.includes("controller !== winner.controller"));
   assert.ok(driver.includes("tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller)"));
 });
+
+
+test("Standard plan checkout is account-bound and only activates from the signed payment webhook", async () => {
+  const checkout = await read("../../routes/api/plan.checkout.ts");
+  const webhook = await read("../../routes/api/webhooks.razorpay.ts");
+  const migration = await read("../../../supabase/migrations/20261106130000_miradge_standard_plan_payment_fulfillment.sql");
+  const pricing = await read("../../routes/pricing.tsx");
+
+  assert.match(checkout, /supabaseAdmin\.auth\.getUser\(token\)/);
+  assert.match(checkout, /miradge_user_id: authData\.user\.id/);
+  assert.match(checkout, /miradge_plan: plan/);
+  assert.match(checkout, /from\("miradge_plan_payments"\)\.insert/);
+  assert.match(checkout, /amount: config\.amount/);
+  assert.match(webhook, /validSignature\(rawBody, signature, secret\)/);
+  assert.match(webhook, /miradge_activate_plan_payment/);
+  assert.match(migration, /_amount_paid is distinct from _payment\.amount_paise/);
+  assert.match(migration, /_payment\.razorpay_payment_id is distinct from _payment_id/);
+  assert.match(migration, /interval '24 hours'/);
+  assert.match(migration, /interval '7 days'/);
+  assert.match(migration, /interval '1 month'/);
+  assert.match(pricing, /\/api\/plan\/checkout/);
+  assert.doesNotMatch(pricing, /window\.open\(href/);
+});
+
+test("Authenticated credit metering cannot fall back to the guest legacy quota", async () => {
+  const credits = await read("./credits.server.ts");
+  assert.match(credits, /resource === "requests" && id\.userId === null/);
+  assert.match(credits, /id\.userId === null \? legacyConsume\(request, id, units, resource\) : unavailable\(resource\)/);
+  assert.match(credits, /Signed-in users must read the same subscription-backed wallet/);
+  assert.match(credits, /if \(id\.userId !== null\) return null/);
+});
