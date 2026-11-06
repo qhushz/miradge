@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
 import { streamMiradge, streamMiradgeWithUserKeys, type ChatMsg } from "@/lib/miradge/driver.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
@@ -125,7 +124,6 @@ export const Route = createFileRoute("/api/code")({
         if (quota && !quota.allowed) return quotaResponse(quota);
 
         const messages: ChatMsg[] = [
-          { role: "system", content: MIRADGE_SYSTEM_PROMPT },
           { role: "system", content: CODE_SYSTEM_PROMPT },
           {
             role: "user",
