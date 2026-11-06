@@ -8,6 +8,6 @@ test("Auth attempt limiter does not rely on caller-controlled device IDs", async
   assert.ok(route.includes('hash(`${email}|${sourceIp}`)'));
   assert.ok(!route.includes('headers.get("x-miradge-device")'));
   assert.ok(route.includes("consume_auth_attempt_quota"));
-  assert.ok(route.includes("MAX_ATTEMPTS = 5"));
-  assert.ok(route.includes("WINDOW_SECONDS = 120"));
+  assert.ok(route.includes("MAX_ATTEMPTS = 20"));
+  assert.ok(route.includes("WINDOW_SECONDS = 60"));
 });
