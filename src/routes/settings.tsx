@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Cable, CreditCard, Smartphone, Info, Sun, Moon, Check } from "lucide-react";
+import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Mail, CreditCard, Smartphone, Info, Sun, Moon, Check } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
 import { useTheme, type AccentColor } from "@/lib/miradge/theme";
@@ -216,7 +216,7 @@ function SettingsPage() {
           <div className="mb-4 flex items-center gap-3"><Info className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">More settings</h2><p className="text-xs text-muted-foreground">Open the dedicated area for each part of MIRADGE.</p></div></div>
           <div className="grid gap-2 sm:grid-cols-2">
             <Link to="/workspace" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><FolderKanban className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Personalization & memory</span><span className="block text-xs text-muted-foreground">Workspace, memories, files</span></span></Link>
-            <Link to="/connectors" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Cable className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Email & connected apps</span><span className="block text-xs text-muted-foreground">Google, Gmail, Drive, Calendar</span></span></Link>
+            <Link to="/" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Mail className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Google apps</span><span className="block text-xs text-muted-foreground">Connect Gmail, Drive and Calendar from Chat</span></span></Link>
             <Link to="/security" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><ShieldCheck className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Security & parental controls</span><span className="block text-xs text-muted-foreground">Account and safety settings</span></span></Link>
             <Link to="/agent" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><Smartphone className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Remote control</span><span className="block text-xs text-muted-foreground">Computer agent pairing</span></span></Link>
             <Link to="/pricing" className="flex items-center gap-3 rounded-xl border border-border p-3 hover:bg-secondary"><CreditCard className="h-4 w-4 text-primary" /><span><span className="block text-sm font-medium">Usage & credits</span><span className="block text-xs text-muted-foreground">Plan and balance</span></span></Link>

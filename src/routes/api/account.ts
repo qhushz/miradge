@@ -74,7 +74,6 @@ export const Route = createFileRoute("/api/account")({
             admin.from("subscriptions").delete().eq("user_id", user.id),
             admin.from("usage_counters").delete().eq("subject", `user:${user.id}`),
             db.from("miradge_credit_usage").delete().eq("subject", `user:${user.id}`),
-            db.from("mcp_connections").delete().eq("user_id", user.id),
             admin.from("google_connections").delete().eq("user_id", user.id),
             admin.from("scheduled_agents").delete().eq("user_id", user.id),
             admin.from("memories").delete().eq("user_id", user.id),

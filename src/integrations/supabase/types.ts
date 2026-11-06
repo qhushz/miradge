@@ -567,60 +567,6 @@ export type Database = {
         }
         Relationships: []
       }
-      mcp_connections: {
-        Row: {
-          id: string
-          user_id: string
-          name: string
-          endpoint_url: string
-          auth_type: string
-          auth_header_name: string | null
-          auth_secret_encrypted: string | null
-          status: string
-          chat_read_only_enabled: boolean
-          server_info: Json
-          tools: Json
-          last_error: string | null
-          last_checked_at: string | null
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          user_id: string
-          name: string
-          endpoint_url: string
-          auth_type?: string
-          auth_header_name?: string | null
-          auth_secret_encrypted?: string | null
-          status?: string
-          chat_read_only_enabled?: boolean
-          server_info?: Json
-          tools?: Json
-          last_error?: string | null
-          last_checked_at?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          name?: string
-          endpoint_url?: string
-          auth_type?: string
-          auth_header_name?: string | null
-          auth_secret_encrypted?: string | null
-          status?: string
-          chat_read_only_enabled?: boolean
-          server_info?: Json
-          tools?: Json
-          last_error?: string | null
-          last_checked_at?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       miradge_credit_plans: {
         Row: {
           plan: string

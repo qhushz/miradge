@@ -13,13 +13,6 @@ const ResearchAction = z.object({
   query: z.string().min(1).max(4000),
 });
 
-const McpAction = z.object({
-  action: z.literal("mcp_call"),
-  connectorId: z.string().uuid(),
-  toolName: z.string().min(1).max(200),
-  arguments: z.record(z.string(), z.unknown()).default({}),
-});
-
 const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open_app"), app: z.enum(["chrome", "notepad", "calculator", "explorer"]) }),
   z.object({ action: z.literal("type"), text: z.string().max(10000), targetDescription: z.string().min(1).max(200) }),
@@ -550,19 +543,6 @@ async function runResearch(query: string) {
   throw new Error("Deep Research timed out.");
 }
 
-async function runMcp(action: z.infer<typeof McpAction>) {
-  const body = await api("/api/mcp", {
-    method: "POST",
-    body: JSON.stringify({
-      action: "call_tool",
-      id: action.connectorId,
-      toolName: action.toolName,
-      arguments: action.arguments,
-    }),
-  });
-  return body;
-}
-
 async function runDesktop(actions:unknown[]) {
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
@@ -755,17 +735,6 @@ async function execute(task:Task) {
           action: "research",
           query: action.query,
           result: await runResearch(action.query),
-        });
-        continue;
-      }
-
-      if (raw && typeof raw === "object" && (raw as any).action === "mcp_call") {
-        const action = McpAction.parse(raw);
-        results.push({
-          action: "mcp_call",
-          connectorId: action.connectorId,
-          toolName: action.toolName,
-          result: await runMcp(action),
         });
         continue;
       }
