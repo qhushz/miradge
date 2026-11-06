@@ -186,12 +186,11 @@ export async function resolvePublicMcpAddress(
   return addresses[0];
 }
 
-const nativeFetch = globalThis.fetch;
 const MAX_MCP_RESPONSE_BYTES = 2_000_000;
 
-async function secureMcpFetch(endpoint: string, init: RequestInit): Promise<Response> {
-  // Keep the transport mockable in protocol tests; production requests use a pinned DNS result.
-  if (globalThis.fetch !== nativeFetch) return globalThis.fetch(endpoint, init);
+async function secureMcpFetch(endpoint: string, init: RequestInit, testTransport?: typeof fetch): Promise<Response> {
+  // Tests inject their transport explicitly; production always uses DNS-pinned HTTPS.
+  if (testTransport) return testTransport(endpoint, init);
 
   const url = new URL(endpoint);
   if (url.protocol !== "https:") throw new Error("MCP endpoints must use HTTPS.");
@@ -363,6 +362,7 @@ async function rpc(
   requestBody: Record<string, unknown>,
   sessionId?: string,
   version?: string,
+  testTransport?: typeof fetch,
 ): Promise<RpcResponse> {
   const modern = version === "2026-07-28";
   const method = typeof requestBody.method === "string" ? requestBody.method : undefined;
@@ -388,7 +388,7 @@ async function rpc(
       redirect: "manual",
       cache: "no-store",
       signal: controller.signal,
-    });
+    }, testTransport);
 
     if (response.status >= 300 && response.status < 400) {
       throw new Error("MCP redirects are not accepted.");
@@ -411,7 +411,7 @@ async function rpc(
   }
 }
 
-async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
+async function discoverModern(endpoint: string, auth: McpAuth, testTransport?: typeof fetch): Promise<{
   version: "2026-07-28";
   serverInfo: Record<string, unknown>;
 }> {
@@ -438,7 +438,7 @@ async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
       redirect: "manual",
       cache: "no-store",
       signal: controller.signal,
-    });
+    }, testTransport);
 
     if (response.status >= 300 && response.status < 400) {
       throw new Error("MCP redirects are not accepted.");
@@ -478,9 +478,9 @@ async function discoverModern(endpoint: string, auth: McpAuth): Promise<{
 
 type McpSession = { version: string; sessionId?: string; serverInfo: Record<string, unknown> };
 
-async function initialize(endpoint: string, auth: McpAuth): Promise<McpSession> {
+async function initialize(endpoint: string, auth: McpAuth, testTransport?: typeof fetch): Promise<McpSession> {
   try {
-    return await discoverModern(endpoint, auth);
+    return await discoverModern(endpoint, auth, testTransport);
   } catch {
     // Legacy handshake fallback for 2025-era MCP servers.
   }
@@ -503,6 +503,7 @@ async function initialize(endpoint: string, auth: McpAuth): Promise<McpSession> 
         },
         undefined,
         version,
+        testTransport,
       );
 
       const sessionId = initialized.sessionId;
@@ -513,6 +514,7 @@ async function initialize(endpoint: string, auth: McpAuth): Promise<McpSession> 
           { jsonrpc: "2.0", method: "notifications/initialized", params: {} },
           sessionId,
           version,
+          testTransport,
         );
       } catch {
         // Some servers treat notifications as fire-and-forget.
@@ -536,18 +538,19 @@ async function initialize(endpoint: string, auth: McpAuth): Promise<McpSession> 
   throw lastError instanceof Error ? lastError : new Error("MCP initialization failed.");
 }
 
-export async function inspectMcp(endpointRaw: string, auth: McpAuth): Promise<{
+export async function inspectMcp(endpointRaw: string, auth: McpAuth, testTransport?: typeof fetch): Promise<{
   serverInfo: Record<string, unknown>;
   tools: McpTool[];
 }> {
   const endpoint = validateMcpUrl(endpointRaw);
-  const session = await initialize(endpoint, auth);
+  const session = await initialize(endpoint, auth, testTransport);
   const listed = await rpc(
     endpoint,
     auth,
     { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
     session.sessionId,
     session.version,
+    testTransport,
   );
 
   const tools = Array.isArray(listed.payload?.result?.tools)
@@ -585,19 +588,21 @@ export async function callMcpTool(
   toolName: string,
   args: Record<string, unknown>,
   options: { requireReadOnly?: boolean; expectedInputSchema?: unknown } = {},
+  testTransport?: typeof fetch,
 ) {
   if (!/^[A-Za-z0-9._:-]{1,200}$/.test(toolName)) {
     throw new Error("Invalid MCP tool name.");
   }
 
   const endpoint = validateMcpUrl(endpointRaw);
-  const session = await initialize(endpoint, auth);
+  const session = await initialize(endpoint, auth, testTransport);
   const listed = await rpc(
     endpoint,
     auth,
     { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
     session.sessionId,
     session.version,
+    testTransport,
   );
 
   const tools = Array.isArray(listed.payload?.result?.tools)
@@ -605,8 +610,11 @@ export async function callMcpTool(
     : [];
   const registered = tools.find((tool: any) => tool?.name === toolName);
   if (!registered) throw new Error("That MCP tool is not registered by the server.");
-  if (options.requireReadOnly && registered?.annotations?.readOnlyHint !== true) {
-    throw new Error("The MCP server no longer marks this tool as read-only. Refresh the connector before using it from chat.");
+  if (options.requireReadOnly && (
+    registered?.annotations?.readOnlyHint !== true ||
+    registered?.annotations?.destructiveHint === true
+  )) {
+    throw new Error("The MCP server no longer marks this tool as safely read-only. Refresh the connector before using it from chat.");
   }
   if (options.requireReadOnly && JSON.stringify(registered?.inputSchema) !== JSON.stringify(options.expectedInputSchema)) {
     throw new Error("The MCP tool schema changed since it was approved. Refresh the connector and review its Chat access again.");
@@ -623,6 +631,7 @@ export async function callMcpTool(
     },
     session.sessionId,
     session.version,
+    testTransport,
   );
 
   return called.payload?.result ?? {};
