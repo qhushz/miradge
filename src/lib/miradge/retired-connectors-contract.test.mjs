@@ -20,12 +20,16 @@ test("MCP routes and implementations are absent from the active product", async 
   const desktop = await read("../../../agent/src/index.ts");
   const account = await read("../../routes/api/account.ts");
   const types = await read("../../integrations/supabase/types.ts");
+  const intent = await read("./agent-intent.ts");
+  const settings = await read("../../routes/settings.tsx");
   assert.doesNotMatch(chat, /mcp/i, "chat must not load or execute MCP tools");
   assert.doesNotMatch(sidebar, /connectors|connected tools|mcp/i, "MCP navigation must be absent");
   assert.doesNotMatch(plan, /mcp|connector/i, "agent planner must not fetch connector context or plan connector actions");
   assert.doesNotMatch(desktop, /mcp|connector/i, "desktop runtime must not call a connector API");
   assert.doesNotMatch(account, /mcp_connections/i, "account deletion must not reference retired connector storage");
   assert.doesNotMatch(types, /mcp_connections/i, "generated database types must not expose the retired table");
+  assert.doesNotMatch(intent, /mcp_call/i, "retired connector actions must not remain in agent approval routing");
+  assert.doesNotMatch(settings, /\/connectors|connected apps/i, "settings must not link to the removed connector page");
 });
 
 test("MCP storage retirement migration drops connector credentials and catalogs", async () => {
