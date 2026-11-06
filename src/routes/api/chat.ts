@@ -12,15 +12,6 @@ import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
-import {
-  loadUserMcpReadOnlyTools,
-  executeUserMcpReadOnlyTool,
-} from "@/lib/miradge/mcp-chat.server";
-import {
-  runMcpReadOnlyConversation,
-  shouldUseMcpTools,
-  mayNeedMcpTools,
-} from "@/lib/miradge/mcp-chat";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -37,24 +28,6 @@ const PERSONA_DIRECTIVES: Record<Exclude<PersonaMode, "default">, string> = {
   closer: "PERSONA CONTRACT — THE CLOSER: Identify audience, desired outcome, value proposition, likely objections, and ethical next step. Provide persuasive wording or negotiation strategy when useful; never use deception, coercion, or fabricated scarcity.",
   realist: "PERSONA CONTRACT — THE REALIST: Stress-test plans. Lead with the key constraint, downside, failure mode, or opportunity cost, then provide practical mitigations and a viable alternative. Be candid, not cynical or insulting.",
 };
-
-async function collectPlannerText(stream: ReadableStream<Uint8Array>, maxChars = 16_000): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let output = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      output += decoder.decode(value, { stream: true });
-      if (output.length > maxChars) throw new Error("MCP planning response exceeded its size limit.");
-    }
-    output += decoder.decode();
-    return output.trim();
-  } finally {
-    reader.releaseLock();
-  }
-}
 
 function isPersonaMode(value: unknown): value is PersonaMode {
   return typeof value === "string" && ["default", "coach", "sprinter", "operator", "analyst", "mirror", "scholar", "closer", "realist"].includes(value);
@@ -277,13 +250,6 @@ export const Route = createFileRoute("/api/chat")({
         const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         // Load independent global context in parallel with project context.
         // Previously these Supabase reads ran sequentially before model streaming.
-        const mcpToolsPromise = authenticatedUserId && mayNeedMcpTools(latestUserText)
-          ? loadUserMcpReadOnlyTools(authenticatedUserId).catch((error) => {
-              console.warn("[MIRADGE MCP catalog] Could not load connected tools.", error instanceof Error ? error.message : "unknown");
-              return null;
-            })
-          : Promise.resolve([]);
-
         const globalMemoryPromise = (async () => {
           let memoryContext: string | null = null;
           if (bearer) {
@@ -409,10 +375,9 @@ export const Route = createFileRoute("/api/chat")({
           return globalFileContext;
         })();
 
-        const [memoryContext, globalFileContext, mcpTools] = await Promise.all([
+        const [memoryContext, globalFileContext] = await Promise.all([
           globalMemoryPromise,
           globalFilePromise,
-          mcpToolsPromise,
         ]);
 
         const lastUser = latestUserMessage;
@@ -492,18 +457,7 @@ export const Route = createFileRoute("/api/chat")({
           ].join("\n") },
           ...convo,
         ];
-        if (shouldUseMcpTools(query, mcpTools ?? [])) {
-          if (mcpTools === null) {
-            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
-            return Response.json(
-              { error: "MIRADGE couldn't verify your connected MCP tools. No tool was called; retry shortly.", code: "MCP_CATALOG_UNAVAILABLE" },
-              { status: 503, headers: { "Cache-Control": "no-store" } },
-            );
-          }
-
-          let plannerProvider = "";
-          const generatePlannerText = async (messages: ChatMsg[]): Promise<string> => {
-            if (byoAccess.kind === "active") {
+        if (byoAccess.kind === "active") {
               const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort);
               plannerProvider = "byo-" + result.provider;
               return collectPlannerText(result.stream);
