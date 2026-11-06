@@ -71,6 +71,7 @@ type GuestIpLimitResult = {
 };
 
 const guestIpLimitCache = new WeakMap<Request, Promise<GuestIpLimitResult>>();
+const byoRateCache = new WeakMap<Request, Promise<CreditResult>>();
 
 /**
  * Add a shared abuse ceiling for guests so changing X-MIRADGE-DEVICE cannot
@@ -205,26 +206,34 @@ export async function consumeCredit(
         if (resource !== "requests") {
           return { allowed: true, reason: null, used: 0, limit: 0, remaining: 0, resource, plan: "byo" };
         }
-        const { data: rateAllowed, error: rateError } = await admin.rpc("miradge_consume_byo_rate", {
-          _user_id: id.userId,
-          _limit: 20,
-        });
-        if (rateError || typeof rateAllowed !== "boolean") return unavailable(resource);
-        const { data: rateRow } = await admin
-          .from("miradge_byo_rate_limits")
-          .select("request_count")
-          .eq("user_id", id.userId)
-          .maybeSingle();
-        const used = Number(rateRow?.request_count ?? 0);
-        return {
-          allowed: rateAllowed,
-          reason: rateAllowed ? null : "rate",
-          used,
-          limit: 20,
-          remaining: Math.max(0, 20 - used),
-          resource,
-          plan: "byo",
-        };
+        let rateResult = byoRateCache.get(request);
+        if (!rateResult) {
+          rateResult = (async (): Promise<CreditResult> => {
+            const { data: rateAllowed, error: rateError } = await admin.rpc("miradge_consume_byo_rate", {
+              _user_id: id.userId,
+              _limit: 20,
+            });
+            if (rateError || typeof rateAllowed !== "boolean") return unavailable("requests");
+            const { data: rateRow } = await admin
+              .from("miradge_byo_rate_limits")
+              .select("request_count")
+              .eq("user_id", id.userId)
+              .maybeSingle();
+            const used = Number(rateRow?.request_count ?? 0);
+            return {
+              allowed: rateAllowed,
+              reason: rateAllowed ? null : "rate",
+              used,
+              limit: 20,
+              remaining: Math.max(0, 20 - used),
+              resource: "requests",
+              plan: "byo",
+            };
+          })();
+          byoRateCache.set(request, rateResult);
+        }
+        const result = await rateResult;
+        return { ...result, resource };
       }
     } catch {
       return unavailable(resource);
