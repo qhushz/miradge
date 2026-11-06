@@ -140,7 +140,7 @@ test("MCP tool execution rechecks readOnlyHint from the live server before calli
   }, async (transport) => {
     await assert.rejects(
       callMcpTool("https://mcp.example.com/server", { type: "none" }, "search_pages", {}, { requireReadOnly: true }, transport),
-      /no longer marks this tool as read-only/,
+      /no longer marks this tool as safely read-only/,
     );
   });
   assert.deepEqual(calls, ["server/discover", "tools/list"]);
