@@ -110,7 +110,7 @@ async function consumeGuestIpLimit(request: Request): Promise<GuestIpLimitResult
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data, error } = await (supabaseAdmin as any).rpc("consume_quota", {
         _subject: subject,
-        _per_minute: 20,
+        _per_minute: 60,
         _free_limit: 600,
         _lock_seconds: 600,
       });
