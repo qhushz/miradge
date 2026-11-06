@@ -79,18 +79,31 @@ export const Route = createFileRoute("/api/webhooks/razorpay")({
         }
 
         const admin = supabaseAdmin as any;
-        const { data, error } = await admin.rpc("miradge_activate_byo_pass", {
+        // Standard plans and BYO passes share Razorpay's payment_link.paid event.
+        // Resolve the server-created link record before selecting the activation RPC.
+        const { data: standardPayment, error: lookupError } = await admin
+          .from("miradge_plan_payments")
+          .select("id")
+          .eq("razorpay_payment_link_id", linkId)
+          .maybeSingle();
+        if (lookupError) {
+          console.error("[MIRADGE payment webhook] Plan-payment lookup failed.", { code: lookupError.code ?? "unknown" });
+          return Response.json({ error: "Verified payment could not be applied yet." }, { status: 503 });
+        }
+
+        const rpcName = standardPayment ? "miradge_activate_plan_payment" : "miradge_activate_byo_pass";
+        const { data, error } = await admin.rpc(rpcName, {
           _payment_link_id: linkId,
           _payment_id: paymentId,
           _amount_paid: amount,
           _currency: currency,
         });
         if (error || !data?.ok) {
-          console.error("[MIRADGE BYO webhook] Verified payment could not activate pass.", { code: error?.code ?? "no-result" });
+          console.error("[MIRADGE payment webhook] Verified payment could not activate access.", { code: error?.code ?? "no-result", paymentType: standardPayment ? "standard" : "byo" });
           return Response.json({ error: "Verified payment could not be applied yet." }, { status: 503 });
         }
 
-        return Response.json({ received: true, activated: true });
+        return Response.json({ received: true, activated: true, paymentType: standardPayment ? "standard" : "byo" });
       },
     },
   },

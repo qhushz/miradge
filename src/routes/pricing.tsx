@@ -5,10 +5,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
 const NORMAL_PLANS = [
-  { name: "DAILY", price: "₹19", detail: "per day", description: "Quick access for short-term use.", items: ["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/V4aZ1oA" },
-  { name: "WEEKLY", price: "₹119", detail: "per week", description: "More room to build and execute.", items: ["1,800 task credits", "8 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/AyVwgBP8" },
-  { name: "PRO", price: "₹499", detail: "per month", description: "Full monthly MIRADGE access for serious work.", items: ["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/8v1bO8Q" },
-  { name: "MAX", price: "₹799", detail: "per month", description: "Maximum launch access for heavy users.", items: ["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/1EbGY30" },
+  { id: "daily", name: "DAILY", price: "₹19", detail: "per day", description: "Quick access for short-term use.", items: ["300 task credits", "2 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/V4aZ1oA" },
+  { id: "weekly", name: "WEEKLY", price: "₹119", detail: "per week", description: "More room to build and execute.", items: ["1,800 task credits", "8 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/AyVwgBP8" },
+  { id: "pro", name: "PRO", price: "₹499", detail: "per month", description: "Full monthly MIRADGE access for serious work.", items: ["7,500 task credits", "40 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/8v1bO8Q" },
+  { id: "max", name: "MAX", price: "₹799", detail: "per month", description: "Maximum launch access for heavy users.", items: ["12,000 task credits", "70 image credits", "Chrome Agent", "Desktop/Cowork access", "Video · Coming Soon"], href: "https://rzp.io/rzp/1EbGY30" },
 ];
 const BYO_PLANS = [
   { id: "byo_daily", name: "BYO DAILY", price: "₹3", detail: "24 hours", description: "Bring your own supported AI provider API key.", items: ["Use your own provider key", "Pass expires after 24 hours", "Key stays separate from MIRADGE credits", "Provider usage may be billed by provider"], href: "https://rzp.io/rzp/wntw3oAf" },
@@ -39,9 +39,10 @@ function Pricing() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("byo") === "success") {
-      setCheckoutNotice("Payment return received. Your BYO pass activates after Razorpay's signed confirmation arrives.");
+    if (params.get("byo") === "success" || params.get("payment") === "success") {
+      setCheckoutNotice("Payment return received. Your access and credits activate only after Razorpay's signed payment confirmation is verified.");
       params.delete("byo");
+      params.delete("payment");
       const query = params.toString();
       window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
     }
@@ -65,35 +66,37 @@ function Pricing() {
       navigate({ to: "/auth", search: { next: "/pricing", mode: "signup" } as never });
       return;
     }
-    if (mode === "byo" && planId) {
-      setCheckoutPlanId(planId);
-      try {
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
-        if (!token) {
-          alert("Your session expired. Sign in again before checkout.");
-          return;
-        }
-        const response = await fetch("/api/byo/checkout", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ plan: planId }),
-          cache: "no-store",
-        });
-        const result = await response.json() as { checkoutUrl?: string; error?: string };
-        if (!response.ok || !result.checkoutUrl || !/^https:\/\/rzp\.io\//i.test(result.checkoutUrl) && !/^https:\/\/checkout\.razorpay\.com\//i.test(result.checkoutUrl)) {
-          alert(result.error ?? "Secure checkout could not be prepared. No payment has been started.");
-          return;
-        }
-        window.location.assign(result.checkoutUrl);
-      } catch {
-        alert("Could not prepare secure checkout. No payment has been started.");
-      } finally {
-        setCheckoutPlanId(null);
-      }
+    if (!planId) {
+      alert("This plan is not configured for secure checkout yet.");
       return;
     }
-    window.open(href, "_blank", "noopener,noreferrer");
+    setCheckoutPlanId(planId);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        alert("Your session expired. Sign in again before checkout.");
+        return;
+      }
+      const endpoint = mode === "byo" ? "/api/byo/checkout" : "/api/plan/checkout";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ plan: planId }),
+        cache: "no-store",
+      });
+      const result = await response.json() as { checkoutUrl?: string; error?: string };
+      if (!response.ok || !result.checkoutUrl ||
+          (!result.checkoutUrl.startsWith("https://rzp.io/") && !result.checkoutUrl.startsWith("https://checkout.razorpay.com/"))) {
+        alert(result.error ?? "Secure checkout could not be prepared. No payment has been started.");
+        return;
+      }
+      window.location.assign(result.checkoutUrl);
+    } catch {
+      alert("Could not prepare secure checkout. No payment has been started.");
+    } finally {
+      setCheckoutPlanId(null);
+    }
   }
 
   const plans = mode === "normal" ? NORMAL_PLANS : BYO_PLANS;

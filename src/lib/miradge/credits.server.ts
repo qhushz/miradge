@@ -14,7 +14,7 @@ export type CreditResult = {
 
 export type CreditBucket = { used: number; limit: number; remaining: number };
 export type CreditSnapshot = {
-  plan: "free" | "daily" | "weekly" | "pro" | "max";
+  plan: "free" | "daily" | "weekly" | "pro" | "max" | "byo";
   periodStart: string;
   requests: CreditBucket;
   images: CreditBucket;
@@ -71,6 +71,7 @@ type GuestIpLimitResult = {
 };
 
 const guestIpLimitCache = new WeakMap<Request, Promise<GuestIpLimitResult>>();
+const byoRateCache = new WeakMap<Request, Promise<CreditResult>>();
 
 /**
  * Add a shared abuse ceiling for guests so changing X-MIRADGE-DEVICE cannot
@@ -185,6 +186,60 @@ export async function consumeCredit(
 ): Promise<CreditResult> {
   const id = await resolve(request);
 
+  // BYO is a time-limited pass, not a credit wallet. While it is active,
+  // allow provider-backed usage without consuming MIRADGE credits and enforce
+  // a strict account-wide ceiling of 20 chat requests per rolling minute.
+  if (id.userId !== null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
+      const { data: byoPass, error: byoError } = await admin
+        .from("miradge_byo_passes")
+        .select("status,current_period_end")
+        .eq("user_id", id.userId)
+        .maybeSingle();
+      if (byoError) return unavailable(resource);
+      const byoActive = byoPass?.status === "active" &&
+        typeof byoPass.current_period_end === "string" &&
+        new Date(byoPass.current_period_end).getTime() > Date.now();
+      if (byoActive) {
+        if (resource !== "requests") {
+          return { allowed: true, reason: null, used: 0, limit: 0, remaining: 0, resource, plan: "byo" };
+        }
+        let rateResult = byoRateCache.get(request);
+        if (!rateResult) {
+          rateResult = (async (): Promise<CreditResult> => {
+            const { data: rateAllowed, error: rateError } = await admin.rpc("miradge_consume_byo_rate", {
+              _user_id: id.userId,
+              _limit: 20,
+            });
+            if (rateError || typeof rateAllowed !== "boolean") return unavailable("requests");
+            const { data: rateRow } = await admin
+              .from("miradge_byo_rate_limits")
+              .select("request_count")
+              .eq("user_id", id.userId)
+              .maybeSingle();
+            const used = Number(rateRow?.request_count ?? 0);
+            return {
+              allowed: rateAllowed,
+              reason: rateAllowed ? null : "rate",
+              used,
+              limit: 20,
+              remaining: Math.max(0, 20 - used),
+              resource: "requests",
+              plan: "byo",
+            };
+          })();
+          byoRateCache.set(request, rateResult);
+        }
+        const result = await rateResult;
+        return { ...result, resource };
+      }
+    } catch {
+      return unavailable(resource);
+    }
+  }
+
   // Apply the guest IP bucket once per HTTP request, even when a route reserves
   // multiple resource credits. Authenticated users retain per-account metering.
   if (id.userId === null) {
@@ -200,7 +255,7 @@ export async function consumeCredit(
   // Chat must stay compatible with the original Lovable-managed Supabase quota.
   // Prefer the legacy request bucket first; it is the backend that powered the
   // working MIRADGE chat before the new multi-wallet credit layer.
-  if (resource === "requests") {
+  if (resource === "requests" && id.userId === null) {
     const legacy = await legacyConsume(request, id, units, resource);
     if (legacy.reason !== "service_unavailable") return legacy;
   }
@@ -233,38 +288,70 @@ export async function consumeCredit(
       };
     }
 
-    return legacyConsume(request, id, units, resource);
+    return id.userId === null ? legacyConsume(request, id, units, resource) : unavailable(resource);
   } catch {
-    return legacyConsume(request, id, units, resource);
+    return id.userId === null ? legacyConsume(request, id, units, resource) : unavailable(resource);
   }
 }
 
 export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const id = await resolve(request);
 
-  // Keep the usage endpoint on the original Lovable/Supabase quota first.
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
-      _subject: id.subject,
-      _free_limit: 20,
-    });
-    if (!legacy.error && legacy.data) {
-      const result = legacy.data as Record<string, unknown>;
-      const used = Number(result.used ?? 0);
-      const limit = Number(result.limit ?? 20);
-      return {
-        plan: "free",
-        periodStart: new Date().toISOString(),
-        requests: { used, limit, remaining: Math.max(0, limit - used) },
-        images: { used: 0, limit: 0, remaining: 0 },
-        videos: { used: 0, limit: 0, remaining: 0 },
-        audio_minutes: { used: 0, limit: 0, remaining: 0 },
-        research: { used: 0, limit: 0, remaining: 0 },
-        cowork: { used: 0, limit: 0, remaining: 0 },
-      };
+  if (id.userId !== null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: byoPass, error } = await (supabaseAdmin as any)
+        .from("miradge_byo_passes")
+        .select("status,current_period_end")
+        .eq("user_id", id.userId)
+        .maybeSingle();
+      if (error) return null;
+      if (byoPass?.status === "active" &&
+          typeof byoPass.current_period_end === "string" &&
+          new Date(byoPass.current_period_end).getTime() > Date.now()) {
+        const empty = { used: 0, limit: 0, remaining: 0 };
+        return {
+          plan: "byo",
+          periodStart: new Date().toISOString(),
+          requests: { used: 0, limit: 20, remaining: 20 },
+          images: empty,
+          videos: empty,
+          audio_minutes: empty,
+          research: empty,
+          cowork: empty,
+        };
+      }
+    } catch {
+      return null;
     }
-  } catch {}
+  }
+
+  // Signed-in users must read the same subscription-backed wallet that
+  // consumeCredit enforces. The legacy quota is retained only for guests.
+  if (id.userId === null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
+        _subject: id.subject,
+        _free_limit: 20,
+      });
+      if (!legacy.error && legacy.data) {
+        const result = legacy.data as Record<string, unknown>;
+        const used = Number(result.used ?? 0);
+        const limit = Number(result.limit ?? 20);
+        return {
+          plan: "free",
+          periodStart: new Date().toISOString(),
+          requests: { used, limit, remaining: Math.max(0, limit - used) },
+          images: { used: 0, limit: 0, remaining: 0 },
+          videos: { used: 0, limit: 0, remaining: 0 },
+          audio_minutes: { used: 0, limit: 0, remaining: 0 },
+          research: { used: 0, limit: 0, remaining: 0 },
+          cowork: { used: 0, limit: 0, remaining: 0 },
+        };
+      }
+    } catch {}
+  }
 
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -273,21 +360,39 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
       _user_id: id.userId,
     });
 
-    if (!error && data) return data as CreditSnapshot;
+    if (!error && data) {
+      const raw = data as Record<string, unknown>;
+      const bucket = (key: string): CreditBucket => {
+        const value = (raw[key] && typeof raw[key] === "object" ? raw[key] : {}) as Record<string, unknown>;
+        const used = Number(value.used ?? 0);
+        const limit = Number(value.limit ?? 0);
+        return { used, limit, remaining: Math.max(0, limit - used) };
+      };
+      const plan = ["free", "daily", "weekly", "pro", "max"].includes(String(raw.plan)) ? raw.plan as CreditSnapshot["plan"] : "free";
+      return {
+        plan,
+        periodStart: typeof raw.periodStart === "string" ? raw.periodStart : new Date().toISOString(),
+        requests: bucket("requests"),
+        images: bucket("images"),
+        videos: bucket("videos"),
+        audio_minutes: bucket("audio_minutes"),
+        research: bucket("research"),
+        cowork: bucket("cowork"),
+      };
+    }
 
-    // Legacy Lovable/Supabase quota fallback used by MIRADGE before the
-    // newer multi-wallet credit RPCs were introduced.
+    // Do not fall back to the guest quota for an authenticated account:
+    // that would conceal a broken paid-credit wallet and misreport entitlements.
+    if (id.userId !== null) return null;
     const legacy = await (supabaseAdmin as any).rpc("peek_quota", {
       _subject: id.subject,
       _free_limit: 20,
     });
     if (legacy.error || !legacy.data) return null;
-
     const result = legacy.data as Record<string, unknown>;
     const used = Number(result.used ?? 0);
     const limit = Number(result.limit ?? 20);
     const bucket = { used, limit, remaining: Math.max(0, limit - used) };
-
     return {
       plan: "free",
       periodStart: new Date().toISOString(),
