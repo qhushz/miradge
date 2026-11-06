@@ -200,7 +200,7 @@ export async function consumeCredit(
   // Chat must stay compatible with the original Lovable-managed Supabase quota.
   // Prefer the legacy request bucket first; it is the backend that powered the
   // working MIRADGE chat before the new multi-wallet credit layer.
-  if (resource === "requests") {
+  if (resource === "requests" && id.userId === null) {
     const legacy = await legacyConsume(request, id, units, resource);
     if (legacy.reason !== "service_unavailable") return legacy;
   }
@@ -233,9 +233,9 @@ export async function consumeCredit(
       };
     }
 
-    return legacyConsume(request, id, units, resource);
+    return id.userId === null ? legacyConsume(request, id, units, resource) : unavailable(resource);
   } catch {
-    return legacyConsume(request, id, units, resource);
+    return id.userId === null ? legacyConsume(request, id, units, resource) : unavailable(resource);
   }
 }
 
