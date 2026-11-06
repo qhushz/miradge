@@ -35,6 +35,24 @@ function normalize(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+/**
+ * Avoid an MCP catalog database round-trip on ordinary chat messages.
+ * Load connected tools only when the request plausibly targets a connected
+ * service or user-owned workspace data; the stricter selector still decides
+ * whether MCP execution is actually appropriate.
+ */
+export function mayNeedMcpTools(query: string): boolean {
+  const text = normalize(query);
+  if (!text) return false;
+  if (/\b(?:mcp|connector|connected app|connected tools?)\b/i.test(text)) return true;
+
+  const hasLookupAction = /\b(?:use|get|list|search|read|find|show|open|check|look up|fetch|query|retrieve)\b/i.test(text);
+  if (!hasLookupAction) return false;
+  if (/\b(?:search|look up|find)\s+(?:the\s+)?web\b/i.test(text)) return false;
+
+  return /\b(?:my|our|workspace|inbox|drive|calendar|email|emails|files|issues|tickets|messages|pages|records|contacts|events|documents|notion|slack|github|linear|jira|gmail|outlook|dropbox|discord|trello|asana)\b/i.test(text);
+}
+
 export function shouldUseMcpTools(query: string, tools: UserMcpTool[]): boolean {
   const text = normalize(query);
   if (!text) return false;
