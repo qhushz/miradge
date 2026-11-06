@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BadRequest, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
-// Server-side throttle for credential endpoints: 5 attempts per 2 minutes,
+// Server-side throttle for credential endpoints: 20 attempts per minute,
 // keyed on the target email + Vercel-normalized source IP. Never key a security
 // control solely on a device ID supplied by the caller.
-const MAX_ATTEMPTS = 5;
-const WINDOW_SECONDS = 120;
+const MAX_ATTEMPTS = 20;
+const WINDOW_SECONDS = 60;
 
 async function hash(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
@@ -56,7 +56,7 @@ export const Route = createFileRoute("/api/auth-guard")({
           return Response.json(
             {
               allowed: false,
-              message: "Too many attempts. Wait 2 minutes before trying again.",
+              message: "Too many attempts. Wait 1 minute before trying again.",
             },
             { status: 429 },
           );
