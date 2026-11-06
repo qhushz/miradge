@@ -84,3 +84,11 @@ test("invalid time and timezone are rejected rather than silently changed", () =
     /valid timezone/i,
   );
 });
+
+test("scheduled failures refund only a resource that was actually reserved", async () => {
+  const { readFileSync } = await import("node:fs");
+  const cronSource = readFileSync(new URL("../../routes/api/cron.ts", import.meta.url), "utf8");
+  assert.match(cronSource, /let reservedResource: "cowork" \| "research" \| null = null;/);
+  assert.match(cronSource, /reservedResource = resource;\s*const result = isResearch/);
+  assert.match(cronSource, /if \(reservedResource\) \{\s*await refundScheduledCredits\(schedule\.user_id, reservedResource\);/);
+});
