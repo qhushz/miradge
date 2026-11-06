@@ -147,3 +147,15 @@ test("Authenticated credit metering cannot fall back to the guest legacy quota",
   assert.match(credits, /Signed-in users must read the same subscription-backed wallet/);
   assert.match(credits, /if \(id\.userId !== null\) return null/);
 });
+
+
+test("Active BYO pass bypasses credit balances but enforces 20 requests per minute", async () => {
+  const credits = await read("./credits.server.ts");
+  assert.match(credits, /from\("miradge_byo_passes"\)/);
+  assert.match(credits, /current_period_end/);
+  assert.match(credits, /miradge_consume_byo_rate/);
+  assert.match(credits, /_limit: 20/);
+  assert.match(credits, /resource !== "requests"/);
+  assert.match(credits, /plan: "byo"/);
+  assert.match(credits, /_per_minute: 20/);
+});
