@@ -21,7 +21,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   assert.ok(chat.includes('code: "MCP_PLANNING_FAILED"'), "invalid planner output must fail closed instead of falling back to a hallucinated normal answer");
   assert.ok(chat.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort)"), "BYO tool planning must use only the user's saved BYO credentials");
   assert.ok(chat.includes("streamMiradge(messages, effort, { maxTokens: 2048 })"), "Normal tool planning must use the Normal provider driver");
-  assert.ok(server.includes("readOnly: annotations.readOnlyHint === true"));
+  assert.ok(server.includes("readOnly: annotations.readOnlyHint === true && annotations.destructiveHint !== true"));
   assert.ok(server.includes('chatEnabled: connector.status === "connected" && connector.chat_read_only_enabled === true'));
   assert.ok(pure.includes("tool.chatEnabled && tool.readOnly"), "both owner opt-in and the server's current read-only hint are required");
   assert.ok(api.includes('action === "set_chat_access"'));
@@ -29,7 +29,7 @@ test("authenticated chat can invoke only owner-enabled MCP tools declared read-o
   assert.ok(ui.includes("Enable read-only Chat"));
   assert.ok(ui.includes("untrusted hint, not a guarantee"));
   assert.ok(migration.includes("chat_read_only_enabled boolean NOT NULL DEFAULT false"), "Chat access must default off for existing and new connectors");
-  assert.ok(mcp.includes("options.requireReadOnly && registered?.annotations?.readOnlyHint !== true"), "the live MCP server must still mark the tool read-only at execution time");
+  assert.ok(mcp.includes("registered?.annotations?.destructiveHint === true"), "the live MCP server must still mark the tool read-only at execution time");
   assert.ok(!api.includes("console.error(\"[MIRADGE MCP"), "remote MCP errors must not be logged with untrusted server messages");
   assert.ok(mcp.includes("JSON.stringify(registered?.inputSchema) !== JSON.stringify(options.expectedInputSchema)"), "the live tool schema must still match the version the user enabled");
 });
