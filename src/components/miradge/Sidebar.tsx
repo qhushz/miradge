@@ -31,7 +31,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Unplug,
-  Cable,
   ChevronUp,
   Settings2,
   CreditCard,
@@ -577,16 +576,6 @@ export function Sidebar({
                 Disconnect Google
               </button>
             )}
-            <Link
-              to="/connectors"
-              className="mt-2 flex w-full items-center gap-2 rounded-xl border border-border bg-background/40 p-3 transition hover:border-primary/50 hover:bg-secondary/60"
-            >
-              <Cable className="h-4 w-4 text-primary" />
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-foreground">MCP Connectors</div>
-                <div className="truncate text-[10px] text-muted-foreground">Bring your tools into MIRADGE</div>
-              </div>
-            </Link>
             <div className="mt-2 grid grid-cols-3 gap-1.5">
               <div className="rounded-lg border border-border/70 px-2 py-2 text-center">
                 <Mail className="mx-auto h-3.5 w-3.5 text-muted-foreground" />
@@ -877,9 +866,6 @@ export function Sidebar({
                   </Link>
                   <Link to="/agent" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <Smartphone className="h-4 w-4 text-primary" /> Connect computer agent
-                  </Link>
-                  <Link to="/connectors" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
-                    <Cable className="h-4 w-4 text-primary" /> Connected tools
                   </Link>
                   <Link to="/security" onClick={() => setProfileMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <ShieldCheck className="h-4 w-4 text-primary" /> Security & privacy
