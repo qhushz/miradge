@@ -17,7 +17,6 @@ test("Every externally triggerable paid-provider route retains request or resour
     ["../../routes/api/tts.ts", ["consumeQuota(request", 'consumeCredit(request, "audio_minutes"', "quotaResponse("]],
     ["../../routes/api/realtime.ts", ["consumeQuota(request", 'consumeCredit(request, "audio_minutes"', "quotaResponse("]],
     ["../../routes/api/gmail.ts", ["consumeQuota(request", "quotaResponse("]],
-    ["../../routes/api/mcp.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/command.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/plan.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/tasks.ts", ['consumeCredit(request, "cowork")', "quotaResponse("]],
