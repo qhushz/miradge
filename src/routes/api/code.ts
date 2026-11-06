@@ -84,7 +84,7 @@ export const Route = createFileRoute("/api/code")({
         // Resolve the account's server-side AI mode exactly as Chat does. A BYO
         // account must never be charged for or silently routed through MIRADGE keys.
         const authHeader = request.headers.get("authorization") ?? "";
-        const bearer = /^Bearer\\s+(.+)$/i.exec(authHeader.trim())?.[1];
+        const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
         let aiMode: "normal" | "byo" = "normal";
         if (bearer) {
           try {
