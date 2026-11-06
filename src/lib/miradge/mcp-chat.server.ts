@@ -89,7 +89,7 @@ export async function loadUserMcpReadOnlyTools(userId: string): Promise<UserMcpT
         title: typeof tool.title === "string" ? tool.title.slice(0, 200) : tool.name.slice(0, 200),
         description: typeof tool.description === "string" ? tool.description.slice(0, 1200) : "",
         inputSchema: safeSchema,
-        readOnly: annotations.readOnlyHint === true,
+        readOnly: annotations.readOnlyHint === true && annotations.destructiveHint !== true,
         chatEnabled: connector.status === "connected" && connector.chat_read_only_enabled === true,
         connectorStatus: String(connector.status ?? "disconnected"),
         endpointUrl: connector.endpoint_url,
