@@ -14,7 +14,7 @@ export type CreditResult = {
 
 export type CreditBucket = { used: number; limit: number; remaining: number };
 export type CreditSnapshot = {
-  plan: "free" | "daily" | "weekly" | "pro" | "max";
+  plan: "free" | "daily" | "weekly" | "pro" | "max" | "byo";
   periodStart: string;
   requests: CreditBucket;
   images: CreditBucket;
@@ -109,7 +109,7 @@ async function consumeGuestIpLimit(request: Request): Promise<GuestIpLimitResult
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data, error } = await (supabaseAdmin as any).rpc("consume_quota", {
         _subject: subject,
-        _per_minute: 60,
+        _per_minute: 20,
         _free_limit: 600,
         _lock_seconds: 600,
       });
@@ -185,6 +185,52 @@ export async function consumeCredit(
 ): Promise<CreditResult> {
   const id = await resolve(request);
 
+  // BYO is a time-limited pass, not a credit wallet. While it is active,
+  // allow provider-backed usage without consuming MIRADGE credits and enforce
+  // a strict account-wide ceiling of 20 chat requests per rolling minute.
+  if (id.userId !== null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
+      const { data: byoPass, error: byoError } = await admin
+        .from("miradge_byo_passes")
+        .select("status,current_period_end")
+        .eq("user_id", id.userId)
+        .maybeSingle();
+      if (byoError) return unavailable(resource);
+      const byoActive = byoPass?.status === "active" &&
+        typeof byoPass.current_period_end === "string" &&
+        new Date(byoPass.current_period_end).getTime() > Date.now();
+      if (byoActive) {
+        if (resource !== "requests") {
+          return { allowed: true, reason: null, used: 0, limit: 0, remaining: 0, resource, plan: "byo" };
+        }
+        const { data: rateAllowed, error: rateError } = await admin.rpc("miradge_consume_byo_rate", {
+          _user_id: id.userId,
+          _limit: 20,
+        });
+        if (rateError || typeof rateAllowed !== "boolean") return unavailable(resource);
+        const { data: rateRow } = await admin
+          .from("miradge_byo_rate_limits")
+          .select("request_count")
+          .eq("user_id", id.userId)
+          .maybeSingle();
+        const used = Number(rateRow?.request_count ?? 0);
+        return {
+          allowed: rateAllowed,
+          reason: rateAllowed ? null : "rate",
+          used,
+          limit: 20,
+          remaining: Math.max(0, 20 - used),
+          resource,
+          plan: "byo",
+        };
+      }
+    } catch {
+      return unavailable(resource);
+    }
+  }
+
   // Apply the guest IP bucket once per HTTP request, even when a route reserves
   // multiple resource credits. Authenticated users retain per-account metering.
   if (id.userId === null) {
@@ -241,6 +287,35 @@ export async function consumeCredit(
 
 export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const id = await resolve(request);
+
+  if (id.userId !== null) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: byoPass, error } = await (supabaseAdmin as any)
+        .from("miradge_byo_passes")
+        .select("status,current_period_end")
+        .eq("user_id", id.userId)
+        .maybeSingle();
+      if (error) return null;
+      if (byoPass?.status === "active" &&
+          typeof byoPass.current_period_end === "string" &&
+          new Date(byoPass.current_period_end).getTime() > Date.now()) {
+        const empty = { used: 0, limit: 0, remaining: 0 };
+        return {
+          plan: "byo",
+          periodStart: new Date().toISOString(),
+          requests: { used: 0, limit: 20, remaining: 20 },
+          images: empty,
+          videos: empty,
+          audio_minutes: empty,
+          research: empty,
+          cowork: empty,
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
 
   // Signed-in users must read the same subscription-backed wallet that
   // consumeCredit enforces. The legacy quota is retained only for guests.
