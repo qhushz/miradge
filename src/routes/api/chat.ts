@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MIRADGE_SYSTEM_PROMPT } from "@/lib/miradge/persona";
-import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKey, streamMiradgeWithUserKeys, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
+import { analyzeImageForSearch, streamMiradge, streamMiradgeWithUserKeys, type ChatMsg, type EffortLevel } from "@/lib/miradge/driver.server";
 import { consumeByoRateLimit, resolveByoAccess } from "@/lib/miradge/vault.server";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import type { Json } from "@/integrations/supabase/types";
@@ -457,67 +457,6 @@ export const Route = createFileRoute("/api/chat")({
           ].join("\n") },
           ...convo,
         ];
-        if (byoAccess.kind === "active") {
-              const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort);
-              plannerProvider = "byo-" + result.provider;
-              return collectPlannerText(result.stream);
-            }
-            const result = await streamMiradge(messages, effort, { maxTokens: 2048 });
-            if (result.provider === "unavailable") {
-              throw new Error(providerUnavailableMessage(result.unavailableReason));
-            }
-            plannerProvider = result.provider;
-            return collectPlannerText(result.stream);
-          };
-
-          try {
-            const mcpResult = await runMcpReadOnlyConversation({
-              query,
-              messages: full,
-              tools: mcpTools,
-              generate: generatePlannerText,
-              execute: executeUserMcpReadOnlyTool,
-            });
-            if (mcpResult.handled) {
-              return new Response(mcpResult.answer ?? "", {
-                headers: {
-                  "Content-Type": "text/plain; charset=utf-8",
-                  "X-Miradge-MCP-Calls": String(mcpResult.toolCalls),
-                  ...(byoAccess.kind === "active" ? {
-                    "X-Miradge-Access": "byo",
-                    "X-Miradge-Provider": plannerProvider,
-                    "X-Miradge-Used": "0",
-                    "X-Miradge-Limit": "BYO pass",
-                  } : {
-                    "X-Miradge-Used": String(quota.used),
-                    "X-Miradge-Limit": quota.unlimited ? "unlimited" : String(quota.limit),
-                  }),
-                  "Cache-Control": "no-store",
-                },
-              });
-            }
-            if (mcpResult.toolCalls > 0) {
-              if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
-              return Response.json(
-                { error: "A read-only MCP tool returned data, but MIRADGE could not safely complete the final response. Retry the request.", code: "MCP_FINAL_RESPONSE_FAILED" },
-                { status: 502, headers: { "Cache-Control": "no-store" } },
-              );
-            }
-            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
-            return Response.json(
-              { error: "MIRADGE couldn't safely plan a connected MCP tool call. No connected data was accessed; please retry.", code: "MCP_PLANNING_FAILED" },
-              { status: 502, headers: { "Cache-Control": "no-store" } },
-            );
-          } catch (error) {
-            if (quota.allowed && quota.plan !== "byo") await refundCredit(request, "requests");
-            console.warn("[MIRADGE MCP chat] Planner failed; details redacted.");
-            return Response.json(
-              { error: "MIRADGE could not complete the connected MCP request. No write action was performed.", code: "MCP_CHAT_FAILED" },
-              { status: 502, headers: { "Cache-Control": "no-store" } },
-            );
-          }
-        }
-
         if (byoAccess.kind === "active") {
           try {
             const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
