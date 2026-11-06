@@ -16,11 +16,10 @@ A route, button, schema, or successful deployment is not proof that a feature wo
 
 | Layer | Responsibility | Main implementation |
 |---|---|---|
-| Web app | Chat, settings, workspace, connectors, research, code and maps | `src/routes/*.tsx`, `src/components/miradge/*` |
+| Web app | Chat, settings, workspace, research, code and maps | `src/routes/*.tsx`, `src/components/miradge/*` |
 | Identity | Supabase session, profile, OAuth callbacks | `src/lib/miradge/auth.ts`, `src/routes/api/integrations/google.ts` |
 | AI driver | Provider selection, parallel first-token race, streaming, failover, vision and BYO | `src/lib/miradge/driver.server.ts`, `src/routes/api/chat.ts` |
 | Workspace data | Projects, files, artifacts, immutable versions, memory, schedules and activity | `src/routes/api/workspace.ts`, Supabase migrations |
-| Connectors | Remote MCP registration, encrypted secrets, tool discovery and manual execution | `src/routes/connectors.tsx`, `src/routes/api/mcp.ts`, `src/lib/miradge/mcp.server.ts` |
 | Google apps | Gmail, Drive and Calendar OAuth/data operations | `src/routes/api/integrations/google.ts`, `src/routes/api/gmail.ts` |
 | Research | Asynchronous research jobs and source synthesis | `src/routes/research.tsx`, `src/routes/api/research.ts` |
 | Code | Code generation/patch drafts and local browser Data Analysis runtime | `src/routes/code.tsx`, `src/lib/miradge/local-code-runner.ts`, `public/miradge-local-code-worker.js` |
@@ -31,26 +30,9 @@ A route, button, schema, or successful deployment is not proof that a feature wo
 
 ## Initial audit findings
 
-### 1. MCP Connect — partial / structural gap
+### 1. Remote MCP connectors — removed
 
-**What works in source**
-- The Connectors page can register an HTTPS MCP endpoint, discover tools, refresh, remove and manually call a tool.
-- Connector credentials are encrypted at rest.
-- The API enforces user ownership and does not allow a paired device to manage connectors.
-- Tool results are marked untrusted.
-
-**What is missing**
-- The normal chat route and provider driver do not currently expose registered MCP tools to the model or run a model-driven MCP tool-call loop.
-- The current MCP test file only tests encryption/decryption; it does not test protocol negotiation, discovery, tool invocation, timeouts, malformed responses, or server failure.
-- Tool annotations and user-approval handling need to be preserved and enforced before arbitrary write/destructive tools can be called from chat.
-- SSRF protections need a DNS-resolution/rebinding review, not just hostname and IP-literal checks.
-
-**Acceptance**
-- Connect a real test MCP server; discover and refresh tools.
-- Read-only tools can be selected by chat, schema-validated, executed and summarized.
-- Write/destructive tools require a user confirmation step before execution.
-- Cross-user access, private-network targets, redirects, malformed JSON-RPC, timeout and secret-redaction tests pass.
-- Disconnect removes access and subsequent calls fail closed.
+MCP connector registration, storage, tool discovery, manual execution, chat orchestration, and navigation are removed from the active product. A database migration drops the connector table and its encrypted connector credentials. Historical migrations remain solely to preserve migration history.
 
 ### 2. Artifacts — implemented / needs E2E verification
 
@@ -182,7 +164,6 @@ A route, button, schema, or successful deployment is not proof that a feature wo
 
 1. Reconnect Google and enable required Google APIs in the correct Cloud project.
 2. Provide at least one TTS provider credential **or** approve browser-native speech as the free fallback.
-3. Connect a real test MCP server and approve any write-capable test actions.
 4. Provide access to a real Chrome/Windows test session for computer-agent acceptance.
 5. Confirm any provider accounts that require billing/credits before live image/video generation tests.
 
