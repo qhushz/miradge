@@ -158,7 +158,12 @@ function createWindow() {
 ipcMain.handle("local-ai:status", () => ({ status: localAI.status(), history: localAI.getHistory() }));
 ipcMain.handle("local-ai:download", async () => localAI.download());
 ipcMain.handle("local-ai:chat", async (_event, message) => localAI.chat(message));
-ipcMain.handle("local-ai:clear", async () => ({ status: await localAI.clearHistory(), history: localAI.getHistory() }));
+ipcMain.handle("local-ai:clear", async () => ({ status: await localAI.clearHistory(), history: localAI.getHistory(), ...localAI.listChats() }));
+ipcMain.handle("local-ai:chats", () => localAI.listChats());
+ipcMain.handle("local-ai:new-chat", async () => localAI.createChat());
+ipcMain.handle("local-ai:select-chat", async (_event,id) => localAI.selectChat(id));
+ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?.title));
+ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
