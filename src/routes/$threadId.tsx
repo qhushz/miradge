@@ -21,11 +21,11 @@ export const Route = createFileRoute("/$threadId")({
 
 function ThreadPage() {
   const { threadId } = Route.useParams();
-  const { user } = useAuth();
+  const { user, loading, aiMode } = useAuth();
   const isMobile = useIsMobile();
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const persistent = !!user && !threadId.startsWith("anon-") && !threadId.startsWith("temp-");
+  const persistent = !!user && !loading && aiMode === "normal" && !threadId.startsWith("anon-") && !threadId.startsWith("temp-");
 
   useEffect(() => {
     setSidebarOpen(!isMobile);

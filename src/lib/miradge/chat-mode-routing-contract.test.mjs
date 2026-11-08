@@ -23,3 +23,29 @@ test("normal chat is the default and Cowork mode is never hidden in existing con
   assert.ok(chat.includes('{!streaming && (\n            <div className="mb-2 flex items-center rounded-xl'), "the Chat/Cowork selector must remain visible in non-empty conversations");
   assert.ok(chat.includes('if (chatMode === "cowork" && imageUrls.length === 0)'), "the agent planner must only run after explicit Cowork selection");
 });
+
+
+test("BYO conversations stay out of cloud history and do not import saved MIRADGE context", async () => {
+  const auth = await read("./auth.ts");
+  const thread = await read("../../routes/$threadId.tsx");
+  const sidebar = await read("../../components/miradge/Sidebar.tsx");
+  const route = await read("../../routes/api/chat.ts");
+
+  assert.match(auth, /\.select\("ai_mode"\)/);
+  assert.match(thread, /aiMode === "normal"/);
+  assert.match(sidebar, /aiMode !== "normal"/);
+  assert.match(sidebar, /BYO conversations stay out of MIRADGE cloud history/);
+  assert.match(route, /if \(threadId && bearer && byoAccess\.kind !== "active"\)/);
+  assert.match(route, /if \(bearer && byoAccess\.kind !== "active"\)/);
+  assert.match(route, /if \(aiMode !== "byo"\)[\s\S]*?userPreferences =/);
+  assert.match(route, /streamMiradgeWithUserKeys\(\[selectedCredential\]/);
+  assert.doesNotMatch(route, /streamMiradgeWithUserKeys\(byoAccess\.credentials,/);
+});
+
+test("Local Chat stores conversations in the desktop user-data directory and uses local inference", async () => {
+  const local = await read("../../../desktop/local-ai.cjs");
+  assert.match(local, /app\.getPath\("userData"\)/);
+  assert.match(local, /local-chat-history\.json/);
+  assert.match(local, /this\.session\.prompt\(prompt/);
+  assert.doesNotMatch(local, /fetch\(.*chat|api\/chat/i);
+});

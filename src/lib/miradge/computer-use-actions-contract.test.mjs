@@ -233,7 +233,7 @@ test("Deterministic Chrome actions retain and persist their own task tab", async
 test("Normal chat overlaps global memory retrieval with project context loading", async () => {
   const chat = await read("../../routes/api/chat.ts");
   const memoryStart = chat.indexOf("const globalMemoryPromise = (async () =>");
-  const projectStart = chat.indexOf("if (threadId && bearer)");
+  const projectStart = chat.indexOf("if (threadId && bearer && byoAccess.kind !== \"active\")");
   const fileStart = chat.indexOf("const globalFilePromise = (async () =>");
   const awaitStart = chat.indexOf("await Promise.all([\n          globalMemoryPromise");
   assert.ok(memoryStart >= 0 && projectStart > memoryStart, "global memory fetch must start before project context is awaited");

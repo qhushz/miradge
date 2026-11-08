@@ -16,7 +16,7 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
   assert.ok(limiterPosition >= 0 && vaultResolutionPosition >= 0 && limiterPosition < vaultResolutionPosition,
     "BYO rate limiting must run before vault entitlement/key resolution");
   assert.match(route, /BYO_RATE_LIMIT_UNAVAILABLE/);
-  assert.match(route, /streamMiradgeWithUserKeys\(byoAccess\.credentials/);
+  assert.match(route, /streamMiradgeWithUserKeys\(\[selectedCredential\]/);
   assert.match(route, /if \(byoAccess\.kind === "active"\)[\s\S]*?streamMiradgeWithUserKeys/);
   assert.match(route, /BYO_PROVIDER_FAILED/);
 });
@@ -108,13 +108,13 @@ test("Razorpay payment replay is accepted only for the original captured payment
   assert.match(migration, /grant execute on function public\.miradge_activate_byo_pass\(text, text, integer, text\)[\s\S]*?to service_role/i);
 });
 
-test("BYO vision uses any saved vision-capable credential and cancels losing provider requests", async () => {
+test("BYO vision is checked against the single selected provider", async () => {
   const route = await read("../../routes/api/chat.ts");
   const driver = await read("./driver.server.ts");
-  assert.ok(route.includes('byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))'));
+  assert.ok(route.includes('["openai", "gemini", "openrouter"].includes(byoAccess.credentials[0]?.provider ?? "")'));
+  assert.ok(route.includes("streamMiradgeWithUserKeys([selectedCredential]"));
+  assert.ok(!route.includes("streamMiradgeWithUserKeys(byoAccess.credentials"));
   assert.ok(driver.includes("const controllers = credentials.map(() => new AbortController())"));
-  assert.ok(driver.includes("controller !== winner.controller"));
-  assert.ok(driver.includes("tryProvider(provider, messages, effort, FIRST_TOKEN_TIMEOUT_MS, apiKey, controller)"));
 });
 
 
