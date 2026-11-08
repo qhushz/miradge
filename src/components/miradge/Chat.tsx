@@ -266,16 +266,12 @@ export function Chat({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [lastResponseProvider, setLastResponseProvider] = useState<string | null>(null);
-  const [hideProviderIndicatorOnce, setHideProviderIndicatorOnce] = useState(false);
-  const [hideProviderIndicatorPermanently, setHideProviderIndicatorPermanently] = useState(false);
 
   useEffect(() => {
-    try {
-      setHideProviderIndicatorPermanently(window.localStorage.getItem("miradge:hide-byo-provider-indicator") === "true");
-    } catch {
-      // Keep the indicator visible if browser storage is unavailable.
-    }
-  }, []);
+    if (!lastResponseProvider) return;
+    const timeout = window.setTimeout(() => setLastResponseProvider(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [lastResponseProvider]);
   const [listening, setListening] = useState(false);
   const [liveVoice, setLiveVoice] = useState(false);
   const [liveVoiceStatus, setLiveVoiceStatus] = useState<string | null>(null);
@@ -303,9 +299,18 @@ export function Chat({
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("miradge-thinking") === "true";
   });
-  // Chat is the safe default on every page load. Cowork must be an explicit,
-  // visible choice for the current conversation, never a hidden sticky setting.
+  // Show the Chat/Cowork choice only during first-time onboarding.
+  // Chat remains the safe default for later conversations.
   const [chatMode, setChatMode] = useState<ChatMode>("chat");
+  const [modeChoiceSeen, setModeChoiceSeen] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem("miradge-mode-choice-seen") === "true";
+  });
+  const chooseInitialMode = (mode: ChatMode) => {
+    setChatMode(mode);
+    setModeChoiceSeen(true);
+    try { window.localStorage.setItem("miradge-mode-choice-seen", "true"); } catch { /* session still works */ }
+  };
   const [persona, setPersona] = useState<PersonaMode>(() => {
     if (typeof window === "undefined") return "default";
     const value = window.localStorage.getItem("miradge-persona");
@@ -1100,6 +1105,7 @@ export function Chat({
           return;
         }
 
+        setLastResponseProvider(null);
         const res = await apiFetch("/api/chat", {
           method: "POST",
           body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
@@ -1132,7 +1138,6 @@ export function Chat({
             ? `BYO · ${byoProviderLabels[providerHeader]}`
             : null,
         );
-        setHideProviderIndicatorOnce(false);
         if (!res.body) throw new Error("no stream");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -1888,57 +1893,15 @@ export function Chat({
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <div className="pointer-events-auto mx-auto max-w-3xl px-4 sm:px-6">
-          {lastResponseProvider && hideProviderIndicatorPermanently && (
-            <div className="mb-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    window.localStorage.removeItem("miradge:hide-byo-provider-indicator");
-                  } catch {
-                    // The preference can still be changed for this session.
-                  }
-                  setHideProviderIndicatorPermanently(false);
-                }}
-                className="text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                aria-label="Show BYO provider indicator again"
-              >
-                BYO provider hidden · Show
-              </button>
-            </div>
-          )}
-          {lastResponseProvider && !hideProviderIndicatorPermanently && !hideProviderIndicatorOnce && (
-            <div className="mb-2 flex items-center justify-end gap-2" aria-live="polite">
+          {lastResponseProvider && (
+            <div className="mb-2 flex justify-end" aria-live="polite">
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[10px] font-medium tracking-wide text-foreground"
-                title="Provider confirmed by the server for the most recent successful reply"
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-background/85 px-3 py-1.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur"
+                title="Provider confirmed by MIRADGE for this reply"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                 {lastResponseProvider}
               </span>
-              <button
-                type="button"
-                onClick={() => setHideProviderIndicatorOnce(true)}
-                className="text-[10px] text-muted-foreground hover:text-foreground"
-                title="Hide this indicator until the next successful reply"
-              >
-                Hide once
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    window.localStorage.setItem("miradge:hide-byo-provider-indicator", "true");
-                  } catch {
-                    // The preference can still be changed for this session.
-                  }
-                  setHideProviderIndicatorPermanently(true);
-                }}
-                className="text-[10px] text-muted-foreground hover:text-foreground"
-                title="Hide this indicator on this browser until you choose to show it again"
-              >
-                Hide permanently
-              </button>
             </div>
           )}
           {attachments.length > 0 && (
@@ -1969,11 +1932,11 @@ export function Chat({
               </Link>
             </div>
           )}
-          {!streaming && (
+          {!modeChoiceSeen && !streaming && (
             <div className="mb-2 flex items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur">
               <button
                 type="button"
-                onClick={() => setChatMode("chat")}
+                onClick={() => chooseInitialMode("chat")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 aria-pressed={chatMode === "chat"}
               >
@@ -1981,7 +1944,7 @@ export function Chat({
               </button>
               <button
                 type="button"
-                onClick={() => setChatMode("cowork")}
+                onClick={() => chooseInitialMode("cowork")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 aria-pressed={chatMode === "cowork"}
               >
