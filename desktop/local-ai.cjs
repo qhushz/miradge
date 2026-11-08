@@ -5,6 +5,7 @@ const os = require("node:os");
 const { pipeline } = require("node:stream/promises");
 const { Transform } = require("node:stream");
 const { Readable } = require("node:stream");
+const { LocalChatStore } = require("./local-chat-store.cjs");
 
 const MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf";
 const MODEL_SHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db";
@@ -25,33 +26,25 @@ class LocalAI {
     this.session = null;
     this.loading = null;
     this.downloading = false;
-    this.history = this.readHistory();
+    this.chatStore = new LocalChatStore(app.getPath("userData"), this.historyPath, this.sessionHistoryPath);
+    this.history = this.chatStore.getMessages();
     this.responseTimeoutMs = 12_000;
   }
 
-  readHistory() {
-    try {
-      const data = JSON.parse(fs.readFileSync(this.historyPath, "utf8"));
-      return Array.isArray(data) ? data.filter(x => x && ["user", "assistant"].includes(x.role) && typeof x.content === "string").slice(-MAX_HISTORY) : [];
-    } catch { return []; }
-  }
-
-  saveHistory() {
-    fs.mkdirSync(path.dirname(this.historyPath), { recursive: true });
-    fs.writeFileSync(this.historyPath, JSON.stringify(this.history.slice(-MAX_HISTORY), null, 2), { mode: 0o600 });
-  }
-
-  saveSessionHistory() {
-    if (!this.session) return;
-    fs.mkdirSync(path.dirname(this.sessionHistoryPath), { recursive: true });
-    fs.writeFileSync(this.sessionHistoryPath, JSON.stringify(this.session.getChatHistory()), { mode: 0o600 });
-  }
-
-  readSessionHistory() {
-    try {
-      const value = JSON.parse(fs.readFileSync(this.sessionHistoryPath, "utf8"));
-      return Array.isArray(value) ? value : [];
-    } catch { return []; }
+  saveHistory() { this.chatStore.setMessages(this.history); }
+  saveSessionHistory() { if (this.session) this.chatStore.setSessionHistory(this.session.getChatHistory()); }
+  readSessionHistory() { return this.chatStore.getSessionHistory(); }
+  listChats() { return { chats: this.chatStore.list(), activeChatId: this.chatStore.state.activeChatId }; }
+  async createChat() { this.saveSessionHistory(); const r=this.chatStore.create(); this.history=r.messages; await this.resetSessionForActiveChat(); return {...r,...this.listChats()}; }
+  async selectChat(id) { this.saveSessionHistory(); const r=this.chatStore.select(id); this.history=r.messages; await this.resetSessionForActiveChat(); return {...r,...this.listChats()}; }
+  renameChat(id,title) { return {chats:this.chatStore.rename(id,title),activeChatId:this.chatStore.state.activeChatId}; }
+  async deleteChat(id) { if(this.chatStore.active()?.id===id)this.saveSessionHistory(); const r=this.chatStore.delete(id); this.history=r.messages; await this.resetSessionForActiveChat(); return {...r,...this.listChats()}; }
+  async resetSessionForActiveChat() {
+    this.session=null; if(!this.model)return;
+    const {LlamaChatSession}=await import("node-llama-cpp");
+    const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(8,(os.cpus().length||2)-1))});
+    this.session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:SYSTEM_PROMPT});
+    const saved=this.readSessionHistory(); if(saved.length)this.session.setChatHistory(saved);
   }
 
   status() {
