@@ -29,7 +29,39 @@ details{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:
 .accent-preview{display:flex;align-items:center;gap:9px;margin-top:10px}.accent-dot{width:22px;height:22px;border-radius:50%;background:var(--accent);border:2px solid var(--panel-strong);box-shadow:0 0 0 1px var(--line)}.theme-switch{display:flex;gap:6px}.theme-switch button{padding:7px 10px;font-size:11px}
 footer{padding:0 20px 20px;text-align:center;color:var(--muted);font-size:11px}
 @media(max-width:700px){header{padding:0 16px}.tag{display:none}main{padding:22px 16px}.page-intro{align-items:stretch;flex-direction:column}.status{max-width:none;width:100%}.grid{grid-template-columns:1fr}.appearance-grid{grid-template-columns:1fr}.chat-form{flex-direction:column}.chat-form button{width:100%}}
-</style></head><body><header><div class="logo">✦</div><div class="brand">MIRADGE</div><div class="tag">DESKTOP AGENT</div><div class="header-actions"><button class="appearance-trigger" id="appearanceToggle" type="button" aria-expanded="false" aria-controls="appearancePanel">Appearance</button></div></header>
+
+/* MIRADGE workspace refresh */
+header{height:64px;padding:0 22px;gap:12px;background:rgba(7,7,12,.78)}
+.header-menu-trigger{width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:50%;background:rgba(0,0,0,.42);color:var(--text);font-size:18px;display:grid;place-items:center}
+.workspace-menu{position:absolute;left:14px;top:58px;z-index:50;width:220px;padding:8px;border:1px solid var(--line);border-radius:16px;background:rgba(12,12,18,.96);box-shadow:0 18px 50px rgba(0,0,0,.42);backdrop-filter:blur(24px)}
+.workspace-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:left}
+.workspace-menu button[aria-current="page"]{background:var(--accent-soft);color:var(--text)}
+.brand{letter-spacing:.18em}.tag{font-size:10px}
+main{width:100%;max-width:none;margin:0 auto;padding:20px clamp(18px,5vw,76px) 18px}
+.page-intro{justify-content:flex-end;margin:0 0 8px}.page-intro>div:first-child{display:none}.status{min-width:0;max-width:none;padding:7px 11px;border-radius:999px;background:rgba(8,8,12,.42)}
+.workspace-switch{display:none!important}
+#chatView .local{min-height:calc(100vh - 112px);height:calc(100vh - 112px);display:flex;flex-direction:column;padding:10px 0 0;background:transparent;border:0;box-shadow:none;backdrop-filter:none}
+#chatView .local-head{display:none}
+#chatView .local-description,#chatView #downloadModel,#chatView #clearLocal,#chatView .progress,#chatView #localStatus{display:none!important}
+.local-chat-layout{flex:1;min-height:0;grid-template-columns:210px minmax(0,1fr);gap:18px;margin:0 auto;width:min(1120px,100%);align-items:stretch}
+.local-chat-sidebar{background:rgba(8,8,12,.38);backdrop-filter:blur(18px);border-radius:18px;max-height:none}
+.local-chat-main{display:flex;flex-direction:column;min-height:0;max-width:900px;width:100%;margin:0 auto}
+.chat-log{flex:1;height:auto;min-height:180px;max-height:none;margin:0 0 14px;padding:22px;background:rgba(7,7,12,.35);border:1px solid rgba(255,255,255,.09);border-radius:22px;backdrop-filter:blur(18px);gap:16px}
+.bubble{max-width:min(78%,720px);padding:12px 16px;border-radius:18px;font-size:14px}
+.bubble.user{background:var(--accent);color:#09090b;border-radius:18px 18px 5px 18px}
+.bubble.assistant{background:rgba(18,18,24,.72);border-color:rgba(255,255,255,.1);border-radius:18px 18px 18px 5px}
+.chat-form{align-items:center;padding:8px 9px 8px 16px;border:1px solid rgba(255,255,255,.14);border-radius:28px;background:rgba(7,7,12,.78);backdrop-filter:blur(20px);box-shadow:0 12px 38px rgba(0,0,0,.2)}
+.chat-form input{background:transparent!important;border:0!important;box-shadow:none!important;padding:10px 4px!important;font-size:14px}
+.chat-form button{width:48px;height:42px;border-radius:22px;padding:0}
+#chatView .chat-meta{padding:8px 10px 0;text-align:center;font-size:11px}
+#chatView .local-chat-main>.chat-meta{color:rgba(230,230,235,.5)}
+#chatView .local-chat-main>.error{padding:0 10px}
+#agentView .grid{max-width:1040px;margin:12px auto}
+#agentView .card{background:rgba(9,9,14,.68);border:1px solid rgba(255,255,255,.1);border-radius:20px;backdrop-filter:blur(20px)}
+details{display:none}
+@media(max-width:760px){main{padding:14px}.local-chat-layout{grid-template-columns:1fr}.local-chat-sidebar{max-height:150px}.chat-log{min-height:220px}.bubble{max-width:92%}#chatView .local{height:calc(100vh - 90px)}}
+
+</style></head><body><header><button class="header-menu-trigger" id="workspaceMenuToggle" type="button" aria-label="Open workspace menu" aria-expanded="false" aria-controls="workspaceMenu">☰</button><div class="workspace-menu" id="workspaceMenu" hidden><button id="menuAgent" type="button" aria-current="page"><span>⌘</span> Agent</button><button id="menuLocalChat" type="button"><span>✦</span> Local Chat</button></div><div class="logo">✦</div><div class="brand">MIRADGE</div><div class="tag">DESKTOP AGENT</div><div class="header-actions"><button class="appearance-trigger" id="appearanceToggle" type="button" aria-expanded="false" aria-controls="appearancePanel">Appearance</button></div></header>
 <main>
 <div class="page-intro"><div><h1>Your AI. Your computer. Connected.</h1><p>One desktop workspace for local conversations and hands-on computer control.</p></div><div class="status"><span class="dot" id="dot"></span><div><strong id="statusTitle">Checking local agent…</strong><small id="statusSub">Local execution status</small></div></div></div>
 <nav class="workspace-switch" id="workspaceSwitch" aria-label="Desktop workspace"><span class="switch-thumb" aria-hidden="true"></span><button id="agentTab" type="button" role="tab" aria-selected="true" aria-controls="agentView">Agent</button><button id="chatTab" type="button" role="tab" aria-selected="false" aria-controls="chatView">Local Chat</button></nav>
@@ -143,6 +175,12 @@ const backgroundArt = {"aurora-dark.svg":"data:image/svg+xml;charset=utf-8,%3C%3
 const workspaceSwitch=$("workspaceSwitch");
 function showWorkspace(which){const chat=which==="chat";$("agentView").hidden=chat;$("chatView").hidden=!chat;$("agentTab").setAttribute("aria-selected",String(!chat));$("chatTab").setAttribute("aria-selected",String(chat));workspaceSwitch.classList.toggle("is-chat",chat);if(chat)$("localInput").focus();}
 $("agentTab").addEventListener("click",()=>showWorkspace("agent"));$("chatTab").addEventListener("click",()=>showWorkspace("chat"));
+const workspaceMenu=$("workspaceMenu"),workspaceMenuToggle=$("workspaceMenuToggle");
+function closeWorkspaceMenu(){workspaceMenu.hidden=true;workspaceMenuToggle.setAttribute("aria-expanded","false");}
+workspaceMenuToggle.addEventListener("click",()=>{workspaceMenu.hidden=!workspaceMenu.hidden;workspaceMenuToggle.setAttribute("aria-expanded",String(!workspaceMenu.hidden));});
+$("menuAgent").addEventListener("click",()=>{showWorkspace("agent");$("menuAgent").setAttribute("aria-current","page");$("menuLocalChat").removeAttribute("aria-current");closeWorkspaceMenu();});
+$("menuLocalChat").addEventListener("click",()=>{showWorkspace("chat");$("menuLocalChat").setAttribute("aria-current","page");$("menuAgent").removeAttribute("aria-current");closeWorkspaceMenu();});
+document.addEventListener("click",event=>{if(!workspaceMenu.contains(event.target)&&!workspaceMenuToggle.contains(event.target))closeWorkspaceMenu();});
 $("appearanceToggle").addEventListener("click",()=>{const panel=$("appearancePanel");panel.hidden=!panel.hidden;$("appearanceToggle").setAttribute("aria-expanded",String(!panel.hidden));});
 const backgrounds=[{id:"default",label:"Default"},{id:"aurora",label:"Aurora"},{id:"ember",label:"Ember"},{id:"forest",label:"Forest"},{id:"crimson",label:"Crimson"},{id:"redcream",label:"Red Cream"},{id:"incognito",label:"Incognito"}];
 const accents=[{id:"gold",label:"Premium Gold",color:"#C5A85A"},{id:"violet",label:"Violet",color:"#A78BFA"},{id:"teal",label:"Teal",color:"#2DD4BF"},{id:"blue",label:"Blue",color:"#60A5FA"}];
