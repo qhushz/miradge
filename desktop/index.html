@@ -74,10 +74,17 @@ function localEvent(event) {
   }
 }
 window.miradgeDesktop.onLocalEvent(localEvent);
-window.miradgeDesktop.localStatus().then(({status,history}) => {
+window.miradgeDesktop.localStatus().then(async ({status,history}) => {
   $("localStatus").textContent = status.ready ? "Local model ready · chats run on this PC" : status.installed ? "Model installed · load it when you send a message" : "Offline model not installed yet";
-  if (history && history.length) drawLocalHistory(history);
+  const chats = await window.miradgeDesktop.localChats();
+  renderLocalChats(chats.chats, chats.activeChatId);
+  drawLocalHistory(history);
 }).catch(e => $("localError").textContent = e.message);
+$("newLocalChat").onclick = async () => {
+  if (localSending) return;
+  try { const r = await window.miradgeDesktop.localNewChat(); renderLocalChats(r.chats, r.activeChatId); drawLocalHistory(r.messages); $("localError").textContent = ""; $("localInput").focus(); }
+  catch (e) { $("localError").textContent = e.message || String(e); }
+};
 $("downloadModel").onclick = async () => {
   $("localError").textContent = "";
   $("downloadModel").disabled = true;
