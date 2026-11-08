@@ -34,6 +34,7 @@ async function savePendingGoogleSignup(user: { id: string; email?: string | null
       email: user.email ?? null,
       date_of_birth: dob,
       terms_accepted_at: acceptedAt,
+      legal_documents_version: "2026-11-09",
       updated_at: new Date().toISOString(),
     },
     { onConflict: "id" },
