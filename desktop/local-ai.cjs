@@ -179,6 +179,7 @@ class LocalAI {
       if (loadTimer) clearTimeout(loadTimer);
     }
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
+    this.saveHistory();
     let streamedText = "";
     const abortController = new AbortController();
     const timeout = setTimeout(() => {
