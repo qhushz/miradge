@@ -14,6 +14,12 @@ test("BYO saved credentials are decrypted concurrently rather than serially", as
   assert.ok(vault.includes("await Promise.all(valid.map(async"), "BYO key resolution must not wait for each saved provider key in sequence");
 });
 
+test("chat providers allow realistic first-token latency before failover", async () => {
+  const driver = await read("./driver.server.ts");
+  assert.match(driver, /const FIRST_TOKEN_TIMEOUT_MS = 15_000/);
+  assert.match(driver, /const FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 8_000/);
+});
+
 test("normal chat is the default and Cowork mode is never hidden in existing conversations", async () => {
   const chat = await read("../../components/miradge/Chat.tsx");
   assert.ok(chat.includes('useState<ChatMode>("chat")'), "every page load must start in normal Chat mode");
