@@ -393,7 +393,7 @@ export const Route = createFileRoute("/api/chat")({
             lastUser.content.some((part) => part.type === "image_url"),
         );
         if (byoAccess.kind === "active" && imageRequest &&
-            !byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))) {
+            !["openai", "gemini", "openrouter"].includes(byoAccess.credentials[0]?.provider ?? "")) {
           return Response.json({
             error: "Your saved BYO provider does not support image input. Save an OpenAI, Gemini, or OpenRouter key to send images.",
             code: "BYO_VISION_UNSUPPORTED",
