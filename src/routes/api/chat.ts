@@ -129,7 +129,7 @@ export const Route = createFileRoute("/api/chat")({
         const mode = body.mode === "cowork" ? "cowork" : "chat";
         const persona: PersonaMode = isPersonaMode(body.persona) ? body.persona : "default";
         const personaInstruction = persona === "default" ? null : PERSONA_DIRECTIVES[persona];
-        const userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
+        let userPreferences = "";
 
         // The database preference is authoritative. Never trust a client-supplied mode
         // or LocalStorage to choose which credentials the server uses.
@@ -166,6 +166,11 @@ export const Route = createFileRoute("/api/chat")({
             return Response.json({ error: "Your account settings could not be checked safely. Please retry.", code: "AI_MODE_LOOKUP_FAILED" }, { status: 503, headers: { "Cache-Control": "no-store" } });
           }
         }
+        // BYO prompts do not import saved MIRADGE preferences, memories, project files, or cloud history.
+        if (aiMode !== "byo") {
+          userPreferences = typeof body.userPreferences === "string" ? body.userPreferences.trim().slice(0, 1200) : "";
+        }
+
         const byoAccess = aiMode === "byo" ? await resolveByoAccess(request) : { kind: "none" as const };
         if (aiMode === "byo" && byoAccess.kind === "none") return Response.json({ error: "BYO Mode requires an authenticated account with an active BYO pass and a verified saved provider key. Normal Mode was not used.", code: "BYO_ACCESS_REQUIRED" }, { status: 403, headers: { "Cache-Control": "no-store" } });
         if (byoAccess.kind === "blocked") {
@@ -252,7 +257,7 @@ export const Route = createFileRoute("/api/chat")({
         // Previously these Supabase reads ran sequentially before model streaming.
         const globalMemoryPromise = (async () => {
           let memoryContext: string | null = null;
-          if (bearer) {
+          if (bearer && byoAccess.kind !== "active") {
             const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
             const supabaseKey =
               process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
@@ -284,7 +289,7 @@ export const Route = createFileRoute("/api/chat")({
         })();
 
 
-        if (threadId && bearer) {
+        if (threadId && bearer && byoAccess.kind !== "active") {
           const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
           const supabaseKey =
             process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
@@ -344,7 +349,7 @@ export const Route = createFileRoute("/api/chat")({
 
         const globalFilePromise = (async () => {
           let globalFileContext: string | null = null;
-          if (bearer) {
+          if (bearer && byoAccess.kind !== "active") {
             const supabaseUrl = "https://nuqiqssnkbyfaefpbufg.supabase.co";
             const supabaseKey =
               process.env.SUPABASE_PUBLISHABLE_KEY_2 ||
@@ -459,7 +464,11 @@ export const Route = createFileRoute("/api/chat")({
         ];
         if (byoAccess.kind === "active") {
           try {
-            const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
+            // Only the most recently saved verified provider key receives this prompt.
+            // Do not fan the conversation out across all saved provider accounts.
+            const selectedCredential = byoAccess.credentials[0];
+            if (!selectedCredential) throw new Error("BYO credential unavailable");
+            const result = await streamMiradgeWithUserKeys([selectedCredential], full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             const responseStream = imageSearchPromise && imageSearchQuery
               ? appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)
