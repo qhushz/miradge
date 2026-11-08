@@ -62,7 +62,7 @@ export function Sidebar({
   isMobile: boolean;
 }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, aiMode } = useAuth();
   const profileDisplayName = String(user?.user_metadata?.display_name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.email ?? "MIRADGE");
   const profileUsername = typeof user?.user_metadata?.username === "string" ? user.user_metadata.username : "";
   const profileAvatarUrl = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : "";
@@ -124,17 +124,17 @@ export function Sidebar({
 
   useEffect(() => {
     let cancelled = false;
-    if (!user) {
+    if (!user || aiMode !== "normal") {
       setThreads([]);
       return;
     }
-    // Do not reload history just because the active chat changed. Also ignore
-    // stale responses if the user switches projects while a query is pending.
+    // BYO conversations are deliberately ephemeral: never load cloud history
+    // while BYO is active. Normal-mode history remains available when switched back.
     listThreads(projectId)
       .then((items) => { if (!cancelled) setThreads(items); })
       .catch((error) => { if (!cancelled) console.error("[MIRADGE history]", error); });
     return () => { cancelled = true; };
-  }, [refreshKey, projectId, user]);
+  }, [refreshKey, projectId, user, aiMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,7 +305,7 @@ export function Sidebar({
   }
 
   async function onNew() {
-    if (!user) {
+    if (!user || aiMode !== "normal") {
       const anonId = `anon-${crypto.randomUUID()}`;
       navigate({ to: "/$threadId", params: { threadId: anonId } });
       return;
@@ -651,7 +651,17 @@ export function Sidebar({
                         <Link to="/auth" className="text-primary hover:underline">
                           Sign in
                         </Link>{" "}
-                        to keep every conversation.
+                        to keep Normal Mode conversations.
+                      </div>
+                    )}
+                    {user && aiMode === "byo" && (
+                      <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
+                        BYO conversations stay out of MIRADGE cloud history. Switch to Normal Mode to access your previously saved cloud conversations.
+                      </div>
+                    )}
+                    {user && aiMode === null && (
+                      <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
+                        Checking your AI Mode. Cloud history stays unavailable until your mode is verified.
                       </div>
                     )}
                     <div className="space-y-1">
