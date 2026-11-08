@@ -26,7 +26,7 @@ class LocalAI {
     this.loading = null;
     this.downloading = false;
     this.history = this.readHistory();
-    this.responseTimeoutMs = 12_000;
+    this.responseTimeoutMs = 30_000;
   }
 
   readHistory() {
