@@ -20,7 +20,7 @@ input:not([type="range"]){width:100%;padding:12px;border-radius:10px;border:1px 
 label{display:block;font-size:12px;color:var(--muted);margin-top:12px}.wide{width:100%}.hint{font-size:12px;color:var(--muted);margin-top:10px}.error{color:#ff9a95;font-size:13px;margin-top:10px;white-space:pre-wrap}
 details{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}summary{cursor:pointer;font-size:13px;color:var(--text)}pre{white-space:pre-wrap;word-break:break-word;color:var(--muted);font-size:11px;max-height:150px;overflow:auto}
 .local{padding:20px}.local-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.local-head h2{font-size:17px;margin:0}.local-badge{font-size:10px;color:#8de0ae;border:1px solid #315c42;padding:5px 8px;border-radius:20px;letter-spacing:.08em}.local-description{margin-bottom:14px}
-.chat-log{height:min(48vh,390px);min-height:250px;overflow:auto;background:var(--panel-strong);border:1px solid var(--line);border-radius:13px;padding:14px;margin:14px 0;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(14px)}
+.local-chat-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px;margin-top:14px}.local-chat-sidebar{min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:var(--panel-strong);max-height:470px;overflow:auto}.local-chat-list{display:flex;flex-direction:column;gap:5px;margin-top:9px}.local-chat-item{display:flex;align-items:center;gap:4px;padding:7px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);text-align:left;font-size:12px;box-shadow:none;transform:none!important}.local-chat-item.active{background:var(--accent-soft);border-color:var(--accent)}.local-chat-item .chat-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.local-chat-item .chat-action{padding:4px 6px;font-size:11px;background:transparent;color:var(--muted);border:0;box-shadow:none}.local-chat-main{min-width:0}.chat-log{height:min(48vh,390px);min-height:250px;overflow:auto;background:var(--panel-strong);border:1px solid var(--line);border-radius:13px;padding:14px;margin:14px 0;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(14px)}
 .bubble{max-width:88%;padding:10px 13px;border-radius:13px;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:var(--accent);color:#101010}.bubble.assistant{align-self:flex-start;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);color:var(--text)}
 .chat-form{display:flex;gap:8px}.chat-form input{flex:1;margin:0!important}.chat-meta{font-size:12px;color:var(--muted);margin-top:9px}.progress{height:5px;background:var(--line);border-radius:10px;overflow:hidden;margin-top:10px}.progress>span{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 .appearance-panel{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--panel-strong);backdrop-filter:blur(20px);margin:0 auto 18px;max-width:720px;box-shadow:0 16px 50px rgba(0,0,0,.2)}
@@ -38,7 +38,7 @@ footer{padding:0 20px 20px;text-align:center;color:var(--muted);font-size:11px}
 <section class="card"><h2>01 · Pair your account</h2><p>Sign in to MIRADGE in your browser and create a device token. Paste it here once; it is encrypted using Windows secure storage on this PC.</p><button class="secondary wide" id="openPairing">Open MIRADGE pairing</button><label for="token">Device pairing token</label><input id="token" type="password" autocomplete="off" placeholder="Paste token — never share it"><button class="wide" id="pair">Connect this PC</button><div class="hint">Token stays on this PC and is not written to application logs.</div><div class="error" id="error"></div></section>
 <section class="card"><h2>02 · Control the agent</h2><p>Start, pause, or reconnect your local agent. Keep MIRADGE Desktop installed for native Windows actions.</p><div class="row"><button id="start">Start agent</button><button class="secondary" id="stop">Pause</button><button class="danger" id="clear">Unpair</button></div><p style="margin-top:18px">Use the web workspace for connected apps, research and cloud chat.</p><button class="secondary" id="openWeb">Open MIRADGE</button></section>
 </div></section>
-<section class="workspace-view" id="chatView" role="tabpanel" aria-labelledby="chatTab" hidden><section class="local"><div class="local-head"><h2>Local Chat</h2><span class="local-badge">ON-DEVICE · NO CLOUD API</span></div><p class="local-description">Chat with a small AI model running on this PC. Download it once (about 491 MB); after that, casual chat works offline without Normal or BYO credits or keys.</p><div class="row"><button id="downloadModel" class="secondary">Download offline model · 491 MB</button><button id="clearLocal" class="secondary">Clear local history</button></div><div class="progress"><span id="modelProgress"></span></div><div class="chat-meta" id="localStatus">Checking local model…</div><div class="chat-log" id="chatLog" aria-live="polite"><div class="bubble assistant">Hi! I'm MIRADGE Local. Once the model is installed, we can chat here even when your PC is offline.</div></div><form class="chat-form" id="localForm"><input id="localInput" autocomplete="off" maxlength="4000" placeholder="Message MIRADGE Local…" aria-label="Message MIRADGE Local"><button id="localSend" type="submit">Send</button></form><div class="chat-meta">Local model: Qwen2.5 0.5B Instruct · Q4_K_M. Smaller and less capable than cloud models. Your chat history is stored on this PC.</div><div class="error" id="localError"></div></section></section>
+<section class="workspace-view" id="chatView" role="tabpanel" aria-labelledby="chatTab" hidden><section class="local"><div class="local-head"><h2>Local Chat</h2><span class="local-badge">ON-DEVICE · NO CLOUD API</span></div><p class="local-description">Chat with a small AI model running on this PC. Download it once (about 491 MB); after that, casual chat works offline without Normal or BYO credits or keys.</p><div class="row"><button id="downloadModel" class="secondary">Download offline model · 491 MB</button><button id="clearLocal" class="secondary">Clear local history</button></div><div class="progress"><span id="modelProgress"></span></div><div class="chat-meta" id="localStatus">Checking local model…</div><div class="local-chat-layout"><aside class="local-chat-sidebar"><button id="newLocalChat" class="wide">+ New Chat</button><div class="local-chat-list" id="localChatList" aria-label="Saved local chats"></div></aside><div class="local-chat-main"><div class="chat-log" id="chatLog" aria-live="polite"><div class="bubble assistant">Hi! I'm MIRADGE Local. Once the model is installed, we can chat here even when your PC is offline.</div></div><form class="chat-form" id="localForm"><input id="localInput" autocomplete="off" maxlength="4000" placeholder="Message MIRADGE Local…" aria-label="Message MIRADGE Local"><button id="localSend" type="submit">Send</button></form><div class="chat-meta">Local model: Qwen2.5 0.5B Instruct · Q4_K_M. Smaller and less capable than cloud models. Your chat history is stored on this PC.</div><div class="error" id="localError"></div></div></div></section></section>
 <details><summary>Connection diagnostics</summary><pre id="logs">No agent logs yet.</pre></details>
 </main><footer>Keep your device token private. Only pair devices you trust. · <span id="version"></span></footer><script>
 
@@ -54,16 +54,9 @@ $("openWeb").onclick=()=>action(()=>window.miradgeDesktop.openWeb());
 window.miradgeDesktop.onStatus(render);
 window.miradgeDesktop.status().then(render);
 const chatLog = $("chatLog");
-function drawLocalHistory(history) {
-  chatLog.replaceChildren();
-  for (const item of history || []) {
-    const bubble = document.createElement("div");
-    bubble.className = "bubble " + item.role;
-    bubble.textContent = item.content;
-    chatLog.appendChild(bubble);
-  }
-  chatLog.scrollTop = chatLog.scrollHeight;
-}
+let activeLocalChatId=null,localSending=false;
+function drawLocalHistory(history){chatLog.replaceChildren();for(const item of history||[]){const b=document.createElement("div");b.className="bubble "+item.role;b.textContent=item.content;chatLog.appendChild(b);}if(!chatLog.children.length){const b=document.createElement("div");b.className="bubble assistant";b.textContent="New local conversation. Messages stay on this PC.";chatLog.appendChild(b);}chatLog.scrollTop=chatLog.scrollHeight;}
+function renderLocalChats(chats,activeId){activeLocalChatId=activeId;const list=$("localChatList");list.replaceChildren();for(const chat of chats||[]){const item=document.createElement("div");item.className="local-chat-item"+(chat.id===activeId?" active":"");const open=document.createElement("button");open.className="chat-name";open.textContent=chat.title||"New chat";open.title=chat.title||"New chat";open.onclick=async()=>{if(localSending||chat.id===activeLocalChatId)return;try{const r=await window.miradgeDesktop.localSelectChat(chat.id);renderLocalChats(r.chats,r.activeChatId);drawLocalHistory(r.messages);$("localError").textContent="";}catch(e){$("localError").textContent=e.message||String(e);}};const rename=document.createElement("button");rename.className="chat-action";rename.textContent="✎";rename.title="Rename chat";rename.onclick=async()=>{const title=prompt("Rename local chat:",chat.title||"New chat");if(!title||!title.trim())return;try{const r=await window.miradgeDesktop.localRenameChat(chat.id,title);renderLocalChats(r.chats,r.activeChatId);}catch(e){$("localError").textContent=e.message||String(e);}};const del=document.createElement("button");del.className="chat-action";del.textContent="×";del.title="Delete chat";del.onclick=async()=>{if(!confirm("Delete this local conversation from this PC?"))return;try{const r=await window.miradgeDesktop.localDeleteChat(chat.id);renderLocalChats(r.chats,r.activeChatId);drawLocalHistory(r.messages);}catch(e){$("localError").textContent=e.message||String(e);}};item.append(open,rename,del);list.appendChild(item);}}
 function localEvent(event) {
   if (event.type === "download") {
     $("modelProgress").style.width = (event.progress || 0) + "%";
@@ -100,7 +93,7 @@ $("localForm").onsubmit = async (event) => {
   const message = $("localInput").value.trim();
   if (!message) return;
   $("localInput").value = "";
-  $("localSend").disabled = true;
+  $("localSend").disabled = true; $("newLocalChat").disabled = true;
   $("localError").textContent = "";
   const userBubble = document.createElement("div");
   userBubble.className = "bubble user";
@@ -118,11 +111,11 @@ $("localForm").onsubmit = async (event) => {
   } catch (e) {
     thinking.textContent = e.message || String(e);
     $("localError").textContent = "If the model is not installed, download it above while connected to the internet.";
-  } finally { $("localSend").disabled = false; $("localInput").focus(); }
+  } finally { localSending=false; $("localSend").disabled=false; $("newLocalChat").disabled=false; $("localInput").focus(); }
 };
 $("clearLocal").onclick = async () => {
   if (!confirm("Clear MIRADGE Local chat history stored on this PC?")) return;
-  try { await window.miradgeDesktop.localClear(); drawLocalHistory([]); $("localStatus").textContent = "Local history cleared."; }
+  try { const r=await window.miradgeDesktop.localClear();drawLocalHistory(r.history);renderLocalChats(r.chats,r.activeChatId);$("localStatus").textContent="Local conversations cleared."; }
   catch (e) { $("localError").textContent = e.message || String(e); }
 };
 
