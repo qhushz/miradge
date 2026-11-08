@@ -36,6 +36,7 @@ function Pricing() {
   const [mode, setMode] = useState<"normal" | "byo">("normal");
   const [checkoutPlanId, setCheckoutPlanId] = useState<string | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+  const [legalAccepted, setLegalAccepted] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,6 +63,10 @@ function Pricing() {
   }, []);
 
   async function choosePlan(href: string, planId?: string) {
+    if (!legalAccepted) {
+      alert("Please accept the Terms of Service, Privacy Policy and Refund Policy before checkout.");
+      return;
+    }
     if (!signedIn) {
       navigate({ to: "/auth", search: { next: "/pricing", mode: "signup" } as never });
       return;
@@ -74,15 +79,23 @@ function Pricing() {
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) {
+      if (!token || !data.session?.user?.id) {
         alert("Your session expired. Sign in again before checkout.");
         return;
       }
+      const acceptedAt = new Date().toISOString();
+      const { error: consentError } = await supabase.from("profiles").upsert({
+        id: data.session.user.id,
+        terms_accepted_at: acceptedAt,
+        legal_documents_version: "2026-11-09",
+        updated_at: acceptedAt,
+      }, { onConflict: "id" });
+      if (consentError) throw new Error("Your agreement could not be recorded. No payment has been started.");
       const endpoint = mode === "byo" ? "/api/byo/checkout" : "/api/plan/checkout";
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ plan: planId }),
+        body: JSON.stringify({ plan: planId, legalAccepted: true, legalVersion: "2026-11-09" }),
         cache: "no-store",
       });
       const result = await response.json() as { checkoutUrl?: string; error?: string };
@@ -129,9 +142,14 @@ function Pricing() {
           </div>
         )}
 
+        <label className="mt-7 flex max-w-3xl items-start gap-3 rounded-xl border border-border bg-card/30 p-4 text-xs leading-5 text-muted-foreground">
+          <input type="checkbox" checked={legalAccepted} onChange={(event) => setLegalAccepted(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-primary" />
+          <span>I have read and agree to the <Link to="/terms" target="_blank" className="text-primary underline">Terms of Service</Link>, <Link to="/privacy" target="_blank" className="text-primary underline">Privacy Policy</Link> and <Link to="/refund" target="_blank" className="text-primary underline">Refund Policy</Link>. I understand that cancellation stops future renewals but does not automatically refund a completed payment, subject to my rights under applicable law.</span>
+        </label>
+
         <div className={`mt-8 grid gap-4 ${mode === "normal" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"}`}>
           {plans.map((plan) => (
-            <Plan key={plan.name} {...plan} onCheckout={choosePlan} authReady={authReady} checkoutBusy={checkoutPlanId !== null} checkoutPlanId={checkoutPlanId} cta={signedIn ? `Get ${plan.name}` : "Sign up to continue"} />
+            <Plan key={plan.name} {...plan} onCheckout={choosePlan} authReady={authReady} checkoutBusy={checkoutPlanId !== null} checkoutPlanId={checkoutPlanId} legalAccepted={legalAccepted} cta={signedIn ? `Get ${plan.name}` : "Sign up to continue"} />
           ))}
         </div>
 
@@ -149,9 +167,9 @@ function Pricing() {
   );
 }
 
-function Plan({ id, planId, name, price, detail, description, items, href, cta, onCheckout, authReady, checkoutBusy, checkoutPlanId }: {
+function Plan({ id, planId, name, price, detail, description, items, href, cta, onCheckout, authReady, checkoutBusy, checkoutPlanId, legalAccepted }: {
   id?: string; planId?: string; name: string; price: string; detail: string; description: string; items: string[]; href: string;
-  cta: string; onCheckout: (href: string, planId?: string) => void; authReady: boolean; checkoutBusy: boolean; checkoutPlanId: string | null;
+  cta: string; onCheckout: (href: string, planId?: string) => void; authReady: boolean; checkoutBusy: boolean; checkoutPlanId: string | null; legalAccepted: boolean;
 }) {
   return (
     <div className="flex min-h-[390px] flex-col rounded-2xl border border-border bg-card/40 p-6">
@@ -162,7 +180,7 @@ function Plan({ id, planId, name, price, detail, description, items, href, cta, 
       <ul className="mt-6 flex-1 space-y-3 text-sm text-muted-foreground">
         {items.map((item) => <li key={item} className="flex items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /><span>{item}</span></li>)}
       </ul>
-      <button type="button" disabled={!authReady || checkoutBusy} onClick={() => onCheckout(href, planId ?? id)} className="mt-7 block w-full border border-primary bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60">
+      <button type="button" disabled={!authReady || checkoutBusy || !legalAccepted} onClick={() => onCheckout(href, planId ?? id)} className="mt-7 block w-full border border-primary bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60">
         {!authReady ? "Checking account…" : checkoutPlanId === (planId ?? id) ? "Preparing secure checkout…" : checkoutBusy ? "Please wait…" : cta}
       </button>
     </div>
