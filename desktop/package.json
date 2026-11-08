@@ -9,8 +9,10 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run test:appearance && npm run prepare:agent && electron-builder --win nsis",
-    "test:appearance": "node --test appearance.test.cjs"
+    "dist": "npm run test:appearance && npm run test:local-chats && npm run prepare:agent && electron-builder --win nsis",
+    "test:appearance": "node --test appearance.test.cjs",
+    "test:local-chats": "node --test local-chat-store.test.cjs",
+    "test": "npm run test:appearance && npm run test:local-chats"
   },
   "dependencies": {
     "node": "^24.10.0",
@@ -35,7 +37,8 @@
       "agent-build/**/*",
       "node_modules/**/*",
       "package.json",
-      "local-ai.cjs"
+      "local-ai.cjs",
+      "local-chat-store.cjs"
     ],
     "extraResources": [
       {
