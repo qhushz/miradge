@@ -16,7 +16,7 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
   assert.ok(limiterPosition >= 0 && vaultResolutionPosition >= 0 && limiterPosition < vaultResolutionPosition,
     "BYO rate limiting must run before vault entitlement/key resolution");
   assert.match(route, /BYO_RATE_LIMIT_UNAVAILABLE/);
-  assert.match(route, /streamMiradgeWithUserKeys\(byoAccess\.credentials/);
+  assert.match(route, /streamMiradgeWithUserKeys\(\[selectedCredential\]/);
   assert.match(route, /if \(byoAccess\.kind === "active"\)[\s\S]*?streamMiradgeWithUserKeys/);
   assert.match(route, /BYO_PROVIDER_FAILED/);
 });
