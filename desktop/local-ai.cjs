@@ -218,14 +218,9 @@ class LocalAI {
   getHistory() { return this.history; }
 
   async clearHistory() {
-    this.history = [];
-    this.saveHistory();
-    try { fs.rmSync(this.sessionHistoryPath, { force: true }); } catch {}
-    if (this.model) {
-      const { LlamaChatSession } = await import("node-llama-cpp");
-      const context = await this.model.createContext({ contextSize: 4096 });
-      this.session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: SYSTEM_PROMPT });
-    } else { this.session = null; }
+    const result = this.chatStore.clearAll();
+    this.history = result.messages;
+    await this.resetSessionForActiveChat();
     return this.status();
   }
 }
