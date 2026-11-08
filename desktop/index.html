@@ -98,7 +98,8 @@ $("downloadModel").onclick = async () => {
 $("localForm").onsubmit = async (event) => {
   event.preventDefault();
   const message = $("localInput").value.trim();
-  if (!message) return;
+  if (!message || localSending) return;
+  localSending = true;
   $("localInput").value = "";
   $("localSend").disabled = true; $("newLocalChat").disabled = true;
   $("localError").textContent = "";
@@ -114,6 +115,7 @@ $("localForm").onsubmit = async (event) => {
   try {
     const result = await window.miradgeDesktop.localChat(message);
     drawLocalHistory(result.history);
+    const savedChats = await window.miradgeDesktop.localChats(); renderLocalChats(savedChats.chats, savedChats.activeChatId);
     if (result.durationMs) $("localStatus").textContent = "Reply generated in " + (result.durationMs / 1000).toFixed(1) + "s · local inference";
   } catch (e) {
     thinking.textContent = e.message || String(e);
