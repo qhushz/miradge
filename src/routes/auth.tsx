@@ -57,12 +57,19 @@ function AuthPage() {
   async function saveProfile(user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }) {
     const dob = typeof user.user_metadata?.date_of_birth === "string" ? user.user_metadata.date_of_birth : null;
     if (!dob) return;
+    const acceptedAt = typeof user.user_metadata?.legal_accepted_at === "string"
+      ? user.user_metadata.legal_accepted_at
+      : undefined;
+    const legalVersion = typeof user.user_metadata?.legal_documents_version === "string"
+      ? user.user_metadata.legal_documents_version
+      : undefined;
     const { error } = await supabase.from("profiles").upsert(
       {
         id: user.id,
         email: user.email ?? email,
         date_of_birth: dob,
-        terms_accepted_at: accepted ? new Date().toISOString() : undefined,
+        terms_accepted_at: acceptedAt ?? (accepted ? new Date().toISOString() : undefined),
+        legal_documents_version: legalVersion,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" },
@@ -124,7 +131,7 @@ function AuthPage() {
         setInfo("If that email exists, a reset link is on its way.");
       } else if (mode === "signup") {
         if (!dateOfBirth || !isAtLeast18(dateOfBirth)) throw new Error("MIRADGE is currently available only to users 18 or older.");
-        if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
+        if (!accepted) throw new Error("Please accept the Terms, Privacy Policy and Refund Policy first.");
         if (!pwCheck.ok) throw new Error(`Password too weak: ${pwCheck.failed.join(", ")}.`);
         const breachCheck = await checkPwnedPassword(password);
         if (breachCheck.status === "pwned") {
@@ -137,7 +144,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth } },
+          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -195,7 +202,7 @@ function AuthPage() {
           throw new Error("MIRADGE is currently available only to users 18 or older.");
         }
         if (!accepted) {
-          throw new Error("Please accept the Terms and Privacy Policy first.");
+          throw new Error("Please accept the Terms, Privacy Policy and Refund Policy first.");
         }
         localStorage.setItem("miradge-pending-dob", dateOfBirth);
         localStorage.setItem("miradge-pending-google-mode", "signup");
@@ -382,6 +389,9 @@ function AuthPage() {
                       and{" "}
                       <Link to="/privacy" className="text-primary hover:underline">
                         Privacy Policy
+                      </Link>{" "}and{" "}
+                      <Link to="/refund" className="text-primary hover:underline">
+                        Refund Policy
                       </Link>
                       .
                     </span>

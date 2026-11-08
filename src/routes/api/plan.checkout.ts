@@ -24,13 +24,26 @@ export const Route = createFileRoute("/api/plan/checkout")({
           return Response.json({ error: "Your session is invalid. Sign in again before checkout." }, { status: 401, headers: { "Cache-Control": "no-store" } });
         }
 
-        let body: { plan?: unknown };
+        let body: { plan?: unknown; legalAccepted?: unknown; legalVersion?: unknown };
         try {
           const raw = await request.text();
           if (raw.length > 2_000) return Response.json({ error: "Request is too large." }, { status: 413, headers: { "Cache-Control": "no-store" } });
           body = JSON.parse(raw);
         } catch {
           return Response.json({ error: "A valid checkout request is required." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (body.legalAccepted !== true || body.legalVersion !== "2026-11-09") {
+          return Response.json({ error: "Accept the current Terms, Privacy Policy and Refund Policy before checkout." }, { status: 428, headers: { "Cache-Control": "no-store" } });
+        }
+
+        const { data: legalProfile, error: legalProfileError } = await supabaseAdmin
+          .from("profiles")
+          .select("terms_accepted_at, legal_documents_version")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+        if (legalProfileError || !legalProfile?.terms_accepted_at || legalProfile.legal_documents_version !== "2026-11-09") {
+          return Response.json({ error: "Your current legal acceptance could not be verified. Please accept the policies again before checkout." }, { status: 428, headers: { "Cache-Control": "no-store" } });
         }
 
         if (typeof body.plan !== "string" || !Object.prototype.hasOwnProperty.call(PLANS, body.plan)) {
