@@ -124,7 +124,7 @@ function AuthPage() {
         setInfo("If that email exists, a reset link is on its way.");
       } else if (mode === "signup") {
         if (!dateOfBirth || !isAtLeast18(dateOfBirth)) throw new Error("MIRADGE is currently available only to users 18 or older.");
-        if (!accepted) throw new Error("Please accept the Terms and Privacy Policy first.");
+        if (!accepted) throw new Error("Please accept the Terms, Privacy Policy and Refund Policy first.");
         if (!pwCheck.ok) throw new Error(`Password too weak: ${pwCheck.failed.join(", ")}.`);
         const breachCheck = await checkPwnedPassword(password);
         if (breachCheck.status === "pwned") {
@@ -137,7 +137,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth } },
+          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -195,7 +195,7 @@ function AuthPage() {
           throw new Error("MIRADGE is currently available only to users 18 or older.");
         }
         if (!accepted) {
-          throw new Error("Please accept the Terms and Privacy Policy first.");
+          throw new Error("Please accept the Terms, Privacy Policy and Refund Policy first.");
         }
         localStorage.setItem("miradge-pending-dob", dateOfBirth);
         localStorage.setItem("miradge-pending-google-mode", "signup");
@@ -382,6 +382,9 @@ function AuthPage() {
                       and{" "}
                       <Link to="/privacy" className="text-primary hover:underline">
                         Privacy Policy
+                      </Link>{" "}and{" "}
+                      <Link to="/refund" className="text-primary hover:underline">
+                        Refund Policy
                       </Link>
                       .
                     </span>
