@@ -235,8 +235,8 @@ type Attempt = {
 // whatever is currently quickest. Failing keys get cooled off automatically.
 type Score = { avgMs: number; cooldownUntil: number; fails: number };
 const scoreboard = new Map<string, Score>();
-const FIRST_TOKEN_TIMEOUT_MS = 8000;
-const FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 4500;
+const FIRST_TOKEN_TIMEOUT_MS = 15_000;
+const FALLBACK_FIRST_TOKEN_TIMEOUT_MS = 8_000;
 const COOLDOWN_MS = 3 * 60 * 1000;
 
 function score(name: string): Score {
