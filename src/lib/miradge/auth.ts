@@ -50,8 +50,14 @@ export function useAuth() {
         if (mounted) setLoading(false);
       });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      void syncUser(session?.user ?? null);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      // A routine access-token refresh must not briefly clear the verified mode:
+      // doing so would reset an in-progress ephemeral BYO conversation.
+      if (event === "SIGNED_OUT") {
+        void syncUser(null);
+      } else if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "USER_UPDATED") {
+        void syncUser(session?.user ?? null);
+      }
     });
     return () => {
       mounted = false;
