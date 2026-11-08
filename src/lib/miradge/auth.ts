@@ -54,9 +54,12 @@ export function useAuth() {
       // A routine access-token refresh must not briefly clear the verified mode:
       // doing so would reset an in-progress ephemeral BYO conversation.
       if (event === "SIGNED_OUT") {
-        void syncUser(null);
-      } else if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "USER_UPDATED") {
-        void syncUser(session?.user ?? null);
+        setUser(null);
+        setAiMode(null);
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        // Supabase auth callbacks run under an internal lock. Defer profile
+        // retrieval until after the callback returns to avoid re-entrant calls.
+        window.setTimeout(() => { void syncUser(session?.user ?? null); }, 0);
       }
     });
     return () => {
