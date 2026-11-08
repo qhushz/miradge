@@ -57,12 +57,19 @@ function AuthPage() {
   async function saveProfile(user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }) {
     const dob = typeof user.user_metadata?.date_of_birth === "string" ? user.user_metadata.date_of_birth : null;
     if (!dob) return;
+    const acceptedAt = typeof user.user_metadata?.legal_accepted_at === "string"
+      ? user.user_metadata.legal_accepted_at
+      : undefined;
+    const legalVersion = typeof user.user_metadata?.legal_documents_version === "string"
+      ? user.user_metadata.legal_documents_version
+      : undefined;
     const { error } = await supabase.from("profiles").upsert(
       {
         id: user.id,
         email: user.email ?? email,
         date_of_birth: dob,
-        terms_accepted_at: accepted ? new Date().toISOString() : undefined,
+        terms_accepted_at: acceptedAt ?? (accepted ? new Date().toISOString() : undefined),
+        legal_documents_version: legalVersion,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" },
