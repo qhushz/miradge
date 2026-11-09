@@ -26,6 +26,10 @@ class LocalAI {
     this.session = null;
     this.loading = null;
     this.downloading = false;
+    this.disposing = false;
+    this.disposal = null;
+    this.activePrompt = null;
+    this.activeAbortController = null;
     this.chatStore = new LocalChatStore(app.getPath("userData"), this.historyPath, this.sessionHistoryPath);
     this.history = this.chatStore.getMessages();
     this.responseTimeoutMs = 12_000;
@@ -40,6 +44,7 @@ class LocalAI {
   renameChat(id,title) { return {chats:this.chatStore.rename(id,title),activeChatId:this.chatStore.state.activeChatId}; }
   async deleteChat(id) { if(this.chatStore.active()?.id===id)this.saveSessionHistory(); const r=this.chatStore.delete(id); this.history=r.messages; await this.resetSessionForActiveChat(); return {...r,...this.listChats()}; }
   async resetSessionForActiveChat() {
+    if (this.disposing) throw new Error("Local chat is shutting down.");
     this.session=null; if(!this.model)return;
     const {LlamaChatSession}=await import("node-llama-cpp");
     const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(8,(os.cpus().length||2)-1))});
@@ -61,6 +66,7 @@ class LocalAI {
   }
 
   async download() {
+    if (this.disposing) throw new Error("Local chat is shutting down.");
     if (this.downloading) throw new Error("The local model is already downloading.");
     this.downloading = true;
     this.emit({ type: "download", progress: 0, message: "Connecting to model host…" });
@@ -101,6 +107,7 @@ class LocalAI {
   emit(value) { this.send(value); }
 
   async ensureModel() {
+    if (this.disposing) throw new Error("Local chat is shutting down.");
     if (!fs.existsSync(this.modelPath)) throw new Error("Download the offline model before starting Local Chat.");
     if (this.session) return;
     if (this.loading) return this.loading;
@@ -153,6 +160,7 @@ class LocalAI {
   }
 
   async chat(message) {
+    if (this.disposing) throw new Error("Local chat is shutting down.");
     const prompt = String(message || "").trim();
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
     const startedAt = Date.now();
@@ -178,6 +186,7 @@ class LocalAI {
     } finally {
       if (loadTimer) clearTimeout(loadTimer);
     }
+    if (this.disposing) throw new Error("Local chat is shutting down.");
     this.history.push({ role: "user", content: prompt, at: new Date().toISOString() });
     this.saveHistory();
     let streamedText = "";
@@ -186,16 +195,19 @@ class LocalAI {
       abortController.abort(new Error("Local reply timed out."));
     }, this.responseTimeoutMs);
     let answer = "";
+    const promptPromise = this.session.prompt(prompt, {
+      maxTokens: 48,
+      signal: abortController.signal,
+      stopOnAbortSignal: true,
+      onTextChunk: (chunk) => {
+        streamedText += chunk;
+        this.emit({ type: "token", text: chunk });
+      }
+    });
+    this.activePrompt = promptPromise;
+    this.activeAbortController = abortController;
     try {
-      answer = await this.session.prompt(prompt, {
-        maxTokens: 48,
-        signal: abortController.signal,
-        stopOnAbortSignal: true,
-        onTextChunk: (chunk) => {
-          streamedText += chunk;
-          this.emit({ type: "token", text: chunk });
-        }
-      });
+      answer = await promptPromise;
     } catch (error) {
       if (abortController.signal.aborted && !streamedText.trim()) {
         throw new Error("Local reply timed out after " + Math.round(this.responseTimeoutMs / 1000) + " seconds. Your PC may be too slow for this model; try a shorter prompt.");
@@ -203,6 +215,8 @@ class LocalAI {
       if (!abortController.signal.aborted) throw error;
     } finally {
       clearTimeout(timeout);
+      if (this.activePrompt === promptPromise) this.activePrompt = null;
+      if (this.activeAbortController === abortController) this.activeAbortController = null;
     }
     const clean = String(answer || streamedText || "").trim();
     if (!clean) throw new Error("The local model returned an empty response. Try a shorter message.");
@@ -213,6 +227,24 @@ class LocalAI {
     const durationMs = Date.now() - startedAt;
     this.emit({ type: "status", status: this.status(), message: "Reply generated in " + (durationMs / 1000).toFixed(1) + "s · local inference" });
     return { answer: clean, history: this.history, status: this.status(), durationMs };
+  }
+
+  async dispose() {
+    if (this.disposal) return this.disposal;
+    this.disposing = true;
+    this.disposal = (async () => {
+      this.activeAbortController?.abort(new Error("Local chat is shutting down."));
+      if (this.activePrompt) await this.activePrompt.catch(() => {});
+      if (this.loading) await this.loading.catch(() => {});
+      const llama = this.llama;
+      this.session = null;
+      this.model = null;
+      this.llama = null;
+      if (llama) {
+        await llama.dispose();
+      }
+    })();
+    return this.disposal;
   }
 
   getHistory() { return this.history; }
