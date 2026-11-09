@@ -8,6 +8,9 @@ test("Turnstile widget uses the public site key and clears expired/error tokens"
   assert.ok(widget.includes("sitekey: SITE_KEY"));
   assert.ok(widget.includes('"expired-callback"'));
   assert.ok(widget.includes('"error-callback"'));
+  assert.ok(widget.includes("turnstile.ready"));
+  assert.ok(widget.includes("Cloudflare verification could not load"));
+  assert.ok(widget.includes("Check the widget's allowed domains and site key"));
   assert.ok(!widget.includes("SECRET_KEY"));
 });
 
