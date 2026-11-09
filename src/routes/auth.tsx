@@ -169,10 +169,11 @@ function AuthPage() {
         localStorage.removeItem("miradge-pending-terms-accepted");
         await guardAuthAttempt("signin", email);
         resetCaptcha = true;
-        const { data, error } = await supabase.auth.signInWithPassword(
-          { email, password },
-          { captchaToken: token },
-        );
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          options: { captchaToken: token },
+        });
         if (error) {
           if (/confirm/i.test(error.message)) {
             throw new Error("Verify your email first — check your inbox for the link.");
