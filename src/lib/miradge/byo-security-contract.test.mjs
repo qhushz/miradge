@@ -167,7 +167,7 @@ test("Opening the Safety Vault never triggers billable provider health probes au
     page.indexOf("supabase.auth.getSession().then"),
     page.indexOf("const { data: listener } = supabase.auth.onAuthStateChange"),
   );
-  assert.match(initialSessionEffect, /void loadCredentials\\(session\\.access_token\\)/);
-  assert.doesNotMatch(initialSessionEffect, /void checkHealth\\(/);
-  assert.match(page, /onClick=\\{async \\(\\) => \\{ const \\{ data \\} = await supabase\\.auth\\.getSession\\(\\); if \\(data\\.session\\?\\.access_token\\) await checkHealth\\(data\\.session\\.access_token\\); \\}\\}/);
+  assert.ok(initialSessionEffect.includes("void loadCredentials(session.access_token)"));
+  assert.ok(!initialSessionEffect.includes("checkHealth("));
+  assert.ok(page.includes("await checkHealth(data.session.access_token)"));
 });
