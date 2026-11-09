@@ -98,8 +98,12 @@ export function TurnstileWidget({ onTokenChange }: Props) {
         script = document.createElement("script");
         script.id = SCRIPT_ID;
         script.src = SCRIPT_URL;
-        script.async = true;
-        script.defer = true;
+        // Turnstile rejects turnstile.ready() when its API script is loaded
+        // with async/defer. Keep execution ordered and remove both attributes.
+        script.async = false;
+        script.defer = false;
+        script.removeAttribute("async");
+        script.removeAttribute("defer");
       }
       script.addEventListener("load", renderWidget);
       script.addEventListener("error", onScriptError);
