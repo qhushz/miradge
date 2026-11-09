@@ -59,16 +59,17 @@ export function TurnstileWidget({ onTokenChange }: Props) {
     if (window.turnstile) {
       renderWidget();
     } else {
+      const shouldAppend = !script;
       if (!script) {
         script = document.createElement("script");
         script.id = SCRIPT_ID;
         script.src = SCRIPT_URL;
         script.async = true;
         script.defer = true;
-        document.head.appendChild(script);
       }
       script.addEventListener("load", renderWidget);
       script.addEventListener("error", onScriptError);
+      if (shouldAppend) document.head.appendChild(script);
     }
 
     return () => {
