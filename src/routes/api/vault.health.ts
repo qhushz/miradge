@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   authenticatedVaultUser,
   consumeVaultVerifyRateLimit,
+  hasTrustedVaultOrigin,
   isVaultProvider,
   verifyProviderKey,
 } from "@/lib/miradge/vault.server";
@@ -11,6 +12,9 @@ export const Route = createFileRoute("/api/vault/health")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (!hasTrustedVaultOrigin(request)) {
+          return Response.json({ error: "Cross-origin vault requests are not allowed." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
         if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
           return Response.json({ error: "Safety Vault is not ready yet." }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }

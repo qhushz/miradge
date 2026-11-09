@@ -171,3 +171,28 @@ test("Opening the Safety Vault never triggers billable provider health probes au
   assert.ok(!initialSessionEffect.includes("checkHealth("));
   assert.ok(page.includes("await checkHealth(data.session.access_token)"));
 });
+
+
+test("Vault mutation endpoints enforce same-origin browser requests and rate-limit key deletion", async () => {
+  const vault = await read("./vault.server.ts");
+  const keys = await read("../../routes/api/vault.keys.ts");
+  const verify = await read("../../routes/api/vault.verify.ts");
+  const health = await read("../../routes/api/vault.health.ts");
+  assert.ok(vault.includes("export function hasTrustedVaultOrigin"));
+  assert.ok(vault.includes("new URL(origin).origin === new URL(request.url).origin"));
+  assert.ok(keys.includes("hasTrustedVaultOrigin(request)"));
+  assert.ok(keys.includes("consumeVaultVerifyRateLimit(user.id)"));
+  assert.ok(keys.includes("rateAllowed === null"));
+  assert.ok(verify.includes("hasTrustedVaultOrigin(request)"));
+  assert.ok(health.includes("hasTrustedVaultOrigin(request)"));
+});
+
+test("Vault Refresh reloads metadata without calling billable provider health probes", async () => {
+  const page = await read("../../routes/vault.tsx");
+  const refreshIndex = page.indexOf("Refresh</button>");
+  const refreshStart = page.lastIndexOf("<button", refreshIndex);
+  const refreshHandler = page.slice(refreshStart, refreshIndex);
+  assert.ok(refreshStart >= 0 && refreshHandler.includes("loadCredentials(data.session.access_token)"));
+  assert.ok(!refreshHandler.includes("checkHealth("));
+  assert.ok(page.includes("Check health</button>"));
+});
