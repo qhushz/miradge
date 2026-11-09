@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 
 test("Windows pull-request build has read-only permissions and does not persist checkout credentials", async () => {
-  const workflow = await readFile(new URL("../../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
   assert.match(workflow, /permissions:\s+contents: read/);
   assert.match(workflow, /build-windows:[\s\S]*?permissions:\s+contents: read/);
   assert.match(workflow, /Checkout repository[\s\S]*?persist-credentials: false/);
