@@ -159,3 +159,15 @@ test("Active BYO pass bypasses credit balances but enforces 20 requests per minu
   assert.match(credits, /plan: "byo"/);
   assert.match(credits, /_per_minute: 20/);
 });
+
+
+test("Opening the Safety Vault never triggers billable provider health probes automatically", async () => {
+  const page = await read("../../routes/vault.tsx");
+  const initialSessionEffect = page.slice(
+    page.indexOf("supabase.auth.getSession().then"),
+    page.indexOf("const { data: listener } = supabase.auth.onAuthStateChange"),
+  );
+  assert.match(initialSessionEffect, /void loadCredentials\\(session\\.access_token\\)/);
+  assert.doesNotMatch(initialSessionEffect, /void checkHealth\\(/);
+  assert.match(page, /onClick=\\{async \\(\\) => \\{ const \\{ data \\} = await supabase\\.auth\\.getSession\\(\\); if \\(data\\.session\\?\\.access_token\\) await checkHealth\\(data\\.session\\.access_token\\); \\}\\}/);
+});

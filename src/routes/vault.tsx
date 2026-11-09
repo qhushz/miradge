@@ -97,8 +97,9 @@ function SafetyVault() {
       if (!session?.user) {
         navigate({ to: "/auth", search: { next: "/vault", mode: "login" } as never });
       } else if (session.access_token) {
+        // Opening the Vault must not make billable provider requests.
+        // Health probes are user-initiated from the "Check health" control.
         void loadCredentials(session.access_token);
-        void checkHealth(session.access_token);
       }
     }).catch(() => {
       if (!alive) return;
