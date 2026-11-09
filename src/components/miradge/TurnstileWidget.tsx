@@ -157,9 +157,7 @@ export function TurnstileWidget({ onTokenChange }: Props) {
       // Handle a script that completed loading before this component attached
       // its listener (for example after an SPA route transition).
       if (window.turnstile) renderWidget();
-      else if (script.readyState === "complete") {
-        window.setTimeout(renderWidget, 0);
-      }
+
     }
 
     return () => {
