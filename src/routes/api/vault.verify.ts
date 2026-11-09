@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   authenticatedVaultUser,
   consumeVaultVerifyRateLimit,
+  hasTrustedVaultOrigin,
   isVaultProvider,
   saveVerifiedVaultKey,
   verifyProviderKey,
@@ -11,6 +12,9 @@ export const Route = createFileRoute("/api/vault/verify")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (!hasTrustedVaultOrigin(request)) {
+          return Response.json({ error: "Cross-origin vault requests are not allowed." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
         if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
           return Response.json({ error: "Safety Vault secure storage is not ready. Your key was not verified or saved." }, {
             status: 503,

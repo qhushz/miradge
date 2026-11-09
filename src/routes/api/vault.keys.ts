@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { authenticatedVaultUser, isVaultProvider } from "@/lib/miradge/vault.server";
+import { authenticatedVaultUser, consumeVaultVerifyRateLimit, hasTrustedVaultOrigin, isVaultProvider } from "@/lib/miradge/vault.server";
 
 export const Route = createFileRoute("/api/vault/keys")({
   server: {
@@ -26,6 +26,9 @@ export const Route = createFileRoute("/api/vault/keys")({
         return Response.json({ credentials: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
       },
       DELETE: async ({ request }) => {
+        if (!hasTrustedVaultOrigin(request)) {
+          return Response.json({ error: "Cross-origin vault requests are not allowed." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+        }
         if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
           return Response.json({ error: "Safety Vault is not ready yet. No credentials were changed." }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
@@ -36,6 +39,13 @@ export const Route = createFileRoute("/api/vault/keys")({
         const provider = new URL(request.url).searchParams.get("provider");
         if (!isVaultProvider(provider)) {
           return Response.json({ error: "Choose a valid provider." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        }
+        const rateAllowed = await consumeVaultVerifyRateLimit(user.id);
+        if (rateAllowed === null) {
+          return Response.json({ error: "Vault protection is temporarily unavailable. The key was not deleted." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+        }
+        if (!rateAllowed) {
+          return Response.json({ error: "Too many vault changes. Wait a minute before retrying." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
         }
         const admin = supabaseAdmin as any;
         const { data, error } = await admin.rpc("miradge_vault_delete", {

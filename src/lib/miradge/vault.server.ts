@@ -50,6 +50,18 @@ export function bearerToken(request: Request): string | null {
   return /^Bearer\s+(.+)$/i.exec(header.trim())?.[1] ?? null;
 }
 
+// Browser mutations must originate from the same origin as the API endpoint.
+// Non-browser callers without an Origin header still require a valid bearer token.
+export function hasTrustedVaultOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
 export async function authenticatedVaultUser(request: Request) {
   const token = bearerToken(request);
   if (!token) return null;
