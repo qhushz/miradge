@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BadRequest, badRequest, readJson, requireString } from "@/lib/miradge/validate.server";
 
-// Server-side throttle for credential endpoints: 20 attempts per minute,
-// keyed on the target email + Vercel-normalized source IP. Never key a security
-// control solely on a device ID supplied by the caller.
+// Two independent ceilings: one shared across all auth actions per source IP,
+// and one per action + email + source IP. The database function uses a 120s window.
 const MAX_ATTEMPTS = 20;
-const WINDOW_SECONDS = 60;
+const WINDOW_SECONDS = 120;
 
 async function hash(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
@@ -28,38 +27,49 @@ export const Route = createFileRoute("/api/auth-guard")({
           }
           const email = requireString(body.email, 255, "email").toLowerCase();
 
-          // Vercel overwrites x-real-ip from the connecting client IP. Unlike
-          // x-miradge-device, this cannot be rotated by changing a request body/header.
-          // Only the hash is stored in the quota key; the raw email/IP are not persisted here.
-          const sourceIp = (request.headers.get("x-real-ip") ?? "unknown").trim().slice(0, 64) || "unknown";
-          const subject = `auth:${action}:${await hash(`${email}|${sourceIp}`)}`;
-
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { data, error } = await supabaseAdmin.rpc("consume_auth_attempt_quota", {
-            _subject: subject,
-            _per_minute: MAX_ATTEMPTS,
-            _free_limit: MAX_ATTEMPTS,
-            _lock_seconds: WINDOW_SECONDS,
-          });
-
-          // A counter hiccup must not lock people out of their own account.
-          if (error || !data) {
+          // Vercel overwrites x-real-ip from the connecting client. Do not collapse
+          // unknown-IP requests into one shared bucket or silently skip this control.
+          const sourceIp = (request.headers.get("x-real-ip") ?? "").trim().slice(0, 64);
+          if (!sourceIp || sourceIp.toLowerCase() === "unknown") {
             return Response.json(
               { allowed: false, message: "Security checks are temporarily unavailable. Please retry shortly." },
-              { status: 503 },
+              { status: 503, headers: { "Cache-Control": "no-store" } },
             );
           }
 
-          const r = data as Record<string, unknown>;
-          if (r.allowed) return Response.json({ allowed: true });
+          const ipSubject = `auth-ip:${await hash(sourceIp)}`;
+          const accountSubject = `auth:${action}:${await hash(`${email}|${sourceIp}`)}`;
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const checkQuota = (subject: string) =>
+            supabaseAdmin.rpc("consume_auth_attempt_quota", {
+              _subject: subject,
+              _per_minute: MAX_ATTEMPTS,
+              _free_limit: MAX_ATTEMPTS,
+              _lock_seconds: WINDOW_SECONDS,
+            });
 
-          return Response.json(
-            {
-              allowed: false,
-              message: "Too many attempts. Wait 1 minute before trying again.",
-            },
-            { status: 429 },
-          );
+          const [ipQuota, accountQuota] = await Promise.all([
+            checkQuota(ipSubject),
+            checkQuota(accountSubject),
+          ]);
+
+          if (ipQuota.error || accountQuota.error || !ipQuota.data || !accountQuota.data) {
+            return Response.json(
+              { allowed: false, message: "Security checks are temporarily unavailable. Please retry shortly." },
+              { status: 503, headers: { "Cache-Control": "no-store" } },
+            );
+          }
+
+          const ipAllowed = (ipQuota.data as Record<string, unknown>).allowed === true;
+          const accountAllowed = (accountQuota.data as Record<string, unknown>).allowed === true;
+          if (!ipAllowed || !accountAllowed) {
+            return Response.json(
+              { allowed: false, message: "Too many authentication attempts. Wait 2 minutes before trying again." },
+              { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "120" } },
+            );
+          }
+
+          return Response.json({ allowed: true }, { headers: { "Cache-Control": "no-store" } });
         } catch (err) {
           return badRequest(err);
         }
