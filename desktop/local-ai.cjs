@@ -195,18 +195,19 @@ class LocalAI {
       abortController.abort(new Error("Local reply timed out."));
     }, this.responseTimeoutMs);
     let answer = "";
-    const promptPromise = this.session.prompt(prompt, {
-      maxTokens: 48,
-      signal: abortController.signal,
-      stopOnAbortSignal: true,
-      onTextChunk: (chunk) => {
-        streamedText += chunk;
-        this.emit({ type: "token", text: chunk });
-      }
-    });
-    this.activePrompt = promptPromise;
-    this.activeAbortController = abortController;
+    let promptPromise;
     try {
+      promptPromise = this.session.prompt(prompt, {
+        maxTokens: 48,
+        signal: abortController.signal,
+        stopOnAbortSignal: true,
+        onTextChunk: (chunk) => {
+          streamedText += chunk;
+          this.emit({ type: "token", text: chunk });
+        }
+      });
+      this.activePrompt = promptPromise;
+      this.activeAbortController = abortController;
       answer = await promptPromise;
     } catch (error) {
       if (abortController.signal.aborted && !streamedText.trim()) {
