@@ -16,14 +16,18 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -223,7 +227,24 @@ jobs:
           path: desktop/dist/*.exe
           if-no-files-found: error
           retention-days: 30
-        continue-on-error: true
+
+  publish-windows-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout trusted main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Download installer built by read-only job
+        uses: actions/download-artifact@v4
+        with:
+          name: MIRADGE-Windows-Installer
+          path: desktop/dist
       - name: Publish versioned desktop installer release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
