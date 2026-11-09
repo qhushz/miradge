@@ -1,16 +1,12 @@
 import { getDeviceId } from "@/lib/miradge/device";
 
 /**
- * Best-effort server-side throttle for sign-in, sign-up and password reset.
- *
- * The auth provider remains the authority for credentials, email verification,
- * and its own abuse protections. If our auxiliary quota counter is unavailable,
- * do not lock every legitimate user out of authentication. Explicit 429
- * responses are still enforced.
+ * Enforce MIRADGE's auxiliary auth throttle before calling Supabase Auth.
+ * Supabase's own provider-side rate limits and CAPTCHA remain mandatory,
+ * because a public client can call Supabase Auth without this UI helper.
  */
 export async function guardAuthAttempt(action: "signin" | "signup" | "reset", email: string) {
   let res: Response;
-
   try {
     res = await fetch("/api/auth-guard", {
       method: "POST",
@@ -22,10 +18,7 @@ export async function guardAuthAttempt(action: "signin" | "signup" | "reset", em
       cache: "no-store",
     });
   } catch {
-    // The guard is an auxiliary control. Network/server outages must not
-    // prevent users from reaching Supabase Auth's own protections.
-    console.warn("[auth] Auth throttle unavailable; continuing to Supabase Auth.");
-    return;
+    throw new Error("MIRADGE security checks are unavailable. Please retry in a moment.");
   }
 
   const body = (await res.json().catch(() => null)) as
@@ -35,13 +28,7 @@ export async function guardAuthAttempt(action: "signin" | "signup" | "reset", em
   if (res.status === 429) {
     throw new Error(body?.message ?? "Too many attempts. Try again in 2 minutes.");
   }
-
   if (res.ok && body?.allowed === true) return;
 
-  // Fail open only for the auxiliary security counter. Supabase Auth still
-  // validates credentials, enforces confirmation, and applies provider limits.
-  console.warn(
-    "[auth] Auth throttle returned an unavailable/invalid response; continuing to Supabase Auth.",
-    { status: res.status },
-  );
+  throw new Error(body?.message ?? "MIRADGE security checks are unavailable. Please retry in a moment.");
 }

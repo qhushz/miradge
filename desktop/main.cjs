@@ -229,5 +229,14 @@ app.whenReady().then(() => {
   app.setLoginItemSettings({ openAtLogin: true });
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("before-quit", () => stopAgent());
+let quittingAfterLocalCleanup = false;
+app.on("before-quit", (event) => {
+  stopAgent();
+  if (!localAI || quittingAfterLocalCleanup) return;
+  event.preventDefault();
+  quittingAfterLocalCleanup = true;
+  localAI.dispose()
+    .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
+    .finally(() => app.quit());
+});
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

@@ -32,6 +32,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
+import { sanitizeImageForChat } from "@/lib/miradge/image-safety";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
@@ -204,37 +205,6 @@ function cleanVoiceTranscript(value: string): string {
     if (left === right) text = words.slice(0, half).join(" ");
   }
   return text;
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-async function compressImage(file: File, maxDim = 1280, quality = 0.82): Promise<string> {
-  const dataUrl = await fileToDataUrl(file);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      let { width, height } = img;
-      const scale = Math.min(1, maxDim / Math.max(width, height));
-      width = Math.round(width * scale);
-      height = Math.round(height * scale);
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, 0, 0, width, height);
-      resolve(canvas.toDataURL("image/jpeg", quality));
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
 }
 
 type GmailFileAttachment = { filename: string; mimeType: string; contentBase64: string };
@@ -1492,7 +1462,7 @@ export function Chat({
     for (const file of Array.from(files).slice(0, 4)) {
       try {
         if (file.type.startsWith("image/")) {
-          const dataUrl = await compressImage(file);
+          const dataUrl = await sanitizeImageForChat(file);
           const comma = dataUrl.indexOf(",");
           const mimeType = /^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg";
           const contentBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";

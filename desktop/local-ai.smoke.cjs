@@ -6,6 +6,8 @@ const { LocalAI } = require("./local-ai.cjs");
 (async () => {
   const dataDir = path.join(os.tmpdir(), "miradge-local-ai-smoke-" + process.pid);
   const ai = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
+  const timeoutAI = new LocalAI({ app: { getPath: () => dataDir + "-timeout" }, send: () => {} });
+  let resumed;
   try {
     const greetingStarted = Date.now();
     const greeting = await ai.chat("Good morning");
@@ -13,7 +15,6 @@ const { LocalAI } = require("./local-ai.cjs");
       throw new Error("A basic offline greeting must return instantly without loading the model.");
     }
 
-    const timeoutAI = new LocalAI({ app: { getPath: () => dataDir + "-timeout" }, send: () => {} });
     fs.mkdirSync(path.dirname(timeoutAI.modelPath), { recursive: true });
     fs.writeFileSync(timeoutAI.modelPath, "test-model-placeholder");
     timeoutAI.session = {
@@ -32,13 +33,15 @@ const { LocalAI } = require("./local-ai.cjs");
     if (!result.answer || !/LOCAL CHAT WORKS/i.test(result.answer)) {
       throw new Error("The on-device model did not produce the expected smoke-test response: " + result.answer);
     }
-    const resumed = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
+    resumed = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
     const followUp = await resumed.chat("What exact words did I ask you to say?");
     if (!/LOCAL CHAT WORKS/i.test(followUp.answer)) {
       throw new Error("The offline chat did not restore its saved native conversation state: " + followUp.answer);
     }
     console.log("MIRADGE_LOCAL_AI_SMOKE_OK: verified model download, SHA-256, local inference, native history restore, and local history.");
   } finally {
+    await Promise.allSettled([ai.dispose(), timeoutAI.dispose(), resumed?.dispose()]);
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(dataDir + "-timeout", { recursive: true, force: true }); } catch {}
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
