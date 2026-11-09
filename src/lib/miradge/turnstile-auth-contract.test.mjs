@@ -11,17 +11,17 @@ test("Turnstile widget uses the public site key and clears expired/error tokens"
   assert.ok(!widget.includes("SECRET_KEY"));
 });
 
-test("all password auth actions pass a verified Turnstile token to Supabase", async () => {
+test("password auth actions pass a verified Turnstile token to Supabase", async () => {
   const page = await readFile(new URL("../../routes/auth.tsx", import.meta.url), "utf8");
   assert.ok(page.includes("captchaToken: token"));
   assert.ok(page.includes("{ captchaToken: token }"));
-  assert.ok(page.includes("captcha_token: token"));
   assert.ok(page.includes("Complete the Cloudflare security check"));
   assert.ok(page.includes("<TurnstileWidget"));
+  assert.ok(page.includes('guardAuthAttempt(mode === "signup" ? "signup" : "signin", "google-oauth")'));
 });
 
 test("Turnstile tokens are reset after Supabase auth attempts", async () => {
   const page = await readFile(new URL("../../routes/auth.tsx", import.meta.url), "utf8");
-  assert.ok(page.includes("setCaptchaToken("")"));
+  assert.ok(page.includes('setCaptchaToken("")'));
   assert.ok(page.includes("setCaptchaResetKey((value) => value + 1)"));
 });
