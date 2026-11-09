@@ -194,5 +194,5 @@ test("Vault Refresh reloads metadata without calling billable provider health pr
   const refreshHandler = page.slice(refreshStart, refreshIndex);
   assert.ok(refreshStart >= 0 && refreshHandler.includes("loadCredentials(data.session.access_token)"));
   assert.ok(!refreshHandler.includes("checkHealth("));
-  assert.ok(page.includes("Check health</button>"));
+  assert.ok(page.includes("\"Check health\""));
 });
