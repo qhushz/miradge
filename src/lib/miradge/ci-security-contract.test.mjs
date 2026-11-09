@@ -10,7 +10,7 @@ test("Windows pull-request build has read-only permissions and does not persist 
 });
 
 test("Only the trusted main-branch publish job receives contents write", async () => {
-  const workflow = await readFile(new URL("../../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
   assert.match(workflow, /publish-windows-release:[\s\S]*?if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[\s\S]*?needs: build-windows[\s\S]*?permissions:\s+contents: write/);
   assert.match(workflow, /Download installer built by read-only job[\s\S]*?name: MIRADGE-Windows-Installer/);
 });
