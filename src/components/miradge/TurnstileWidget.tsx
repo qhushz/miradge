@@ -43,6 +43,8 @@ export function TurnstileWidget({ onTokenChange }: Props) {
     let cancelled = false;
     let script = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
 
+    const onScriptError = () => tokenChangeRef.current("");
+
     const renderWidget = () => {
       if (cancelled || !window.turnstile || widgetIdRef.current) return;
       widgetIdRef.current = window.turnstile.render(container, {
@@ -66,12 +68,13 @@ export function TurnstileWidget({ onTokenChange }: Props) {
         document.head.appendChild(script);
       }
       script.addEventListener("load", renderWidget);
-      script.addEventListener("error", () => tokenChangeRef.current(""));
+      script.addEventListener("error", onScriptError);
     }
 
     return () => {
       cancelled = true;
       script?.removeEventListener("load", renderWidget);
+      script?.removeEventListener("error", onScriptError);
       if (widgetIdRef.current && window.turnstile) {
         window.turnstile.remove(widgetIdRef.current);
         widgetIdRef.current = null;
