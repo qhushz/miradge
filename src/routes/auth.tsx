@@ -213,6 +213,7 @@ function AuthPage() {
         localStorage.removeItem("miradge-pending-terms-accepted");
       }
 
+      await guardAuthAttempt(mode === "signup" ? "signup" : "signin", "google-oauth");
       setLoading(true);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
