@@ -189,10 +189,10 @@ test("Vault mutation endpoints enforce same-origin browser requests and rate-lim
 
 test("Vault Refresh reloads metadata without calling billable provider health probes", async () => {
   const page = await read("../../routes/vault.tsx");
-  const refreshIndex = page.indexOf("Refresh</button>");
+  const refreshIndex = page.indexOf(': "Refresh"}');
   const refreshStart = page.lastIndexOf("<button", refreshIndex);
   const refreshHandler = page.slice(refreshStart, refreshIndex);
   assert.ok(refreshStart >= 0 && refreshHandler.includes("loadCredentials(data.session.access_token)"));
   assert.ok(!refreshHandler.includes("checkHealth("));
-  assert.ok(page.includes("\"Check health\""));
+  assert.ok(page.includes(': "Check health"}'));
 });
