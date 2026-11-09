@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+
+test("Turnstile widget uses the public site key and clears expired/error tokens", async () => {
+  const widget = await readFile(new URL("../../components/miradge/TurnstileWidget.tsx", import.meta.url), "utf8");
+  assert.ok(widget.includes("challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"));
+  assert.ok(widget.includes("sitekey: SITE_KEY"));
+  assert.ok(widget.includes('"expired-callback"'));
+  assert.ok(widget.includes('"error-callback"'));
+  assert.ok(!widget.includes("SECRET_KEY"));
+});
+
+test("all password auth actions pass a verified Turnstile token to Supabase", async () => {
+  const page = await readFile(new URL("../../routes/auth.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes("captchaToken: token"));
+  assert.ok(page.includes("{ captchaToken: token }"));
+  assert.ok(page.includes("captcha_token: token"));
+  assert.ok(page.includes("Complete the Cloudflare security check"));
+  assert.ok(page.includes("<TurnstileWidget"));
+});
+
+test("Turnstile tokens are reset after Supabase auth attempts", async () => {
+  const page = await readFile(new URL("../../routes/auth.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes("setCaptchaToken("")"));
+  assert.ok(page.includes("setCaptchaResetKey((value) => value + 1)"));
+});
