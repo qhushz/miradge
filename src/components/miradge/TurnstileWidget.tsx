@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const SITE_KEY = "0x4AAAAAAF5-VsphtNxEWGgn";
 const SCRIPT_ID = "miradge-cloudflare-turnstile";
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const LOAD_TIMEOUT_MS = 12_000;
 
 type TurnstileOptions = {
   sitekey: string;
@@ -42,8 +43,17 @@ export function TurnstileWidget({ onTokenChange }: Props) {
     let cancelled = false;
     let script = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
 
+    // Never leave signup showing an endless spinner if the external script is
+    // blocked, stalled, or loads without exposing the Turnstile API.
+    const loadTimeout = window.setTimeout(() => {
+      if (cancelled || widgetIdRef.current) return;
+      setStatus("Cloudflare verification is taking too long to load. Check your connection or browser extensions/content blockers, then reload.");
+      tokenChangeRef.current("");
+    }, LOAD_TIMEOUT_MS);
+
     const onScriptError = () => {
       if (cancelled) return;
+      window.clearTimeout(loadTimeout);
       setStatus("Cloudflare verification could not load. Check your connection or browser content blockers, then reload.");
       tokenChangeRef.current("");
     };
@@ -70,8 +80,10 @@ export function TurnstileWidget({ onTokenChange }: Props) {
               tokenChangeRef.current("");
             },
           });
+          window.clearTimeout(loadTimeout);
           setStatus("");
         } catch {
+          window.clearTimeout(loadTimeout);
           setStatus("Cloudflare verification failed to initialize. Check the site key and allowed domains in Cloudflare.");
           tokenChangeRef.current("");
         }
@@ -97,6 +109,7 @@ export function TurnstileWidget({ onTokenChange }: Props) {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(loadTimeout);
       script?.removeEventListener("load", renderWidget);
       script?.removeEventListener("error", onScriptError);
       if (widgetIdRef.current && window.turnstile) {
