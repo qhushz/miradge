@@ -9,9 +9,10 @@ import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { detectImageSearchIntent } from "@/lib/miradge/image-search-intent";
 import { appendImageSearchResults, formatImageSearchMarkdown, searchWikimediaImages } from "@/lib/miradge/image-search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
-import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
+import { BadRequest, LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
 import { detectAgentIntent } from "@/lib/miradge/agent-intent";
+import { isSafeInlineImageDataUrl } from "@/lib/miradge/server-image-validation";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -91,8 +92,12 @@ function sanitizeMessages(input: unknown): ChatMsg[] | null {
       if (part.type === "text" && typeof part.text === "string") parts.push({ type: "text", text: part.text.slice(0, LIMITS.messageChars) });
       else if (part.type === "image_url" && typeof part.image_url?.url === "string") {
         const url = part.image_url.url;
-        if (images >= LIMITS.imagesPerMessage || url.length > LIMITS.imageDataUrl) continue;
-        if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url) && !/^https:\/\//i.test(url)) continue;
+        if (images >= LIMITS.imagesPerMessage) {
+          throw new BadRequest("Too many images in one message.");
+        }
+        if (!isSafeInlineImageDataUrl(url, LIMITS.imageDataUrl)) {
+          throw new BadRequest("Unsupported image. Upload a valid JPEG, PNG, or WebP image.");
+        }
         images++;
         parts.push({ type: "image_url", image_url: { url } });
       }
