@@ -11,6 +11,9 @@ test("Turnstile widget uses the public site key and clears expired/error tokens"
   assert.ok(widget.includes("turnstile.ready"));
   assert.ok(widget.includes("Cloudflare verification could not load"));
   assert.ok(widget.includes("Check the widget's allowed domains and site key"));
+  assert.ok(widget.includes("LOAD_TIMEOUT_MS = 12_000"));
+  assert.ok(widget.includes("Cloudflare verification is taking too long to load"));
+  assert.ok(widget.includes("window.clearTimeout(loadTimeout)"));
   assert.ok(!widget.includes("SECRET_KEY"));
 });
 
