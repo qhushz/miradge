@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Turnstile site keys are public by design. The matching secret stays in
 // Supabase Auth settings and must never be placed in frontend code.
@@ -17,20 +17,20 @@ type TurnstileOptions = {
 declare global {
   interface Window {
     turnstile?: {
+      ready: (callback: () => void) => void;
       render: (container: HTMLElement, options: TurnstileOptions) => string;
       remove: (widgetId: string) => void;
     };
   }
 }
 
-type Props = {
-  onTokenChange: (token: string) => void;
-};
+type Props = { onTokenChange: (token: string) => void };
 
 export function TurnstileWidget({ onTokenChange }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tokenChangeRef = useRef(onTokenChange);
   const widgetIdRef = useRef<string | null>(null);
+  const [status, setStatus] = useState("Loading Cloudflare verification…");
 
   useEffect(() => {
     tokenChangeRef.current = onTokenChange;
@@ -39,20 +39,42 @@ export function TurnstileWidget({ onTokenChange }: Props) {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
     let cancelled = false;
     let script = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
 
-    const onScriptError = () => tokenChangeRef.current("");
+    const onScriptError = () => {
+      if (cancelled) return;
+      setStatus("Cloudflare verification could not load. Check your connection or browser content blockers, then reload.");
+      tokenChangeRef.current("");
+    };
 
     const renderWidget = () => {
-      if (cancelled || !window.turnstile || widgetIdRef.current) return;
-      widgetIdRef.current = window.turnstile.render(container, {
-        sitekey: SITE_KEY,
-        theme: "dark",
-        callback: (token) => tokenChangeRef.current(token),
-        "expired-callback": () => tokenChangeRef.current(""),
-        "error-callback": () => tokenChangeRef.current(""),
+      const turnstile = window.turnstile;
+      if (cancelled || !turnstile || widgetIdRef.current) return;
+      turnstile.ready(() => {
+        if (cancelled || widgetIdRef.current || !container.isConnected) return;
+        try {
+          widgetIdRef.current = turnstile.render(container, {
+            sitekey: SITE_KEY,
+            theme: "dark",
+            callback: (token) => {
+              setStatus("");
+              tokenChangeRef.current(token);
+            },
+            "expired-callback": () => {
+              setStatus("Verification expired. Please complete it again.");
+              tokenChangeRef.current("");
+            },
+            "error-callback": () => {
+              setStatus("Cloudflare could not verify this browser. Check the widget's allowed domains and site key in Cloudflare.");
+              tokenChangeRef.current("");
+            },
+          });
+          setStatus("");
+        } catch {
+          setStatus("Cloudflare verification failed to initialize. Check the site key and allowed domains in Cloudflare.");
+          tokenChangeRef.current("");
+        }
       });
     };
 
@@ -70,6 +92,7 @@ export function TurnstileWidget({ onTokenChange }: Props) {
       script.addEventListener("load", renderWidget);
       script.addEventListener("error", onScriptError);
       if (shouldAppend) document.head.appendChild(script);
+      if (window.turnstile) renderWidget();
     }
 
     return () => {
@@ -84,8 +107,9 @@ export function TurnstileWidget({ onTokenChange }: Props) {
   }, []);
 
   return (
-    <div className="flex min-h-[66px] justify-center" aria-label="Cloudflare security verification">
-      <div ref={containerRef} />
+    <div className="flex min-h-[90px] flex-col items-center justify-center gap-2 py-2" aria-label="Cloudflare security verification">
+      <div ref={containerRef} className="min-h-[65px]" />
+      {status && <p className="max-w-full text-center text-[11px] text-muted-foreground" role="status">{status}</p>}
     </div>
   );
 }
