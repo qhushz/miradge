@@ -5,6 +5,7 @@ import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
 import { BrandMark } from "@/components/miradge/BrandMark";
 import { checkPassword, strengthLabel, MIN_PASSWORD_LENGTH } from "@/lib/miradge/password";
 import { checkPwnedPassword } from "@/lib/miradge/pwned-password";
+import { TurnstileWidget } from "@/components/miradge/TurnstileWidget";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -25,6 +26,8 @@ function AuthPage() {
     return new URLSearchParams(window.location.search).get("oauth_error");
   });
   const [info, setInfo] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [accepted, setAccepted] = useState(() => {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
@@ -120,12 +123,20 @@ function AuthPage() {
     e.preventDefault();
     setError(null);
     setInfo(null);
+    const token = captchaToken;
+    if (!token) {
+      setError("Complete the Cloudflare security check before continuing.");
+      return;
+    }
+    let resetCaptcha = false;
     setLoading(true);
     try {
       if (mode === "forgot") {
         await guardAuthAttempt("reset", email);
+        resetCaptcha = true;
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
+          captchaToken: token,
         });
         if (error) throw error;
         setInfo("If that email exists, a reset link is on its way.");
@@ -141,10 +152,11 @@ function AuthPage() {
           throw new Error("MIRADGE couldn't verify this password against breach data. Please retry; your password was not submitted.");
         }
         await guardAuthAttempt("signup", email);
+        resetCaptcha = true;
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
+          options: { captchaToken: token, emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -156,7 +168,12 @@ function AuthPage() {
         localStorage.removeItem("miradge-pending-dob");
         localStorage.removeItem("miradge-pending-terms-accepted");
         await guardAuthAttempt("signin", email);
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        resetCaptcha = true;
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          options: { captchaToken: token },
+        });
         if (error) {
           if (/confirm/i.test(error.message)) {
             throw new Error("Verify your email first — check your inbox for the link.");
@@ -173,6 +190,10 @@ function AuthPage() {
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      if (resetCaptcha) {
+        setCaptchaToken("");
+        setCaptchaResetKey((value) => value + 1);
+      }
       setLoading(false);
     }
   }
@@ -180,17 +201,25 @@ function AuthPage() {
   async function resendVerification() {
     setError(null);
     setInfo(null);
+    const token = captchaToken;
+    if (!token) {
+      setError("Complete the Cloudflare security check before continuing.");
+      return;
+    }
     try {
       await guardAuthAttempt("signup", email);
       const { error } = await supabase.auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: window.location.origin, captchaToken: token },
       });
       if (error) throw error;
       setInfo("Verification email sent again.");
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setCaptchaToken("");
+      setCaptchaResetKey((value) => value + 1);
     }
   }
 
@@ -217,7 +246,9 @@ function AuthPage() {
       setLoading(true);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing` },
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing`,
+        },
       });
       if (error) throw error;
     } catch (err) {
@@ -280,6 +311,11 @@ function AuthPage() {
                     ? "Create an account to save your history across devices."
                     : "We'll email you a secure link to set a new password."}
               </p>
+
+              <TurnstileWidget
+                key={captchaResetKey}
+                onTokenChange={setCaptchaToken}
+              />
 
               {mode !== "forgot" && (
                 <>
