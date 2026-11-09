@@ -224,11 +224,6 @@ function AuthPage() {
 
   async function google() {
     setError(null);
-    const token = captchaToken;
-    if (!token) {
-      setError("Complete the Cloudflare security check before continuing.");
-      return;
-    }
     try {
       if (mode === "signup") {
         if (!dateOfBirth || !isAtLeast18(dateOfBirth)) {
@@ -252,14 +247,11 @@ function AuthPage() {
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing`,
-          queryParams: { captcha_token: token },
         },
       });
       if (error) throw error;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed. Please try again.");
-      setCaptchaToken("");
-      setCaptchaResetKey((value) => value + 1);
       setLoading(false);
     }
   }
