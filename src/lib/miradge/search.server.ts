@@ -1,7 +1,7 @@
 // Live web search for MIRADGE — keeps answers accurate on fresh / niche topics.
 
 const FRESH_HINTS =
-  /\b(latest|newest|recent|today|todays|tonight|yesterday|this (week|month|year)|current|currently|right now|news|update[sd]?|release[sd]?|launch(ed|ing)?|price|stock|score|won|winner|schedule|version|202[4-9]|203\d|who is|what happened|trending|live|availability|available now|breaking|as of now)\b/i;
+  /\b(latest|newest|recent|today|todays|tonight|yesterday|this (week|month|year)|current|currently|right now|news|update[sd]?|release[sd]?|launch(ed|ing)?|price|stock|score|won|winner|schedule|version|202[4-9]|203\d|trending|live|availability|available now|breaking|as of now)\b/i;
 
 // These intents need evidence even when the user does not use a freshness word.
 // Keep this focused on research/comparison requests so casual conversation does
