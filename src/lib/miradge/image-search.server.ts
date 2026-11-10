@@ -43,7 +43,7 @@ export async function searchWikimediaImages(query: string): Promise<WikimediaIma
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       if (!info || (info.mime && !info.mime.startsWith("image/"))) continue;
-      const thumbnailUrl = safeHttpsUrl(info.thumburl ?? info.url, "upload.wikimedia.org");
+      const thumbnailUrl = safeHttpsUrl(info.thumburl, "upload.wikimedia.org");
       const sourceUrl = safeHttpsUrl(info.descriptionurl, "commons.wikimedia.org");
       if (!thumbnailUrl || !sourceUrl) continue;
       const title = stripHtml(String(page.title ?? "Image").replace(/^File:/i, "").replace(/_/g, " ")) || "Image";
