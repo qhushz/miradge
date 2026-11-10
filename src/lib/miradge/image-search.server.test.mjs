@@ -9,7 +9,7 @@ import { fetchWikimediaThumbnail, normalizeWikimediaThumbnailUrl } from "./image
 
 const sample = [{
   title: "Albert Einstein",
-  thumbnailUrl: "https://upload.wikimedia.org/example/einstein.jpg",
+  thumbnailUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/einstein.jpg/640px-einstein.jpg",
   sourceUrl: "https://commons.wikimedia.org/wiki/File:Albert_Einstein.jpg",
   license: "CC BY-SA 4.0",
   artist: "Example Photographer",
