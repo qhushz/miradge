@@ -3,42 +3,63 @@ import assert from "node:assert/strict";
 import {
   appendImageSearchResults,
   formatImageSearchMarkdown,
-  scoreWikimediaTitle,
+  parseBingImageResults,
+  scoreWebImageTitle,
 } from "./image-search.server.ts";
-import { fetchWikimediaThumbnail, normalizeWikimediaThumbnailUrl } from "./image-proxy.server.ts";
 
-const sample = [{
-  title: "Albert Einstein",
-  thumbnailUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/einstein.jpg/640px-einstein.jpg",
-  sourceUrl: "https://commons.wikimedia.org/wiki/File:Albert_Einstein.jpg",
-  license: "CC BY-SA 4.0",
-  artist: "Example Photographer",
-}];
+const bingHtml = [
+  '<a class="iusc" m="{&quot;t&quot;:&quot;Bugatti Chiron side view&quot;,&quot;turl&quot;:&quot;https://tse1.mm.bing.net/th?id=OIP.side&amp;pid=Api&quot;,&quot;purl&quot;:&quot;https://example.com/bugatti-side&quot;}"></a>',
+  '<a class="iusc" m="{&quot;t&quot;:&quot;Bugatti Chiron front view&quot;,&quot;turl&quot;:&quot;https://tse2.mm.bing.net/th?id=OIP.front&amp;pid=Api&quot;,&quot;purl&quot;:&quot;https://example.org/bugatti-front&quot;}"></a>',
+  '<a class="iusc" m="{&quot;t&quot;:&quot;Bugatti Chiron interior&quot;,&quot;turl&quot;:&quot;https://tse3.mm.bing.net/th?id=OIP.interior&amp;pid=Api&quot;,&quot;purl&quot;:&quot;https://example.net/bugatti-interior&quot;}"></a>',
+  '<a class="iusc" m="{&quot;t&quot;:&quot;Random landscape&quot;,&quot;turl&quot;:&quot;https://tse4.mm.bing.net/th?id=OIP.random&amp;pid=Api&quot;,&quot;purl&quot;:&quot;https://example.net/random&quot;}"></a>',
+];
 
-test("image result formatting includes proxied thumbnails, source links, and license attribution", () => {
-  const markdown = formatImageSearchMarkdown("Einstein", sample);
-  assert.match(markdown, /\*\*Images for Einstein\*\*/);
-  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);
-  assert.ok(markdown.includes(encodeURIComponent(sample[0].thumbnailUrl)));
-  assert.match(markdown, /View source and license/);
-  assert.match(markdown, /CC BY-SA 4\.0/);
-  assert.match(markdown, /Example Photographer/);
+const sample = [
+  { title: "Bugatti Chiron side view", thumbnailUrl: "https://tse1.mm.bing.net/th?id=OIP.side&pid=Api", sourceUrl: "https://example.com/bugatti-side" },
+  { title: "Bugatti Chiron front view", thumbnailUrl: "https://tse2.mm.bing.net/th?id=OIP.front&pid=Api", sourceUrl: "https://example.org/bugatti-front" },
+];
+
+test("web image parser extracts distinct Bing thumbnails and original publisher pages", () => {
+  const results = parseBingImageResults(bingHtml.join(""), "Bugatti Chiron");
+  assert.equal(results.length, 3);
+  assert.ok(results.every((item) => item.thumbnailUrl.startsWith("https://tse")));
+  assert.ok(results.every((item) => !item.sourceUrl.includes("wikimedia")));
+  assert.equal(new Set(results.map((item) => item.thumbnailUrl)).size, results.length);
+});
+
+test("web image parser rejects untrusted thumbnail hosts and invalid source URLs", () => {
+  const malicious = '<a m="{&quot;t&quot;:&quot;Bugatti Chiron&quot;,&quot;turl&quot;:&quot;https://evil.example/image.jpg&quot;,&quot;purl&quot;:&quot;https://example.com/source&quot;}"></a>';
+  const badSource = '<a m="{&quot;t&quot;:&quot;Bugatti Chiron&quot;,&quot;turl&quot;:&quot;https://tse1.mm.bing.net/image.jpg&quot;,&quot;purl&quot;:&quot;javascript:alert(1)&quot;}"></a>';
+  assert.deepEqual(parseBingImageResults(malicious + badSource, "Bugatti Chiron"), []);
+});
+
+test("web image title ranking rejects unrelated images", () => {
+  assert.ok(scoreWebImageTitle("Bugatti Chiron", "Bugatti Chiron profile") > 0);
+  assert.equal(scoreWebImageTitle("Bugatti Chiron", "Random landscape"), -1);
+});
+
+test("image formatting uses browser-loadable Bing thumbnails and per-result source links without fabricated attribution", () => {
+  const markdown = formatImageSearchMarkdown("Bugatti Chiron", sample);
+  assert.match(markdown, /\*\*Web images for Bugatti Chiron\*\*/);
+  assert.ok(markdown.includes(sample[0].thumbnailUrl));
+  assert.ok(markdown.includes(sample[1].sourceUrl));
+  assert.doesNotMatch(markdown, /Wikimedia|License:|Credit:/);
 });
 
 test("image search distinguishes no results from provider unavailability", () => {
-  assert.match(formatImageSearchMarkdown("Einstein", []), /couldn't find suitable/);
-  assert.match(formatImageSearchMarkdown("Einstein", null), /temporarily unavailable/);
+  assert.match(formatImageSearchMarkdown("Bugatti", []), /couldn't find suitable web images/);
+  assert.match(formatImageSearchMarkdown("Bugatti", null), /temporarily unavailable/);
 });
 
-test("image results append after the assistant's streamed text", async () => {
+test("image results append after assistant streamed text", async () => {
   const encoder = new TextEncoder();
   const source = new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode("Albert Einstein was a physicist."));
+      controller.enqueue(encoder.encode("Bugatti is a sports car marque."));
       controller.close();
     },
   });
-  const stream = appendImageSearchResults(source, Promise.resolve(sample), "Einstein");
+  const stream = appendImageSearchResults(source, Promise.resolve(sample), "Bugatti Chiron");
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let output = "";
@@ -47,50 +68,6 @@ test("image results append after the assistant's streamed text", async () => {
     if (done) break;
     output += decoder.decode(value, { stream: true });
   }
-  assert.ok(output.indexOf("Albert Einstein was a physicist.") < output.indexOf("Images for Einstein"));
-  assert.match(output, /!\[Albert Einstein\]/);
-});
-
-test("image search rejects unrelated titles and ranks matching subject titles higher", () => {
-  assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein in 1921.jpg") > 0);
-  assert.ok(scoreWikimediaTitle("Eiffel Tower", "Eiffel Tower at sunset.jpg") > 0);
-  assert.equal(scoreWikimediaTitle("Albert Einstein", "Random landscape in France.jpg"), -1);
-  assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein portrait.jpg") > scoreWikimediaTitle("Albert Einstein", "Einstein lecture hall.jpg"));
-});
-
-test("image proxy only accepts HTTPS Wikimedia Commons thumbnail URLs", () => {
-  const valid = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
-  assert.ok(normalizeWikimediaThumbnailUrl(valid));
-  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("https:", "http:")), null);
-  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("upload.wikimedia.org", "upload.wikimedia.org.evil.test")), null);
-  assert.equal(normalizeWikimediaThumbnailUrl("https://127.0.0.1/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg"), null);
-  assert.equal(normalizeWikimediaThumbnailUrl("https://upload.wikimedia.org/wikipedia/commons/file.jpg"), null);
-  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("https://", "https://user:pass@")), null);
-});
-
-test("image proxy follows only Wikimedia redirects and returns image bytes", async () => {
-  const start = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
-  const target = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/final.jpg/640px-final.jpg";
-  const calls = [];
-  const fetcher = async (url) => {
-    calls.push(url);
-    if (calls.length === 1) return new Response(null, { status: 302, headers: { Location: target } });
-    return new Response(new Uint8Array([255, 216, 255]), { status: 200, headers: { "Content-Type": "image/jpeg" } });
-  };
-  const result = await fetchWikimediaThumbnail(start, fetcher);
-  assert.equal(calls.length, 2);
-  assert.equal(result.contentType, "image/jpeg");
-  assert.equal(result.body.byteLength, 3);
-});
-
-test("image proxy rejects off-host redirects and non-image responses", async () => {
-  const start = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
-  const offHost = await fetchWikimediaThumbnail(start, async () =>
-    new Response(null, { status: 302, headers: { Location: "https://example.com/steal" } }),
-  );
-  assert.equal(offHost, null);
-  const html = await fetchWikimediaThumbnail(start, async () =>
-    new Response("<html>blocked</html>", { status: 200, headers: { "Content-Type": "text/html" } }),
-  );
-  assert.equal(html, null);
+  assert.ok(output.indexOf("Bugatti is a sports car marque.") < output.indexOf("Web images for Bugatti Chiron"));
+  assert.match(output, /tse1\.mm\.bing\.net/);
 });
