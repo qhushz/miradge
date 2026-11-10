@@ -254,6 +254,12 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(`Opening ${agentIntent.title.replace(/^Open /, "")} on your computer…`, { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Miradge-Agent-Task": task.id } });
         }
 
+        // Start optional live research while user-owned context is loading.
+        // This remains after identity, BYO checks, and quota reservation.
+        const earlyWebContextPromise = latestUserText && needsSearch(latestUserText)
+          ? webContext(latestUserText)
+          : null;
+
         let projectContext: string | null = null;
         const threadId = typeof body.threadId === "string" ? body.threadId : "";
         const authHeader = request.headers.get("authorization") ?? "";
@@ -421,8 +427,10 @@ export const Route = createFileRoute("/api/chat")({
         const searchQuery = visualBrief
           ? [query, "Visual evidence:", visualBrief].filter(Boolean).join("\n").slice(0, 4500)
           : query;
-        if ((query && needsSearch(query)) || visualResearchIntent) {
+        if (visualResearchIntent) {
           try { context = await webContext(searchQuery); } catch { context = null; }
+        } else if (earlyWebContextPromise) {
+          try { context = await earlyWebContextPromise; } catch { context = null; }
         }
 
         const visualInstructions = imageRequest
