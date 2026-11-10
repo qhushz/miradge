@@ -17,12 +17,12 @@
   "dependencies": {
     "node": "^24.10.0",
     "tsx": "^4.20.5",
-    "zod": "^3.25.0",
+    "zod": "^4.6.6",
     "@computer-use/nut-js": "^4.2.0",
     "node-llama-cpp": "^3.22.2"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
+    "electron": "^41.10.6",
     "electron-builder": "^26.0.12"
   },
   "build": {

@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "tsx": "^4.20.5",
-    "zod": "^3.25.0",
+    "zod": "^4.6.6",
     "@computer-use/nut-js": "^4.2.0"
   }
 }
