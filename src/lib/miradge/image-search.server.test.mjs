@@ -15,10 +15,11 @@ const sample = [{
   artist: "Example Photographer",
 }];
 
-test("image result formatting includes thumbnails, source links, and license attribution", () => {
+test("image result formatting includes proxied thumbnails, source links, and license attribution", () => {
   const markdown = formatImageSearchMarkdown("Einstein", sample);
   assert.match(markdown, /\*\*Images for Einstein\*\*/);
-  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);\n  assert.ok(markdown.includes(encodeURIComponent(sample[0].thumbnailUrl)));
+  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);
+  assert.ok(markdown.includes(encodeURIComponent(sample[0].thumbnailUrl)));
   assert.match(markdown, /View source and license/);
   assert.match(markdown, /CC BY-SA 4\.0/);
   assert.match(markdown, /Example Photographer/);
@@ -57,14 +58,6 @@ test("image search rejects unrelated titles and ranks matching subject titles hi
   assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein portrait.jpg") > scoreWikimediaTitle("Albert Einstein", "Einstein lecture hall.jpg"));
 });
 
-
-test("image Markdown uses a same-origin thumbnail proxy", () => {
-  const url = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/portrait_(cropped).jpg/640px-portrait.jpg";
-  const markdown = formatImageSearchMarkdown("Einstein", [{ ...sample[0], thumbnailUrl: url }]);
-  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);
-  assert.ok(markdown.includes(encodeURIComponent(url)));
-});
-
 test("image proxy only accepts HTTPS Wikimedia Commons thumbnail URLs", () => {
   const valid = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
   assert.ok(normalizeWikimediaThumbnailUrl(valid));
@@ -101,4 +94,3 @@ test("image proxy rejects off-host redirects and non-image responses", async () 
   );
   assert.equal(html, null);
 });
-
