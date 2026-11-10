@@ -280,9 +280,11 @@ function rank(providers: Provider[], effort: EffortLevel = "medium"): Provider[]
     if (ca !== cb) return ca - cb;
     if (effort === "smart") {
       const smartPriority = (name: string) =>
-        name.startsWith("deepseek") ? 0 :
-        name.startsWith("openai") ? 1 :
-        name.startsWith("gemini") ? 2 : 3;
+        name.startsWith("openrouter") ? 0 :
+        name === "fallback" ? 1 :
+        name.startsWith("deepseek") ? 2 :
+        name.startsWith("openai") ? 3 :
+        name.startsWith("gemini") ? 4 : 5;
       const pa = smartPriority(a.name);
       const pb = smartPriority(b.name);
       if (pa !== pb) return pa - pb;
