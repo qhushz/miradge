@@ -1,7 +1,12 @@
-name: Publish public MIRADGE desktop installer
+name: Publish MIRADGE desktop installer to public GitHub Releases
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Private source release tag to publish
+        required: true
+        default: desktop-v1.0.2
 
 permissions:
   contents: write
@@ -10,37 +15,57 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout production branch
         uses: actions/checkout@v4
         with:
           ref: main
-          persist-credentials: true
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Download the private GitHub release asset
+      - name: Download installer from the private source release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           mkdir -p "$RUNNER_TEMP/miradge-installer"
-          gh release download desktop-v1.0.2 \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "MIRADGE-Setup-1.0.2.exe" \
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "MIRADGE-Setup-*.exe" \
             --dir "$RUNNER_TEMP/miradge-installer"
-          test -s "$RUNNER_TEMP/miradge-installer/MIRADGE-Setup-1.0.2.exe"
-      - name: Install the pinned Vercel Blob uploader
-        run: npm install --no-save --package-lock=false @vercel/blob@2.8.2
-      - name: Upload installer to public Blob storage and verify it
+          test "$(find "$RUNNER_TEMP/miradge-installer" -maxdepth 1 -name 'MIRADGE-Setup-*.exe' | wc -l)" -eq 1
+          echo "INSTALLER_PATH=$(find "$RUNNER_TEMP/miradge-installer" -maxdepth 1 -name 'MIRADGE-Setup-*.exe' -print -quit)" >> "$GITHUB_ENV"
+      - name: Publish the installer as a public GitHub Release asset
         env:
-          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
-          INSTALLER_PATH: ${{ runner.temp }}/miradge-installer/MIRADGE-Setup-1.0.2.exe
-        run: node .github/scripts/publish-desktop-installer.mjs
-      - name: Publish the verified public URL in the site manifest
+          GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
         run: |
+          test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret"; exit 1; }
+          if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$INSTALLER_PATH" --repo "$PUBLIC_RELEASE_REPO" --clobber
+          else
+            gh release create "$TAG" "$INSTALLER_PATH" --repo "$PUBLIC_RELEASE_REPO" \
+              --title "MIRADGE Desktop $TAG" \
+              --notes "Official MIRADGE Windows installer. Download the .exe asset directly."
+          fi
+      - name: Verify anonymous direct download
+        id: verify
+        env:
+          TAG: ${{ inputs.tag }}
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
+        run: |
+          FILE="$(basename "$INSTALLER_PATH")"
+          URL="https://github.com/$PUBLIC_RELEASE_REPO/releases/download/$TAG/$FILE"
+          STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
+          test "$STATUS" = "200" || { echo "Anonymous download verification failed: HTTP $STATUS"; exit 1; }
+          echo "Verified public installer URL: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - name: Update the website manifest only after public download succeeds
+        env:
+          TAG: ${{ inputs.tag }}
+          PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}
+        run: |
+          VERSION="${TAG#desktop-v}"
+          FILE="$(basename "$INSTALLER_PATH")"
+          export VERSION FILE
+          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:process.env.FILE,url:process.env.PUBLIC_RELEASE_URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/downloads/windows-installer.json
-          git diff --cached --quiet && { echo "Installer manifest already points to the verified public asset."; exit 0; }
-          git commit -m "chore: publish public desktop installer URL"
-          git push origin HEAD:main
+          git diff --cached --quiet || { git commit -m "chore: publish verified public desktop installer URL"; git push origin HEAD:main; }
