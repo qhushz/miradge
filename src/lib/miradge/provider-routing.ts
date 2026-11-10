@@ -12,6 +12,8 @@ export function providerStartupPriority(name: string, effort: ProviderEffort = "
     if (name.startsWith("deepseek")) return 2;
     if (name.startsWith("openai")) return 3;
     if (name.startsWith("gemini")) return 4;
+    if (name.startsWith("groq")) return 5;
+    if (name.startsWith("cerebras")) return 6;
   }
   if (name.startsWith("groq")) return 2;
   if (name.startsWith("cerebras")) return 3;
