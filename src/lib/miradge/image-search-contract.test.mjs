@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("chat only starts image retrieval for explicit requests and appends results to both Normal and BYO streams", async () => {
   const chat = await read("../../routes/api/chat.ts");
-  assert.ok(chat.includes("detectImageSearchIntent(latestUserText, previousUserContext)"));
+  assert.ok(chat.includes("detectImageSearchIntent(latestUserText, previousConversationContext)"));
   assert.ok(chat.includes("mode === \"cowork\" && !imageSearchQuery"), "explicit image search must not be misrouted to the computer agent");
   assert.ok(chat.includes("searchWikimediaImages(imageSearchQuery)"), "image retrieval must only start after request authorization and quota checks");
   assert.ok(chat.includes('const responseMode = imageSearchQuery ? "chat" : mode'), "image search in Cowork mode must still receive a direct chat response");
