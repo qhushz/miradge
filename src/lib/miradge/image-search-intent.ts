@@ -1,7 +1,7 @@
 const PRONOUN = /^(?:his|her|their|its|him|them|those|these|that|this)$/i;
 const COMPUTER_ACTION_FOLLOWUP = /\b(?:open|click|download|save|like|subscribe|comment|fill|submit|scroll|type|navigate|visit|upload|send|post|share|delete|edit|book|purchase|buy|play|watch)\b/i;
 const GENERIC_IMAGE_REQUEST = /^\s*(?:please\s+)?(?:show|find|search(?:\s+for)?|display|get|fetch|give)\s+(?:me\s+)?(?:some|the|a|an)?\s*(?:photos?|pics?|pictures?|images?)\s*[\/!?.]*\s*$/i;
-const SUBJECT_STOP_WORDS = new Set(["I", "The", "A", "An", "It", "This", "That", "Here", "Sure", "Okay", "Let", "Thanks", "Please", "What", "Who", "How", "Why", "When", "Where"]);
+const SUBJECT_STOP_WORDS = new Set(["I", "The", "A", "An", "It", "This", "That", "Here", "Sure", "Okay", "Let", "Earlier", "Previously", "First", "Next", "Finally", "Thanks", "Please", "What", "Who", "How", "Why", "When", "Where"]);
 function cleanSubject(value: string): string | null {
   const subject = value.replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "").replace(/^(?:the|a|an)\s+/i, "").replace(/['’]s$/i, "").replace(/\s+(?:please|thanks|thank you)$/i, "").replace(/[\/]+$/g, "").trim();
   if (subject.length < 2 || subject.length > 100 || /^(?:how|what|where|when|why|who|to)\b/i.test(subject) || PRONOUN.test(subject)) return null;
