@@ -60,7 +60,7 @@ export async function searchWikimediaImages(query: string): Promise<WikimediaIma
 function escapeMarkdown(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/[\r\n]+/g, " ");
 }
-function markdownImageUrl(value: string): string { return value.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20"); }
+function markdownImageUrl(value: string): string { return `/api/image-proxy?url=${encodeURIComponent(value)}`; }
 export function formatImageSearchMarkdown(query: string, results: WikimediaImage[] | null): string {
   const safeQuery = escapeMarkdown(query);
   if (results === null) return `\n\nImage search is temporarily unavailable. I can still answer your question, but couldn't load the pictures this time.`;
