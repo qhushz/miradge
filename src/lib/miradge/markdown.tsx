@@ -1,6 +1,6 @@
 // Minimal markdown renderer for MIRADGE: bold, blockquote, lists, code, headings, images, videos, audio.
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { CodeBlock } from "@/components/miradge/CodeBlock";
 import { safeLinkUrl, safeMediaUrl } from "@/lib/miradge/safe-url";
@@ -188,25 +188,18 @@ function renderTable(headerLine: string, bodyLines: string[], key: number): Reac
 }
 
 function MediaBlock({ url, alt, kind }: { url: string; alt: string; kind: "image" | "video" | "audio" }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const ext = kind === "image" ? "png" : kind === "video" ? "mp4" : "mp3";
   const name = `miradge-${kind}-${Date.now()}.${ext}`;
+  if (kind === "image" && imageFailed) {
+    return <span role="img" aria-label={alt || "Image unavailable"} className="my-2 inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-secondary/30 px-3 py-2 text-sm text-muted-foreground"><span aria-hidden="true">▧</span><span>{alt ? `Image unavailable: ${alt}` : "Image unavailable"}</span></span>;
+  }
   return (
     <span className="group relative my-2 inline-block max-w-full align-top">
-      {kind === "image" && (
-        <img src={url} alt={alt} className="max-w-full rounded-md border border-border" />
-      )}
-      {kind === "video" && (
-        <video src={url} controls playsInline className="max-w-full rounded-md border border-border" />
-      )}
+      {kind === "image" && <img src={url} alt={alt} loading="lazy" decoding="async" onError={() => setImageFailed(true)} className="h-auto max-h-[420px] max-w-full rounded-md border border-border object-contain" />}
+      {kind === "video" && <video src={url} controls playsInline className="max-w-full rounded-md border border-border" />}
       {kind === "audio" && <audio src={url} controls className="w-full max-w-sm align-middle" />}
-      <button
-        type="button"
-        onClick={() => downloadUrl(url, name)}
-        aria-label="Download"
-        className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background/30 text-foreground/80 backdrop-blur-md transition hover:bg-background/70 hover:text-foreground"
-      >
-        <Download className="h-3.5 w-3.5" />
-      </button>
+      <button type="button" onClick={() => downloadUrl(url, name)} aria-label="Download" className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background/30 text-foreground/80 backdrop-blur-md transition hover:bg-background/70 hover:text-foreground"><Download className="h-3.5 w-3.5" /></button>
     </span>
   );
 }
