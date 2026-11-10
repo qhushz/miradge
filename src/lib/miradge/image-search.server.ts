@@ -43,7 +43,7 @@ export async function searchWikimediaImages(query: string): Promise<WikimediaIma
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       if (!info || (info.mime && !info.mime.startsWith("image/"))) continue;
-      const thumbnailUrl = safeHttpsUrl(info.thumburl ?? info.url, "upload.wikimedia.org");
+      const thumbnailUrl = safeHttpsUrl(info.thumburl, "upload.wikimedia.org");
       const sourceUrl = safeHttpsUrl(info.descriptionurl, "commons.wikimedia.org");
       if (!thumbnailUrl || !sourceUrl) continue;
       const title = stripHtml(String(page.title ?? "Image").replace(/^File:/i, "").replace(/_/g, " ")) || "Image";
@@ -60,7 +60,7 @@ export async function searchWikimediaImages(query: string): Promise<WikimediaIma
 function escapeMarkdown(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]").replace(/[\r\n]+/g, " ");
 }
-function markdownImageUrl(value: string): string { return value.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20"); }
+function markdownImageUrl(value: string): string { return `/api/image-proxy?url=${encodeURIComponent(value)}`; }
 export function formatImageSearchMarkdown(query: string, results: WikimediaImage[] | null): string {
   const safeQuery = escapeMarkdown(query);
   if (results === null) return `\n\nImage search is temporarily unavailable. I can still answer your question, but couldn't load the pictures this time.`;
