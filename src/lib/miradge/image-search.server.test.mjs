@@ -5,6 +5,7 @@ import {
   formatImageSearchMarkdown,
   scoreWikimediaTitle,
 } from "./image-search.server.ts";
+import { fetchWikimediaThumbnail, normalizeWikimediaThumbnailUrl } from "./image-proxy.server.ts";
 
 const sample = [{
   title: "Albert Einstein",
@@ -17,7 +18,7 @@ const sample = [{
 test("image result formatting includes thumbnails, source links, and license attribution", () => {
   const markdown = formatImageSearchMarkdown("Einstein", sample);
   assert.match(markdown, /\*\*Images for Einstein\*\*/);
-  assert.match(markdown, /!\[Albert Einstein\]\(https:\/\/upload\.wikimedia\.org/);
+  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);\n  assert.ok(markdown.includes(encodeURIComponent(sample[0].thumbnailUrl)));
   assert.match(markdown, /View source and license/);
   assert.match(markdown, /CC BY-SA 4\.0/);
   assert.match(markdown, /Example Photographer/);
@@ -56,7 +57,48 @@ test("image search rejects unrelated titles and ranks matching subject titles hi
   assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein portrait.jpg") > scoreWikimediaTitle("Albert Einstein", "Einstein lecture hall.jpg"));
 });
 
-test("image Markdown escapes parentheses in direct image URLs", () => {
-  const result = [{ ...sample[0], thumbnailUrl: "https://upload.wikimedia.org/example/portrait_(cropped).jpg" }];
-  assert.match(formatImageSearchMarkdown("Einstein", result), /portrait_%28cropped%29\.jpg/);
+
+test("image Markdown uses a same-origin thumbnail proxy", () => {
+  const url = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/portrait_(cropped).jpg/640px-portrait.jpg";
+  const markdown = formatImageSearchMarkdown("Einstein", [{ ...sample[0], thumbnailUrl: url }]);
+  assert.match(markdown, /!\[Albert Einstein\]\(\/api\/image-proxy\?url=/);
+  assert.ok(markdown.includes(encodeURIComponent(url)));
 });
+
+test("image proxy only accepts HTTPS Wikimedia Commons thumbnail URLs", () => {
+  const valid = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
+  assert.ok(normalizeWikimediaThumbnailUrl(valid));
+  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("https:", "http:")), null);
+  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("upload.wikimedia.org", "upload.wikimedia.org.evil.test")), null);
+  assert.equal(normalizeWikimediaThumbnailUrl("https://127.0.0.1/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg"), null);
+  assert.equal(normalizeWikimediaThumbnailUrl("https://upload.wikimedia.org/wikipedia/commons/file.jpg"), null);
+  assert.equal(normalizeWikimediaThumbnailUrl(valid.replace("https://", "https://user:pass@")), null);
+});
+
+test("image proxy follows only Wikimedia redirects and returns image bytes", async () => {
+  const start = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
+  const target = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/final.jpg/640px-final.jpg";
+  const calls = [];
+  const fetcher = async (url) => {
+    calls.push(url);
+    if (calls.length === 1) return new Response(null, { status: 302, headers: { Location: target } });
+    return new Response(new Uint8Array([255, 216, 255]), { status: 200, headers: { "Content-Type": "image/jpeg" } });
+  };
+  const result = await fetchWikimediaThumbnail(start, fetcher);
+  assert.equal(calls.length, 2);
+  assert.equal(result.contentType, "image/jpeg");
+  assert.equal(result.body.byteLength, 3);
+});
+
+test("image proxy rejects off-host redirects and non-image responses", async () => {
+  const start = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/file.jpg/640px-file.jpg";
+  const offHost = await fetchWikimediaThumbnail(start, async () =>
+    new Response(null, { status: 302, headers: { Location: "https://example.com/steal" } }),
+  );
+  assert.equal(offHost, null);
+  const html = await fetchWikimediaThumbnail(start, async () =>
+    new Response("<html>blocked</html>", { status: 200, headers: { "Content-Type": "text/html" } }),
+  );
+  assert.equal(html, null);
+});
+
