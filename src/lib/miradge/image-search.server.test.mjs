@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   appendImageSearchResults,
   formatImageSearchMarkdown,
+  scoreWikimediaTitle,
 } from "./image-search.server.ts";
 
 const sample = [{
@@ -46,4 +47,16 @@ test("image results append after the assistant's streamed text", async () => {
   }
   assert.ok(output.indexOf("Albert Einstein was a physicist.") < output.indexOf("Images for Einstein"));
   assert.match(output, /!\[Albert Einstein\]/);
+});
+
+test("image search rejects unrelated titles and ranks matching subject titles higher", () => {
+  assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein in 1921.jpg") > 0);
+  assert.ok(scoreWikimediaTitle("Eiffel Tower", "Eiffel Tower at sunset.jpg") > 0);
+  assert.equal(scoreWikimediaTitle("Albert Einstein", "Random landscape in France.jpg"), -1);
+  assert.ok(scoreWikimediaTitle("Albert Einstein", "Albert Einstein portrait.jpg") > scoreWikimediaTitle("Albert Einstein", "Einstein lecture hall.jpg"));
+});
+
+test("image Markdown escapes parentheses in direct image URLs", () => {
+  const result = [{ ...sample[0], thumbnailUrl: "https://upload.wikimedia.org/example/portrait_(cropped).jpg" }];
+  assert.match(formatImageSearchMarkdown("Einstein", result), /portrait_%28cropped%29\.jpg/);
 });
