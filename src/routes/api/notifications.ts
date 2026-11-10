@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server.mjs";
+import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server";
 
 type NotificationActionBody = {
   action?: unknown;
