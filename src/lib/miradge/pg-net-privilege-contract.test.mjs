@@ -18,6 +18,9 @@ test("pg_net is registered outside public and SECURITY DEFINER RPCs pin pg_catal
     "miradge_refund_credit(text, uuid, text, integer)",
     "peek_quota(text, integer)",
   ]) {
-    assert.match(migration, new RegExp("ALTER FUNCTION public\\." + signature.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&") + "[\\s\\S]*?SET search_path TO pg_catalog, public", "i"));
+    assert.ok(
+      migration.includes(`ALTER FUNCTION public.${signature}\n  SET search_path TO pg_catalog, public;`),
+      `Missing pinned search_path for ${signature}`
+    );
   }
 });
