@@ -1,4 +1,4 @@
-name: Publish MIRADGE desktop installer to public GitHub releases
+name: Publish MIRADGE desktop installer to public GitHub Releases
 
 on:
   workflow_dispatch:
@@ -9,12 +9,16 @@ on:
         default: desktop-v1.0.2
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout production branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Download installer from the private source release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,3 +54,17 @@ jobs:
           STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
           test "$STATUS" = "200" || { echo "Anonymous download verification failed: HTTP $STATUS"; exit 1; }
           echo "Verified public installer URL: $URL"
+          echo "PUBLIC_INSTALLER_URL=$URL" >> "$GITHUB_ENV"
+      - name: Update the website manifest only after public download succeeds
+        env:
+          TAG: ${{ inputs.tag }}
+          PUBLIC_RELEASE_URL: ${{ env.PUBLIC_INSTALLER_URL }}
+        run: |
+          VERSION="${TAG#desktop-v}"
+          FILE="$(basename "$INSTALLER_PATH")"
+          export VERSION FILE
+          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:process.env.FILE,url:process.env.PUBLIC_RELEASE_URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/windows-installer.json
+          git diff --cached --quiet || { git commit -m "chore: publish verified public desktop installer URL"; git push origin HEAD:main; }
