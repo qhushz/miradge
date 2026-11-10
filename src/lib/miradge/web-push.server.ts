@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server.mjs";
+import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server";
 
 export type MiradgePushPayload = {
   id?: string;
