@@ -13,6 +13,7 @@ export type ChatMsg = {
 export type EffortLevel = "low" | "medium" | "smart";
 import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
 import { VAULT_PROVIDERS } from "@/lib/miradge/vault.server";
+import { providerStartupPriority } from "@/lib/miradge/provider-routing";
 
 type Provider = {
   name: string;
@@ -286,6 +287,11 @@ function rank(providers: Provider[], effort: EffortLevel = "medium"): Provider[]
       const pb = smartPriority(b.name);
       if (pa !== pb) return pa - pb;
     }
+    if (sa.avgMs === 1200 && sb.avgMs === 1200 && sa.fails === 0 && sb.fails === 0) {
+      const pa = providerStartupPriority(a.name, effort);
+      const pb = providerStartupPriority(b.name, effort);
+      if (pa !== pb) return pa - pb;
+    }
     if (a.vision && b.vision) {
       const pa = visionPriority(a.name);
       const pb = visionPriority(b.name);
@@ -424,7 +430,9 @@ async function tryProvider(
       controller.abort();
       throw new Error(`${p.name}:empty`);
     }
-    recordWin(p.name, Date.now() - started);
+    const firstTokenMs = Date.now() - started;
+    recordWin(p.name, firstTokenMs);
+    console.info("[MIRADGE provider ready]", { provider: p.name, firstTokenMs });
     return { provider: p.name, stream: probed, controller };
   } catch (err) {
     recordFail(p.name);
