@@ -6,7 +6,7 @@ import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import type { Json } from "@/integrations/supabase/types";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
-import { detectImageSearchIntent } from "@/lib/miradge/image-search-intent";
+import { detectImageSearchIntent, isUnresolvedImageSearchRequest } from "@/lib/miradge/image-search-intent";
 import { appendImageSearchResults, formatImageSearchMarkdown, searchWikimediaImages } from "@/lib/miradge/image-search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { BadRequest, LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
@@ -123,12 +123,14 @@ export const Route = createFileRoute("/api/chat")({
 
         const latestUserMessage = [...convo].reverse().find((message) => message.role === "user");
         const latestUserText = latestUserMessage ? plainText(latestUserMessage.content).trim() : "";
-        const previousUserContext = convo
-          .filter((message) => message.role === "user")
-          .slice(0, -1)
-          .map((message) => plainText(message.content))
+        const latestUserMessageIndex = convo.map((message) => message.role).lastIndexOf("user");
+        const previousConversationContext = convo
+          .slice(0, Math.max(0, latestUserMessageIndex))
+          .slice(-8)
+          .map((message) => `${message.role}: ${plainText(message.content)}`)
           .join("\n");
-        const imageSearchQuery = detectImageSearchIntent(latestUserText, previousUserContext);
+        const imageSearchQuery = detectImageSearchIntent(latestUserText, previousConversationContext);
+        const imageSearchNeedsSubject = isUnresolvedImageSearchRequest(latestUserText, previousConversationContext);
 
         const effort: EffortLevel = body.effort === "smart" ? "smart" : "medium";
         const mode = body.mode === "cowork" ? "cowork" : "chat";
@@ -197,6 +199,14 @@ export const Route = createFileRoute("/api/chat")({
         } else {
           quota = await consumeQuota(request, { failClosed: true });
           if (!quota.allowed) return quotaResponse(quota);
+        }
+        if (imageSearchNeedsSubject && !imageSearchQuery) {
+          // Clarify missing subjects deterministically rather than sending an ambiguous
+          // photo request to a model that may refuse or emit fabricated gallery HTML.
+          if (aiMode !== "byo" && quota.allowed) await refundCredit(request, "requests");
+          return new Response("Sure — what would you like photos of?", {
+            headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+          });
         }
         const imageSearchPromise = imageSearchQuery
           ? searchWikimediaImages(imageSearchQuery)
