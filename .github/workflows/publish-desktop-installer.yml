@@ -1,0 +1,46 @@
+name: Publish public MIRADGE desktop installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download the private GitHub release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/miradge-installer"
+          gh release download desktop-v1.0.2 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "MIRADGE-Setup-1.0.2.exe" \
+            --dir "$RUNNER_TEMP/miradge-installer"
+          test -s "$RUNNER_TEMP/miradge-installer/MIRADGE-Setup-1.0.2.exe"
+      - name: Install the pinned Vercel Blob uploader
+        run: npm install --no-save --package-lock=false @vercel/blob@2.8.2
+      - name: Upload installer to public Blob storage and verify it
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          INSTALLER_PATH: ${{ runner.temp }}/miradge-installer/MIRADGE-Setup-1.0.2.exe
+        run: node .github/scripts/publish-desktop-installer.mjs
+      - name: Publish the verified public URL in the site manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/windows-installer.json
+          git diff --cached --quiet && { echo "Installer manifest already points to the verified public asset."; exit 0; }
+          git commit -m "chore: publish public desktop installer URL"
+          git push origin HEAD:main
