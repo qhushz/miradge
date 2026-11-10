@@ -26,3 +26,15 @@ test("image search uses Wikimedia file namespace and validates image/source URLs
   assert.ok(server.includes("LicenseShortName"), "license attribution must be included when available");
   assert.ok(server.includes("setTimeout(() => controller.abort(), 7000)"), "image search must have a bounded network request");
 });
+
+
+test("image search serves thumbnails through a constrained same-origin proxy", async () => {
+  const server = await read("./image-proxy.server.ts");
+  const route = await read("../../routes/api/image-proxy.ts");
+  assert.ok(server.includes('url.hostname !== "upload.wikimedia.org"'));
+  assert.ok(server.includes('url.pathname.startsWith("/wikipedia/commons/thumb/")'));
+  assert.ok(server.includes("MAX_WIKIMEDIA_THUMBNAIL_BYTES"));
+  assert.ok(route.includes('createFileRoute("/api/image-proxy")'));
+  assert.ok(route.includes("fetchWikimediaThumbnail(safeUrl)"));
+  assert.ok(route.includes('"X-Content-Type-Options": "nosniff"'));
+});
