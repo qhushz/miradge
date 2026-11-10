@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server";
 
 export type MiradgePushPayload = {
   id?: string;
@@ -57,6 +58,15 @@ export async function sendPushToUser(
   let failed = 0;
 
   await Promise.all(subscriptions.map(async (subscription) => {
+    // Stored subscriptions may predate endpoint validation. Re-check at send time
+    // so legacy or tampered rows cannot trigger server-side requests to arbitrary hosts.
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      failed += 1;
+      console.warn("[MIRADGE push] Skipped an endpoint outside the trusted push-service allowlist.", {
+        subscriptionId: subscription.id,
+      });
+      return;
+    }
     try {
       await webpush.sendNotification({
         endpoint: subscription.endpoint,
