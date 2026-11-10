@@ -7,7 +7,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { needsSearch, webContext } from "@/lib/miradge/search.server";
 import { detectImageSearchIntent, isUnresolvedImageSearchRequest } from "@/lib/miradge/image-search-intent";
-import { appendImageSearchResults, formatImageSearchMarkdown, searchWikimediaImages } from "@/lib/miradge/image-search.server";
+import { appendImageSearchResults, formatImageSearchMarkdown, searchWebImages } from "@/lib/miradge/image-search.server";
 import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
 import { BadRequest, LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
 import { refundCredit } from "@/lib/miradge/credits.server";
@@ -209,7 +209,7 @@ export const Route = createFileRoute("/api/chat")({
           });
         }
         const imageSearchPromise = imageSearchQuery
-          ? searchWikimediaImages(imageSearchQuery)
+          ? searchWebImages(imageSearchQuery)
           : null;
         if (agentIntent && byoAccess.kind === "active") {
           return Response.json({
