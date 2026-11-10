@@ -21,10 +21,12 @@ function resolvePronoun(text: string, context: string, matchIndex: number): stri
     const standalone = cleanSubject(lastLine);
     if (standalone && !/^(?:show me|find me|search for|tell me|what is|who is)\b/i.test(standalone)) return standalone;
   }
-  const named = [...prior.matchAll(/\b([A-Z][\p{L}\p{N}'’.-]{2,}(?:\s+[A-Z][\p{L}\p{N}'’.-]{2,}){0,2})\b/gu)]
-    .map((match) => match[1]).filter((candidate) => !SUBJECT_STOP_WORDS.has(candidate.split(/\s+/)[0]));
-  const lastNamed = named.at(-1);
-  return lastNamed ? cleanSubject(lastNamed) : null;
+  for (const line of [...priorLines].reverse()) {
+    const named = [...line.matchAll(/\b([A-Z][\p{L}\p{N}'’.-]{2,}(?:\s+[A-Z][\p{L}\p{N}'’.-]{2,}){0,2})\b/gu)]
+      .map((match) => match[1]).filter((candidate) => !SUBJECT_STOP_WORDS.has(candidate.split(/\s+/)[0]));
+    if (named.length) return cleanSubject(named[0]);
+  }
+  return null;
 }
 export function isImageSearchRequest(text: string): boolean {
   return GENERIC_IMAGE_REQUEST.test(text) || /\b(?:show|find|search(?:\s+for)?|display|get|fetch|give)\s+(?:me\s+)?(?:some|the|a|an)?\s*(?:photos?|pics?|pictures?|images?)\b/i.test(text);
