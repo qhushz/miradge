@@ -4,14 +4,20 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("pg_net cannot be used directly by browser roles", async () => {
-  const migration = await read("../../../supabase/migrations/20261029130000_miradge_pg_net_privilege_lockdown.sql");
-  assert.match(migration, /revoke all privileges on schema net from public, anon, authenticated/i);
-  assert.match(migration, /revoke all privileges on all functions in schema net from public, anon, authenticated/i);
-  assert.match(migration, /revoke all privileges on all tables in schema net from public, anon, authenticated/i);
-  assert.match(migration, /revoke all privileges on all sequences in schema net from public, anon, authenticated/i);
-  assert.match(migration, /grant usage on schema net to service_role/i);
-  assert.match(migration, /grant execute on all functions in schema net to service_role/i);
-  assert.match(migration, /grant all privileges on all tables in schema net to service_role/i);
-  assert.match(migration, /grant all privileges on all sequences in schema net to service_role/i);
+test("pg_net is registered outside public and SECURITY DEFINER RPCs pin pg_catalog first", async () => {
+  const migration = await read("../../../supabase/migrations/20261110080000_harden_pg_net_registration_and_definer_search_paths.sql");
+  assert.match(migration, /IF EXISTS \(SELECT 1 FROM net\.http_request_queue\)[\s\S]*?RAISE EXCEPTION/i);
+  assert.match(migration, /DROP EXTENSION pg_net;\s*CREATE EXTENSION pg_net WITH SCHEMA extensions;/i);
+  for (const signature of [
+    "consume_auth_attempt_quota(text, integer, integer, integer)",
+    "consume_quota(text, integer, integer, integer)",
+    "miradge_consume_credit(text, uuid, text, integer)",
+    "miradge_credit_limit(text, text)",
+    "miradge_credit_plan(uuid)",
+    "miradge_peek_credits(text, uuid)",
+    "miradge_refund_credit(text, uuid, text, integer)",
+    "peek_quota(text, integer)",
+  ]) {
+    assert.match(migration, new RegExp("ALTER FUNCTION public\\." + signature.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&") + "[\\s\\S]*?SET search_path TO pg_catalog, public", "i"));
+  }
 });
