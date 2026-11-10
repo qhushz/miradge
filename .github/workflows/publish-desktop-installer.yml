@@ -45,6 +45,7 @@ jobs:
               --notes "Official MIRADGE Windows installer. Download the .exe asset directly."
           fi
       - name: Verify anonymous direct download
+        id: verify
         env:
           TAG: ${{ inputs.tag }}
           PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
@@ -54,11 +55,11 @@ jobs:
           STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
           test "$STATUS" = "200" || { echo "Anonymous download verification failed: HTTP $STATUS"; exit 1; }
           echo "Verified public installer URL: $URL"
-          echo "PUBLIC_INSTALLER_URL=$URL" >> "$GITHUB_ENV"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
       - name: Update the website manifest only after public download succeeds
         env:
           TAG: ${{ inputs.tag }}
-          PUBLIC_RELEASE_URL: ${{ env.PUBLIC_INSTALLER_URL }}
+          PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}
         run: |
           VERSION="${TAG#desktop-v}"
           FILE="$(basename "$INSTALLER_PATH")"
