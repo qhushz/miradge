@@ -13,6 +13,7 @@ export type ChatMsg = {
 export type EffortLevel = "low" | "medium" | "smart";
 import { classifyProviderAvailability, providerUnavailableMessage, type ProviderUnavailableReason } from "@/lib/miradge/provider-status";
 import { VAULT_PROVIDERS } from "@/lib/miradge/vault.server";
+import { providerStartupPriority } from "@/lib/miradge/provider-routing";
 
 type Provider = {
   name: string;
@@ -279,11 +280,18 @@ function rank(providers: Provider[], effort: EffortLevel = "medium"): Provider[]
     if (ca !== cb) return ca - cb;
     if (effort === "smart") {
       const smartPriority = (name: string) =>
-        name.startsWith("deepseek") ? 0 :
-        name.startsWith("openai") ? 1 :
-        name.startsWith("gemini") ? 2 : 3;
+        name.startsWith("openrouter") ? 0 :
+        name === "fallback" ? 1 :
+        name.startsWith("deepseek") ? 2 :
+        name.startsWith("openai") ? 3 :
+        name.startsWith("gemini") ? 4 : 5;
       const pa = smartPriority(a.name);
       const pb = smartPriority(b.name);
+      if (pa !== pb) return pa - pb;
+    }
+    if (sa.avgMs === 1200 && sb.avgMs === 1200 && sa.fails === 0 && sb.fails === 0) {
+      const pa = providerStartupPriority(a.name, effort);
+      const pb = providerStartupPriority(b.name, effort);
       if (pa !== pb) return pa - pb;
     }
     if (a.vision && b.vision) {
@@ -424,7 +432,9 @@ async function tryProvider(
       controller.abort();
       throw new Error(`${p.name}:empty`);
     }
-    recordWin(p.name, Date.now() - started);
+    const firstTokenMs = Date.now() - started;
+    recordWin(p.name, firstTokenMs);
+    console.info("[MIRADGE provider ready]", { provider: p.name, firstTokenMs });
     return { provider: p.name, stream: probed, controller };
   } catch (err) {
     recordFail(p.name);
