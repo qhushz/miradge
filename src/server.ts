@@ -55,6 +55,26 @@ export default {
       headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
       headers.set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(), payment=()");
       headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+      // TanStack Start emits inline hydration/stream scripts, so keep unsafe-inline
+      // for compatibility, but never allow eval/Function-based script execution.
+      headers.set(
+        "Content-Security-Policy",
+        [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "frame-ancestors 'none'",
+          "form-action 'self'",
+          "img-src 'self' data: blob: https:",
+          "media-src 'self' data: blob: https:",
+          "font-src 'self' data: https:",
+          "style-src 'self' 'unsafe-inline'",
+          "script-src 'self' 'unsafe-inline' https:",
+          "connect-src 'self' https: wss:",
+          "frame-src 'self' blob:",
+          "upgrade-insecure-requests",
+        ].join("; "),
+      );
       if (new URL(request.url).protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
       return new Response(normalized.body, { status: normalized.status, statusText: normalized.statusText, headers });
     } catch (error) {
