@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isAllowedPushEndpoint } from "@/lib/miradge/push-endpoint.server.mjs";
 
 type NotificationActionBody = {
   action?: unknown;
@@ -113,7 +114,7 @@ export const Route = createFileRoute("/api/notifications")({
           } catch {
             return Response.json({ error: "The push endpoint is invalid." }, { status: 400 });
           }
-          if (parsedEndpoint.protocol !== "https:" || !p256dh || !auth) {
+          if (!isAllowedPushEndpoint(subscriptionEndpoint) || parsedEndpoint.protocol !== "https:" || !p256dh || !auth) {
             return Response.json({ error: "The browser returned an incomplete push subscription." }, { status: 400 });
           }
 
