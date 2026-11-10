@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedPushEndpoint } from "./push-endpoint.server.mjs";
+import { isAllowedPushEndpoint } from "./push-endpoint.server.ts";
 
 test("accepts supported browser push services", () => {
   for (const endpoint of [
