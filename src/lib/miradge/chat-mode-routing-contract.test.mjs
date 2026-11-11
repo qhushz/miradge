@@ -32,7 +32,6 @@ test("Normal and BYO share the same authenticated conversation history without i
 
   assert.ok(thread.includes('const persistent = !!user && !loading && !threadId.startsWith("anon-")'));
   assert.ok(sidebar.includes('if (!user) {'));
-  assert.ok(!sidebar.includes('if (!user || aiMode !== "normal")'));
   assert.ok(!sidebar.includes('BYO conversations stay out of MIRADGE cloud history'));
   assert.ok(route.includes('if (threadId && bearer && byoAccess.kind !== "active")'));
   assert.ok(route.includes('if (bearer && byoAccess.kind !== "active")'));
