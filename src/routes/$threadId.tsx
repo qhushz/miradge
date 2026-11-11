@@ -25,7 +25,9 @@ function ThreadPage() {
   const isMobile = useIsMobile();
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const persistent = !!user && !loading && aiMode === "normal" && !threadId.startsWith("anon-") && !threadId.startsWith("temp-");
+  // Normal and BYO are provider-routing choices for the same conversation.
+  // Keep authenticated threads persistent across mode switches.
+  const persistent = !!user && !loading && !threadId.startsWith("anon-") && !threadId.startsWith("temp-");
 
   useEffect(() => {
     setSidebarOpen(!isMobile);
