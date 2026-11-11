@@ -38,6 +38,22 @@ test("Normal and BYO share the same authenticated conversation history without i
   assert.ok(route.includes('if (bearer && byoAccess.kind !== "active")'));
 });
 
+test("Chrome typing recovers from stale frame IDs and verifies the actual focused target", async () => {
+  const worker = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("let preparedFrameId=action.frameId"));
+  assert.ok(worker.includes("prepared=await prepare(undefined)"));
+  assert.ok(worker.includes("const active=document.activeElement"));
+  assert.ok(worker.includes("},[action.selector,action.text],preparedFrameId)"));
+});
+
+test("malformed computer-use planner output recovers with observation, never a guessed action", async () => {
+  const route = await read("../../routes/api/agent/step.ts");
+  assert.ok(route.includes("const parsedStep = extractStep(output, kind)"));
+  assert.ok(route.includes('actions: [{ action: "inspect" }]'));
+  assert.ok(route.includes('actions: [{ action: "screenshot" }]'));
+});
+
+
 test("Local Chat stores conversations in the desktop user-data directory and uses local inference", async () => {
   const local = await read("../../../desktop/local-ai.cjs");
   assert.match(local, /app\.getPath\("userData"\)/);
