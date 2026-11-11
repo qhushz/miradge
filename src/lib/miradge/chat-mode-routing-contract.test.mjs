@@ -25,21 +25,17 @@ test("normal chat is the default and Cowork mode is never hidden in existing con
 });
 
 
-test("BYO conversations stay out of cloud history and do not import saved MIRADGE context", async () => {
-  const auth = await read("./auth.ts");
+test("Normal and BYO share the same authenticated conversation history without importing saved context into BYO", async () => {
   const thread = await read("../../routes/$threadId.tsx");
   const sidebar = await read("../../components/miradge/Sidebar.tsx");
   const route = await read("../../routes/api/chat.ts");
 
-  assert.match(auth, /\.select\("ai_mode"\)/);
-  assert.match(thread, /aiMode === "normal"/);
-  assert.match(sidebar, /aiMode !== "normal"/);
-  assert.match(sidebar, /BYO conversations stay out of MIRADGE cloud history/);
-  assert.match(route, /if \(threadId && bearer && byoAccess\.kind !== "active"\)/);
-  assert.match(route, /if \(bearer && byoAccess\.kind !== "active"\)/);
-  assert.match(route, /if \(aiMode !== "byo"\)[\s\S]*?userPreferences =/);
-  assert.match(route, /streamMiradgeWithUserKeys\(\[selectedCredential\]/);
-  assert.doesNotMatch(route, /streamMiradgeWithUserKeys\(byoAccess\.credentials,/);
+  assert.match(thread, /const persistent = !!user && !loading && !threadId\\.startsWith\\("anon-"\\)/);
+  assert.match(sidebar, /if \\(!user\\)/);
+  assert.doesNotMatch(sidebar, /aiMode !== "normal"/);
+  assert.doesNotMatch(sidebar, /BYO conversations stay out of MIRADGE cloud history/);
+  assert.match(route, /if \\(threadId && bearer && byoAccess\\.kind !== "active"\\)/);
+  assert.match(route, /if \\(bearer && byoAccess\\.kind !== "active"\\)/);
 });
 
 test("Local Chat stores conversations in the desktop user-data directory and uses local inference", async () => {
