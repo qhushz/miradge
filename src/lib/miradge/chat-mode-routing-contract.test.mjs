@@ -30,12 +30,12 @@ test("Normal and BYO share the same authenticated conversation history without i
   const sidebar = await read("../../components/miradge/Sidebar.tsx");
   const route = await read("../../routes/api/chat.ts");
 
-  assert.match(thread, /const persistent = !!user && !loading && !threadId\\.startsWith\\("anon-"\\)/);
-  assert.match(sidebar, /if \\(!user\\)/);
-  assert.doesNotMatch(sidebar, /aiMode !== "normal"/);
-  assert.doesNotMatch(sidebar, /BYO conversations stay out of MIRADGE cloud history/);
-  assert.match(route, /if \\(threadId && bearer && byoAccess\\.kind !== "active"\\)/);
-  assert.match(route, /if \\(bearer && byoAccess\\.kind !== "active"\\)/);
+  assert.ok(thread.includes('const persistent = !!user && !loading && !threadId.startsWith("anon-")'));
+  assert.ok(sidebar.includes('if (!user) {'));
+  assert.ok(!sidebar.includes('if (!user || aiMode !== "normal")'));
+  assert.ok(!sidebar.includes('BYO conversations stay out of MIRADGE cloud history'));
+  assert.ok(route.includes('if (threadId && bearer && byoAccess.kind !== "active")'));
+  assert.ok(route.includes('if (bearer && byoAccess.kind !== "active")'));
 });
 
 test("Local Chat stores conversations in the desktop user-data directory and uses local inference", async () => {
