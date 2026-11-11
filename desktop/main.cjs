@@ -87,7 +87,7 @@ function startAgent(token) {
     MIRADGE_URL: BASE_URL,
     MIRADGE_SESSION_TOKEN: token,
     MIRADGE_CODE_WORKSPACE: path.join(app.getPath("documents"), "MIRADGE Workspace"),
-    MIRADGE_AGENT_POLL_MS: "1500"
+    MIRADGE_AGENT_POLL_MS: "5000"
   });
   const tsxLoader = path.join(unpackedApp, "node_modules", "tsx", "dist", "loader.mjs");
   const tsxLoaderUrl = pathToFileURL(tsxLoader).href;
