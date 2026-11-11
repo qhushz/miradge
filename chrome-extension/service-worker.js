@@ -677,9 +677,9 @@ async function runAction(action, preferredTabId = null) {
   }
     if (action.action === "type") {
     if(typeof action.text!=="string")throw new Error("Typing requires text.");
-    const prepared=await executeInPage(tab.id,(selector,description)=>{
-      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
-      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
+    const prepare=(frameId)=>executeInPage(tab.id,(selector,description)=>{
+      const deepQuery=value=>{const parts=String(value||"").split(/\\s*>>>\\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      const norm=value=>String(value||"").replace(/\\s+/g," ").trim().toLocaleLowerCase();
       const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
       let el=null;try{el=deepQuery(selector)}catch{}
       if(el&&description&&!matchesDescription(el,norm(description)))el=null;
@@ -704,12 +704,19 @@ async function runAction(action, preferredTabId = null) {
         throw new Error("Typing target is not a supported editable control.");
       }
       return {tag:el.tagName,type:el.getAttribute("type")||"",frameLocal:Boolean(window!==window.top),selected:true};
-    },[action.selector,action.targetDescription],action.frameId);
-    if(!prepared?.selected)throw new Error("Typing target could not be prepared.");
+    },[action.selector,action.targetDescription],frameId);
+    let prepared=await prepare(action.frameId);
+    // A navigation can invalidate the previously observed iframe ID. Re-resolve
+    // in the main frame before failing; never type into an unobserved control.
+    if(!prepared?.selected&&action.frameId!==undefined)prepared=await prepare(undefined);
+    if(!prepared?.selected)throw new Error("Typing target could not be prepared. The page or frame changed; inspect the page again.");
     await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
     const after=await executeInPage(tab.id,(selector,expectedText)=>{
-      const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
+      const parts=String(selector||"").split(/\\s*>>>\\s*/);let root=document,el=null;
       for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
+      // When the selector was stale but the labelled fallback succeeded, the
+      // focused editable is the authoritative target for post-input verification.
+      if(!el){const active=document.activeElement;el=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement||active instanceof HTMLElement&& (active.isContentEditable||active.getAttribute("role")==="textbox")?active:null;}
       if(!el)throw new Error("Typing target disappeared after native text input.");
       const actual=("value" in el?el.value:el.textContent)||"";
       return {tag:el.tagName,length:String(actual).length,verified:String(actual)===expectedText};
