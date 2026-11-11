@@ -502,7 +502,15 @@ export const Route = createFileRoute("/api/agent/step")({
           reader.releaseLock();
         }
 
-        const step = extractStep(output, kind);
+        const parsedStep = extractStep(output, kind);
+        // A malformed model response must never become a guessed action. For
+        // computer-use executors, recover with one harmless fresh observation
+        // so the next planner turn can rebuild its target from current state.
+        const step = parsedStep ?? (kind === "browser"
+          ? { done: false, summary: "Planner output was invalid; re-inspecting the current browser page before retrying.", actions: [{ action: "inspect" }] }
+          : kind === "desktop"
+            ? { done: false, summary: "Planner output was invalid; capturing a fresh desktop observation before retrying.", actions: [{ action: "screenshot" }] }
+            : null);
         if (!step) {
           return Response.json({ error: "MIRADGE Agent returned an invalid execution step for this executor." }, { status: 422 });
         }
