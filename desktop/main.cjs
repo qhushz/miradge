@@ -123,12 +123,29 @@ function startAgent(token) {
   });
 }
 
-function stopAgent() {
-  if (!agentProcess) return;
+async function stopAgent() {
   const child = agentProcess;
+  if (!child) return;
   agentProcess = null;
+  agentStatus = "stopping";
+  sendStatus();
+  await new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallback);
+      resolve();
+    };
+    const fallback = setTimeout(finish, 3000);
+    child.once("exit", finish);
+    try {
+      child.kill();
+    } catch {
+      finish();
+    }
+  });
   agentStatus = "stopped";
-  child.kill();
   sendStatus();
 }
 
@@ -172,7 +189,7 @@ ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
     throw new Error("Paste a valid pairing token from your signed-in MIRADGE account.");
   }
-  stopAgent();
+  await stopAgent();
   saveToken(rawToken);
   startAgent(rawToken.trim());
   return { status: agentStatus };
@@ -183,7 +200,7 @@ ipcMain.handle("agent:start", () => {
   startAgent(token);
   return { status: agentStatus };
 });
-ipcMain.handle("agent:stop", () => { stopAgent(); return { status: agentStatus }; });
+ipcMain.handle("agent:stop", async () => { await stopAgent(); return { status: agentStatus }; });
 ipcMain.handle("agent:status", () => ({
   status: agentStatus,
   error: lastError,
@@ -192,8 +209,8 @@ ipcMain.handle("agent:status", () => ({
 }));
 ipcMain.handle("agent:openPairing", () => shell.openExternal(BASE_URL + "/agent"));
 ipcMain.handle("agent:openWeb", () => shell.openExternal(BASE_URL));
-ipcMain.handle("agent:clearPairing", () => {
-  stopAgent();
+ipcMain.handle("agent:clearPairing", async () => {
+  await stopAgent();
   try { fs.rmSync(tokenFile(), { force: true }); } catch {}
   agentStatus = "not-paired";
   lastError = "";
