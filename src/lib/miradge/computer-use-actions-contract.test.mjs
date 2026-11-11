@@ -602,9 +602,9 @@ test("Windows desktop agent calls the canonical host so pairing Authorization su
 test("Local Chat answers greetings instantly and bounds model generation time", async () => {
   const local = await read("../../../desktop/local-ai.cjs");
   assert.ok(local.includes("instantReply(prompt)"), "common greetings must bypass slow model inference");
-  assert.ok(local.includes("responseTimeoutMs = 180_000"), "local generation must allow slower CPU-only inference to complete");
+  assert.ok(local.includes("responseTimeoutMs = 90_000"), "local generation must allow slower CPU-only inference to complete");
   assert.ok(local.includes("signal: abortController.signal"), "timed-out generation must be abortable");
-  assert.ok(local.includes("maxTokens: 256"), "offline replies must have enough output budget for complete answers");
+  assert.ok(local.includes("maxTokens: 128"), "offline replies must have enough output budget for complete answers");
   const main = await read("../../../desktop/main.cjs");
   assert.ok(main.includes("localAI.warm()"), "an installed local model should warm in the background at startup");
 });
