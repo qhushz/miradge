@@ -602,9 +602,9 @@ test("Windows desktop agent calls the canonical host so pairing Authorization su
 test("Local Chat answers greetings instantly and bounds model generation time", async () => {
   const local = await read("../../../desktop/local-ai.cjs");
   assert.ok(local.includes("instantReply(prompt)"), "common greetings must bypass slow model inference");
-  assert.ok(local.includes("responseTimeoutMs = 12_000"), "local generation must have a finite timeout");
+  assert.ok(local.includes("responseTimeoutMs = 90_000"), "local generation must allow slower CPU-only inference to complete");
   assert.ok(local.includes("signal: abortController.signal"), "timed-out generation must be abortable");
-  assert.ok(local.includes("maxTokens: 48"), "offline replies should be concise by default");
+  assert.ok(local.includes("maxTokens: 128"), "offline replies must have enough output budget for complete answers");
   const main = await read("../../../desktop/main.cjs");
   assert.ok(main.includes("localAI.warm()"), "an installed local model should warm in the background at startup");
 });
@@ -674,7 +674,7 @@ test("Paired-device queue polling batches desktop and code work and avoids per-p
 
 test("Desktop agent uses a conservative polling interval and backs off on HTTP 429", async () => {
   const runtime = await read("../../../agent/src/index.ts");
-  assert.ok(runtime.includes("?? 3000"), "default desktop polling must be reduced from the aggressive 1.5-second interval");
+  assert.ok(runtime.includes("?? 5000") && runtime.includes("Math.max(5000,"), "desktop polling must stay below the 20-requests-per-minute agent limit");
   assert.ok(runtime.includes("let pollBackoffMs = 0") && runtime.includes("let nextPollAt = 0"), "rate-limit backoff must survive between poll ticks");
   assert.ok(runtime.includes("if (pollInFlight || authenticationRejected || Date.now() < nextPollAt) return"), "polling must respect in-flight work and retry deadlines");
   assert.ok(runtime.includes("status === 429"), "HTTP 429 must be distinguished from other connection errors");

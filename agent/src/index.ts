@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
-const POLL_MS = Math.max(1500, Number(process.env.MIRADGE_AGENT_POLL_MS ?? 3000));
+const POLL_MS = Math.max(5000, Number(process.env.MIRADGE_AGENT_POLL_MS ?? 5000));
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
 
 const ResearchAction = z.object({
