@@ -705,10 +705,11 @@ async function runAction(action, preferredTabId = null) {
       }
       return {tag:el.tagName,type:el.getAttribute("type")||"",frameLocal:Boolean(window!==window.top),selected:true};
     },[action.selector,action.targetDescription],frameId);
-    let prepared=await prepare(action.frameId);
+    let preparedFrameId=action.frameId;
+    let prepared=await prepare(preparedFrameId);
     // A navigation can invalidate the previously observed iframe ID. Re-resolve
     // in the main frame before failing; never type into an unobserved control.
-    if(!prepared?.selected&&action.frameId!==undefined)prepared=await prepare(undefined);
+    if(!prepared?.selected&&action.frameId!==undefined){preparedFrameId=undefined;prepared=await prepare(undefined);}
     if(!prepared?.selected)throw new Error("Typing target could not be prepared. The page or frame changed; inspect the page again.");
     await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
     const after=await executeInPage(tab.id,(selector,expectedText)=>{
@@ -720,7 +721,7 @@ async function runAction(action, preferredTabId = null) {
       if(!el)throw new Error("Typing target disappeared after native text input.");
       const actual=("value" in el?el.value:el.textContent)||"";
       return {tag:el.tagName,length:String(actual).length,verified:String(actual)===expectedText};
-    },[action.selector,action.text],action.frameId);
+    },[action.selector,action.text],preparedFrameId);
     if(!after?.verified)throw new Error("Chrome sent the text input, but the page did not retain the exact requested field value.");
     return {tag:prepared.tag,length:after.length,verified:true,method:"native-input"};
   }
