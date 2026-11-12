@@ -52,6 +52,8 @@ test("Chrome typing recovers from stale frame IDs and verifies the actual focuse
   assert.ok(worker.includes('replace(/\\s+/g, " ")') || worker.includes('replace(/\\s+/g," ")'));
   assert.ok(worker.includes("const active=document.activeElement"));
   assert.ok(worker.includes("},[action.selector,action.text],preparedFrameId)"));
+  assert.ok(!worker.includes('if(el&&description&&!matchesDescription(el,norm(description)))el=null;'), "a fresh observed selector must not be rejected because its placeholder is shorter than the planner description");
+  assert.ok(worker.includes("wanted.includes(value)"), "fallback matching should accept a specific observed placeholder contained in a longer target description");
 });
 
 test("malformed computer-use planner output recovers with observation, never a guessed action", async () => {
