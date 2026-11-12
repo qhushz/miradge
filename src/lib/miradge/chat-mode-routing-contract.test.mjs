@@ -14,6 +14,12 @@ test("BYO saved credentials are decrypted concurrently rather than serially", as
   assert.ok(vault.includes("await Promise.all(valid.map(async"), "BYO key resolution must not wait for each saved provider key in sequence");
 });
 
+test("BYO chat tries every verified saved provider and never silently uses MIRADGE platform keys", async () => {
+  const route = await read("../../routes/api/chat.ts");
+  assert.ok(route.includes("streamMiradgeWithUserKeys(byoAccess.credentials, full, effort)"), "BYO chat must pass all verified saved credentials to the fallback router");
+  assert.ok(!route.includes("const selectedCredential = byoAccess.credentials[0]"), "a single stale or rate-limited first key must not block the user's other saved providers");
+});
+
 test("normal chat is the default and Cowork mode is never hidden in existing conversations", async () => {
   const chat = await read("../../components/miradge/Chat.tsx");
   assert.ok(chat.includes('useState<ChatMode>("chat")'), "every page load must start in normal Chat mode");
