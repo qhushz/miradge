@@ -12,8 +12,9 @@
     "dist": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run prepare:agent && electron-builder --win nsis",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
-    "test": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent",
-    "test:local-agent": "node --test local-agent.test.cjs"
+    "test": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai",
+    "test:local-agent": "node --test local-agent.test.cjs",
+    "test:local-ai": "node --test local-ai.test.cjs"
   },
   "dependencies": {
     "node": "^24.10.0",
