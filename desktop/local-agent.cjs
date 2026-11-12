@@ -1,6 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const fsSync = require("node:fs");
 
 const APP_ALIASES = new Map([
   ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
@@ -48,13 +49,28 @@ class LocalAgent {
   async run(input) {
     const task = parseLocalCommand(input);
     if (task.action === "open_app") {
-      const targets = {
-        chrome: process.platform === "win32" ? ["chrome.exe", []] : process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
-        notepad: process.platform === "win32" ? ["notepad.exe", []] : process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
-        calculator: process.platform === "win32" ? ["calc.exe", []] : process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
-        explorer: process.platform === "win32" ? ["explorer.exe", []] : process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
+      const windowsRoot = process.env.WINDIR || "C:\\Windows";
+      const chromeCandidates = [
+        path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Google", "Chrome", "Application", "chrome.exe"),
+      ];
+      const windowsTargets = {
+        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),
+        notepad: path.join(windowsRoot, "System32", "notepad.exe"),
+        calculator: path.join(windowsRoot, "System32", "calc.exe"),
+        explorer: path.join(windowsRoot, "explorer.exe"),
       };
-      const [command, args] = targets[task.app];
+      const targets = process.platform === "win32"
+        ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
+        : {
+            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
+            notepad: process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
+            calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
+            explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
+          };
+      const selected = targets[task.app];
+      const [command, args] = Array.isArray(selected) ? selected : [selected, []];
       await new Promise((resolve, reject) => {
         const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
         child.once("error", reject);
