@@ -4,14 +4,28 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("code-agent read-only shell allowlist cannot use find execution flags", async () => {
+test("code-agent shell allowlist is exact and cannot read arbitrary local files", async () => {
   const source = await read("./agent-intent.ts");
   const start = source.indexOf("function isReadOnlyShell");
   const end = source.indexOf("export function requiresAgentApproval", start);
   assert.ok(start >= 0 && end > start, "shell approval classifier must exist");
   const classifier = source.slice(start, end);
-  assert.doesNotMatch(classifier, /\bfind\b/i,
-    "find is not a safe automatic read-only command because -exec/-delete can mutate the workspace");
-  assert.match(classifier, /pwd\|cd\|ls\|dir\|rg\|grep\|cat\|type\|git/);
+  assert.match(classifier, /pwd\|git status --short\|git diff --stat/);
+  assert.doesNotMatch(classifier, /\b(?:cat|find|grep|rg|dir|type)\b/i);
+  assert.match(source, /action === "workspace_list" \|\| action === "workspace_read"/);
   assert.match(source, /if \(action === "shell"\) return !isReadOnlyShell/);
+});
+
+test("code-agent file inspection uses workspace-confined, credential-aware actions", async () => {
+  const step = await read("../../routes/api/agent/step.ts");
+  const agent = await read("../../../agent/src/index.ts");
+  assert.match(step, /name === "workspace_list"/);
+  assert.match(step, /name === "workspace_read"/);
+  assert.match(step, /Use workspace_list and workspace_read for repository files/);
+  assert.match(agent, /z\.literal\("workspace_list"\)/);
+  assert.match(agent, /z\.literal\("workspace_read"\)/);
+  assert.match(agent, /safeExistingWorkspacePath\(action\.path/);
+  assert.match(agent, /WORKSPACE LIST:/);
+  assert.match(agent, /WORKSPACE FILE:/);
+  assert.match(agent, /\[REDACTED\]/);
 });
