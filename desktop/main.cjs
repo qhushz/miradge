@@ -169,7 +169,8 @@ ipcMain.handle("local-ai:new-chat", async () => localAI.createChat());
 ipcMain.handle("local-ai:select-chat", async (_event,id) => localAI.selectChat(id));
 ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?.title));
 ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
-ipcMain.handle("local-agent:run", async (_event, task) => localAgent.run(task));
+ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview(task));
+ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
