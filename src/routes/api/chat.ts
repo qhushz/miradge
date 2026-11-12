@@ -211,12 +211,10 @@ export const Route = createFileRoute("/api/chat")({
         const imageSearchPromise = imageSearchQuery
           ? searchWebImages(imageSearchQuery)
           : null;
-        if (agentIntent && byoAccess.kind === "active") {
-          return Response.json({
-            error: "The current BYO pass covers chat requests only. Use a standard MIRADGE plan for browser/desktop agent tasks.",
-            code: "BYO_AGENT_NOT_INCLUDED",
-          }, { status: 403, headers: { "Cache-Control": "no-store" } });
-        }
+        // Active BYO users may create agent tasks. Planning and every iterative
+        // execution step use their saved provider credentials with the same
+        // account-wide 20-requests/minute BYO limiter; task claims remain gated
+        // by the active pass and device ownership checks.
         if (agentIntent) {
           // Agent task creation is billable too. Without this reservation,
           // an authenticated client could enqueue unlimited browser tasks
