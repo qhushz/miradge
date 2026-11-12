@@ -8,9 +8,17 @@ test("canonicalizes the MIRADGE apex host to the authentication-safe www host", 
   assert.equal(normalizeAgentBase("https://www.miradge.in"), "https://www.miradge.in");
 });
 
-test("preserves explicit local and preview endpoints", () => {
+test("allows only production, MIRADGE-owned Vercel previews, and localhost", () => {
   assert.equal(normalizeAgentBase("http://127.0.0.1:3000/path"), "http://127.0.0.1:3000");
-  assert.equal(normalizeAgentBase("https://preview.example.test"), "https://preview.example.test");
+  assert.equal(normalizeAgentBase("http://localhost:3000"), "http://localhost:3000");
+  assert.equal(normalizeAgentBase("https://miradge-n2zt-abc123-khushverse.vercel.app"), "https://miradge-n2zt-abc123-khushverse.vercel.app");
+  assert.equal(normalizeAgentBase("http://www.miradge.in"), "https://www.miradge.in");
+  assert.throws(() => normalizeAgentBase("https://preview.example.test"), /trusted MIRADGE domain/);
+  assert.throws(() => normalizeAgentBase("https://miradge.in.attacker.example"), /trusted MIRADGE domain/);
+  assert.throws(() => normalizeAgentBase("https://www.miradge.in.evil.test"), /trusted MIRADGE domain/);
+  assert.throws(() => normalizeAgentBase("https://miradge-n2zt-abc123-khushverse.vercel.app.attacker.test"), /trusted MIRADGE domain/);
+  assert.throws(() => normalizeAgentBase("https://user@www.miradge.in"), /credentials/);
+  assert.throws(() => normalizeAgentBase("https://www.miradge.in:8443"), /custom port/);
   assert.throws(() => normalizeAgentBase("javascript:alert(1)"), /HTTP or HTTPS/);
 });
 
