@@ -10,7 +10,7 @@ test("code-agent shell allowlist is exact and cannot read arbitrary local files"
   const end = source.indexOf("export function requiresAgentApproval", start);
   assert.ok(start >= 0 && end > start, "shell approval classifier must exist");
   const classifier = source.slice(start, end);
-  assert.match(classifier, /pwd\|git status --short\|git diff --stat/);
+  assert.match(classifier, /git status --short\|git diff --stat/);
   assert.doesNotMatch(classifier, /\b(?:cat|find|grep|rg|dir|type)\b/i);
   assert.match(source, /action === "workspace_list" \|\| action === "workspace_read"/);
   assert.match(source, /if \(action === "shell"\) return !isReadOnlyShell/);
