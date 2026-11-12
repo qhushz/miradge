@@ -502,7 +502,7 @@ async function runCode(task:Task) {
         const content = await readFile(target, "utf8");
         const redacted = content
           .replace(/((?:api[_-]?key|secret|password|passwd|token|client[_-]?secret|private[_-]?key)\s*[:=]\s*)(["'])([^"'\r\n]{8,})\2/gi, "$1[REDACTED]")
-          .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b/g, "[REDACTED]")
+          .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|rzp_live_[A-Za-z0-9_-]{14,}|whsec_[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9_-]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b/g, "[REDACTED]")
           .replace(/\bBearer\s+[A-Za-z0-9._~-]{20,}/gi, "Bearer [REDACTED]")
           .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]");
         observations.push(
