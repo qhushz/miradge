@@ -13,6 +13,7 @@ test("allows only production, MIRADGE-owned Vercel previews, and localhost", () 
   assert.equal(normalizeAgentBase("http://127.0.0.1:3000/path"), "http://127.0.0.1:3000");
   assert.equal(normalizeAgentBase("http://localhost:3000"), "http://localhost:3000");
   assert.equal(normalizeAgentBase("https://miradge-n2zt-abc123-khushverse.vercel.app"), "https://miradge-n2zt-abc123-khushverse.vercel.app");
+  assert.equal(normalizeAgentBase("https://miradge-n2zt.vercel.app"), "https://miradge-n2zt.vercel.app");
   assert.equal(normalizeAgentBase("http://www.miradge.in"), "https://www.miradge.in");
   assert.throws(() => normalizeAgentBase("https://preview.example.test"), /trusted MIRADGE domain/);
   assert.throws(() => normalizeAgentBase("https://miradge.in.attacker.example"), /trusted MIRADGE domain/);
