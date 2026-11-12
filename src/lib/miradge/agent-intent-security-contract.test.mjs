@@ -10,7 +10,7 @@ test("code-agent read-only shell allowlist cannot use find execution flags", asy
   const end = source.indexOf("export function requiresAgentApproval", start);
   assert.ok(start >= 0 && end > start, "shell approval classifier must exist");
   const classifier = source.slice(start, end);
-  assert.doesNotMatch(classifier, /\\bfind\\b/i,
+  assert.doesNotMatch(classifier, /\bfind\b/i,
     "find is not a safe automatic read-only command because -exec/-delete can mutate the workspace");
   assert.match(classifier, /pwd\|cd\|ls\|dir\|rg\|grep\|cat\|type\|git/);
   assert.match(source, /if \(action === "shell"\) return !isReadOnlyShell/);
