@@ -20,6 +20,20 @@ test("BYO chat tries every verified saved provider and never silently uses MIRAD
   assert.ok(!route.includes("const selectedCredential = byoAccess.credentials[0]"), "a single stale or rate-limited first key must not block the user's other saved providers");
 });
 
+
+test("BYO Cowork planning and iterative Chrome execution use only saved user keys with the BYO rate ceiling", async () => {
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const vault = await read("./vault.server.ts");
+  assert.ok(plan.includes("resolveByoAccess(request)"), "task planning must resolve the authenticated BYO entitlement");
+  assert.ok(plan.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, \"low\")"), "BYO planning must use the user's saved provider keys");
+  assert.ok(step.includes("resolveByoAccessForUserId(auth.userId)"), "paired device execution must resolve BYO from its authenticated owner");
+  assert.ok(step.includes("consumeByoRateLimit(auth.userId)"), "each BYO execution-planning step must use the shared 20/minute ceiling");
+  assert.ok(step.includes("streamMiradgeWithUserKeys(byoAccess.credentials, messages, \"low\")"), "Chrome step planning must never silently use MIRADGE platform keys for BYO");
+  assert.ok(vault.includes("export async function resolveByoAccessForUserId(userId: string)"), "paired-device BYO lookup must be scoped to the authenticated device owner");
+  assert.ok(!plan.includes("BYO_AGENT_NOT_INCLUDED"), "BYO entitlement must no longer be blocked from agent task planning");
+});
+
 test("normal chat is the default and Cowork mode is never hidden in existing conversations", async () => {
   const chat = await read("../../components/miradge/Chat.tsx");
   assert.ok(chat.includes('useState<ChatMode>("chat")'), "every page load must start in normal Chat mode");
