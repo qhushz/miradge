@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 
 test("canonicalizes the MIRADGE apex host to the authentication-safe www host", () => {
@@ -59,4 +60,17 @@ test("YouTube shortcut only completes after every requested follow-up is satisfi
   assert.equal(completion({ searchVerified: true, wantsFirstResult: true, firstResultVerified: true, remainingGoal: "open first result and like this video" }), null);
   assert.equal(completion({ searchVerified: true, wantsFirstResult: false, remainingGoal: "and subscribe to the channel" }), null);
   assert.equal(completion({ searchVerified: true, wantsFirstResult: true, firstResultVerified: false, remainingGoal: "open first result" }), null);
+});
+
+
+test("popup and side panel share the trusted pairing URL validator", async () => {
+  const popup = await readFile(new URL("./popup.js", import.meta.url), "utf8");
+  const sidepanel = await readFile(new URL("./sidepanel.js", import.meta.url), "utf8");
+  const popupHtml = await readFile(new URL("./popup.html", import.meta.url), "utf8");
+  const sidepanelHtml = await readFile(new URL("./sidepanel.html", import.meta.url), "utf8");
+  assert.match(popup, /import \{ normalizeAgentBase \} from "\.\/queue-utils\.js"/);
+  assert.match(sidepanel, /import \{ normalizeAgentBase \} from "\.\/queue-utils\.js"/);
+  assert.match(popupHtml, /script type="module" src="popup\.js"/);
+  assert.match(sidepanelHtml, /script type="module" src="sidepanel\.js"/);
+  assert.doesNotMatch(sidepanel, /function normalizeAgentBase/);
 });
