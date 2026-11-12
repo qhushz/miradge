@@ -474,7 +474,7 @@ async function runCode(task:Task) {
         const meta = await stat(target);
         if (!meta.isDirectory()) throw new Error("Workspace list target must be a directory.");
         const entries = await readdir(target, { withFileTypes: true });
-        const items = [];
+        const items: Array<{ name: string; type: "directory" | "file"; size: number | null }> = [];
         for (const entry of entries) {
           if (entry.isSymbolicLink()) continue;
           try { assertSafeWorkspacePath(entry.name); } catch { continue; }
