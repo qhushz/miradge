@@ -149,3 +149,36 @@ test("blocks mouse clicks outside the current display", async () => {
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("previews and executes a confirmed multi-step local sequence", async () => {
+  const calls = [];
+  const computer = {
+    keyboard: { type: async (...args) => calls.push(["type", ...args]) },
+    mouse: {},
+    screen: {},
+    Button: { LEFT: "LEFT" },
+    Key: { LeftControl: "CTRL", L: "L" }
+  };
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-sequence-"));
+  const agent = new LocalAgent({
+    app: { getPath: () => root },
+    shell: { openExternal: async (url) => calls.push(["open", url]) },
+    computer
+  });
+  const command = "open youtube.com then press CTRL+L then type youtube.com";
+  try {
+    const preview = agent.preview(command);
+    assert.equal(preview.action, "sequence");
+    assert.equal(preview.steps, 3);
+    assert.equal(preview.requiresConfirmation, true);
+    await assert.rejects(agent.run(command), /explicit confirmation/);
+    const result = await agent.run(command, { confirmed: true });
+    assert.equal(result.ok, true);
+    assert.equal(result.results.length, 3);
+    assert.deepEqual(calls[0], ["open", "https://youtube.com/"]);
+    assert.deepEqual(calls[1], ["type", "CTRL", "L"]);
+    assert.deepEqual(calls[2], ["type", "youtube.com"]);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
