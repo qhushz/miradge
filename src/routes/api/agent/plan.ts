@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
-import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { streamMiradge, streamMiradgeWithUserKeys, type ChatMsg } from "@/lib/miradge/driver.server";
+import { resolveByoAccess } from "@/lib/miradge/vault.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { detectAgentIntent, requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
@@ -159,7 +160,24 @@ export const Route = createFileRoute("/api/agent/plan")({
 
           let output = "";
           try {
-            const { stream, provider, unavailableReason } = await streamMiradge(messages, "low", { maxTokens: 512 });
+            const byoAccess = await resolveByoAccess(request);
+            if (byoAccess.kind === "blocked") {
+              await refundCredit(request, "requests");
+              return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, { status: byoAccess.status });
+            }
+            let stream: ReadableStream<Uint8Array>;
+            let provider: string;
+            let unavailableReason: string | undefined;
+            if (byoAccess.kind === "active") {
+              const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, "low");
+              stream = result.stream;
+              provider = result.provider;
+            } else {
+              const result = await streamMiradge(messages, "low", { maxTokens: 512 });
+              stream = result.stream;
+              provider = result.provider;
+              unavailableReason = result.unavailableReason;
+            }
             if (provider === "unavailable") {
               await refundCredit(request, "requests");
               return Response.json(
