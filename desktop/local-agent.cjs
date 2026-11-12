@@ -42,6 +42,12 @@ function parseLocalCommand(input) {
   throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in MIRADGE Workspace / Local Notes. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
+function parseLocalSequence(input) {
+  const parts = String(input || "").split(/\\s+then\\s+/i).map(part => part.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 6) return null;
+  try { return parts.map(parseLocalCommand); } catch { return null; }
+}
+
 function safeName(value) {
   const name = path.basename(String(value || "").trim()).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/g, "").trim();
   if (!name || name === "." || name === "..") throw new Error("Choose a valid file name.");
@@ -57,7 +63,20 @@ class LocalAgent {
   }
 
   preview(input) {
-    const task = parseLocalCommand(input);
+    const sequence = parseLocalSequence(input);
+    if (sequence) {
+      const summaries = sequence.map(task => this.previewTask(task).summary);
+      return {
+        action: "sequence",
+        summary: summaries.join(" → "),
+        steps: sequence.length,
+        requiresConfirmation: sequence.some(task => Boolean(task.requiresConfirmation))
+      };
+    }
+    return this.previewTask(parseLocalCommand(input));
+  }
+
+  previewTask(task) {
     const labels = {
       open_app: "Open " + task.app,
       open_url: "Open " + new URL(task.url).hostname,
@@ -80,6 +99,21 @@ class LocalAgent {
   }
 
   async run(input, options = {}) {
+    const sequence = parseLocalSequence(input);
+    if (sequence) {
+      if (sequence.some(task => task.requiresConfirmation) && options.confirmed !== true) {
+        throw new Error("This sequence needs your explicit confirmation. Review the preview and confirm before running it.");
+      }
+      const results = [];
+      for (const step of sequence) results.push(await this.run(step.raw, { confirmed: true }));
+      return {
+        ok: results.every(result => result.ok),
+        action: "sequence",
+        message: results.map(result => result.message).join(" Then "),
+        results,
+        screenshot: results.findLast(result => result.screenshot)?.screenshot
+      };
+    }
     const task = parseLocalCommand(input);
     if (task.requiresConfirmation && options.confirmed !== true) {
       throw new Error("This action needs your explicit confirmation. Review the preview and confirm before running it.");
