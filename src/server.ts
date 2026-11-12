@@ -69,9 +69,9 @@ export default {
           "media-src 'self' data: blob: https:",
           "font-src 'self' data: https:",
           "style-src 'self' 'unsafe-inline'",
-          "script-src 'self' 'unsafe-inline' https:",
+          "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "connect-src 'self' https: wss:",
-          "frame-src 'self' blob:",
+          "frame-src 'self' blob: https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "upgrade-insecure-requests",
         ].join("; "),
       );
