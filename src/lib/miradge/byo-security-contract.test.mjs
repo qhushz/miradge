@@ -21,6 +21,20 @@ test("BYO chat mode is explicit and never silently falls back to platform chat",
   assert.match(route, /BYO_PROVIDER_FAILED/);
 });
 
+
+test("BYO Cowork execution is covered by the active pass and per-step request limiter", async () => {
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const step = await read("../../routes/api/agent/step.ts");
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.match(plan, /consumeQuota\(request\)/);
+  assert.match(plan, /resolveByoAccess\(request\)/);
+  assert.match(plan, /streamMiradgeWithUserKeys\(byoAccess\.credentials, messages, "low"\)/);
+  assert.match(step, /resolveByoAccessForUserId\(auth\.userId\)/);
+  assert.match(step, /consumeByoRateLimit\(auth\.userId\)/);
+  assert.match(step, /streamMiradgeWithUserKeys\(byoAccess\.credentials, messages, "low"\)/);
+  assert.match(tasks, /consumeCredit\(request, "cowork"\)/);
+});
+
 test("Profile AI Mode preference is persisted server-side for both modes", async () => {
   const settings = await read("../../routes/settings.tsx");
   const migration = await read("../../../supabase/migrations/20261027140000_profiles_ai_mode.sql");
@@ -49,8 +63,9 @@ test("Vault endpoints authenticate users and scope credential operations to that
   assert.match(verifyRoute, /rateAllowed\)\s*\{/);
   assert.match(verifyRoute, /saveVerifiedVaultKey\(user\.id, body\.provider, apiKey\)/);
 
-  assert.match(vault, /\.eq\("user_id", user\.id\)/);
-  assert.match(vault, /_user_id: user\.id/);
+  assert.match(vault, /\.eq\("user_id", userId\)/);
+  assert.match(vault, /_user_id: userId/);
+  assert.match(vault, /return user \? resolveByoAccessForUserId\(user\.id\)/);
   assert.match(vault, /miradge_vault_get_secret/);
 });
 
