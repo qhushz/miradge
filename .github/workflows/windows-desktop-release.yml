@@ -102,7 +102,7 @@ jobs:
               [MiradgeKeyboardSmokeWindow]::ShowWindow($windowHandle, 5) | Out-Null
               [MiradgeKeyboardSmokeWindow]::SetForegroundWindow($windowHandle) | Out-Null
               Start-Sleep -Milliseconds 500
-              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await keyboard.type('SHOULD_BE_REPLACED'); await keyboard.type(Key.LeftControl, Key.A); await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
+              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await keyboard.type('SHOULD_BE_REPLACED'); try { await keyboard.pressKey(Key.LeftControl, Key.A); } finally { await keyboard.releaseKey(Key.LeftControl, Key.A).catch(() => {}); } await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
               if ($LASTEXITCODE -ne 0) { throw "Native keyboard input failed (exit $LASTEXITCODE)." }
               Wait-Process -Id $target.Id -Timeout 20
               if (-not (Test-Path $keyboardFile)) { throw "Native keyboard smoke target did not capture its text." }
