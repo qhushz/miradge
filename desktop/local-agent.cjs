@@ -49,9 +49,10 @@ function safeName(value) {
 }
 
 class LocalAgent {
-  constructor({ app, shell }) {
+  constructor({ app, shell, computer = null }) {
     this.app = app;
     this.shell = shell;
+    this.computer = computer;
     this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
   }
 
@@ -71,6 +72,11 @@ class LocalAgent {
       screenshot: "Capture the current screen"
     };
     return { action: task.action, summary: labels[task.action] || "Run local task", requiresConfirmation: Boolean(task.requiresConfirmation) };
+  }
+
+  async getComputer() {
+    if (!this.computer) this.computer = await import("@computer-use/nut-js");
+    return this.computer;
   }
 
   async run(input, options = {}) {
@@ -113,7 +119,7 @@ class LocalAgent {
       return { ok: true, message: "Opened " + new URL(task.url).hostname + ".", action: task.action };
     }
     if (["type_text", "press_key", "click", "double_click", "scroll", "screenshot"].includes(task.action)) {
-      const { keyboard, mouse, screen, Button, Key } = await import("@computer-use/nut-js");
+      const { keyboard, mouse, screen, Button, Key } = await this.getComputer();
       if (task.action === "type_text") {
         await keyboard.type(task.text);
         return { ok: true, message: "Typed " + task.text.length + " characters into the focused application.", action: task.action };
