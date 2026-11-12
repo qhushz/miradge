@@ -39,7 +39,7 @@ function parseLocalCommand(input) {
   if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
-  throw new Error("I can do these offline tasks right now: open Chrome, Notepad, Calculator or File Explorer; open a website; create a note in MIRADGE Workspace; list or read files in Local Notes. I won't run arbitrary shell commands.");
+  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in MIRADGE Workspace / Local Notes. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
 function safeName(value) {
