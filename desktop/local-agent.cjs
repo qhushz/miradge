@@ -25,7 +25,7 @@ function parseLocalCommand(input) {
       return { action: "open_url", url: parsed.toString() };
     }
   }
-  const search = text.match(/^(?:please\\s+)?(?:search|look up)\\s+(?:for\\s+)?([\\s\\S]{1,300}?)\\s+(?:on|in)\\s+(google|youtube|bing)$/i);
+  const search = text.match(/^(?:please\s+)?(?:search|look up)\s+(?:for\s+)?([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
   if (search) {
     const query = search[1].trim();
     const engine = search[2].toLowerCase();
