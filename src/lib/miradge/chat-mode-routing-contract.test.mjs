@@ -16,7 +16,7 @@ test("BYO saved credentials are decrypted concurrently rather than serially", as
 
 test("BYO chat tries every verified saved provider and never silently uses MIRADGE platform keys", async () => {
   const route = await read("../../routes/api/chat.ts");
-  assert.ok(route.includes("streamMiradgeWithUserKeys(byoAccess.credentials, full, effort)"), "BYO chat must pass all verified saved credentials to the fallback router");
+  assert.ok(route.includes("streamMiradgeWithUserKeys(requestCredentials, full, effort)"), "BYO chat must pass every compatible verified saved credential to the fallback router");
   assert.ok(!route.includes("const selectedCredential = byoAccess.credentials[0]"), "a single stale or rate-limited first key must not block the user's other saved providers");
 });
 
