@@ -101,7 +101,7 @@ test("preview describes actions and requires confirmation for input events", asy
 test("executes confirmed local keyboard, mouse, scroll and screenshot actions", async () => {
   const calls = [];
   const computer = {
-    keyboard: { type: async (...args) => calls.push(["type", ...args]) },
+    keyboard: { type: async (...args) => calls.push(["type", ...args]), pressKey: async (...args) => calls.push(["press", ...args]), releaseKey: async (...args) => calls.push(["release", ...args]) },
     mouse: {
       setPosition: async (point) => calls.push(["move", point]),
       click: async (button) => calls.push(["click", button]),
@@ -128,10 +128,11 @@ test("executes confirmed local keyboard, mouse, scroll and screenshot actions", 
     const screenshot = await agent.run("screenshot");
     assert.equal(screenshot.screenshot, "data:image/png;base64,dGVzdA==");
     assert.deepEqual(calls[0], ["type", "hello"]);
-    assert.deepEqual(calls[1], ["type", "CTRL", "L"]);
-    assert.deepEqual(calls[2], ["move", { x: 100, y: 200 }]);
-    assert.deepEqual(calls[3], ["click", "LEFT"]);
-    assert.deepEqual(calls[4], ["down", 2]);
+    assert.deepEqual(calls[1], ["press", "CTRL", "L"]);
+    assert.deepEqual(calls[2], ["release", "CTRL", "L"]);
+    assert.deepEqual(calls[3], ["move", { x: 100, y: 200 }]);
+    assert.deepEqual(calls[4], ["click", "LEFT"]);
+    assert.deepEqual(calls[5], ["down", 2]);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
@@ -197,8 +198,9 @@ test("previews and executes a confirmed multi-step local sequence", async () => 
     assert.equal(result.ok, true);
     assert.equal(result.results.length, 3);
     assert.deepEqual(calls[0], ["open", "https://youtube.com/"]);
-    assert.deepEqual(calls[1], ["type", "CTRL", "L"]);
-    assert.deepEqual(calls[2], ["type", "youtube.com"]);
+    assert.deepEqual(calls[1], ["press", "CTRL", "L"]);
+    assert.deepEqual(calls[2], ["release", "CTRL", "L"]);
+    assert.deepEqual(calls[3], ["type", "youtube.com"]);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
