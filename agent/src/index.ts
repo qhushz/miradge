@@ -488,7 +488,7 @@ async function runCode(task:Task) {
           if (items.length >= 100) break;
         }
         observations.push(
-          "WORKSPACE LIST: " + path.relative(CODE_WORKSPACE, target) + "\\n" + JSON.stringify(items),
+          "WORKSPACE LIST: " + path.relative(CODE_WORKSPACE, target) + "\n" + JSON.stringify(items),
         );
         continue;
       }
@@ -506,8 +506,8 @@ async function runCode(task:Task) {
           .replace(/\bBearer\s+[A-Za-z0-9._~-]{20,}/gi, "Bearer [REDACTED]")
           .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]");
         observations.push(
-          "WORKSPACE FILE: " + path.relative(CODE_WORKSPACE, target) + "\\n" +
-          redacted.slice(0, 20000) + (redacted.length > 20000 ? "\\n[TRUNCATED]" : ""),
+          "WORKSPACE FILE: " + path.relative(CODE_WORKSPACE, target) + "\n" +
+          redacted.slice(0, 20000) + (redacted.length > 20000 ? "\n[TRUNCATED]" : ""),
         );
         continue;
       }
@@ -542,7 +542,7 @@ async function runCode(task:Task) {
       });
 
       observations.push(
-        `COMMAND: ${action.command}\\nEXIT: ${result.code ?? "unknown"}\\nSTDOUT:\\n${result.stdout}\\nSTDERR:\\n${result.stderr}`,
+        `COMMAND: ${action.command}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
       );
     }
   }
