@@ -34,5 +34,8 @@ test("code-agent file inspection uses workspace-confined, credential-aware actio
   assert.match(agent, /assertInsideWorkspace\(root, target\)/);
   assert.match(agent, /entry\.isSymbolicLink\(\)/);
   assert.match(agent, /meta\.size > 2 \* 1024 \* 1024/);
-  assert.match(agent, /sb_secret_|rzp_live_|GOCSPX-/);
+  assert.match(agent, /sb_secret_|rzp_live_|gsk_|GOCSPX-/);
+  assert.match(agent, /BEGIN \[A-Z \]\*PRIVATE KEY/);
+  assert.match(agent, /Bearer\\s\+/);
+  assert.match(agent, /eyJ\[A-Za-z0-9_-/);
 });
