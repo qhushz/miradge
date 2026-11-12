@@ -365,14 +365,20 @@ async function workspaceRootReal() {
   return realpath(CODE_WORKSPACE);
 }
 
-async function safeExistingWorkspacePath(requested: string) {
-  assertSafeWorkspacePath(requested);
-  const lexical = safeCodeCwd(requested);
+async function safeExistingWorkspacePath(requested: string): Promise<string> {
+  const candidate = safeCodeCwd(requested);
   const root = await workspaceRootReal();
-  const target = await realpath(lexical);
+  const relativeCandidate = path.relative(CODE_WORKSPACE, candidate);
+  const rootMetadata = await lstat(CODE_WORKSPACE);
+  if (rootMetadata.isSymbolicLink()) throw new Error("Workspace root cannot be a symbolic link.");
+  let current = CODE_WORKSPACE;
+  for (const segment of relativeCandidate.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    const metadata = await lstat(current);
+    if (metadata.isSymbolicLink()) throw new Error("Symbolic links are not allowed for workspace reads.");
+  }
+  const target = await realpath(candidate);
   assertInsideWorkspace(root, target);
-  // Check the resolved target too: a harmless-looking symlink must not expose
-  // a blocked .env, credential, private-key, or password-vault file.
   assertSafeWorkspacePath(path.relative(root, target));
   return target;
 }
