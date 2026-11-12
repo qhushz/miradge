@@ -1,6 +1,14 @@
 # MIRADGE Desktop for Windows
 
-This package creates a Windows installer that bundles a Node runtime and the existing MIRADGE local-agent source. End users do not need to install Node.js or use PowerShell.
+This package creates a Windows installer that bundles the local chat model and the desktop runtime. End users do not need to install Node.js or use PowerShell.
+
+## Local Mode
+
+Local Mode is available without signing in or pairing a device. It currently supports a safe allowlist of local tasks: opening supported applications, opening HTTP(S) websites, and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. It does not execute arbitrary shell commands or accept remote tasks. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access.
+
+## Cloud Mode
+
+Cloud Mode is optional and still requires secure device authentication. The current build uses the existing token flow; QR-based authorization is a separate follow-up and is not implemented in this change.
 
 ## Build
 
@@ -8,22 +16,16 @@ On Windows with Node.js 24 installed:
 
 ```powershell
 npm install
+npm test
 npm run dist
 ```
 
 The NSIS installer is written to `dist/`. GitHub Actions builds it on Windows; tagged releases named `desktop-vX.Y.Z` publish the installer asset.
 
-## Pairing
-
-1. Install and launch MIRADGE Desktop.
-2. Sign in at miradge.in in the default browser.
-3. Open the pairing page, create a paired-agent token, and paste it into the desktop app.
-4. The app encrypts the token with Electron safeStorage, starts the local agent, and launches it automatically on Windows login.
-
 ## Security notes
 
 - Google OAuth client secrets and model-provider keys are never included in the installer.
-- The paired token is stored encrypted using the OS-backed Electron safeStorage facility.
+- The cloud paired token is stored encrypted using the OS-backed Electron safeStorage facility.
 - The desktop app loads no remote content into its privileged renderer; the UI is local HTML with context isolation and a restricted preload bridge.
-- The current local agent only exposes the allowlisted actions documented in `../agent/README.md`. A successful installer build is not equivalent to verified end-to-end task execution.
-- Before public launch, sign the Windows executable with a code-signing certificate and test install, upgrade, uninstall, pairing, token revocation, and task execution on a clean Windows machine.
+- A successful installer build is not equivalent to verified end-to-end task execution. Test install, upgrade, uninstall, local offline tasks, cloud pairing, token revocation, and task execution on a clean Windows machine.
+- Sign the Windows executable with a code-signing certificate before public launch.
