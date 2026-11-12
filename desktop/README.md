@@ -4,7 +4,7 @@ This package creates a Windows installer that bundles the local chat model and t
 
 ## Local Mode
 
-Local Mode is available without signing in or pairing a device. It currently supports a safe allowlist of local tasks: opening supported applications, opening HTTP(S) websites, and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. It does not execute arbitrary shell commands or accept remote tasks. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access.
+Local Mode is available without signing in or pairing a device. It currently supports a safe allowlist of local tasks: opening supported applications, opening HTTP(S) websites, and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. It does not execute arbitrary shell commands or accept remote tasks. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications.
 
 ## Cloud Mode
 
