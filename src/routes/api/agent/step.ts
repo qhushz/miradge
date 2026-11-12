@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
-import { streamMiradge, type ChatMsg } from "@/lib/miradge/driver.server";
+import { streamMiradge, streamMiradgeWithUserKeys, type ChatMsg } from "@/lib/miradge/driver.server";
+import { consumeByoRateLimit, resolveByoAccessForUserId } from "@/lib/miradge/vault.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
@@ -479,7 +480,30 @@ export const Route = createFileRoute("/api/agent/step")({
           { role: "user", content: userContent },
         ];
 
-        const { stream, provider, unavailableReason } = await streamMiradge(messages, "low", { maxTokens: 512 });
+        const byoAccess = await resolveByoAccessForUserId(auth.userId);
+        if (byoAccess.kind === "blocked") {
+          return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, { status: byoAccess.status });
+        }
+        let stream: ReadableStream<Uint8Array>;
+        let provider: string;
+        let unavailableReason: string | undefined;
+        if (byoAccess.kind === "active") {
+          const allowed = await consumeByoRateLimit(auth.userId);
+          if (allowed === null) {
+            return Response.json({ error: "BYO request protection is temporarily unavailable. No provider request was started.", code: "BYO_RATE_LIMIT_UNAVAILABLE" }, { status: 503 });
+          }
+          if (!allowed) {
+            return Response.json({ error: "BYO request limit reached. Wait a minute and try again.", code: "BYO_RATE_LIMITED" }, { status: 429, headers: { "Retry-After": "60" } });
+          }
+          const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, "low");
+          stream = result.stream;
+          provider = result.provider;
+        } else {
+          const result = await streamMiradge(messages, "low", { maxTokens: 512 });
+          stream = result.stream;
+          provider = result.provider;
+          unavailableReason = result.unavailableReason;
+        }
         if (provider === "unavailable") {
           return Response.json({ error: providerUnavailableMessage(unavailableReason), code: providerUnavailableCode(unavailableReason) }, { status: 503, headers: { "Cache-Control": "no-store" } });
         }
