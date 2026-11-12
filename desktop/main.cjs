@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
@@ -168,8 +169,13 @@ function createWindow() {
   });
   windowRef.loadFile(path.join(__dirname, "index.html"));
   windowRef.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(BASE_URL)) shell.openExternal(url);
+    if (isTrustedExternalUrl(url)) shell.openExternal(url);
     return { action: "deny" };
+  });
+  // The renderer is a local, privileged desktop UI. Never let a link or injected
+  // page navigate it away from its packaged document.
+  windowRef.webContents.on("will-navigate", (event, url) => {
+    if (!isLocalDocumentNavigation(url, windowRef.webContents.getURL())) event.preventDefault();
   });
   windowRef.on("closed", () => { windowRef = null; });
 }
