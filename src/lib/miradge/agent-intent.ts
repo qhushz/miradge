@@ -86,7 +86,7 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
 
 function isReadOnlyShell(command: string): boolean {
   const normalized = command.trim().replace(/\s+/g, " ");
-  return /^(pwd|git status --short|git diff --stat|git log --oneline|git branch --show-current|git rev-parse --show-toplevel|git ls-files)$/i.test(normalized);
+  return /^(git status --short|git diff --stat|git log --oneline|git branch --show-current|git ls-files)$/i.test(normalized);
 }
 
 export function requiresAgentApproval(instructions: { actions?: unknown[] }): boolean {
