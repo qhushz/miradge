@@ -50,7 +50,8 @@ test("executes local note create, list and read without overwriting", async () =
   }
 });
 
-test("refuses to read a symbolic link outside the local notes folder", async () => {
+test("refuses to read a symbolic link outside the local notes folder", async (t) => {
+  if (process.platform === "win32") return t.skip("Windows CI may not grant symbolic-link creation privileges; the lstat guard remains active.");
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-link-"));
   const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
   const outside = path.join(root, "outside.txt");
