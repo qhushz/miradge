@@ -680,9 +680,18 @@ async function runAction(action, preferredTabId = null) {
     const prepare=(frameId)=>executeInPage(tab.id,(selector,description)=>{
       const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
       const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
-      const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
+      const matchesDescription=(node,wanted)=>{
+        if(!wanted)return false;
+        const values=[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.getAttribute("id"),node.getAttribute("title"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText]
+          .map(norm).filter(Boolean);
+        return values.some(value=>value===wanted||value.includes(wanted)||wanted.includes(value));
+      };
       let el=null;try{el=deepQuery(selector)}catch{}
-      if(el&&description&&!matchesDescription(el,norm(description)))el=null;
+      // A selector copied from the immediately preceding page observation is
+      // stronger evidence than a model-generated description. Do not discard a
+      // valid observed editable merely because its placeholder is shorter
+      // (for example, "Search" versus "Search YouTube"). The editable-type,
+      // visibility and disabled checks below still gate native typing.
       if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLElement)){
         const wanted=norm(description);
         const candidates=[...document.querySelectorAll("input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,[contenteditable=true],[role=textbox]")].filter(node=>node.getClientRects().length>0&&!node.disabled&&!node.readOnly);
