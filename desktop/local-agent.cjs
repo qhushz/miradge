@@ -27,6 +27,15 @@ function parseLocalCommand(input) {
   }
   const note = text.match(/^(?:please\s+)?(?:create|write|make)\s+(?:a\s+)?note\s+(?:named\s+)?["']?([^"'\n]{1,80}?)["']?\s+(?:with|saying|that says)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
   if (note) return { action: "create_note", name: note[1].trim(), content: note[2].trim() };
+  const type = text.match(/^(?:type|write into focused app)\s+([\s\S]{1,1000})$/i);
+  if (type) return { action: "type_text", text: type[1], requiresConfirmation: true };
+  const press = text.match(/^press\s+([a-z0-9+_-]{1,50})$/i);
+  if (press) return { action: "press_key", key: press[1], requiresConfirmation: true };
+  const click = text.match(/^(double\s+click|click)\s+(\d{1,5})\s*[, ]\s*(\d{1,5})$/i);
+  if (click) return { action: click[1].toLowerCase().startsWith("double") ? "double_click" : "click", x: Number(click[2]), y: Number(click[3]), requiresConfirmation: true };
+  const scroll = text.match(/^scroll\s+(up|down)(?:\s+(\d{1,2}))?$/i);
+  if (scroll) return { action: "scroll", direction: scroll[1].toLowerCase(), amount: Math.min(10, Number(scroll[2] || 3)), requiresConfirmation: true };
+  if (/^(?:take\s+)?screenshot$/i.test(text)) return { action: "screenshot" };
   if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
@@ -46,8 +55,29 @@ class LocalAgent {
     this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
   }
 
-  async run(input) {
+  preview(input) {
     const task = parseLocalCommand(input);
+    const labels = {
+      open_app: "Open " + task.app,
+      open_url: "Open " + new URL(task.url).hostname,
+      create_note: "Create a new note named " + safeName(task.name),
+      list_files: "List files in Local Notes",
+      read_file: "Read " + safeName(task.name) + " from Local Notes",
+      type_text: "Type text into the currently focused application",
+      press_key: "Press " + task.key,
+      click: "Click screen position " + task.x + ", " + task.y,
+      double_click: "Double-click screen position " + task.x + ", " + task.y,
+      scroll: "Scroll " + task.direction + " " + task.amount + " steps",
+      screenshot: "Capture the current screen"
+    };
+    return { action: task.action, summary: labels[task.action] || "Run local task", requiresConfirmation: Boolean(task.requiresConfirmation) };
+  }
+
+  async run(input, options = {}) {
+    const task = parseLocalCommand(input);
+    if (task.requiresConfirmation && options.confirmed !== true) {
+      throw new Error("This action needs your explicit confirmation. Review the preview and confirm before running it.");
+    }
     if (task.action === "open_app") {
       const windowsRoot = process.env.WINDIR || "C:\\Windows";
       const chromeCandidates = [
@@ -81,6 +111,41 @@ class LocalAgent {
     if (task.action === "open_url") {
       await this.shell.openExternal(task.url);
       return { ok: true, message: "Opened " + new URL(task.url).hostname + ".", action: task.action };
+    }
+    if (["type_text", "press_key", "click", "double_click", "scroll", "screenshot"].includes(task.action)) {
+      const { keyboard, mouse, screen, Button, Key } = await import("@computer-use/nut-js");
+      if (task.action === "type_text") {
+        await keyboard.type(task.text);
+        return { ok: true, message: "Typed " + task.text.length + " characters into the focused application.", action: task.action };
+      }
+      if (task.action === "press_key") {
+        const aliases = { CTRL: "LeftControl", CONTROL: "LeftControl", ALT: "LeftAlt", SHIFT: "LeftShift", WIN: "LeftSuper", WINDOWS: "LeftSuper", CMD: "LeftSuper", ENTER: "Enter", RETURN: "Enter", TAB: "Tab", ESC: "Escape", ESCAPE: "Escape", SPACE: "Space", BACKSPACE: "Backspace", DELETE: "Delete", LEFT: "Left", RIGHT: "Right", UP: "Up", DOWN: "Down", HOME: "Home", END: "End", PAGEUP: "PageUp", PAGEDOWN: "PageDown" };
+        const keys = task.key.split("+").map(part => {
+          const name = part.trim().toUpperCase();
+          const keyName = aliases[name] || (name.length === 1 ? name : name[0] + name.slice(1).toLowerCase());
+          const key = Key[keyName];
+          if (key === undefined) throw new Error("Unsupported key: " + part);
+          return key;
+        });
+        if (!keys.length || keys.length > 4) throw new Error("Use a supported key or shortcut such as CTRL+L.");
+        await keyboard.type(...keys);
+        return { ok: true, message: "Pressed " + task.key + ".", action: task.action };
+      }
+      if (task.action === "click" || task.action === "double_click") {
+        const [width, height] = await Promise.all([screen.width(), screen.height()]);
+        if (task.x >= width || task.y >= height) throw new Error("That position is outside the current screen.");
+        await mouse.setPosition({ x: task.x, y: task.y });
+        if (task.action === "double_click") await mouse.doubleClick(Button.LEFT);
+        else await mouse.click(Button.LEFT);
+        return { ok: true, message: (task.action === "double_click" ? "Double-clicked " : "Clicked ") + task.x + ", " + task.y + ".", action: task.action };
+      }
+      if (task.action === "scroll") {
+        if (task.direction === "down") await mouse.scrollDown(task.amount);
+        else await mouse.scrollUp(task.amount);
+        return { ok: true, message: "Scrolled " + task.direction + ".", action: task.action };
+      }
+      const captured = await screen.capture();
+      return { ok: true, message: "Screenshot captured locally.", action: task.action, screenshot: captured.toDataURL() };
     }
     await fs.mkdir(this.workspace, { recursive: true });
     if (task.action === "create_note") {
