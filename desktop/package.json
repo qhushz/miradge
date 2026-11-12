@@ -9,7 +9,7 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run prepare:agent && electron-builder --win nsis",
+    "dist": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run prepare:agent && electron-builder --win nsis",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
     "test": "npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai",
