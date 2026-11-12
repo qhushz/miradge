@@ -32,7 +32,7 @@ class LocalAI {
     this.activeAbortController = null;
     this.chatStore = new LocalChatStore(app.getPath("userData"), this.historyPath, this.sessionHistoryPath);
     this.history = this.chatStore.getMessages();
-    this.responseTimeoutMs = 12_000;
+    this.responseTimeoutMs = 90_000;
   }
 
   saveHistory() { this.chatStore.setMessages(this.history); }
@@ -47,7 +47,7 @@ class LocalAI {
     if (this.disposing) throw new Error("Local chat is shutting down.");
     this.session=null; if(!this.model)return;
     const {LlamaChatSession}=await import("node-llama-cpp");
-    const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(8,(os.cpus().length||2)-1))});
+    const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(4,(os.cpus().length||2)-1))});
     this.session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:SYSTEM_PROMPT});
     const saved=this.readSessionHistory(); if(saved.length)this.session.setChatHistory(saved);
   }
@@ -117,7 +117,7 @@ class LocalAI {
       this.llama = await getLlama();
       this.model = await this.llama.loadModel({ modelPath: this.modelPath });
       const cpuCount = os.cpus().length || 2;
-      const threads = Math.max(2, Math.min(8, cpuCount - 1));
+      const threads = Math.max(2, Math.min(4, cpuCount - 1));
       const context = await this.model.createContext({ contextSize: 2048, threads });
       this.session = new LlamaChatSession({
         contextSequence: context.getSequence(),
@@ -198,7 +198,7 @@ class LocalAI {
     let promptPromise;
     try {
       promptPromise = this.session.prompt(prompt, {
-        maxTokens: 48,
+        maxTokens: 96,
         signal: abortController.signal,
         stopOnAbortSignal: true,
         onTextChunk: (chunk) => {
