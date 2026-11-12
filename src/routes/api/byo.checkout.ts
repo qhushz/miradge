@@ -73,6 +73,20 @@ export const Route = createFileRoute("/api/byo/checkout")({
         const timer = setTimeout(() => controller.abort(), 12_000);
         try {
           const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+          const cancelUnissuedLink = async (linkId: string) => {
+            try {
+              const cancellation = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(linkId)}/cancel`, {
+                method: "POST",
+                headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
+                signal: controller.signal,
+              });
+              if (!cancellation.ok) {
+                console.error("[MIRADGE BYO checkout] Could not cancel an unissued payment link.", { status: cancellation.status });
+              }
+            } catch {
+              console.error("[MIRADGE BYO checkout] Could not reach Razorpay to cancel an unissued payment link.");
+            }
+          };
           const response = await fetch("https://api.razorpay.com/v1/payment_links", {
             method: "POST",
             headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
@@ -97,7 +111,9 @@ export const Route = createFileRoute("/api/byo/checkout")({
             return Response.json({ error: "Razorpay could not create checkout right now. No payment has been started." }, { status: 502, headers: { "Cache-Control": "no-store" } });
           }
           const link = await response.json() as { id?: string; short_url?: string; amount?: number; currency?: string };
-          if (!link.id || !link.short_url || link.amount !== config.amount || link.currency !== "INR") {
+          if (!link.id || !link.short_url || link.amount !== config.amount || link.currency !== "INR" ||
+              (!link.short_url.startsWith("https://rzp.io/") && !link.short_url.startsWith("https://checkout.razorpay.com/"))) {
+            if (link.id) await cancelUnissuedLink(link.id);
             console.error("[MIRADGE BYO checkout] Razorpay returned an unexpected payment-link response.");
             return Response.json({ error: "Checkout could not be verified. No payment has been started." }, { status: 502, headers: { "Cache-Control": "no-store" } });
           }
@@ -112,6 +128,7 @@ export const Route = createFileRoute("/api/byo/checkout")({
             status: "pending",
           });
           if (insertError) {
+            await cancelUnissuedLink(link.id);
             console.error("[MIRADGE BYO checkout] Payment-link record could not be saved.", { code: insertError.code ?? "unknown" });
             return Response.json({ error: "Secure checkout tracking is not ready. Please contact support before paying." }, { status: 503, headers: { "Cache-Control": "no-store" } });
           }
