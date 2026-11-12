@@ -82,9 +82,13 @@ class LocalAgent {
     if (task.action === "read_file") {
       const name = safeName(task.name);
       const target = path.join(this.workspace, name);
-      const stat = await fs.stat(target);
-      if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("Only regular note files up to 1 MB can be read.");
-      const content = await fs.readFile(target, "utf8");
+      const stat = await fs.lstat(target);
+      if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) {
+        throw new Error("Only regular note files up to 1 MB can be read; symbolic links are blocked.");
+      }
+      const [realWorkspace, realTarget] = await Promise.all([fs.realpath(this.workspace), fs.realpath(target)]);
+      if (path.dirname(realTarget) !== realWorkspace) throw new Error("The requested note resolves outside the Local Notes folder.");
+      const content = await fs.readFile(realTarget, "utf8");
       return { ok: true, message: content.slice(0, 12000), action: task.action, truncated: content.length > 12000 };
     }
     throw new Error("Unsupported local action.");
