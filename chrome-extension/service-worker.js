@@ -684,9 +684,13 @@ async function runAction(action, preferredTabId = null) {
         if(!wanted)return false;
         const values=[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.getAttribute("id"),node.getAttribute("title"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText]
           .map(norm).filter(Boolean);
-        return values.some(value=>value===wanted||value.includes(wanted)||wanted.includes(value));
+        return values.some(value=>value===wanted||value.includes(wanted)||(value.length>=3&&wanted.includes(value)));
       };
       let el=null;try{el=deepQuery(selector)}catch{}
+      // Keep the observation-to-action label check to prevent a stale selector
+      // from typing into a different field. The symmetric match handles sites
+      // whose actual placeholder is shorter than the planner's description.
+      if(el&&description&&!matchesDescription(el,norm(description)))el=null;
       // A selector copied from the immediately preceding page observation is
       // stronger evidence than a model-generated description. Do not discard a
       // valid observed editable merely because its placeholder is shorter
