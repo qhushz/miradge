@@ -678,7 +678,7 @@ async function runAction(action, preferredTabId = null) {
     if (action.action === "type") {
     if(typeof action.text!=="string")throw new Error("Typing requires text.");
     const prepare=(frameId)=>executeInPage(tab.id,(selector,description)=>{
-      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
       const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
       const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
       let el=null;try{el=deepQuery(selector)}catch{}
@@ -720,7 +720,7 @@ async function runAction(action, preferredTabId = null) {
     if(!prepared?.selected)throw new Error("Typing target could not be prepared. The page or frame changed; inspect the page again.");
     await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
     const after=await executeInPage(tab.id,(selector,expectedText)=>{
-      const parts=String(selector||"").split(/\s*>>>\\s*/);let root=document,el=null;
+      const parts=String(selector||"").split(/\s*>>>\s*/);let root=document,el=null;
       for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
       // When the selector was stale but the labelled fallback succeeded, the
       // focused editable is the authoritative target for post-input verification.
