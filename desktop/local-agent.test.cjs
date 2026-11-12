@@ -94,3 +94,58 @@ test("preview describes actions and requires confirmation for input events", asy
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("executes confirmed local keyboard, mouse, scroll and screenshot actions", async () => {
+  const calls = [];
+  const computer = {
+    keyboard: { type: async (...args) => calls.push(["type", ...args]) },
+    mouse: {
+      setPosition: async (point) => calls.push(["move", point]),
+      click: async (button) => calls.push(["click", button]),
+      doubleClick: async (button) => calls.push(["double", button]),
+      scrollDown: async (amount) => calls.push(["down", amount]),
+      scrollUp: async (amount) => calls.push(["up", amount])
+    },
+    screen: {
+      width: async () => 1280,
+      height: async () => 720,
+      capture: async () => ({ toDataURL: () => "data:image/png;base64,dGVzdA==" })
+    },
+    Button: { LEFT: "LEFT" },
+    Key: { LeftControl: "CTRL", L: "L" }
+  };
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-actions-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} }, computer });
+  try {
+    await assert.rejects(agent.run("click 100, 200"), /explicit confirmation/);
+    await agent.run("type hello", { confirmed: true });
+    await agent.run("press CTRL+L", { confirmed: true });
+    await agent.run("click 100, 200", { confirmed: true });
+    await agent.run("scroll down 2", { confirmed: true });
+    const screenshot = await agent.run("screenshot");
+    assert.equal(screenshot.screenshot, "data:image/png;base64,dGVzdA==");
+    assert.deepEqual(calls[0], ["type", "hello"]);
+    assert.deepEqual(calls[1], ["type", "CTRL", "L"]);
+    assert.deepEqual(calls[2], ["move", { x: 100, y: 200 }]);
+    assert.deepEqual(calls[3], ["click", "LEFT"]);
+    assert.deepEqual(calls[4], ["down", 2]);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("blocks mouse clicks outside the current display", async () => {
+  const computer = {
+    keyboard: { type: async () => {} },
+    mouse: { setPosition: async () => { throw new Error("should not move"); }, click: async () => {} },
+    screen: { width: async () => 100, height: async () => 100 },
+    Button: { LEFT: "LEFT" }, Key: {}
+  };
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-bounds-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} }, computer });
+  try {
+    await assert.rejects(agent.run("click 100, 100", { confirmed: true }), /outside the current screen/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
