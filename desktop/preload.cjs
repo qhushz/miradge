@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   localSelectChat: (id) => ipcRenderer.invoke("local-ai:select-chat", id),
   localRenameChat: (id, title) => ipcRenderer.invoke("local-ai:rename-chat", { id, title }),
   localDeleteChat: (id) => ipcRenderer.invoke("local-ai:delete-chat", id),
+  runLocalTask: (task) => ipcRenderer.invoke("local-agent:run", task),
   onLocalEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("local-ai:event", handler); return () => ipcRenderer.removeListener("local-ai:event", handler); },
   pair: (token) => ipcRenderer.invoke("agent:pair", token),
   start: () => ipcRenderer.invoke("agent:start"),
