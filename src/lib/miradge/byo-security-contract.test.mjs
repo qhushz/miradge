@@ -149,15 +149,19 @@ test("Authenticated credit metering cannot fall back to the guest legacy quota",
 });
 
 
-test("Active BYO pass bypasses credit balances but enforces 20 requests per minute", async () => {
+test("BYO credit exemption is scoped to authenticated BYO chat, not generic billable routes", async () => {
   const credits = await read("./credits.server.ts");
-  assert.match(credits, /from\("miradge_byo_passes"\)/);
-  assert.match(credits, /current_period_end/);
-  assert.match(credits, /miradge_consume_byo_rate/);
-  assert.match(credits, /_limit: 20/);
-  assert.match(credits, /resource !== "requests"/);
-  assert.match(credits, /plan: "byo"/);
-  assert.match(credits, /_per_minute: 20/);
+  const chat = await read("../../routes/api/chat.ts");
+  const start = credits.indexOf("export async function consumeCredit");
+  const end = credits.indexOf("export async function peekCredits", start);
+  assert.ok(start >= 0 && end > start, "generic credit-metering function must be present");
+  const genericMetering = credits.slice(start, end);
+  assert.doesNotMatch(genericMetering, /miradge_byo_passes|miradge_consume_byo_rate/,
+    "generic billable routes must not treat any active BYO pass as a universal credit exemption");
+  assert.match(chat, /const allowed = await consumeByoRateLimit\(authData\.user\.id\)/);
+  assert.match(chat, /if \(aiMode === "byo" && byoAccess\.kind === "active"\) \{\s*quota = \{ allowed: true/);
+  assert.match(chat, /BYO_AGENT_NOT_INCLUDED/,
+    "the explicit BYO chat route must continue to reject non-chat agent work");
 });
 
 
