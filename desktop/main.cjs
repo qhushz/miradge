@@ -4,6 +4,7 @@ const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
+const { LocalAgent } = require("./local-agent.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
@@ -12,6 +13,7 @@ let agentStatus = "not-paired";
 let lastError = "";
 let logBuffer = "";
 let localAI;
+let localAgent;
 
 function tokenFile() {
   return path.join(app.getPath("userData"), "agent-token.enc");
@@ -167,6 +169,7 @@ ipcMain.handle("local-ai:new-chat", async () => localAI.createChat());
 ipcMain.handle("local-ai:select-chat", async (_event,id) => localAI.selectChat(id));
 ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?.title));
 ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
+ipcMain.handle("local-agent:run", async (_event, task) => localAgent.run(task));
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
@@ -204,6 +207,7 @@ ipcMain.handle("agent:clearPairing", () => {
 app.whenReady().then(() => {
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
+  localAgent = new LocalAgent({ app, shell });
   localAI = new LocalAI({
     app,
     send: (event) => {
