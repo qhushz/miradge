@@ -86,20 +86,26 @@ class LocalAgent {
   }
 
   previewTask(task) {
-    const labels = {
-      open_app: "Open " + task.app,
-      open_url: "Open " + new URL(task.url).hostname,
-      create_note: "Create a new note named " + safeName(task.name),
-      list_files: "List files in Local Notes",
-      read_file: "Read " + safeName(task.name) + " from Local Notes",
-      type_text: "Type text into the currently focused application",
-      press_key: "Press " + task.key,
-      click: "Click screen position " + task.x + ", " + task.y,
-      double_click: "Double-click screen position " + task.x + ", " + task.y,
-      scroll: "Scroll " + task.direction + " " + task.amount + " steps",
-      screenshot: "Capture the current screen"
+    let summary;
+    switch (task.action) {
+      case "open_app": summary = "Open " + task.app; break;
+      case "open_url": summary = "Open " + new URL(task.url).hostname; break;
+      case "create_note": summary = "Create a new note named " + safeName(task.name); break;
+      case "list_files": summary = "List files in Local Notes"; break;
+      case "read_file": summary = "Read " + safeName(task.name) + " from Local Notes"; break;
+      case "type_text": summary = "Type text into the currently focused application"; break;
+      case "press_key": summary = "Press " + task.key; break;
+      case "click": summary = "Click screen position " + task.x + ", " + task.y; break;
+      case "double_click": summary = "Double-click screen position " + task.x + ", " + task.y; break;
+      case "scroll": summary = "Scroll " + task.direction + " " + task.amount + " steps"; break;
+      case "screenshot": summary = "Capture the current screen"; break;
+      default: summary = "Run local task";
+    }
+    return {
+      action: task.action,
+      summary,
+      requiresConfirmation: Boolean(task.requiresConfirmation)
     };
-    return { action: task.action, summary: labels[task.action] || "Run local task", requiresConfirmation: Boolean(task.requiresConfirmation) };
   }
 
   async getComputer() {
