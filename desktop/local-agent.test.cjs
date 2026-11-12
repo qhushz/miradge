@@ -43,7 +43,7 @@ test("executes local note create, list and read without overwriting", async () =
     const listed = await agent.run("list files");
     assert.deepEqual(listed.files, ["Launch Plan.txt"]);
     const read = await agent.run("read file Launch Plan.txt");
-    assert.equal(read.message, "Ship MIRADGE\\n");
+    assert.equal(read.message, "Ship MIRADGE\n");
     await assert.rejects(agent.run("create note named Launch Plan with overwrite"), /EEXIST/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
