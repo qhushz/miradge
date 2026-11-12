@@ -86,8 +86,7 @@ export function detectAgentIntent(messages: ChatMsg[]): AgentIntent | null {
 
 function isReadOnlyShell(command: string): boolean {
   const normalized = command.trim().replace(/\s+/g, " ");
-  if (!normalized || /[;&|<>\x60\n\r]/.test(normalized) || /\$\(|\$\{/.test(normalized)) return false;
-  return /^(pwd|cd|ls|dir|rg|grep|cat|type|git (status|diff|log|branch|show|ls-files|rev-parse))(\s|$)/i.test(normalized);
+  return /^(pwd|git status --short|git diff --stat|git log --oneline|git branch --show-current|git rev-parse --show-toplevel|git ls-files)$/i.test(normalized);
 }
 
 export function requiresAgentApproval(instructions: { actions?: unknown[] }): boolean {
@@ -95,6 +94,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
   return actions.some((raw) => {
     if (!raw || typeof raw !== "object") return true;
     const action = String((raw as { action?: unknown }).action ?? "");
+    if (action === "workspace_list" || action === "workspace_read") return false;
     if (action === "shell") return !isReadOnlyShell(String((raw as { command?: unknown }).command ?? ""));
     if (["send_message","send_email","purchase","payment","enter_otp","use_credentials","captcha","book","download","download_file","delete_file","edit_file","submit_form","file_upload","handle_dialog","close_tab","clipboard_read","clipboard_write","file_write"].includes(action)) return true;
     if (action === "fill_form") {
