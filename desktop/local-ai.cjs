@@ -33,6 +33,7 @@ class LocalAI {
     this.chatStore = new LocalChatStore(app.getPath("userData"), this.historyPath, this.sessionHistoryPath);
     this.history = this.chatStore.getMessages();
     this.responseTimeoutMs = 90_000;
+    this.chatInFlight = false;
   }
 
   saveHistory() { this.chatStore.setMessages(this.history); }
@@ -160,6 +161,16 @@ class LocalAI {
   }
 
   async chat(message) {
+    if (this.chatInFlight) throw new Error("A local reply is already running. Wait for it to finish before sending another message.");
+    this.chatInFlight = true;
+    try {
+      return await this.runChat(message);
+    } finally {
+      this.chatInFlight = false;
+    }
+  }
+
+  async runChat(message) {
     if (this.disposing) throw new Error("Local chat is shutting down.");
     const prompt = String(message || "").trim();
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
