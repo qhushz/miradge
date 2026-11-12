@@ -486,7 +486,7 @@ export const Route = createFileRoute("/api/agent/step")({
         }
         let stream: ReadableStream<Uint8Array>;
         let provider: string;
-        let unavailableReason: string | undefined;
+        let unavailableReason: Awaited<ReturnType<typeof streamMiradge>>["unavailableReason"];
         if (byoAccess.kind === "active") {
           const allowed = await consumeByoRateLimit(auth.userId);
           if (allowed === null) {
