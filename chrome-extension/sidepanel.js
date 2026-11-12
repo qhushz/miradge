@@ -1,3 +1,5 @@
+import { normalizeAgentBase } from "./queue-utils.js";
+
 const el=(id)=>document.getElementById(id);
 const promptBox=el("prompt"),feedback=el("feedback"),list=el("task-list"),composer=document.querySelector(".composer-wrap");
 let busy=false,refreshing=false,connected=false,recognition=null,listening=false,voiceBaseText="",attachments=[];
@@ -5,14 +7,6 @@ const DEFAULT_APPEARANCE={accent:"#C5A85A",chat:"#050505",surface:"#0D0D0D"};
 const PRESETS=["#050505","#0b1020","#171411","#111315"];
 const fileById=(id)=>"agentFile_"+id;
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance","workflowRecording","savedWorkflows"]);}
-function normalizeAgentBase(value) {
- const raw=typeof value==="string"&&value.trim()?value.trim():"https://www.miradge.in";
- const input=/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw;
- const url=new URL(input);
- if(url.protocol!=="https:"&&url.protocol!=="http:")throw new Error("MIRADGE URL must use HTTP or HTTPS.");
- if(url.hostname.toLowerCase()==="miradge.in"){url.hostname="www.miradge.in";url.protocol="https:";}
- return url.origin;
-}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
 function hexRgb(hex){const value=hex.replace("#","");return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)).join(",");}
 function applyAppearance(value=DEFAULT_APPEARANCE){
