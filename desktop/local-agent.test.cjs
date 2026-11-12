@@ -64,3 +64,33 @@ test("refuses to read a symbolic link outside the local notes folder", async (t)
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("parses local keyboard and mouse tasks with explicit confirmation", () => {
+  assert.deepEqual(parseLocalCommand("type hello there"), {
+    action: "type_text", text: "hello there", requiresConfirmation: true
+  });
+  assert.deepEqual(parseLocalCommand("press CTRL+L"), {
+    action: "press_key", key: "CTRL+L", requiresConfirmation: true
+  });
+  assert.deepEqual(parseLocalCommand("click 640, 360"), {
+    action: "click", x: 640, y: 360, requiresConfirmation: true
+  });
+  assert.deepEqual(parseLocalCommand("scroll down 30"), {
+    action: "scroll", direction: "down", amount: 10, requiresConfirmation: true
+  });
+  assert.equal(parseLocalCommand("screenshot").action, "screenshot");
+});
+
+test("preview describes actions and requires confirmation for input events", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-preview-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  try {
+    assert.deepEqual(agent.preview("type hello"), {
+      action: "type_text", summary: "Type text into the currently focused application", requiresConfirmation: true
+    });
+    await assert.rejects(agent.run("type hello"), /explicit confirmation/);
+    assert.equal(agent.preview("screenshot").requiresConfirmation, false);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
