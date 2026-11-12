@@ -134,6 +134,24 @@ test("executes confirmed local keyboard, mouse, scroll and screenshot actions", 
   }
 });
 
+test("captures screenshots through the Electron desktop capture bridge", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-capture-"));
+  let calls = 0;
+  const agent = new LocalAgent({
+    app: { getPath: () => root },
+    shell: { openExternal: async () => {} },
+    captureScreen: async () => { calls += 1; return "data:image/png;base64,c2NyZWVu"; }
+  });
+  try {
+    const result = await agent.run("screenshot");
+    assert.equal(result.ok, true);
+    assert.equal(result.screenshot, "data:image/png;base64,c2NyZWVu");
+    assert.equal(calls, 1);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test("blocks mouse clicks outside the current display", async () => {
   const computer = {
     keyboard: { type: async () => {} },
