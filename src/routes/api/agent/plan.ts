@@ -167,7 +167,7 @@ export const Route = createFileRoute("/api/agent/plan")({
             }
             let stream: ReadableStream<Uint8Array>;
             let provider: string;
-            let unavailableReason: string | undefined;
+            let unavailableReason: Awaited<ReturnType<typeof streamMiradge>>["unavailableReason"];
             if (byoAccess.kind === "active") {
               const result = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, "low");
               stream = result.stream;
