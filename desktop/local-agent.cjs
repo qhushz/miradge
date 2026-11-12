@@ -55,10 +55,11 @@ function safeName(value) {
 }
 
 class LocalAgent {
-  constructor({ app, shell, computer = null }) {
+  constructor({ app, shell, computer = null, captureScreen = null }) {
     this.app = app;
     this.shell = shell;
     this.computer = computer;
+    this.captureScreen = captureScreen;
     this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
   }
 
@@ -151,6 +152,13 @@ class LocalAgent {
     if (task.action === "open_url") {
       await this.shell.openExternal(task.url);
       return { ok: true, message: "Opened " + new URL(task.url).hostname + ".", action: task.action };
+    }
+    if (task.action === "screenshot" && this.captureScreen) {
+      const screenshot = await this.captureScreen();
+      if (typeof screenshot !== "string" || !screenshot.startsWith("data:image/")) {
+        throw new Error("The desktop screenshot could not be encoded as an image.");
+      }
+      return { ok: true, message: "Screenshot captured locally.", action: task.action, screenshot };
     }
     if (["type_text", "press_key", "click", "double_click", "scroll", "screenshot"].includes(task.action)) {
       const { keyboard, mouse, screen, Button, Key } = await this.getComputer();
