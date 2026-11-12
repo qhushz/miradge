@@ -234,12 +234,27 @@ export type ByoAccess =
   | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string; credentials: ByoCredential[] };
 
 export async function resolveByoAccessForUserId(userId: string): Promise<ByoAccess> {
-  // This flag is set only after the Vault schema is applied and verified.
-  // Keep routing existing paid BYO passes even if checkout is temporarily disabled;
-  // MIRADGE_BYO_ENABLED gates new purchases, not already-paid entitlements.
-  if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true" || !userId) return { kind: "none" };
-
+  if (!userId) return { kind: "none" };
   const admin = supabaseAdmin as any;
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("ai_mode")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) {
+    console.error("[MIRADGE vault] AI mode lookup failed for agent execution.", { code: profileError.code ?? "unknown" });
+    return { kind: "blocked", status: 503, message: "Your AI Mode preference could not be checked safely. Please retry." };
+  }
+  if (profile?.ai_mode !== "byo") return { kind: "none" };
+
+  // BYO must fail closed if its schema is not ready. Never route an account
+  // explicitly set to BYO through MIRADGE platform provider keys.
+  if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
+    return { kind: "blocked", status: 503, message: "BYO protection is not ready. No platform provider was used." };
+  }
+
+  // MIRADGE_BYO_ENABLED gates new purchases, not already-paid entitlements.
+
   const { data: subscription, error } = await admin
     .from("miradge_byo_passes")
     .select("status,plan,current_period_end")
