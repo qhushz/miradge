@@ -16,6 +16,9 @@ test("parses and normalizes website URLs", () => {
   const result = parseLocalCommand("open youtube.com");
   assert.equal(result.action, "open_url");
   assert.equal(result.url, "https://youtube.com/");
+  const search = parseLocalCommand("search for local AI agents on YouTube");
+  assert.equal(search.action, "open_url");
+  assert.equal(search.url, "https://www.youtube.com/results?search_query=local%20AI%20agents");
   assert.throws(() => parseLocalCommand("open javascript:alert(1)"), /offline tasks right now/);
 });
 
