@@ -28,7 +28,7 @@ test("parses local note creation and file operations", () => {
 });
 
 test("rejects arbitrary shell commands and unsafe names", () => {
-  assert.throws(() => parseLocalCommand("run powershell and delete files"), /won't run arbitrary shell/);
+  assert.throws(() => parseLocalCommand("run powershell and delete files"), /Arbitrary shell commands are blocked/);
   assert.equal(safeName("../../hello?.txt"), "hello-.txt");
   assert.throws(() => safeName("..."), /valid file name/);
 });
