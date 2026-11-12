@@ -55,8 +55,11 @@ class LocalAgent {
         explorer: process.platform === "win32" ? ["explorer.exe", []] : process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
       };
       const [command, args] = targets[task.app];
-      const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-      child.unref();
+      await new Promise((resolve, reject) => {
+        const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+        child.once("error", reject);
+        child.once("spawn", () => { child.unref(); resolve(); });
+      });
       return { ok: true, message: "Opened " + task.app + ".", action: task.action };
     }
     if (task.action === "open_url") {
