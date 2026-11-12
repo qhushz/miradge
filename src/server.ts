@@ -72,6 +72,7 @@ export default {
           "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "connect-src 'self' https: wss:",
           "frame-src 'self' blob: https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
+          "worker-src 'self' blob: https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "upgrade-insecure-requests",
         ].join("; "),
       );
