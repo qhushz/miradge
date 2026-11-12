@@ -21,7 +21,7 @@ export const Route = createFileRoute("/$threadId")({
 
 function ThreadPage() {
   const { threadId } = Route.useParams();
-  const { user, loading, aiMode } = useAuth();
+  const { user, loading } = useAuth();
   const isMobile = useIsMobile();
   const [refreshKey, setRefreshKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
