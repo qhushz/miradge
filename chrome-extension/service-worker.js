@@ -678,8 +678,8 @@ async function runAction(action, preferredTabId = null) {
     if (action.action === "type") {
     if(typeof action.text!=="string")throw new Error("Typing requires text.");
     const prepare=(frameId)=>executeInPage(tab.id,(selector,description)=>{
-      const deepQuery=value=>{const parts=String(value||"").split(/\\s*>>>\\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
-      const norm=value=>String(value||"").replace(/\\s+/g," ").trim().toLocaleLowerCase();
+      const deepQuery=value=>{const parts=String(value||"").split(/\s*>>>\\s*/);let root=document,found=null;for(let i=0;i<parts.length;i++){try{found=root.querySelector(parts[i]);}catch{return null;}if(!found)return null;if(i<parts.length-1)root=found.shadowRoot;if(!root)return null;}return found;};
+      const norm=value=>String(value||"").replace(/\s+/g," ").trim().toLocaleLowerCase();
       const matchesDescription=(node,wanted)=>[node.getAttribute("aria-label"),node.getAttribute("placeholder"),node.getAttribute("name"),node.labels?[...node.labels].map(x=>x.innerText).join(" "):"",node.closest("label")?.innerText].some(value=>norm(value)===wanted||norm(value).includes(wanted));
       let el=null;try{el=deepQuery(selector)}catch{}
       if(el&&description&&!matchesDescription(el,norm(description)))el=null;
@@ -706,14 +706,21 @@ async function runAction(action, preferredTabId = null) {
       return {tag:el.tagName,type:el.getAttribute("type")||"",frameLocal:Boolean(window!==window.top),selected:true};
     },[action.selector,action.targetDescription],frameId);
     let preparedFrameId=action.frameId;
-    let prepared=await prepare(preparedFrameId);
-    // A navigation can invalidate the previously observed iframe ID. Re-resolve
-    // in the main frame before failing; never type into an unobserved control.
-    if(!prepared?.selected&&action.frameId!==undefined){preparedFrameId=undefined;prepared=await prepare(undefined);}
+    let prepared=null;
+    // A navigation can invalidate the previously observed iframe ID. A stale
+    // frame can reject executeScript outright, so catch that failure and retry
+    // only in the top frame using the observed label/description.
+    try { prepared=await prepare(preparedFrameId); }
+    catch (error) { if(action.frameId===undefined) throw error; }
+    if(!prepared?.selected&&action.frameId!==undefined){
+      preparedFrameId=undefined;
+      try { prepared=await prepare(undefined); }
+      catch (error) { throw new Error("Typing target could not be prepared after the page changed: "+String(error?.message||error)); }
+    }
     if(!prepared?.selected)throw new Error("Typing target could not be prepared. The page or frame changed; inspect the page again.");
     await withDebugger(tab.id,target=>debuggerSend(target,"Input.insertText",{text:action.text}));
     const after=await executeInPage(tab.id,(selector,expectedText)=>{
-      const parts=String(selector||"").split(/\\s*>>>\\s*/);let root=document,el=null;
+      const parts=String(selector||"").split(/\s*>>>\\s*/);let root=document,el=null;
       for(let i=0;i<parts.length;i++){try{el=root.querySelector(parts[i]);}catch{}if(!el)break;if(i<parts.length-1)root=el.shadowRoot;if(!root)break;}
       // When the selector was stale but the labelled fallback succeeded, the
       // focused editable is the authoritative target for post-input verification.
@@ -743,7 +750,7 @@ async function runAction(action, preferredTabId = null) {
         if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))) {
           throw new Error("Form control not found for " + field.targetDescription);
         }
-        const normalizedDescription = String(field.targetDescription || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        const normalizedDescription = String(field.targetDescription || "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
         const observedName = [
           el.getAttribute("aria-label"),
           el.getAttribute("placeholder"),
@@ -752,7 +759,7 @@ async function runAction(action, preferredTabId = null) {
           el.labels ? [...el.labels].map(label => label.innerText).join(" ") : "",
           el.closest("label")?.innerText || "",
           el.previousElementSibling?.textContent || ""
-        ].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+        ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().toLocaleLowerCase();
         if (normalizedDescription && observedName &&
             !observedName.includes(normalizedDescription) &&
             !normalizedDescription.includes(observedName)) {
