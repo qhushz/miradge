@@ -41,6 +41,8 @@ jobs:
           node --check desktop/preload.cjs
           node --test desktop/local-agent.test.cjs
           node --test desktop/local-ai.test.cjs
+          node --check desktop/security.cjs
+          node --test desktop/security.test.cjs
 
       - name: Assemble a clean unpacked Chrome extension
         shell: bash
