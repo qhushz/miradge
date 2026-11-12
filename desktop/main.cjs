@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
@@ -14,6 +14,20 @@ let lastError = "";
 let logBuffer = "";
 let localAI;
 let localAgent;
+
+async function capturePrimaryScreen() {
+  const display = desktopScreen.getPrimaryDisplay();
+  const { width, height } = display.size;
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: Math.max(1, width), height: Math.max(1, height) }
+  });
+  const source = sources.find(item => item.display_id === String(display.id)) || sources[0];
+  if (!source || source.thumbnail.isEmpty()) {
+    throw new Error("Windows did not provide a desktop screenshot. Check screen-capture permissions and try again.");
+  }
+  return source.thumbnail.toDataURL();
+}
 
 function tokenFile() {
   return path.join(app.getPath("userData"), "agent-token.enc");
@@ -208,7 +222,7 @@ ipcMain.handle("agent:clearPairing", () => {
 app.whenReady().then(() => {
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
-  localAgent = new LocalAgent({ app, shell });
+  localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
   localAI = new LocalAI({
     app,
     send: (event) => {
