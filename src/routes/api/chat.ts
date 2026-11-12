@@ -414,7 +414,7 @@ export const Route = createFileRoute("/api/chat")({
             lastUser.content.some((part) => part.type === "image_url"),
         );
         if (byoAccess.kind === "active" && imageRequest &&
-            !["openai", "gemini", "openrouter"].includes(byoAccess.credentials[0]?.provider ?? "")) {
+            !byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))) {
           return Response.json({
             error: "Your saved BYO provider does not support image input. Save an OpenAI, Gemini, or OpenRouter key to send images.",
             code: "BYO_VISION_UNSUPPORTED",
@@ -490,7 +490,10 @@ export const Route = createFileRoute("/api/chat")({
             // Try the user's verified saved credentials with first-usable-provider wins.
             // The router aborts losing streams, never falls back to MIRADGE platform keys,
             // and returns a safe diagnostic only if every saved provider fails.
-            const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
+            const requestCredentials = imageRequest
+              ? byoAccess.credentials.filter((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))
+              : byoAccess.credentials;
+            const result = await streamMiradgeWithUserKeys(requestCredentials, full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             const responseStream = imageSearchPromise && imageSearchQuery
               ? appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)
