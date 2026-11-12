@@ -487,11 +487,10 @@ export const Route = createFileRoute("/api/chat")({
         ];
         if (byoAccess.kind === "active") {
           try {
-            // Only the most recently saved verified provider key receives this prompt.
-            // Do not fan the conversation out across all saved provider accounts.
-            const selectedCredential = byoAccess.credentials[0];
-            if (!selectedCredential) throw new Error("BYO credential unavailable");
-            const result = await streamMiradgeWithUserKeys([selectedCredential], full, effort);
+            // Try the user's verified saved credentials with first-usable-provider wins.
+            // The router aborts losing streams, never falls back to MIRADGE platform keys,
+            // and returns a safe diagnostic only if every saved provider fails.
+            const result = await streamMiradgeWithUserKeys(byoAccess.credentials, full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             const responseStream = imageSearchPromise && imageSearchQuery
               ? appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)
