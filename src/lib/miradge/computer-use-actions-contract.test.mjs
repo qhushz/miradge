@@ -416,7 +416,7 @@ test("Reusable workflow recording removes query secrets and excludes consequenti
 test("Browser click and typing reject stale selectors that point to a different named control", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("if(usable(el)&&norm(description)&&!matchesDescription(el,norm(description)))"), "click must not accept a visible selector match that conflicts with the observed name");
-  assert.ok(!worker.includes("if(el&&description&&!matchesDescription(el,norm(description)))el=null"), "a fresh observed selector must not be rejected for a shorter placeholder");
+  assert.ok(worker.includes("if(el&&description&&!matchesDescription(el,norm(description)))el=null"), "typing must reject stale selectors that now identify a different field");
   assert.ok(worker.includes("wanted.includes(value)"), "fallback matching accepts a specific observed label within a longer description");
 });
 test("Browser action results and diagnostics redact sensitive URLs and tokens", async () => {
