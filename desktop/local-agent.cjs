@@ -25,6 +25,14 @@ function parseLocalCommand(input) {
       return { action: "open_url", url: parsed.toString() };
     }
   }
+  const search = text.match(/^(?:please\\s+)?(?:search|look up)\\s+(?:for\\s+)?([\\s\\S]{1,300}?)\\s+(?:on|in)\\s+(google|youtube|bing)$/i);
+  if (search) {
+    const query = search[1].trim();
+    const engine = search[2].toLowerCase();
+    const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
+      engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
+    return { action: "open_url", url: base + encodeURIComponent(query) };
+  }
   const note = text.match(/^(?:please\s+)?(?:create|write|make)\s+(?:a\s+)?note\s+(?:named\s+)?["']?([^"'\n]{1,80}?)["']?\s+(?:with|saying|that says)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
   if (note) return { action: "create_note", name: note[1].trim(), content: note[2].trim() };
   const type = text.match(/^(?:type|write into focused app)\s+([\s\S]{1,1000})$/i);
@@ -106,7 +114,14 @@ class LocalAgent {
         throw new Error("This sequence needs your explicit confirmation. Review the preview and confirm before running it.");
       }
       const results = [];
-      for (const step of sequence) results.push(await this.run(step.raw, { confirmed: true }));
+      for (const step of sequence) {
+        results.push(await this.run(step.raw, { confirmed: true }));
+        if (step.action === "open_app" || step.action === "open_url") {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        } else if (step !== sequence[sequence.length - 1]) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
       return {
         ok: results.every(result => result.ok),
         action: "sequence",
