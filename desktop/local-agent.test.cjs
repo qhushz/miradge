@@ -175,7 +175,7 @@ test("blocks mouse clicks outside the current display", async () => {
 test("previews and executes a confirmed multi-step local sequence", async () => {
   const calls = [];
   const computer = {
-    keyboard: { type: async (...args) => calls.push(["type", ...args]) },
+    keyboard: { type: async (...args) => calls.push(["type", ...args]), pressKey: async (...args) => calls.push(["press", ...args]), releaseKey: async (...args) => calls.push(["release", ...args]) },
     mouse: {},
     screen: {},
     Button: { LEFT: "LEFT" },
