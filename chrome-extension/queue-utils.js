@@ -14,8 +14,24 @@ export function normalizeAgentBase(value, fallback = "https://www.miradge.in") {
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new TypeError("MIRADGE agent URL must use HTTP or HTTPS.");
   }
-  if (url.hostname.toLowerCase() === "miradge.in") {
+  if (url.username || url.password) {
+    throw new TypeError("MIRADGE agent URL must not contain credentials.");
+  }
+
+  const host = url.hostname.toLowerCase();
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(host);
+  const isProduction = host === "miradge.in" || host === "www.miradge.in";
+  const isPreview = /^miradge-n2zt-[a-z0-9-]+-khushverse\.vercel\.app$/.test(host);
+  if (!isLocal && !isProduction && !isPreview) {
+    throw new TypeError("MIRADGE agent URL must use a trusted MIRADGE domain or localhost.");
+  }
+  if (!isLocal && url.port) {
+    throw new TypeError("Public MIRADGE agent URLs cannot use a custom port.");
+  }
+  if (isProduction) {
     url.hostname = "www.miradge.in";
+    url.protocol = "https:";
+  } else if (isPreview) {
     url.protocol = "https:";
   }
   return url.origin;
