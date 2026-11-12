@@ -200,3 +200,12 @@ test("Vault Refresh reloads metadata without calling billable provider health pr
   assert.ok(!refreshHandler.includes("checkHealth("));
   assert.ok(page.includes(': "Check health"}'));
 });
+
+test("BYO checkout cancels unissued payment links when validation or persistence fails", async () => {
+  const checkout = await read("../../routes/api/byo.checkout.ts");
+  assert.match(checkout, /const cancelUnissuedLink = async \(linkId: string\)/);
+  assert.match(checkout, /link\.short_url\.startsWith\("https:\/\/rzp\.io\/"\)/);
+  assert.match(checkout, /link\.short_url\.startsWith\("https:\/\/checkout\.razorpay\.com\/"\)/);
+  assert.match(checkout, /if \(link\.id\) await cancelUnissuedLink\(link\.id\)/);
+  assert.match(checkout, /if \(insertError\) \{\s*await cancelUnissuedLink\(link\.id\)/);
+});
