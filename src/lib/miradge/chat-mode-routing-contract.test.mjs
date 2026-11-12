@@ -41,6 +41,9 @@ test("Chrome typing recovers from stale frame IDs and verifies the actual focuse
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("let preparedFrameId=action.frameId"));
   assert.ok(worker.includes("prepared=await prepare(undefined)"));
+  assert.ok(worker.includes("catch (error) { if(action.frameId===undefined) throw error; }"));
+  assert.ok(worker.includes('split(/\\s*>>>\\s*/)'));
+  assert.ok(worker.includes('replace(/\\s+/g, " ")') || worker.includes('replace(/\\s+/g," ")'));
   assert.ok(worker.includes("const active=document.activeElement"));
   assert.ok(worker.includes("},[action.selector,action.text],preparedFrameId)"));
 });
