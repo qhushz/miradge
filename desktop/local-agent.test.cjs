@@ -1,5 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { LocalAgent } = require("./local-agent.cjs");
 const { parseLocalCommand, safeName } = require("./local-agent.cjs");
 
 test("parses allowlisted offline app launches", () => {
@@ -27,4 +31,35 @@ test("rejects arbitrary shell commands and unsafe names", () => {
   assert.throws(() => parseLocalCommand("run powershell and delete files"), /won't run arbitrary shell/);
   assert.equal(safeName("../../hello?.txt"), "hello-.txt");
   assert.throws(() => safeName("..."), /valid file name/);
+});
+
+test("executes local note create, list and read without overwriting", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  try {
+    const created = await agent.run("create note named Launch Plan with Ship MIRADGE");
+    assert.equal(created.ok, true);
+    assert.match(created.message, /Launch Plan.txt/);
+    const listed = await agent.run("list files");
+    assert.deepEqual(listed.files, ["Launch Plan.txt"]);
+    const read = await agent.run("read file Launch Plan.txt");
+    assert.equal(read.message, "Ship MIRADGE\\n");
+    await assert.rejects(agent.run("create note named Launch Plan with overwrite"), /EEXIST/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("refuses to read a symbolic link outside the local notes folder", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-local-agent-link-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  const outside = path.join(root, "outside.txt");
+  try {
+    await fs.mkdir(agent.workspace, { recursive: true });
+    await fs.writeFile(outside, "private");
+    await fs.symlink(outside, path.join(agent.workspace, "link.txt"));
+    await assert.rejects(agent.run("read file link.txt"), /symbolic links are blocked/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
