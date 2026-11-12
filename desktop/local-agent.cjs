@@ -43,9 +43,9 @@ function parseLocalCommand(input) {
 }
 
 function parseLocalSequence(input) {
-  const parts = String(input || "").split(/\\s+then\\s+/i).map(part => part.trim()).filter(Boolean);
+  const parts = String(input || "").split(/\s+then\s+/i).map(part => part.trim()).filter(Boolean);
   if (parts.length < 2 || parts.length > 6) return null;
-  try { return parts.map(parseLocalCommand); } catch { return null; }
+  try { return parts.map(raw => ({ ...parseLocalCommand(raw), raw })); } catch { return null; }
 }
 
 function safeName(value) {
