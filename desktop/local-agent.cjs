@@ -197,7 +197,14 @@ class LocalAgent {
           return key;
         });
         if (!keys.length || keys.length > 4) throw new Error("Use a supported key or shortcut such as CTRL+L.");
-        await keyboard.type(...keys);
+        // A shortcut must hold all modifiers and the primary key together.
+        // keyboard.type() releases each key before pressing the next one, which
+        // turns CTRL+L into two unrelated keystrokes instead of a real shortcut.
+        try {
+          await keyboard.pressKey(...keys);
+        } finally {
+          await keyboard.releaseKey(...keys).catch(() => {});
+        }
         return { ok: true, message: "Pressed " + task.key + ".", action: task.action };
       }
       if (task.action === "click" || task.action === "double_click") {
