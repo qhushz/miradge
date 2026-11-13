@@ -41,9 +41,9 @@ async function authenticated(request: Request): Promise<{ userId: string; device
   const db = supabaseAdmin as any;
   if (token.split(".").length !== 3) {
     const { data: device } = await db.from("agent_devices")
-      .select("id,user_id,revoked_at,expires_at")
+      .select("id,user_id,revoked_at,expires_at,name")
       .eq("token_hash", hash(token)).maybeSingle();
-    if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
     return { userId: device.user_id, device: true, deviceId: device.id };
   }
 
@@ -62,9 +62,9 @@ async function authenticated(request: Request): Promise<{ userId: string; device
     } catch { /* fall through to hashed device-token lookup */ }
   }
   const { data: device } = await db.from("agent_devices")
-    .select("id,user_id,revoked_at,expires_at")
+    .select("id,user_id,revoked_at,expires_at,name")
     .eq("token_hash", hash(token)).maybeSingle();
-  if (!device || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+  if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
   return { userId: device.user_id, device: true, deviceId: device.id };
 }
 
