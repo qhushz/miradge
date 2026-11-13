@@ -51,7 +51,7 @@ class AssistantUtilities {
     this.cancel = cancel;
     this.handles = new Map();
     this.state = this.load();
-    for (const item of this.state.reminders) this.scheduleItem(item);
+    for (const item of this.state.reminders.slice()) this.scheduleItem(item);
   }
 
   load() {
