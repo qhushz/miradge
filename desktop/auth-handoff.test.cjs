@@ -1,18 +1,26 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createAuthState, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
+const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
 
 test("desktop sign-in state is cryptographically random and accepted only for official MIRADGE HTTPS origins", () => {
   const a = createAuthState();
   const b = createAuthState();
   assert.match(a, /^[A-Za-z0-9_-]{40,64}$/);
   assert.notEqual(a, b);
-  const url = new URL(buildDesktopSignInUrl("https://www.miradge.in", a));
+  const verifier = createPkceVerifier();
+  const challenge = createPkceChallenge(verifier);
+  assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(createPkceChallenge(verifier), challenge);
+  assert.throws(() => createPkceChallenge("short"), /PKCE verifier/);
+  const url = new URL(buildDesktopSignInUrl("https://www.miradge.in", a, challenge));
   assert.equal(url.origin, "https://www.miradge.in");
   assert.equal(url.pathname, "/auth");
   assert.equal(url.searchParams.get("desktop"), "1");
   assert.equal(url.searchParams.get("state"), a);
-  assert.throws(() => buildDesktopSignInUrl("https://evil.example", a), /official HTTPS website/);
+  assert.equal(url.searchParams.get("challenge"), challenge);
+  assert.throws(() => buildDesktopSignInUrl("https://evil.example", a, challenge), /official HTTPS website/);
+  assert.throws(() => buildDesktopSignInUrl("https://www.miradge.in", a, "invalid"), /PKCE challenge/);
 });
 
 test("desktop callback accepts only the exact custom scheme and validates state and one-time code shape", () => {
