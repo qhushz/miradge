@@ -87,6 +87,9 @@ test("desktop renderer has no manual pairing-token input and exposes account sig
   assert.match(main, /createPkceVerifier\(\)/);
   assert.match(main, /createPkceChallenge\(verifier\)/);
   assert.match(main, /handoffCode: callback\.handoffCode, verifier/);
+  assert.match(main, /createPkceVerifier\(\)/);
+  assert.match(main, /createPkceChallenge\(verifier\)/);
+  assert.match(main, /handoffCode: callback\.handoffCode, verifier/);
   assert.match(main, /matchesAuthState\(expected, callback\.state\)/);
   assert.match(main, /desktop-activate/);
   assert.match(main, /desktop-revoke/);
