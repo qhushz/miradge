@@ -17,6 +17,13 @@ export const Route = createFileRoute("/api/agent/desktop-handoff")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        let body: { codeChallenge?: unknown };
+        try { body = await request.json(); } catch {
+          return Response.json({ error: "Invalid desktop authorization challenge." }, { status: 400, ...noStore });
+        }
+        if (typeof body.codeChallenge !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.codeChallenge)) {
+          return Response.json({ error: "Invalid desktop authorization challenge." }, { status: 400, ...noStore });
+        }
         const token = bearer(request);
         if (!token) return Response.json({ error: "Sign in to MIRADGE before connecting this desktop." }, { status: 401, ...noStore });
         let user;
@@ -48,7 +55,7 @@ export const Route = createFileRoute("/api/agent/desktop-handoff")({
         const { data, error } = await (supabaseAdmin as any).from("agent_devices").insert({
           user_id: user.id,
           name: "MIRADGE Desktop · pending",
-          token_hash: hash(handoffCode),
+          token_hash: hash(`${handoffCode}.${body.codeChallenge}`),
           expires_at: expiresAt,
         }).select("id").single();
         if (error || !data?.id) return Response.json({ error: "Could not authorize this desktop. Try again." }, { status: 500, ...noStore });
