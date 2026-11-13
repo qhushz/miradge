@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /auth
+Disallow: /reset-password
+Disallow: /settings
+Disallow: /workspace
+Disallow: /agent
+Disallow: /vault
+Disallow: /code
+Disallow: /research
+Disallow: /maps
+
+Sitemap: https://www.miradge.in/sitemap.xml
