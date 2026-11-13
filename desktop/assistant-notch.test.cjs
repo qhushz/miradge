@@ -103,3 +103,16 @@ test("desktop Agent workspace and floating assistant use the polished glass visu
   assert.match(notch, /backdrop-filter:blur\(38px\)/);
   assert.match(notch, /prefers-reduced-motion/);
 });
+
+test("floating assistant exposes Command, Dictate and local Write modes with confirmation before typing", () => {
+  const html = read("notch.html");
+  assert.match(html, /data-mode="command"/);
+  assert.match(html, /data-mode="dictate"/);
+  assert.match(html, /data-mode="write"/);
+  assert.match(html, /Dictate <span>ONLINE/);
+  assert.match(html, /Write <span>LOCAL/);
+  assert.match(html, /Draft a polished, ready-to-use message/);
+  assert.match(html, /confirmTyping\(text,"Dictation ready"\)/);
+  assert.match(html, /api\.assistantConfirm\("type "\+finalText\)/);
+  assert.match(html, /Nothing has been typed yet/);
+});
