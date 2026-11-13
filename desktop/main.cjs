@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 
@@ -16,6 +17,7 @@ let lastError = "";
 let logBuffer = "";
 let localAI;
 let localAgent;
+let assistantUtilities;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -257,11 +259,13 @@ ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payl
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
   const message = String(rawMessage || "").trim();
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+  if (utility) return { kind: "utility", answer: utility.message };
   try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
   catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
 });
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
-ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, cloud: { status: agentStatus, paired: Boolean(loadToken()), error: lastError } }));
+ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, paired: Boolean(loadToken()), error: lastError } }));
 ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
@@ -310,6 +314,13 @@ app.whenReady().then(() => {
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
   localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
+  assistantUtilities = new AssistantUtilities({
+    userDataPath: app.getPath("userData"),
+    notify: (title, body) => {
+      if (Notification.isSupported()) new Notification({ title, body }).show();
+      sendAssistantEvent("assistant:notification", { title, body });
+    }
+  });
   localAI = new LocalAI({
     app,
     send: (event) => {
@@ -344,6 +355,7 @@ let quittingAfterLocalCleanup = false;
 app.on("before-quit", (event) => {
   isQuitting = true;
   stopAgent();
+  if (assistantUtilities) assistantUtilities.dispose();
   if (!localAI || quittingAfterLocalCleanup) return;
   event.preventDefault();
   quittingAfterLocalCleanup = true;
