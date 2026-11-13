@@ -13,7 +13,7 @@ test("desktop handoff requires a verified Supabase user and creates a five-minut
   assert.match(route, /randomBytes\(32\)\.toString\("base64url"\)/);
   assert.match(route, /MIRADGE Desktop · pending/);
   assert.match(route, /5 \* 60 \* 1000/);
-  assert.match(route, /body\.codeChallenge/);
+  assert.match(route, /const codeChallenge/);
   assert.match(route, /hash\(`\$\{handoffCode\}\.\$\{codeChallenge\}`\)/);
   assert.match(route, /Cache-Control.*no-store/);
   assert.doesNotMatch(route, /service_role|secret_key/i);
