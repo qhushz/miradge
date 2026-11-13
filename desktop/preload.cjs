@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   assistantExpand: (expanded) => ipcRenderer.invoke("assistant:expand", expanded),
   assistantWorkspace: () => ipcRenderer.invoke("assistant:workspace"),
   onAssistantExpanded: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:expanded", handler); return () => ipcRenderer.removeListener("assistant:expanded", handler); },
+  onAssistantCursor: (callback) => { const handler = (_event, point) => callback(point); ipcRenderer.on("assistant:cursor-position", handler); return () => ipcRenderer.removeListener("assistant:cursor-position", handler); },
   previewLocalTask: (task) => ipcRenderer.invoke("local-agent:preview", task),
   runLocalTask: (task, confirmed = false) => ipcRenderer.invoke("local-agent:run", { task, confirmed }),
   onLocalEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("local-ai:event", handler); return () => ipcRenderer.removeListener("local-ai:event", handler); },
