@@ -8,7 +8,7 @@ const { LocalAgent } = require("./local-agent.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
-const { createAuthState, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
+const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
@@ -83,18 +83,21 @@ function clearAuthState() {
 async function startDesktopSignIn() {
   if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
   const state = createAuthState();
-  saveAuthState(state);
+  const verifier = createPkceVerifier();
+  const challenge = createPkceChallenge(verifier);
+  saveAuthState(state + "." + verifier);
   agentStatus = "signing-in";
   lastError = "";
   sendStatus();
-  await shell.openExternal(buildDesktopSignInUrl(BASE_URL, state));
+  await shell.openExternal(buildDesktopSignInUrl(BASE_URL, state, challenge));
   return { status: agentStatus };
 }
 async function handleDesktopAuthCallback(rawUrl) {
   const callback = parseDesktopAuthCallback(rawUrl);
   if (!callback) return false;
-  const expected = loadAuthState();
-  if (!matchesAuthState(expected, callback.state)) {
+  const savedState = loadAuthState();
+  const [expected, verifier] = typeof savedState === "string" ? savedState.split(".") : [];
+  if (!matchesAuthState(expected, callback.state) || !verifier) {
     lastError = "This sign-in link is expired or does not belong to this MIRADGE session. Start sign-in again.";
     agentStatus = "error";
     sendStatus();
@@ -105,7 +108,7 @@ async function handleDesktopAuthCallback(rawUrl) {
     const response = await fetch(BASE_URL + "/api/agent/desktop-activate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ handoffCode: callback.handoffCode }),
+      body: JSON.stringify({ handoffCode: callback.handoffCode, verifier }),
       signal: AbortSignal.timeout(15000),
     });
     const result = await response.json().catch(() => ({}));
