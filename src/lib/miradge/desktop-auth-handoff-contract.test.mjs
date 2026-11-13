@@ -14,16 +14,17 @@ test("desktop handoff requires a verified Supabase user and creates a five-minut
   assert.match(route, /MIRADGE Desktop · pending/);
   assert.match(route, /5 \* 60 \* 1000/);
   assert.match(route, /body\.codeChallenge/);
-  assert.match(route, /hash\(`\$\{handoffCode\}\.\$\{body\.codeChallenge\}`\)/);
+  assert.match(route, /hash\(`\$\{handoffCode\}\.\$\{codeChallenge\}`\)/);
   assert.match(route, /Cache-Control.*no-store/);
   assert.doesNotMatch(route, /service_role|secret_key/i);
 });
 
 test("desktop activation atomically consumes the short-lived handoff and rotates to a revocable device credential", async () => {
   const route = await read("../../routes/api/agent/desktop-activate.ts");
-  assert.match(route, /body\.verifier/);
+  assert.match(route, /payload\.verifier/);
+  assert.match(route, /payload\.handoffCode/);
   assert.match(route, /createHash\("sha256"\)/);
-  assert.match(route, /\.eq\("token_hash", hash\(`\$\{body\.handoffCode\}\.\$\{codeChallenge\}`\)\)/);
+  assert.match(route, /\.eq\("token_hash", hash\(`\$\{payload\.handoffCode\}\.\$\{codeChallenge\}`\)\)/);
   assert.match(route, /\.eq\("name", "MIRADGE Desktop · pending"\)/);
   assert.match(route, /\.is\("revoked_at", null\)/);
   assert.match(route, /\.gt\("expires_at", now\.toISOString\(\)\)/);
