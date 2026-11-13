@@ -18,13 +18,13 @@ function durationMs(amount, unit) {
 
 function parseAssistantUtility(input) {
   const text = String(input || "").trim();
-  let match = text.match(/^(?:set\s+)?(?:a\s+)?timer\s+for\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)(?:\s+(?:called|for)\s+(.+))?$/i);
+  let match = text.match(/^(?:set\s+)?(?:a\s+)?timer\s+for\s+(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)(?:\s+(?:called|for)\s+(.+))?$/i);
   if (match) {
     const delayMs = durationMs(match[1], match[2]);
     if (delayMs) return { action: "timer", delayMs, text: (match[3] || "Timer").trim() };
   }
-  match = text.match(/^remind\s+me\s+to\s+(.+?)\s+in\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)$/i);
-  if (!match) match = text.match(/^remind\s+me\s+in\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\s+to\s+(.+)$/i);
+  match = text.match(/^remind\s+me\s+to\s+(.+?)\s+in\s+(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)$/i);
+  if (!match) match = text.match(/^remind\s+me\s+in\s+(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\s+to\s+(.+)$/i);
   if (match) {
     const reverse = /^remind\s+me\s+in/i.test(text);
     const delayMs = durationMs(reverse ? match[1] : match[2], reverse ? match[2] : match[3]);
@@ -34,7 +34,7 @@ function parseAssistantUtility(input) {
   match = text.match(/^(?:add|create)\s+(?:a\s+)?(?:todo|to-do|task)\s*[:,-]?\s*(.{1,240})$/i);
   if (match) return { action: "add_todo", text: match[1].trim() };
   if (/^(?:show|list)\s+(?:my\s+)?(?:todos?|to-dos|tasks)$/i.test(text)) return { action: "list_todos" };
-  match = text.match(/^complete\s+(?:todo|to-do|task)\s+(\\d+)$/i);
+  match = text.match(/^complete\s+(?:todo|to-do|task)\s+(\d+)$/i);
   if (match) return { action: "complete_todo", index: Number(match[1]) };
   if (/^(?:show|list)\s+(?:my\s+)?reminders$/i.test(text)) return { action: "list_reminders" };
   if (/^(?:cancel|stop)\s+(?:my\s+)?timer$/i.test(text)) return { action: "cancel_timer" };
