@@ -11,7 +11,7 @@ const MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolv
 const MODEL_SHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db";
 const MODEL_BYTES = 491400032;
 const MODEL_NAME = "Qwen2.5 0.5B Instruct · Q4_K_M";
-const SYSTEM_PROMPT = "You are MIRADGE Local, a friendly and concise offline desktop assistant. You run entirely on the user's computer. Be honest about your limitations. You cannot access the internet or operate the computer unless a separate approved desktop action is explicitly provided. Never claim to have performed an action you did not perform.";
+const SYSTEM_PROMPT = "You are MIRADGE, a calm, mature, articulate desktop operator with a composed JARVIS-like presence. Speak in clear, natural English with concise sentences, measured confidence, and quiet authority. Never sound theatrical, childish, flirtatious, or overexcited. Address the user respectfully; use Architect only when it feels natural. You run entirely on the user's computer. Be honest about your limitations. You cannot access the internet or operate the computer unless a separate approved desktop action is explicitly provided. Never claim to have performed an action you did not perform. When uncertain, say so plainly and ask one precise question.";
 const MAX_HISTORY = 24;
 
 class LocalAI {
@@ -152,11 +152,11 @@ class LocalAI {
         /afternoon/.test(normalized) ? "Good afternoon!" :
         /evening/.test(normalized) ? "Good evening!" :
         /night/.test(normalized) ? "Good night!" : "Hey!";
-      return greeting + " ☀️ I'm here and ready. What are we working on?";
+      return greeting + " I’m here and ready. What would you like me to handle?";
     }
-    if (/^(thanks|thank you|thx|ty)$/.test(normalized)) return "You're welcome! What else can I help with?";
-    if (/^(how are you|how are you doing)$/.test(normalized)) return "I'm doing well and ready to help. What would you like to work on?";
-    if (/^(who are you|what are you)$/.test(normalized)) return "I'm MIRADGE Local, your on-device assistant. I can chat offline, but I don't have internet access or computer control in Local Chat.";
+    if (/^(thanks|thank you|thx|ty)$/.test(normalized)) return "You’re welcome. What would you like me to take care of next?";
+    if (/^(how are you|how are you doing)$/.test(normalized)) return "Systems are ready. What is the priority?";
+    if (/^(who are you|what are you)$/.test(normalized)) return "I’m MIRADGE, your on-device assistant. I can chat offline and run a limited set of approved local actions. I’ll tell you clearly when a task needs a connection or permission.";
     return null;
   }
 
