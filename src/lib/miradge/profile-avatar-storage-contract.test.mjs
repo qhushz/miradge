@@ -22,4 +22,6 @@ test("profile photos can be selected from the device gallery and uploaded safely
   assert.match(migration, /for update to authenticated/);
   assert.match(migration, /for delete to authenticated/);
   assert.match(migration, /storage\.foldername\(name\).*auth\.uid/);
+  assert.match(upsertPolicy, /for select to authenticated/);
+  assert.match(upsertPolicy, /storage\\.foldername\\(name\\).*auth\\.uid/);
 });
