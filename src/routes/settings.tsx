@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Mail, CreditCard, Smartphone, Info, Sun, Moon, Check } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, UserRound, Palette, Keyboard, ShieldCheck, FolderKanban, Mail, CreditCard, Smartphone, Info, Sun, Moon, Check, ImagePlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
 import { useTheme, type AccentColor } from "@/lib/miradge/theme";
 import { VOICE_OPTIONS, readDefaultVoice, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
+import { sanitizeImageForChat } from "@/lib/miradge/image-safety";
 
 export const Route = createFileRoute("/settings")({
   ssr: false,
@@ -25,6 +26,8 @@ function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [contentPreferences, setContentPreferences] = useState("");
   const [aiMode, setAiMode] = useState<"normal" | "byo">("normal");
   const [defaultVoice, setDefaultVoice] = useState<MiradgeVoiceId>(readDefaultVoice);
@@ -53,6 +56,50 @@ function SettingsPage() {
     void loadAiMode();
     return () => { cancelled = true; };
   }, [user?.id, user?.user_metadata]);
+
+  async function uploadAvatar(file: File) {
+    if (!user) {
+      setNotice({ kind: "error", text: "Sign in to upload a profile photo." });
+      return;
+    }
+    setNotice(null);
+    setUploadingAvatar(true);
+    try {
+      const sanitizedDataUrl = await sanitizeImageForChat(file);
+      const imageBlob = await (await fetch(sanitizedDataUrl)).blob();
+      if (imageBlob.type !== "image/jpeg" || imageBlob.size > 5 * 1024 * 1024) {
+        throw new Error("The processed profile photo must be a JPEG under 5 MB.");
+      }
+
+      const objectPath = user.id + "/avatar.jpg";
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(objectPath, imageBlob, {
+          contentType: "image/jpeg",
+          cacheControl: "3600",
+          upsert: true,
+        });
+      if (uploadError) throw uploadError;
+
+      const publicUrl = supabase.storage.from("avatars").getPublicUrl(objectPath).data.publicUrl;
+      const versionedUrl = publicUrl + "?v=" + Date.now();
+      const { error: profileError } = await supabase.auth.updateUser({
+        data: { avatar_url: versionedUrl },
+      });
+      if (profileError) throw profileError;
+
+      setAvatarUrl(versionedUrl);
+      setNotice({ kind: "success", text: "Profile photo uploaded and saved." });
+    } catch (error) {
+      setNotice({
+        kind: "error",
+        text: error instanceof Error ? error.message : "Could not upload your profile photo.",
+      });
+    } finally {
+      setUploadingAvatar(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+    }
+  }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,7 +185,30 @@ function SettingsPage() {
               </div>
               <label className="block space-y-1.5"><span className="text-xs font-medium">Display name</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={60} placeholder="How MIRADGE should address you" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /></label>
               <label className="block space-y-1.5"><span className="text-xs font-medium">Username</span><div className="flex items-center rounded-xl border border-border bg-background px-3"><span className="text-sm text-muted-foreground">@</span><input value={username} onChange={(event) => setUsername(event.target.value.replace(/^@/, ""))} maxLength={24} placeholder="your_handle" className="w-full bg-transparent px-2 py-2.5 text-sm outline-none" /></div><span className="block text-[11px] text-muted-foreground">3–24 letters, numbers, or underscores. Public profile lookup and uniqueness checks are not enabled yet.</span></label>
-              <label className="block space-y-1.5"><span className="text-xs font-medium">Profile photo URL</span><input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} type="url" placeholder="https://example.com/photo.jpg" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" /><span className="block text-[11px] text-muted-foreground">Use a direct HTTPS image URL. Account photo upload is not configured yet.</span></label>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium">Profile photo</span>
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  disabled={uploadingAvatar}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file) void uploadAvatar(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium transition hover:bg-secondary disabled:cursor-wait disabled:opacity-50"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  {uploadingAvatar ? "Uploading photo…" : avatarUrl ? "Change photo from gallery" : "Choose photo from gallery"}
+                </button>
+                <span className="block text-[11px] text-muted-foreground">Choose a JPEG, PNG or WebP photo. MIRADGE securely processes it and saves it to your account.</span>
+              </div>
               <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving…" : "Save profile"}</button>{notice && <p role="status" className={"text-xs " + (notice.kind === "error" ? "text-destructive" : "text-primary")}>{notice.text}</p>}</div>
             </form>
           )}
