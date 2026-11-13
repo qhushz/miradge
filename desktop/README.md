@@ -2,6 +2,10 @@
 
 This package creates a Windows installer that bundles the local chat model and the desktop runtime. End users do not need to install Node.js or use PowerShell.
 
+## Local-first startup
+
+MIRADGE Desktop starts directly into its always-on-top floating local assistant. The full desktop workspace is created hidden and opens only when the user chooses the workspace control or tray menu. A saved Cloud Mode credential is never used to start the cloud task receiver automatically; cloud polling starts only after the user explicitly starts Cloud Mode. Local chat and local actions do not require email sign-in, account authentication, or device pairing.
+
 ## Local Mode
 
 Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes: Dictate uses Chromium speech recognition and may require internet; Write uses the installed local model to prepare an editable draft, then asks for confirmation before typing into the focused app.
