@@ -79,3 +79,11 @@ test("floating assistant exposes one-time offline model setup", () => {
   assert.match(html, /assistantDownloadModel/);
   assert.match(html, /api\.onLocalEvent/);
 });
+
+test("Local Chat exposes the offline model download and progress instead of hiding setup", () => {
+  const html = read("index.html");
+  assert.match(html, /id="downloadModel"/);
+  assert.match(html, /id="localStatus"/);
+  assert.doesNotMatch(html, /#chatView #downloadModel[^}]*display:none/);
+  assert.doesNotMatch(html, /#chatView #localStatus[^}]*display:none/);
+});
