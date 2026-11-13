@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRADGE Assistant</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;--gold:#c5a85a;--line:rgba(255,255,255,.12);--text:#f4f2ed;--muted:#a5a39d}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--text)}
+.shell{width:100%;height:100%;padding:5px;border-radius:25px;background:linear-gradient(145deg,rgba(197,168,90,.42),rgba(255,255,255,.08) 35%,rgba(197,168,90,.18));box-shadow:0 16px 48px rgba(0,0,0,.48)}
+.surface{height:100%;overflow:hidden;border:1px solid rgba(255,255,255,.13);border-radius:21px;background:rgba(12,12,12,.95);backdrop-filter:blur(26px)}
+.top{height:64px;display:flex;align-items:center;gap:12px;padding:0 16px;user-select:none;-webkit-app-region:drag}
+.mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid rgba(197,168,90,.55);border-radius:12px;color:var(--gold);font-weight:800;font-size:17px}
+.brand{font-size:12px;letter-spacing:.19em;font-weight:800}.sub{font-size:10px;color:var(--muted);margin-top:4px}
+.status{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:10px;color:#b9d7bd}.dot{width:7px;height:7px;border-radius:50%;background:#78d69a;box-shadow:0 0 10px #78d69a88}
+.actions{display:flex;gap:5px;-webkit-app-region:no-drag}.icon{width:30px;height:30px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);color:var(--muted);cursor:pointer}
+.panel{display:none;height:calc(100% - 64px);padding:0 14px 13px}.expanded .panel{display:flex;flex-direction:column}
+.conversation{flex:1;min-height:0;overflow:auto;padding:10px 3px 12px;display:flex;flex-direction:column;gap:10px}
+.message{max-width:91%;padding:10px 12px;border-radius:14px;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user{align-self:flex-end;background:var(--gold);color:#111}.message.assistant{align-self:flex-start;background:rgba(255,255,255,.055);border:1px solid var(--line)}
+.message.pending{color:var(--muted);font-style:italic}.message.action{border-color:rgba(197,168,90,.45);background:rgba(197,168,90,.13)}
+.confirm{display:flex;gap:7px;margin-top:9px}.confirm button{border:1px solid rgba(197,168,90,.5);border-radius:9px;padding:7px 10px;background:var(--gold);color:#111;font-weight:700;font-size:11px;cursor:pointer}.confirm button.secondary{background:transparent;color:var(--text);border-color:var(--line)}
+.composer{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:7px;background:rgba(255,255,255,.035)}
+#prompt{flex:1;min-width:0;resize:none;height:34px;max-height:90px;border:0;outline:0;background:transparent;color:var(--text);font:12px/1.5 "Segoe UI",sans-serif;padding:8px 5px}
+.send{height:34px;width:36px;border:0;border-radius:11px;background:var(--gold);color:#111;font-weight:800;cursor:pointer}.mic{height:34px;width:34px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--text);cursor:pointer}
+.foot{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 3px 0;color:var(--muted);font-size:9px}.foot label{display:flex;align-items:center;gap:5px}.foot input{accent-color:var(--gold)}
+.notice{font-size:9px;color:#b6a987;line-height:1.4;padding:6px 2px 0}.empty{margin:auto;text-align:center;color:var(--muted);font-size:12px;line-height:1.7;padding:20px}.empty strong{display:block;color:var(--text);font-size:14px;margin-bottom:5px}
+</style></head>
+<body><div class="shell" id="shell"><div class="surface">
+<div class="top"><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
+<section class="panel"><div class="conversation" id="conversation" aria-live="polite"><div class="empty"><strong>Good to see you.</strong>Speak or type. I can chat locally and run supported desktop actions with your approval.</div></div>
+<form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Ask MIRADGE or give a desktop command…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
+<div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
+<div class="notice">Voice input uses the available speech service and may require internet. Local wake-word listening and fully offline dictation are not enabled in this build.</div></section>
+</div></div>
+<script>
+(() => {
+const api=window.miradgeDesktop, shell=document.getElementById("shell"), conversation=document.getElementById("conversation"), form=document.getElementById("form"), prompt=document.getElementById("prompt"), mic=document.getElementById("mic"), send=document.getElementById("send"), status=document.getElementById("status"), autoSpeak=document.getElementById("autoSpeak"), voiceName=document.getElementById("voiceName");
+let recognition=null,busy=false,voices=[];
+try{autoSpeak.checked=localStorage.getItem("miradge-assistant-speak")!=="off"}catch{}
+function setExpanded(value){document.body.classList.toggle("expanded",!!value);shell.classList.toggle("expanded",!!value);api.assistantExpand(!!value).catch(()=>{});if(value)setTimeout(()=>prompt.focus(),100)}
+api.onAssistantExpanded(value=>{document.body.classList.toggle("expanded",!!value);shell.classList.toggle("expanded",!!value);if(value)setTimeout(()=>prompt.focus(),80)});
+document.getElementById("collapse").addEventListener("click",()=>setExpanded(false));
+document.getElementById("workspace").addEventListener("click",()=>api.assistantWorkspace());
+function addMessage(text,kind="assistant"){const n=document.createElement("div");n.className="message "+kind;n.textContent=text;conversation.appendChild(n);conversation.scrollTop=conversation.scrollHeight;return n}
+function cleanText(text){return String(text||"").replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/[`*_>#]/g,"").trim().slice(0,12000)}
+function chooseVoice(){voices=window.speechSynthesis?window.speechSynthesis.getVoices():[];const en=voices.filter(v=>/^en[-_]/i.test(v.lang));const male=en.find(v=>/david|mark|guy|george|roger|daniel|james|male/i.test(v.name));const v=male||en.find(x=>/microsoft/i.test(x.name))||en[0]||voices[0];voiceName.textContent=v?v.name+" · system voice":"System voice";return v||null}
+function speak(text){if(!autoSpeak.checked||!window.speechSynthesis||!text)return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cleanText(text)),v=chooseVoice();if(v)u.voice=v;u.lang=v?.lang||"en-IN";u.rate=.94;u.pitch=.82;u.volume=1;window.speechSynthesis.speak(u)}
+if(window.speechSynthesis){chooseVoice();window.speechSynthesis.addEventListener("voiceschanged",chooseVoice)}
+autoSpeak.addEventListener("change",()=>{try{localStorage.setItem("miradge-assistant-speak",autoSpeak.checked?"on":"off")}catch{}if(!autoSpeak.checked&&window.speechSynthesis)window.speechSynthesis.cancel()});
+async function submitMessage(text){if(busy||!text.trim())return;busy=true;send.disabled=true;status.textContent="WORKING";addMessage(text,"user");prompt.value="";const pending=addMessage("One moment. I’m checking the request…","assistant pending");
+try{const result=await api.assistantSubmit(text);pending.remove();if(result.kind==="action"){const preview=result.preview;if(preview.requiresConfirmation){const card=addMessage("Action preview: "+preview.summary+"\nNothing has happened yet. Confirm to execute this on the active desktop.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Confirm action";const no=document.createElement("button");no.textContent="Cancel";no.className="secondary";row.append(yes,no);card.appendChild(row);yes.addEventListener("click",async()=>{yes.disabled=true;no.disabled=true;status.textContent="EXECUTING";try{const done=await api.assistantConfirm(text);card.textContent=done.message||"Action completed.";speak(card.textContent)}catch(e){card.textContent="Action failed: "+(e?.message||e)}status.textContent="READY"});no.addEventListener("click",()=>{card.textContent="Action cancelled. Nothing was executed."})}else{const done=await api.assistantConfirm(text),reply=done.message||preview.summary||"Completed.";addMessage(reply);speak(reply)}}else{addMessage(result.answer);speak(result.answer)}}catch(e){pending.textContent=e?.message||"MIRADGE could not complete that request.";pending.classList.remove("pending")}finally{busy=false;send.disabled=false;status.textContent="READY";prompt.focus()}}
+form.addEventListener("submit",e=>{e.preventDefault();void submitMessage(prompt.value)});
+prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}if(e.key==="Escape")setExpanded(false)});
+mic.addEventListener("click",()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){addMessage("Voice recognition is unavailable in this speech runtime. You can still type.");return}if(recognition){recognition.stop();recognition=null;mic.textContent="🎙";status.textContent="READY";return}recognition=new R();recognition.lang="en-IN";recognition.interimResults=true;recognition.continuous=false;recognition.onstart=()=>{mic.textContent="■";status.textContent="LISTENING"};recognition.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;prompt.value=t};recognition.onerror=e=>addMessage("Voice input stopped: "+e.error+". Type your request or try again.");recognition.onend=()=>{recognition=null;mic.textContent="🎙";status.textContent="READY"};try{recognition.start()}catch(e){recognition=null;addMessage("Could not start microphone: "+(e?.message||e))}});
+api.assistantStatus().then(s=>{if(!s.local?.installed)document.getElementById("sub").textContent="Download the offline model in the workspace for full local chat";else if(!s.local?.ready)document.getElementById("sub").textContent="Local model will warm up when needed"}).catch(()=>{});
+})();
+</script></body></html>
