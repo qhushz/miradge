@@ -87,3 +87,15 @@ test("Local Chat exposes the offline model download and progress instead of hidi
   assert.doesNotMatch(html, /#chatView #downloadModel[^}]*display:none/);
   assert.doesNotMatch(html, /#chatView #localStatus[^}]*display:none/);
 });
+
+test("desktop Agent workspace and floating assistant use the polished glass visual system", () => {
+  const workspace = read("index.html");
+  const notch = read("notch.html");
+  assert.match(workspace, /MIRADGE glass workspace — desktop visual system/);
+  assert.match(workspace, /#agentView #localAgentCard/);
+  assert.match(workspace, /backdrop-filter:blur\\(28px\\)/);
+  assert.match(workspace, /@media\\(max-width:820px\\)/);
+  assert.match(notch, /MIRADGE floating assistant — soft glass finish/);
+  assert.match(notch, /backdrop-filter:blur\\(38px\\)/);
+  assert.match(notch, /prefers-reduced-motion/);
+});
