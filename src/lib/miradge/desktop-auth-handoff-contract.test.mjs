@@ -66,6 +66,9 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.match(desktop, /supabase\.auth\.getSession/);
   assert.match(desktop, /api\/agent\/desktop-handoff/);
   assert.match(desktop, /codeChallenge: challenge/);
+  assert.match(desktop, /mfa\.challenge/);
+  assert.match(desktop, /mfa\.verify/);
+  assert.match(desktop, /factors\?\.phone\?\.find/);
   assert.match(desktop, /miradge:\/\/auth\/callback/);
 });
 
