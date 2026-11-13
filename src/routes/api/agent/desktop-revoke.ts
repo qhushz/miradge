@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/agent/desktop-revoke")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const raw = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1] ?? "";
+        const raw = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1] ?? "";
         if (!raw || raw.length > 4096) return Response.json({ error: "Desktop session not found." }, { status: 401, ...noStore });
         const { data, error } = await (supabaseAdmin as any).from("agent_devices")
           .update({ revoked_at: new Date().toISOString() })
