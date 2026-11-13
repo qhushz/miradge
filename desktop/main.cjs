@@ -158,6 +158,7 @@ function sendStatus() {
   if (windowRef && !windowRef.isDestroyed()) {
     windowRef.webContents.send("agent:status", {
       status: agentStatus,
+      signedIn: Boolean(loadToken()),
       error: lastError,
       logs: logBuffer.slice(-2500)
     });
@@ -360,7 +361,7 @@ ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
   catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
 });
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
-ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, paired: Boolean(loadToken()), error: lastError } }));
+ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
 ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
@@ -378,7 +379,7 @@ ipcMain.handle("agent:status", () => ({
   status: agentStatus,
   error: lastError,
   logs: logBuffer.slice(-2500),
-  paired: Boolean(loadToken())
+  signedIn: Boolean(loadToken())
 }));
 ipcMain.handle("agent:openWeb", () => shell.openExternal(BASE_URL));
 
