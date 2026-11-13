@@ -22,6 +22,7 @@ let assistantUtilities;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
+let notchCursorTimer = null;
 let isQuitting = false;
 let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -275,6 +276,23 @@ function setAssistantExpanded(expanded) {
   if (assistantExpanded) notchWindow.focus();
   else notchWindow.blur();
 }
+function sendAssistantCursorPosition() {
+  if (!notchWindow || notchWindow.isDestroyed() || !notchWindow.isVisible() || assistantExpanded) return;
+  const point = desktopScreen.getCursorScreenPoint();
+  const bounds = notchWindow.getBounds();
+  notchWindow.webContents.send("assistant:cursor-position", {
+    x: point.x,
+    y: point.y,
+    bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+  });
+}
+function startAssistantCursorTracking() {
+  if (notchCursorTimer) return;
+  // Read the OS cursor position so the eyes follow the pointer anywhere on the desktop,
+  // not only while the assistant window has focus or receives pointer events.
+  notchCursorTimer = setInterval(sendAssistantCursorPosition, 33);
+  notchCursorTimer.unref?.();
+}
 function toggleAssistant() {
   if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow();
   if (!notchWindow.isVisible()) { notchWindow.show(); setAssistantExpanded(true); }
@@ -312,6 +330,7 @@ function createTray() {
 
 function createWindow() {
   windowRef = new BrowserWindow({
+    show: false,
     width: 900,
     height: 680,
     minWidth: 680,
@@ -425,6 +444,7 @@ app.whenReady().then(() => {
   createWindow();
   createNotchWindow();
   createTray();
+  startAssistantCursorTracking();
   globalShortcut.register("Alt+Space", toggleAssistant);
   globalShortcut.register("CommandOrControl+Shift+Space", toggleAssistant);
   // Warm an already-downloaded model in the background so the first substantive
@@ -441,8 +461,7 @@ app.whenReady().then(() => {
       }
     });
   }
-  const token = loadToken();
-  if (token) startAgent(token);
+  // Cloud Mode never starts automatically. Local assistant startup must not depend on sign-in or pairing.
   if (pendingProtocolUrl) { const url = pendingProtocolUrl; pendingProtocolUrl = null; void handleDesktopAuthCallback(url); }
   app.setLoginItemSettings({ openAtLogin: true });
   app.on("activate", () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } else createWindow(); });
@@ -450,6 +469,8 @@ app.whenReady().then(() => {
 let quittingAfterLocalCleanup = false;
 app.on("before-quit", (event) => {
   isQuitting = true;
+  if (notchCursorTimer) clearInterval(notchCursorTimer);
+  notchCursorTimer = null;
   stopAgent();
   if (assistantUtilities) assistantUtilities.dispose();
   if (!localAI || quittingAfterLocalCleanup) return;
