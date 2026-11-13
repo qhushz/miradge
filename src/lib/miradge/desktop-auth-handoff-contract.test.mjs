@@ -7,6 +7,9 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 test("desktop handoff requires a verified Supabase user and creates a five-minute one-use credential", async () => {
   const route = await read("../../routes/api/agent/desktop-handoff.ts");
   assert.match(route, /supabaseAdmin\.auth\.getUser\(token\)/);
+  assert.match(route, /auth\.mfa\.listFactors\(\)/);
+  assert.match(route, /claims\.aal/);
+  assert.match(route, /email_confirmed_at/);
   assert.match(route, /randomBytes\(32\)\.toString\("base64url"\)/);
   assert.match(route, /MIRADGE Desktop · pending/);
   assert.match(route, /5 \* 60 \* 1000/);
