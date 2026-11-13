@@ -27,7 +27,7 @@ The NSIS installer is written to `dist/`. GitHub Actions builds it on Windows; t
 ## Security notes
 
 - Google OAuth client secrets and model-provider keys are never included in the installer.
-- The cloud paired token is stored encrypted using the OS-backed Electron safeStorage facility.
+- The automatically issued, device-scoped Cloud credential is stored encrypted using the OS-backed Electron safeStorage facility.
 - The desktop app loads no remote content into its privileged renderer; the UI is local HTML with context isolation and a restricted preload bridge.
-- A successful installer build is not equivalent to verified end-to-end task execution. Test install, upgrade, uninstall, local offline tasks, cloud pairing, token revocation, and task execution on a clean Windows machine.
+- A successful installer build is not equivalent to verified end-to-end task execution. Test install, upgrade, uninstall, local offline tasks, account sign-in, device revocation, and task execution on a clean Windows machine.
 - Sign the Windows executable with a code-signing certificate before public launch.
