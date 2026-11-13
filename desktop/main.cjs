@@ -1,9 +1,12 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
+const { LocalAgent } = require("./local-agent.cjs");
+const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
+const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
@@ -12,6 +15,21 @@ let agentStatus = "not-paired";
 let lastError = "";
 let logBuffer = "";
 let localAI;
+let localAgent;
+
+async function capturePrimaryScreen() {
+  const display = desktopScreen.getPrimaryDisplay();
+  const { width, height } = display.size;
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: Math.max(1, width), height: Math.max(1, height) }
+  });
+  const source = sources.find(item => item.display_id === String(display.id)) || sources[0];
+  if (!source || source.thumbnail.isEmpty()) {
+    throw new Error("Windows did not provide a desktop screenshot. Check screen-capture permissions and try again.");
+  }
+  return source.thumbnail.toDataURL();
+}
 
 function tokenFile() {
   return path.join(app.getPath("userData"), "agent-token.enc");
@@ -99,8 +117,9 @@ function startAgent(token) {
   });
   agentProcess = child;
 
-  child.stdout.on("data", appendLog);
-  child.stderr.on("data", appendLog);
+  const onAgentOutput = createCurrentProcessOutputHandler(child, () => agentProcess === child, appendLog);
+  child.stdout.on("data", onAgentOutput);
+  child.stderr.on("data", onAgentOutput);
   child.on("spawn", () => {
     // A spawned Node process is not proof of an authenticated agent connection.
     // The local runtime reports "connected" only after a successful API poll.
@@ -152,8 +171,13 @@ function createWindow() {
   });
   windowRef.loadFile(path.join(__dirname, "index.html"));
   windowRef.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(BASE_URL)) shell.openExternal(url);
+    if (isTrustedExternalUrl(url)) shell.openExternal(url);
     return { action: "deny" };
+  });
+  // The renderer is a local, privileged desktop UI. Never let a link or injected
+  // page navigate it away from its packaged document.
+  windowRef.webContents.on("will-navigate", (event, url) => {
+    if (!isLocalDocumentNavigation(url, windowRef.webContents.getURL())) event.preventDefault();
   });
   windowRef.on("closed", () => { windowRef = null; });
 }
@@ -167,6 +191,8 @@ ipcMain.handle("local-ai:new-chat", async () => localAI.createChat());
 ipcMain.handle("local-ai:select-chat", async (_event,id) => localAI.selectChat(id));
 ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?.title));
 ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
+ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview(task));
+ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
@@ -204,6 +230,7 @@ ipcMain.handle("agent:clearPairing", () => {
 app.whenReady().then(() => {
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
+  localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
   localAI = new LocalAI({
     app,
     send: (event) => {

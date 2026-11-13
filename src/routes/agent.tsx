@@ -7,14 +7,75 @@ export const Route = createFileRoute("/agent")({
   component: AgentConnect,
 });
 
+type AgentDevice = {
+  id: string;
+  name: string | null;
+  created_at: string;
+  last_seen_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+
 function AgentConnect() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [devices, setDevices] = useState<AgentDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(true);
+  const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [installerUrl, setInstallerUrl] = useState<string | null>(null);
   const [installerLoading, setInstallerLoading] = useState(true);
   const [chromeExtensionUrl, setChromeExtensionUrl] = useState<string | null>(null);
   const [chromeExtensionLoading, setChromeExtensionLoading] = useState(true);
+
+  async function loadDevices() {
+    setDevicesLoading(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const access = data.session?.access_token;
+      if (!access) {
+        setDevices([]);
+        return;
+      }
+      const response = await fetch("/api/agent/pair", {
+        headers: { Authorization: "Bearer " + access },
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not load paired devices.");
+      setDevices(Array.isArray(body.devices) ? body.devices : []);
+    } finally {
+      setDevicesLoading(false);
+    }
+  }
+
+  async function revokeDevice(deviceId: string) {
+    if (!window.confirm("Revoke this device token? The selected device will lose access to MIRADGE Cloud.")) return;
+    setRevokingDeviceId(deviceId);
+    setError(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const access = data.session?.access_token;
+      if (!access) throw new Error("Sign in again before managing paired devices.");
+      const response = await fetch("/api/agent/pair", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId }),
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not revoke this device.");
+      await loadDevices();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not revoke this device.");
+    } finally {
+      setRevokingDeviceId(null);
+    }
+  }
+
+  useEffect(() => {
+    void loadDevices().catch(() => setDevices([]));
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +117,7 @@ function AgentConnect() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Could not create pairing token.");
       setToken(body.token);
+      await loadDevices();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create pairing token.");
     } finally {
@@ -93,6 +155,46 @@ function AgentConnect() {
             </div>
           )}
           {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-border bg-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Paired devices</h2>
+            <button type="button" onClick={() => void loadDevices().catch((e) => setError(e instanceof Error ? e.message : "Could not refresh devices."))} disabled={devicesLoading} className="rounded-lg border border-border px-3 py-2 text-xs disabled:opacity-50">
+              {devicesLoading ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">Review devices that can receive approved MIRADGE Cloud tasks. Token values are never displayed here. Creating a new token does not revoke older devices.</p>
+          {devicesLoading ? (
+            <p className="mt-4 text-sm text-muted-foreground">Loading paired devices…</p>
+          ) : devices.length === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">No paired devices found for this account.</p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {devices.map((device) => {
+                const expired = Boolean(device.expires_at && new Date(device.expires_at).getTime() <= Date.now());
+                const status = device.revoked_at ? "Revoked" : expired ? "Expired" : "Active";
+                return (
+                  <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{device.name || "MIRADGE Agent"}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Created: {new Date(device.created_at).toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">Last seen: {device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : "Never connected"}</p>
+                      <p className="text-xs text-muted-foreground">Expires: {device.expires_at ? new Date(device.expires_at).toLocaleString() : "No expiry recorded"}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-muted-foreground">{status}</span>
+                      {!device.revoked_at && !expired && (
+                        <button type="button" onClick={() => void revokeDevice(device.id)} disabled={revokingDeviceId !== null} className="rounded-lg border border-red-500/50 px-3 py-2 text-xs text-red-400 disabled:opacity-50">
+                          {revokingDeviceId === device.id ? "Revoking…" : "Revoke"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="mt-5 rounded-2xl border border-border bg-card p-6">

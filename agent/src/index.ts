@@ -42,6 +42,12 @@ const ShellAction = z.object({
   cwd: z.string().max(1000).optional(),
 });
 
+const CodeAction = z.discriminatedUnion("action", [
+  ShellAction,
+  z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
+  z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
+]);
+
 type Task = {
   id:string;
   kind:"desktop"|"code";
@@ -359,14 +365,20 @@ async function workspaceRootReal() {
   return realpath(CODE_WORKSPACE);
 }
 
-async function safeExistingWorkspacePath(requested: string) {
-  assertSafeWorkspacePath(requested);
-  const lexical = safeCodeCwd(requested);
+async function safeExistingWorkspacePath(requested: string): Promise<string> {
+  const candidate = safeCodeCwd(requested);
   const root = await workspaceRootReal();
-  const target = await realpath(lexical);
+  const relativeCandidate = path.relative(CODE_WORKSPACE, candidate);
+  const rootMetadata = await lstat(CODE_WORKSPACE);
+  if (rootMetadata.isSymbolicLink()) throw new Error("Workspace root cannot be a symbolic link.");
+  let current = CODE_WORKSPACE;
+  for (const segment of relativeCandidate.split(path.sep).filter(Boolean)) {
+    current = path.join(current, segment);
+    const metadata = await lstat(current);
+    if (metadata.isSymbolicLink()) throw new Error("Symbolic links are not allowed for workspace reads.");
+  }
+  const target = await realpath(candidate);
   assertInsideWorkspace(root, target);
-  // Check the resolved target too: a harmless-looking symlink must not expose
-  // a blocked .env, credential, private-key, or password-vault file.
   assertSafeWorkspacePath(path.relative(root, target));
   return target;
 }
@@ -460,9 +472,53 @@ async function runCode(task:Task) {
       return;
     }
 
-    const parsed = actions.map((action) => ShellAction.parse(action));
+    const parsed = actions.map((action) => CodeAction.parse(action));
 
     for (const action of parsed) {
+      if (action.action === "workspace_list") {
+        const target = await safeExistingWorkspacePath(action.path || ".");
+        const meta = await stat(target);
+        if (!meta.isDirectory()) throw new Error("Workspace list target must be a directory.");
+        const entries = await readdir(target, { withFileTypes: true });
+        const items: Array<{ name: string; type: "directory" | "file"; size: number | null }> = [];
+        for (const entry of entries) {
+          if (entry.isSymbolicLink()) continue;
+          try { assertSafeWorkspacePath(entry.name); } catch { continue; }
+          const full = path.join(target, entry.name);
+          const entryMeta = entry.isFile() ? await stat(full) : null;
+          items.push({
+            name: entry.name,
+            type: entry.isDirectory() ? "directory" : "file",
+            size: entryMeta?.size ?? null,
+          });
+          if (items.length >= 100) break;
+        }
+        observations.push(
+          "WORKSPACE LIST: " + path.relative(CODE_WORKSPACE, target) + "\n" + JSON.stringify(items),
+        );
+        continue;
+      }
+
+      if (action.action === "workspace_read") {
+        const target = await safeExistingWorkspacePath(action.path);
+        const meta = await stat(target);
+        if (!meta.isFile() || meta.size > 2 * 1024 * 1024) {
+          throw new Error("Workspace read target must be a regular file no larger than 2 MB.");
+        }
+        const content = await readFile(target, "utf8");
+        const redacted = content
+          .replace(/((?:api[_-]?key|secret|password|passwd|token|client[_-]?secret|private[_-]?key)\s*[:=]\s*)(["'])([^"'\r\n]{8,})\2/gi, "$1[REDACTED]")
+          .replace(/\b(?:sk-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|rzp_live_[A-Za-z0-9_-]{14,}|whsec_[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9_-]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b/g, "[REDACTED]")
+          .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
+          .replace(/\bBearer\s+[A-Za-z0-9._~-]{20,}/gi, "Bearer [REDACTED]")
+          .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]");
+        observations.push(
+          "WORKSPACE FILE: " + path.relative(CODE_WORKSPACE, target) + "\n" +
+          redacted.slice(0, 20000) + (redacted.length > 20000 ? "\n[TRUNCATED]" : ""),
+        );
+        continue;
+      }
+
       const cp = await import("node:child_process");
       const isWindows = process.platform === "win32";
       const command = isWindows ? "cmd.exe" : "bash";

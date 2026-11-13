@@ -71,7 +71,6 @@ type GuestIpLimitResult = {
 };
 
 const guestIpLimitCache = new WeakMap<Request, Promise<GuestIpLimitResult>>();
-const byoRateCache = new WeakMap<Request, Promise<CreditResult>>();
 
 /**
  * Add a shared abuse ceiling for guests so changing X-MIRADGE-DEVICE cannot
@@ -185,60 +184,6 @@ export async function consumeCredit(
   units = 1,
 ): Promise<CreditResult> {
   const id = await resolve(request);
-
-  // BYO is a time-limited pass, not a credit wallet. While it is active,
-  // allow provider-backed usage without consuming MIRADGE credits and enforce
-  // a strict account-wide ceiling of 20 chat requests per rolling minute.
-  if (id.userId !== null) {
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const admin = supabaseAdmin as any;
-      const { data: byoPass, error: byoError } = await admin
-        .from("miradge_byo_passes")
-        .select("status,current_period_end")
-        .eq("user_id", id.userId)
-        .maybeSingle();
-      if (byoError) return unavailable(resource);
-      const byoActive = byoPass?.status === "active" &&
-        typeof byoPass.current_period_end === "string" &&
-        new Date(byoPass.current_period_end).getTime() > Date.now();
-      if (byoActive) {
-        if (resource !== "requests") {
-          return { allowed: true, reason: null, used: 0, limit: 0, remaining: 0, resource, plan: "byo" };
-        }
-        let rateResult = byoRateCache.get(request);
-        if (!rateResult) {
-          rateResult = (async (): Promise<CreditResult> => {
-            const { data: rateAllowed, error: rateError } = await admin.rpc("miradge_consume_byo_rate", {
-              _user_id: id.userId,
-              _limit: 20,
-            });
-            if (rateError || typeof rateAllowed !== "boolean") return unavailable("requests");
-            const { data: rateRow } = await admin
-              .from("miradge_byo_rate_limits")
-              .select("request_count")
-              .eq("user_id", id.userId)
-              .maybeSingle();
-            const used = Number(rateRow?.request_count ?? 0);
-            return {
-              allowed: rateAllowed,
-              reason: rateAllowed ? null : "rate",
-              used,
-              limit: 20,
-              remaining: Math.max(0, 20 - used),
-              resource: "requests",
-              plan: "byo",
-            };
-          })();
-          byoRateCache.set(request, rateResult);
-        }
-        const result = await rateResult;
-        return { ...result, resource };
-      }
-    } catch {
-      return unavailable(resource);
-    }
-  }
 
   // Apply the guest IP bucket once per HTTP request, even when a route reserves
   // multiple resource credits. Authenticated users retain per-account metering.

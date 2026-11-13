@@ -32,7 +32,8 @@ class LocalAI {
     this.activeAbortController = null;
     this.chatStore = new LocalChatStore(app.getPath("userData"), this.historyPath, this.sessionHistoryPath);
     this.history = this.chatStore.getMessages();
-    this.responseTimeoutMs = 12_000;
+    this.responseTimeoutMs = 90_000;
+    this.chatInFlight = false;
   }
 
   saveHistory() { this.chatStore.setMessages(this.history); }
@@ -47,7 +48,7 @@ class LocalAI {
     if (this.disposing) throw new Error("Local chat is shutting down.");
     this.session=null; if(!this.model)return;
     const {LlamaChatSession}=await import("node-llama-cpp");
-    const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(8,(os.cpus().length||2)-1))});
+    const context=await this.model.createContext({contextSize:2048,threads:Math.max(2,Math.min(4,(os.cpus().length||2)-1))});
     this.session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:SYSTEM_PROMPT});
     const saved=this.readSessionHistory(); if(saved.length)this.session.setChatHistory(saved);
   }
@@ -117,7 +118,7 @@ class LocalAI {
       this.llama = await getLlama();
       this.model = await this.llama.loadModel({ modelPath: this.modelPath });
       const cpuCount = os.cpus().length || 2;
-      const threads = Math.max(2, Math.min(8, cpuCount - 1));
+      const threads = Math.max(2, Math.min(4, cpuCount - 1));
       const context = await this.model.createContext({ contextSize: 2048, threads });
       this.session = new LlamaChatSession({
         contextSequence: context.getSequence(),
@@ -160,6 +161,16 @@ class LocalAI {
   }
 
   async chat(message) {
+    if (this.chatInFlight) throw new Error("A local reply is already running. Wait for it to finish before sending another message.");
+    this.chatInFlight = true;
+    try {
+      return await this.runChat(message);
+    } finally {
+      this.chatInFlight = false;
+    }
+  }
+
+  async runChat(message) {
     if (this.disposing) throw new Error("Local chat is shutting down.");
     const prompt = String(message || "").trim();
     if (!prompt || prompt.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
@@ -198,7 +209,7 @@ class LocalAI {
     let promptPromise;
     try {
       promptPromise = this.session.prompt(prompt, {
-        maxTokens: 48,
+        maxTokens: 96,
         signal: abortController.signal,
         stopOnAbortSignal: true,
         onTextChunk: (chunk) => {
