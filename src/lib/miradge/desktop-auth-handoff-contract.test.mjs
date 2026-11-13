@@ -50,12 +50,12 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.match(auth, /provider: "google"/);
   assert.match(auth, /completeMfaOrEnter/);
   assert.match(auth, /desktopSignIn/);
-  assert.match(auth, /auth\\/desktop\\?state=/);
+  assert.match(auth, /auth\/desktop\?state=/);
   assert.match(callback, /exchangeCodeForSession/);
-  assert.match(callback, /auth\\/desktop/);
-  assert.match(desktop, /supabase\\.auth\\.getSession/);
-  assert.match(desktop, /api\\/agent\\/desktop-handoff/);
-  assert.match(desktop, /miradge:\\/\\/auth\\/callback/);
+  assert.match(callback, /auth\/desktop/);
+  assert.match(desktop, /supabase\.auth\.getSession/);
+  assert.match(desktop, /api\/agent\/desktop-handoff/);
+  assert.match(desktop, /miradge:\/\/auth\/callback/);
 });
 
 test("desktop renderer has no manual pairing-token input and exposes account sign-in/out", async () => {
@@ -65,11 +65,11 @@ test("desktop renderer has no manual pairing-token input and exposes account sig
   assert.match(html, /id="signIn"/);
   assert.match(html, /id="signOut"/);
   assert.doesNotMatch(html, /id="token"|id="pair"|openPairing|clearPairing/);
-  assert.match(preload, /signIn: \\(\\) => ipcRenderer\\.invoke\\("agent:signIn"\\)/);
-  assert.match(preload, /signOut: \\(\\) => ipcRenderer\\.invoke\\("agent:signOut"\\)/);
-  assert.match(main, /setAsDefaultProtocolClient\\("miradge"\\)/);
-  assert.match(main, /safeStorage\\.encryptString\\(state\\)/);
-  assert.match(main, /matchesAuthState\\(expected, callback\\.state\\)/);
+  assert.match(preload, /signIn: \(\) => ipcRenderer\.invoke\("agent:signIn"\)/);
+  assert.match(preload, /signOut: \(\) => ipcRenderer\.invoke\("agent:signOut"\)/);
+  assert.match(main, /setAsDefaultProtocolClient\("miradge"\)/);
+  assert.match(main, /safeStorage\.encryptString\(state\)/);
+  assert.match(main, /matchesAuthState\(expected, callback\.state\)/);
   assert.match(main, /desktop-activate/);
   assert.match(main, /desktop-revoke/);
 });
