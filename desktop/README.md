@@ -8,7 +8,9 @@ Local Mode is available without signing in or pairing a device. It supports a sa
 
 ## Cloud Mode
 
-Cloud Mode is optional and still requires secure device authentication. The current build uses the existing token flow; QR-based authorization is a separate follow-up and is not implemented in this change.
+Cloud Mode is optional. Sign in from the desktop workspace using the same MIRADGE account as the website (Google or email and password, including the website's MFA flow). The browser returns a short-lived, single-use authorization code to the desktop app; the server exchanges it for a device-scoped credential. The credential is stored with Electron safeStorage and can be revoked by signing out or from the MIRADGE Agent devices page. Users never copy or paste pairing tokens.
+
+Local Mode and Local Chat remain available without signing in. Cloud Mode is only for account-backed tasks; it is not required to use the floating assistant for offline chat or local actions.
 
 ## Build
 
