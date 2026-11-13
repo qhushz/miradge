@@ -15,8 +15,8 @@ test("chat accepts five images end-to-end and never silently drops a sixth attac
   assert.match(chat, /Send this batch before adding more/);
   assert.match(chat, /attachmentProcessingRef\.current/);
   assert.match(limits, /imagesPerMessage: 5/);
-  assert.match(limits, /body: 8 \\* 1024 \\* 1024/);
-  assert.match(limits, /chatBody: 32 \\* 1024 \\* 1024/);
+  assert.match(limits, /body: 8 \* 1024 \* 1024/);
+  assert.match(limits, /chatBody: 32 \* 1024 \* 1024/);
   const route = await read("../../routes/api/chat.ts");
-  assert.match(route, /readJson<Body>\\(request, LIMITS\\.chatBody\\)/);
+  assert.match(route, /readJson<Body>\(request, LIMITS\.chatBody\)/);
 });
