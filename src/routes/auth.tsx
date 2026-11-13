@@ -92,7 +92,8 @@ function AuthPage() {
   async function completeMfaOrEnter() {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal?.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
-      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+      if (factorsError) throw factorsError;
       const factor =
         factors?.totp?.find((item) => item.status === "verified") ??
         factors?.phone?.find((item) => item.status === "verified");
