@@ -55,7 +55,7 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.match(auth, /desktopSignIn/);
   assert.match(auth, /auth\/desktop\?state=/);
   assert.match(callback, /exchangeCodeForSession/);
-  assert.match(callback, /auth\/desktop/);
+  assert.ok(callback.includes("auth\\/desktop"), "OAuth callback must allow only the validated desktop handoff path");
   assert.match(desktop, /supabase\.auth\.getSession/);
   assert.match(desktop, /api\/agent\/desktop-handoff/);
   assert.match(desktop, /miradge:\/\/auth\/callback/);
