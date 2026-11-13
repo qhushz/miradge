@@ -312,6 +312,7 @@ function createTray() {
 
 function createWindow() {
   windowRef = new BrowserWindow({
+    show: false,
     width: 900,
     height: 680,
     minWidth: 680,
@@ -422,6 +423,7 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  // Start in the floating local assistant. The full workspace is opened only on request.
   createWindow();
   createNotchWindow();
   createTray();
@@ -441,8 +443,7 @@ app.whenReady().then(() => {
       }
     });
   }
-  const token = loadToken();
-  if (token) startAgent(token);
+  // Cloud Mode never starts automatically. Local assistant startup must not depend on sign-in or pairing.
   if (pendingProtocolUrl) { const url = pendingProtocolUrl; pendingProtocolUrl = null; void handleDesktopAuthCallback(url); }
   app.setLoginItemSettings({ openAtLogin: true });
   app.on("activate", () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } else createWindow(); });
