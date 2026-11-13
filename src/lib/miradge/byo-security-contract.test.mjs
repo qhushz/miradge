@@ -175,9 +175,9 @@ test("BYO credit exemption is scoped to authenticated BYO requests and explicit 
     "generic billable routes must not treat any active BYO pass as a universal credit exemption");
   assert.match(chat, /const allowed = await consumeByoRateLimit\(authData\.user\.id\)/);
   assert.match(chat, /if \(aiMode === "byo" && byoAccess\.kind === "active"\) \{\s*quota = \{ allowed: true/);
-  assert.match(chat, /const agentIntent = mode === "cowork" && !imageSearchQuery \\? detectAgentIntent\\(convo\\) : null/);
-  assert.match(chat, /if \\(agentIntent\\) \\{/);
-  assert.match(chat, /if \\(aiMode === "byo" && byoAccess\\.kind === "active"\\)/,
+  assert.match(chat, /const agentIntent = mode === "cowork" && !imageSearchQuery \? detectAgentIntent\(convo\) : null/);
+  assert.match(chat, /if \(agentIntent\) \{/);
+  assert.match(chat, /if \(aiMode === "byo" && byoAccess\.kind === "active"\)/,
     "BYO agent task creation must remain behind the verified active-pass gate");
 });
 
