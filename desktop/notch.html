@@ -73,6 +73,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 .shell:not(.expanded) .assistant-eyes{display:flex;align-items:center;justify-content:center;gap:13px;width:100%;height:100%}
 .assistant-eye{width:9px;height:13px;border-radius:50%;background:#f4f2ed;box-shadow:0 0 12px rgba(255,255,255,.18);animation:eyeBlink 4.8s infinite}
 .assistant-eye:nth-child(2){animation-delay:.08s}
+.assistant-pupil{position:absolute;left:50%;top:50%;width:4px;height:6px;border-radius:50%;background:#17181c;transform:translate(-50%,-50%);box-shadow:0 0 2px rgba(0,0,0,.35);pointer-events:none;will-change:transform}
 @keyframes eyeBlink{0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.12)}}
 .shell:not(.expanded) .actions{position:absolute;inset:0;opacity:0}
 .shell:not(.expanded) .actions #collapse{display:none}
@@ -85,7 +86,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 
 </style></head>
 <body><div class="shell" id="shell"><div class="surface">
-<div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"></span><span class="assistant-eye"></span></div><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
+<div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"><i class="assistant-pupil"></i></span><span class="assistant-eye"><i class="assistant-pupil"></i></span></div><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
 <section class="panel"><div class="model-setup" id="modelSetup" hidden><div><strong id="modelTitle">Offline brain not installed</strong><span id="modelDetail">Download once while online. Your conversations then run locally.</span></div><button id="downloadModel" type="button">Download · 491 MB</button></div><div class="conversation" id="conversation" aria-live="polite"><div class="empty"><strong>Good to see you.</strong>Speak or type. I can chat locally and run supported desktop actions with your approval.</div></div>
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>ONLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
@@ -123,5 +124,19 @@ function updateModelStatus(local,message){if(!local)return;if(local.installed){m
 downloadModel.addEventListener("click",async()=>{downloadModel.disabled=true;modelTitle.textContent="Downloading offline brain…";modelDetail.textContent="Keep MIRADGE open while the 491 MB model downloads and verifies.";try{const local=await api.assistantDownloadModel();updateModelStatus(local,"Model downloaded and verified. Local chat is ready.");}catch(error){modelTitle.textContent="Model download failed";modelDetail.textContent=error?.message||"Try again when your connection is stable.";downloadModel.disabled=false;}});
 api.onLocalEvent(event=>{if(event.type==="download"){modelSetup.hidden=false;modelTitle.textContent="Downloading offline brain…";modelDetail.textContent=event.progress+"% · "+(event.message||"Downloading and verifying…");downloadModel.disabled=true;}else if(event.type==="status")updateModelStatus(event.status,event.message);});
 api.assistantStatus().then(s=>updateModelStatus(s.local)).catch(()=>{});
+// Let each pupil follow the pointer within the floating assistant window.
+const pupils=[...document.querySelectorAll(".assistant-pupil")];
+window.addEventListener("pointermove",event=>{
+ const rect=shell.getBoundingClientRect();
+ for(const pupil of pupils){
+  const eye=pupil.parentElement.getBoundingClientRect();
+  const dx=event.clientX-(eye.left+eye.width/2);
+  const dy=event.clientY-(eye.top+eye.height/2);
+  const distance=Math.hypot(dx,dy)||1;
+  const travel=Math.min(3.2,distance/Math.max(rect.width,rect.height)*9);
+  pupil.style.transform=`translate(calc(-50% + ${dx/distance*travel}px),calc(-50% + ${dy/distance*travel}px))`;
+ }
+});
+window.addEventListener("pointerleave",()=>pupils.forEach(p=>p.style.transform="translate(-50%,-50%)"));
 })();
 </script></body></html>
