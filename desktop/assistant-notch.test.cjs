@@ -51,7 +51,7 @@ test("desktop main, preload, local model and embedded notch script parse cleanly
   new vm.Script(read("preload.cjs"), { filename: "preload.cjs" });
   new vm.Script(read("local-ai.cjs"), { filename: "local-ai.cjs" });
   const html = read("notch.html");
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const match = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(match, "notch renderer script must exist");
   new vm.Script(match[1], { filename: "notch.html inline script" });
 });
