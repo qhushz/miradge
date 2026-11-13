@@ -61,7 +61,7 @@ function AuthCallback() {
   const next =
     requestedNext === "/pricing"
       ? "/pricing"
-      : /^\\/auth\\/desktop\\?state=[A-Za-z0-9_-]{40,64}$/.test(requestedNext)
+      : /^\/auth\/desktop\?state=[A-Za-z0-9_-]{40,64}$/.test(requestedNext)
         ? requestedNext
         : "/";
 
