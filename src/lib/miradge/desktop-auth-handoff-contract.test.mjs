@@ -13,14 +13,17 @@ test("desktop handoff requires a verified Supabase user and creates a five-minut
   assert.match(route, /randomBytes\(32\)\.toString\("base64url"\)/);
   assert.match(route, /MIRADGE Desktop · pending/);
   assert.match(route, /5 \* 60 \* 1000/);
-  assert.match(route, /token_hash: hash\(handoffCode\)/);
+  assert.match(route, /body\.codeChallenge/);
+  assert.match(route, /hash\(`\$\{handoffCode\}\.\$\{body\.codeChallenge\}`\)/);
   assert.match(route, /Cache-Control.*no-store/);
   assert.doesNotMatch(route, /service_role|secret_key/i);
 });
 
 test("desktop activation atomically consumes the short-lived handoff and rotates to a revocable device credential", async () => {
   const route = await read("../../routes/api/agent/desktop-activate.ts");
-  assert.match(route, /\.eq\("token_hash", hash\(body\.handoffCode\)\)/);
+  assert.match(route, /body\.verifier/);
+  assert.match(route, /createHash\("sha256"\)/);
+  assert.match(route, /\.eq\("token_hash", hash\(`\$\{body\.handoffCode\}\.\$\{codeChallenge\}`\)\)/);
   assert.match(route, /\.eq\("name", "MIRADGE Desktop · pending"\)/);
   assert.match(route, /\.is\("revoked_at", null\)/);
   assert.match(route, /\.gt\("expires_at", now\.toISOString\(\)\)/);
@@ -56,10 +59,13 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.match(auth, /item\.status === "verified"/);
   assert.match(auth, /desktopSignIn/);
   assert.match(auth, /auth\/desktop\?state=/);
+  assert.match(auth, /desktopChallenge/);
+  assert.match(auth, /challenge=/);
   assert.match(callback, /exchangeCodeForSession/);
-  assert.ok(callback.includes("auth\\/desktop"), "OAuth callback must allow only the validated desktop handoff path");
+  assert.ok(callback.includes("auth\\/desktop") && callback.includes("challenge="), "OAuth callback must allow only the validated desktop handoff path and PKCE challenge");
   assert.match(desktop, /supabase\.auth\.getSession/);
   assert.match(desktop, /api\/agent\/desktop-handoff/);
+  assert.match(desktop, /codeChallenge: challenge/);
   assert.match(desktop, /miradge:\/\/auth\/callback/);
 });
 
@@ -74,6 +80,9 @@ test("desktop renderer has no manual pairing-token input and exposes account sig
   assert.match(preload, /signOut: \(\) => ipcRenderer\.invoke\("agent:signOut"\)/);
   assert.match(main, /setAsDefaultProtocolClient\("miradge"\)/);
   assert.match(main, /safeStorage\.encryptString\(state\)/);
+  assert.match(main, /createPkceVerifier\(\)/);
+  assert.match(main, /createPkceChallenge\(verifier\)/);
+  assert.match(main, /handoffCode: callback\.handoffCode, verifier/);
   assert.match(main, /matchesAuthState\(expected, callback\.state\)/);
   assert.match(main, /desktop-activate/);
   assert.match(main, /desktop-revoke/);
