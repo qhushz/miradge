@@ -9,10 +9,16 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run test:appearance && npm run test:local-chats && npm run prepare:agent && electron-builder --win nsis",
+    "dist": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && npm run prepare:agent && electron-builder --win nsis",
+    "test:security": "node --test security.test.cjs",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
-    "test": "npm run test:appearance && npm run test:local-chats"
+    "test": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff",
+    "test:local-agent": "node --test local-agent.test.cjs",
+    "test:local-ai": "node --test local-ai.test.cjs",
+    "test:assistant-notch": "node --test assistant-notch.test.cjs",
+    "test:assistant-utilities": "node --test assistant-utilities.test.cjs",
+    "test:auth-handoff": "node --test auth-handoff.test.cjs"
   },
   "dependencies": {
     "node": "^24.10.0",
@@ -31,6 +37,7 @@
     "asar": true,
     "files": [
       "main.cjs",
+      "security.cjs",
       "preload.cjs",
       "index.html",
       "prepare-agent.cjs",
@@ -38,7 +45,11 @@
       "node_modules/**/*",
       "package.json",
       "local-ai.cjs",
-      "local-chat-store.cjs"
+      "local-chat-store.cjs",
+      "local-agent.cjs",
+      "notch.html",
+      "assistant-utilities.cjs",
+      "auth-handoff.cjs"
     ],
     "extraResources": [
       {

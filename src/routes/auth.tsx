@@ -25,6 +25,17 @@ function AuthPage() {
     return new URLSearchParams(window.location.search).get("oauth_error");
   });
   const [info, setInfo] = useState<string | null>(null);
+  const desktopParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const desktopState = desktopParams?.get("state") ?? "";
+  const desktopChallenge = desktopParams?.get("challenge") ?? "";
+  const desktopSignIn = desktopParams?.get("desktop") === "1" && /^[A-Za-z0-9_-]{40,64}$/.test(desktopState) && /^[A-Za-z0-9_-]{43}$/.test(desktopChallenge);
+  function continueAfterSignIn() {
+    if (desktopSignIn) {
+      window.location.assign("/auth/desktop?state=" + encodeURIComponent(desktopState) + "&challenge=" + encodeURIComponent(desktopChallenge));
+      return;
+    }
+    navigate({ to: "/pricing" });
+  }
   const [accepted, setAccepted] = useState(() => {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
@@ -81,15 +92,22 @@ function AuthPage() {
   async function completeMfaOrEnter() {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal?.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
-      const { data: factors } = await supabase.auth.mfa.listFactors();
-      const factor = factors?.totp?.[0];
+      const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+      if (factorsError) throw factorsError;
+      const factor =
+        factors?.totp?.find((item) => item.status === "verified") ??
+        factors?.phone?.find((item) => item.status === "verified");
       if (factor) {
         setMfaFactorId(factor.id);
-        setInfo("Enter the 6-digit code from your authenticator app.");
+        setInfo(
+          factor.factor_type === "phone"
+            ? "Enter the one-time code sent to your phone."
+            : "Enter the 6-digit code from your authenticator app.",
+        );
         return;
       }
     }
-    navigate({ to: "/pricing" });
+    continueAfterSignIn();
   }
 
   async function verifyMfa(e: React.FormEvent) {
@@ -108,7 +126,7 @@ function AuthPage() {
         code: mfaCode.trim(),
       });
       if (vErr) throw vErr;
-      navigate({ to: "/pricing" });
+      continueAfterSignIn();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -144,7 +162,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
+          options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge)}` : window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -188,7 +206,7 @@ function AuthPage() {
       const { error } = await supabase.auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge)}` : window.location.origin },
       });
       if (error) throw error;
       setInfo("Verification email sent again.");
@@ -221,7 +239,7 @@ function AuthPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=%2Fpricing`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(desktopSignIn ? "/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge : "/pricing")}`,
         },
       });
       if (error) throw error;

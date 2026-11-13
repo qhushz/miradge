@@ -1,17 +1,45 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
+const { LocalAgent } = require("./local-agent.cjs");
+const { AssistantUtilities } = require("./assistant-utilities.cjs");
+const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
+const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
+const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
 let agentProcess;
-let agentStatus = "not-paired";
+let agentStatus = "signed-out";
 let lastError = "";
 let logBuffer = "";
 let localAI;
+let localAgent;
+let assistantUtilities;
+let notchWindow;
+let tray;
+let assistantExpanded = false;
+let isQuitting = false;
+let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+
+async function capturePrimaryScreen() {
+  const display = desktopScreen.getPrimaryDisplay();
+  const { width, height } = display.size;
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: Math.max(1, width), height: Math.max(1, height) }
+  });
+  const source = sources.find(item => item.display_id === String(display.id)) || sources[0];
+  if (!source || source.thumbnail.isEmpty()) {
+    throw new Error("Windows did not provide a desktop screenshot. Check screen-capture permissions and try again.");
+  }
+  return source.thumbnail.toDataURL();
+}
 
 function tokenFile() {
   return path.join(app.getPath("userData"), "agent-token.enc");
@@ -35,10 +63,105 @@ function saveToken(token) {
   fs.writeFileSync(tokenFile(), safeStorage.encryptString(token.trim()));
 }
 
+function authStateFile() {
+  return path.join(app.getPath("userData"), "desktop-auth-state.enc");
+}
+function saveAuthState(state) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  fs.writeFileSync(authStateFile(), safeStorage.encryptString(state));
+}
+function loadAuthState() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    return safeStorage.decryptString(fs.readFileSync(authStateFile())).trim() || null;
+  } catch { return null; }
+}
+function clearAuthState() {
+  try { fs.rmSync(authStateFile(), { force: true }); } catch {}
+}
+async function startDesktopSignIn() {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
+  const state = createAuthState();
+  const verifier = createPkceVerifier();
+  const challenge = createPkceChallenge(verifier);
+  saveAuthState(state + "." + verifier);
+  agentStatus = "signing-in";
+  lastError = "";
+  sendStatus();
+  await shell.openExternal(buildDesktopSignInUrl(BASE_URL, state, challenge));
+  return { status: agentStatus };
+}
+async function handleDesktopAuthCallback(rawUrl) {
+  const callback = parseDesktopAuthCallback(rawUrl);
+  if (!callback) return false;
+  const savedState = loadAuthState();
+  const [expected, verifier] = typeof savedState === "string" ? savedState.split(".") : [];
+  if (!matchesAuthState(expected, callback.state) || !verifier) {
+    lastError = "This sign-in link is expired or does not belong to this MIRADGE session. Start sign-in again.";
+    agentStatus = "error";
+    sendStatus();
+    return false;
+  }
+  clearAuthState();
+  try {
+    const response = await fetch(BASE_URL + "/api/agent/desktop-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ handoffCode: callback.handoffCode, verifier }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || typeof result.token !== "string" || result.token.length < 40) {
+      throw new Error(result.error || "MIRADGE could not finish desktop authorization. Sign in again.");
+    }
+    saveToken(result.token);
+    lastError = "";
+    startAgent(result.token);
+    return true;
+  } catch (error) {
+    agentStatus = "error";
+    lastError = String(error?.message || error).slice(0, 500);
+    sendStatus();
+    return false;
+  }
+}
+function receiveProtocolUrl(url) {
+  if (typeof url !== "string" || !url.toLowerCase().startsWith("miradge://")) return;
+  pendingProtocolUrl = url;
+  if (app.isReady()) {
+    const current = pendingProtocolUrl;
+    pendingProtocolUrl = null;
+    void handleDesktopAuthCallback(current);
+  }
+}
+async function signOutDesktop() {
+  const token = loadToken();
+  stopAgent();
+  let revoked = false;
+  if (token) {
+    try {
+      const response = await fetch(BASE_URL + "/api/agent/desktop-revoke", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(10000),
+      });
+      revoked = response.ok;
+    } catch {}
+  }
+  try { fs.rmSync(tokenFile(), { force: true }); } catch {}
+  clearAuthState();
+  agentStatus = "signed-out";
+  lastError = token && !revoked ? "Signed out on this PC. Server-side revocation could not be confirmed; revoke this device from MIRADGE → Agent if it is still listed." : "";
+  sendStatus();
+  return { status: agentStatus, revoked };
+}
+
 function sendStatus() {
   if (windowRef && !windowRef.isDestroyed()) {
     windowRef.webContents.send("agent:status", {
       status: agentStatus,
+      signedIn: Boolean(loadToken()),
       error: lastError,
       logs: logBuffer.slice(-2500)
     });
@@ -99,8 +222,9 @@ function startAgent(token) {
   });
   agentProcess = child;
 
-  child.stdout.on("data", appendLog);
-  child.stderr.on("data", appendLog);
+  const onAgentOutput = createCurrentProcessOutputHandler(child, () => agentProcess === child, appendLog);
+  child.stdout.on("data", onAgentOutput);
+  child.stderr.on("data", onAgentOutput);
   child.on("spawn", () => {
     // A spawned Node process is not proof of an authenticated agent connection.
     // The local runtime reports "connected" only after a successful API poll.
@@ -132,6 +256,60 @@ function stopAgent() {
   sendStatus();
 }
 
+
+function sendAssistantEvent(channel, payload) {
+  for (const target of [windowRef, notchWindow]) {
+    if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
+  }
+}
+function placeNotch(width, height) {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const area = desktopScreen.getPrimaryDisplay().workArea;
+  notchWindow.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 10, width, height }, true);
+}
+function setAssistantExpanded(expanded) {
+  assistantExpanded = Boolean(expanded);
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  placeNotch(assistantExpanded ? 440 : 360, assistantExpanded ? 560 : 76);
+  notchWindow.webContents.send("assistant:expanded", assistantExpanded);
+  if (assistantExpanded) notchWindow.focus();
+  else notchWindow.blur();
+}
+function toggleAssistant() {
+  if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow();
+  if (!notchWindow.isVisible()) { notchWindow.show(); setAssistantExpanded(true); }
+  else setAssistantExpanded(!assistantExpanded);
+}
+function createNotchWindow() {
+  if (notchWindow && !notchWindow.isDestroyed()) return notchWindow;
+  notchWindow = new BrowserWindow({
+    width: 360, height: 76, frame: false, transparent: true, backgroundColor: "#00000000",
+    resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: true, hasShadow: false, show: false,
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, webviewTag: false, webSecurity: true, sandbox: true }
+  });
+  notchWindow.setAlwaysOnTop(true, "screen-saver");
+  notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  notchWindow.loadFile(path.join(__dirname, "notch.html"));
+  notchWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  notchWindow.webContents.on("will-navigate", (event, url) => { if (!isLocalDocumentNavigation(url, notchWindow.webContents.getURL())) event.preventDefault(); });
+  notchWindow.once("ready-to-show", () => { placeNotch(360, 76); notchWindow.showInactive(); });
+  notchWindow.on("closed", () => { notchWindow = null; assistantExpanded = false; });
+  return notchWindow;
+}
+function createTray() {
+  if (tray) return;
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoBAwogscXRH1H58G64hlKHrgHEIacRnERIombICJHNuR9bAgCzonrIOz9y4IwtCETR6nF5AV4xNM14DkDXh0kzQAEKaGRgGQ0qkODNRDABCCS4FHDC7bgAAAABJRU5ErkJggg==");
+  tray = new Tray(icon);
+  tray.setToolTip("MIRADGE Assistant");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
+    { label: "Open Desktop Workspace", click: () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } } },
+    { type: "separator" }, { label: "Quit MIRADGE", click: () => app.quit() }
+  ]));
+  tray.on("double-click", toggleAssistant);
+}
+
 function createWindow() {
   windowRef = new BrowserWindow({
     width: 900,
@@ -152,9 +330,15 @@ function createWindow() {
   });
   windowRef.loadFile(path.join(__dirname, "index.html"));
   windowRef.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(BASE_URL)) shell.openExternal(url);
+    if (isTrustedExternalUrl(url)) shell.openExternal(url);
     return { action: "deny" };
   });
+  // The renderer is a local, privileged desktop UI. Never let a link or injected
+  // page navigate it away from its packaged document.
+  windowRef.webContents.on("will-navigate", (event, url) => {
+    if (!isLocalDocumentNavigation(url, windowRef.webContents.getURL())) event.preventDefault();
+  });
+  windowRef.on("close", (event) => { if (!isQuitting) { event.preventDefault(); windowRef.hide(); } });
   windowRef.on("closed", () => { windowRef = null; });
 }
 
@@ -167,19 +351,29 @@ ipcMain.handle("local-ai:new-chat", async () => localAI.createChat());
 ipcMain.handle("local-ai:select-chat", async (_event,id) => localAI.selectChat(id));
 ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?.title));
 ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
+ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview(task));
+ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
-ipcMain.handle("agent:pair", async (_event, rawToken) => {
-  if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
-    throw new Error("Paste a valid pairing token from your signed-in MIRADGE account.");
-  }
-  stopAgent();
-  saveToken(rawToken);
-  startAgent(rawToken.trim());
-  return { status: agentStatus };
+
+ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
+  const message = String(rawMessage || "").trim();
+  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+  if (utility) return { kind: "utility", answer: utility.message };
+  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
+  catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
 });
+ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
+ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
+ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
+ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
+ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
+
+ipcMain.handle("agent:signIn", () => startDesktopSignIn());
+ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {
   const token = loadToken();
-  if (!token) throw new Error("Pair this device first using a token from MIRADGE.");
+  if (!token) throw new Error("Sign in to MIRADGE before starting Cloud Mode.");
   startAgent(token);
   return { status: agentStatus };
 });
@@ -188,31 +382,51 @@ ipcMain.handle("agent:status", () => ({
   status: agentStatus,
   error: lastError,
   logs: logBuffer.slice(-2500),
-  paired: Boolean(loadToken())
+  signedIn: Boolean(loadToken())
 }));
-ipcMain.handle("agent:openPairing", () => shell.openExternal(BASE_URL + "/agent"));
 ipcMain.handle("agent:openWeb", () => shell.openExternal(BASE_URL));
-ipcMain.handle("agent:clearPairing", () => {
-  stopAgent();
-  try { fs.rmSync(tokenFile(), { force: true }); } catch {}
-  agentStatus = "not-paired";
-  lastError = "";
-  sendStatus();
-  return { status: agentStatus };
-});
+
+
+if (hasSingleInstanceLock) {
+  app.on("second-instance", (_event, commandLine) => {
+    const url = commandLine.find(value => String(value).toLowerCase().startsWith("miradge://"));
+    if (url) receiveProtocolUrl(url);
+    if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); }
+    if (notchWindow && !notchWindow.isDestroyed()) notchWindow.show();
+  });
+}
+app.on("open-url", (event, url) => { event.preventDefault(); receiveProtocolUrl(url); });
 
 app.whenReady().then(() => {
+  app.setAsDefaultProtocolClient("miradge");
+  // The local assistant requests microphone access only from its packaged
+  // renderer, after the user presses the microphone control.
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const localRenderer = webContents.getURL().startsWith("file://");
+    const audioRequest = permission === "media" && Array.isArray(details?.mediaTypes) && details.mediaTypes.includes("audio");
+    callback(localRenderer && audioRequest);
+  });
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
+  localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
+  assistantUtilities = new AssistantUtilities({
+    userDataPath: app.getPath("userData"),
+    notify: (title, body) => {
+      if (Notification.isSupported()) new Notification({ title, body }).show();
+      sendAssistantEvent("assistant:notification", { title, body });
+    }
+  });
   localAI = new LocalAI({
     app,
     send: (event) => {
-      if (windowRef && !windowRef.isDestroyed()) {
-        windowRef.webContents.send("local-ai:event", event);
-      }
+      sendAssistantEvent("local-ai:event", event);
     }
   });
   createWindow();
+  createNotchWindow();
+  createTray();
+  globalShortcut.register("Alt+Space", toggleAssistant);
+  globalShortcut.register("CommandOrControl+Shift+Space", toggleAssistant);
   // Warm an already-downloaded model in the background so the first substantive
   // offline prompt does not also pay the model-loading cost. Greeting replies
   // remain instant and do not wait for this warm-up.
@@ -229,12 +443,15 @@ app.whenReady().then(() => {
   }
   const token = loadToken();
   if (token) startAgent(token);
+  if (pendingProtocolUrl) { const url = pendingProtocolUrl; pendingProtocolUrl = null; void handleDesktopAuthCallback(url); }
   app.setLoginItemSettings({ openAtLogin: true });
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  app.on("activate", () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } else createWindow(); });
 });
 let quittingAfterLocalCleanup = false;
 app.on("before-quit", (event) => {
+  isQuitting = true;
   stopAgent();
+  if (assistantUtilities) assistantUtilities.dispose();
   if (!localAI || quittingAfterLocalCleanup) return;
   event.preventDefault();
   quittingAfterLocalCleanup = true;
@@ -242,4 +459,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });

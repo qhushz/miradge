@@ -54,11 +54,16 @@ export const Route = createFileRoute("/auth/callback")({
 function AuthCallback() {
   const navigate = useNavigate();
   const [message, setMessage] = useState("Finishing sign-in…");
+  const requestedNext =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("next") ?? ""
+      : "";
   const next =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("next") === "/pricing"
+    requestedNext === "/pricing"
       ? "/pricing"
-      : "/";
+      : /^\/auth\/desktop\?state=[A-Za-z0-9_-]{40,64}&challenge=[A-Za-z0-9_-]{43}$/.test(requestedNext)
+        ? requestedNext
+        : "/";
 
   useEffect(() => {
     let cancelled = false;

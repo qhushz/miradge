@@ -602,9 +602,9 @@ test("Windows desktop agent calls the canonical host so pairing Authorization su
 test("Local Chat answers greetings instantly and bounds model generation time", async () => {
   const local = await read("../../../desktop/local-ai.cjs");
   assert.ok(local.includes("instantReply(prompt)"), "common greetings must bypass slow model inference");
-  assert.ok(local.includes("responseTimeoutMs = 12_000"), "local generation must have a finite timeout");
+  assert.ok(local.includes("responseTimeoutMs = 90_000"), "local generation must have a finite timeout suitable for slower CPU-only devices");
   assert.ok(local.includes("signal: abortController.signal"), "timed-out generation must be abortable");
-  assert.ok(local.includes("maxTokens: 48"), "offline replies should be concise by default");
+  assert.ok(local.includes("maxTokens: 96"), "offline replies should have a bounded response budget");
   const main = await read("../../../desktop/main.cjs");
   assert.ok(main.includes("localAI.warm()"), "an installed local model should warm in the background at startup");
 });
@@ -727,7 +727,8 @@ test("MIRADGE Local Chat initializes its on-device runtime before the renderer l
   const initialize = main.indexOf("localAI = new LocalAI({", ready);
   const window = main.indexOf("createWindow();", ready);
   assert.ok(ready >= 0 && initialize > ready && window > initialize, "LocalAI must be initialized after Electron is ready and before the renderer can invoke IPC");
-  assert.ok(main.includes('windowRef.webContents.send("local-ai:event", event)'), "local model download/status events must reach the desktop renderer");
+  assert.ok(main.includes('sendAssistantEvent("local-ai:event", event)'), "local model download/status events must reach both desktop renderers");
+  assert.ok(main.includes("for (const target of [windowRef, notchWindow])"), "local model events must also reach the floating assistant renderer");
   assert.ok(preload.includes('ipcRenderer.invoke("local-ai:chat", message)'), "renderer chat must call the local IPC handler");
   assert.ok(preload.includes('ipcRenderer.on("local-ai:event", handler)'), "renderer must receive local model progress events");
   assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");

@@ -1,0 +1,255 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const fsSync = require("node:fs");
+
+const APP_ALIASES = new Map([
+  ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
+  ["notepad", "notepad"], ["text editor", "notepad"],
+  ["calculator", "calculator"], ["calc", "calculator"],
+  ["file explorer", "explorer"], ["explorer", "explorer"], ["files", "explorer"],
+]);
+
+function parseLocalCommand(input) {
+  const text = String(input || "").trim();
+  if (!text || text.length > 2000) throw new Error("Enter a local task up to 2,000 characters.");
+  const appMatch = text.match(/^(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(.+?)\s*$/i);
+  if (appMatch) {
+    const app = APP_ALIASES.get(appMatch[1].toLowerCase().replace(/[.!?]+$/, "").trim());
+    if (app) return { action: "open_app", app };
+    const candidate = appMatch[1].replace(/^website\s+/i, "").trim();
+    if (/^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(candidate)) {
+      const url = /^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate;
+      const parsed = new URL(url);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only normal websites can be opened.");
+      return { action: "open_url", url: parsed.toString() };
+    }
+  }
+  const search = text.match(/^(?:please\s+)?(?:search|look up)\s+(?:for\s+)?([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
+  if (search) {
+    const query = search[1].trim();
+    const engine = search[2].toLowerCase();
+    const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
+      engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
+    return { action: "open_url", url: base + encodeURIComponent(query) };
+  }
+  const note = text.match(/^(?:please\s+)?(?:create|write|make)\s+(?:a\s+)?note\s+(?:named\s+)?["']?([^"'\n]{1,80}?)["']?\s+(?:with|saying|that says)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
+  if (note) return { action: "create_note", name: note[1].trim(), content: note[2].trim() };
+  const type = text.match(/^(?:type|write into focused app)\s+([\s\S]{1,1000})$/i);
+  if (type) return { action: "type_text", text: type[1], requiresConfirmation: true };
+  const press = text.match(/^press\s+([a-z0-9+_-]{1,50})$/i);
+  if (press) return { action: "press_key", key: press[1], requiresConfirmation: true };
+  const click = text.match(/^(double\s+click|click)\s+(\d{1,5})\s*[, ]\s*(\d{1,5})$/i);
+  if (click) return { action: click[1].toLowerCase().startsWith("double") ? "double_click" : "click", x: Number(click[2]), y: Number(click[3]), requiresConfirmation: true };
+  const scroll = text.match(/^scroll\s+(up|down)(?:\s+(\d{1,2}))?$/i);
+  if (scroll) return { action: "scroll", direction: scroll[1].toLowerCase(), amount: Math.min(10, Number(scroll[2] || 3)), requiresConfirmation: true };
+  if (/^(?:take\s+)?screenshot$/i.test(text)) return { action: "screenshot" };
+  if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
+  const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
+  if (read) return { action: "read_file", name: read[1].trim() };
+  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in MIRADGE Workspace / Local Notes. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
+}
+
+function parseLocalSequence(input) {
+  const parts = String(input || "").split(/\s+then\s+/i).map(part => part.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 6) return null;
+  try { return parts.map(raw => ({ ...parseLocalCommand(raw), raw })); } catch { return null; }
+}
+
+function safeName(value) {
+  const name = path.basename(String(value || "").trim()).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/g, "").trim();
+  if (!name || name === "." || name === "..") throw new Error("Choose a valid file name.");
+  return name.slice(0, 80);
+}
+
+class LocalAgent {
+  constructor({ app, shell, computer = null, captureScreen = null }) {
+    this.app = app;
+    this.shell = shell;
+    this.computer = computer;
+    this.captureScreen = captureScreen;
+    this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
+  }
+
+  preview(input) {
+    const sequence = parseLocalSequence(input);
+    if (sequence) {
+      const summaries = sequence.map(task => this.previewTask(task).summary);
+      return {
+        action: "sequence",
+        summary: summaries.join(" → "),
+        steps: sequence.length,
+        requiresConfirmation: sequence.some(task => Boolean(task.requiresConfirmation))
+      };
+    }
+    return this.previewTask(parseLocalCommand(input));
+  }
+
+  previewTask(task) {
+    let summary;
+    switch (task.action) {
+      case "open_app": summary = "Open " + task.app; break;
+      case "open_url": summary = "Open " + new URL(task.url).hostname; break;
+      case "create_note": summary = "Create a new note named " + safeName(task.name); break;
+      case "list_files": summary = "List files in Local Notes"; break;
+      case "read_file": summary = "Read " + safeName(task.name) + " from Local Notes"; break;
+      case "type_text": summary = "Type text into the currently focused application"; break;
+      case "press_key": summary = "Press " + task.key; break;
+      case "click": summary = "Click screen position " + task.x + ", " + task.y; break;
+      case "double_click": summary = "Double-click screen position " + task.x + ", " + task.y; break;
+      case "scroll": summary = "Scroll " + task.direction + " " + task.amount + " steps"; break;
+      case "screenshot": summary = "Capture the current screen"; break;
+      default: summary = "Run local task";
+    }
+    return {
+      action: task.action,
+      summary,
+      requiresConfirmation: Boolean(task.requiresConfirmation)
+    };
+  }
+
+  async getComputer() {
+    if (!this.computer) this.computer = await import("@computer-use/nut-js");
+    return this.computer;
+  }
+
+  async run(input, options = {}) {
+    const sequence = parseLocalSequence(input);
+    if (sequence) {
+      if (sequence.some(task => task.requiresConfirmation) && options.confirmed !== true) {
+        throw new Error("This sequence needs your explicit confirmation. Review the preview and confirm before running it.");
+      }
+      const results = [];
+      for (const step of sequence) {
+        results.push(await this.run(step.raw, { confirmed: true }));
+        if (step.action === "open_app" || step.action === "open_url") {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+        } else if (step !== sequence[sequence.length - 1]) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+      return {
+        ok: results.every(result => result.ok),
+        action: "sequence",
+        message: results.map(result => result.message).join(" Then "),
+        results,
+        screenshot: results.findLast(result => result.screenshot)?.screenshot
+      };
+    }
+    const task = parseLocalCommand(input);
+    if (task.requiresConfirmation && options.confirmed !== true) {
+      throw new Error("This action needs your explicit confirmation. Review the preview and confirm before running it.");
+    }
+    if (task.action === "open_app") {
+      const windowsRoot = process.env.WINDIR || "C:\\Windows";
+      const chromeCandidates = [
+        path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Google", "Chrome", "Application", "chrome.exe"),
+      ];
+      const windowsTargets = {
+        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),
+        notepad: path.join(windowsRoot, "System32", "notepad.exe"),
+        calculator: path.join(windowsRoot, "System32", "calc.exe"),
+        explorer: path.join(windowsRoot, "explorer.exe"),
+      };
+      const targets = process.platform === "win32"
+        ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
+        : {
+            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
+            notepad: process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
+            calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
+            explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
+          };
+      const selected = targets[task.app];
+      const [command, args] = Array.isArray(selected) ? selected : [selected, []];
+      await new Promise((resolve, reject) => {
+        const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+        child.once("error", reject);
+        child.once("spawn", () => { child.unref(); resolve(); });
+      });
+      return { ok: true, message: "Opened " + task.app + ".", action: task.action };
+    }
+    if (task.action === "open_url") {
+      await this.shell.openExternal(task.url);
+      return { ok: true, message: "Opened " + new URL(task.url).hostname + ".", action: task.action };
+    }
+    if (task.action === "screenshot" && this.captureScreen) {
+      const screenshot = await this.captureScreen();
+      if (typeof screenshot !== "string" || !screenshot.startsWith("data:image/")) {
+        throw new Error("The desktop screenshot could not be encoded as an image.");
+      }
+      return { ok: true, message: "Screenshot captured locally.", action: task.action, screenshot };
+    }
+    if (["type_text", "press_key", "click", "double_click", "scroll", "screenshot"].includes(task.action)) {
+      const { keyboard, mouse, screen, Button, Key } = await this.getComputer();
+      if (task.action === "type_text") {
+        await keyboard.type(task.text);
+        return { ok: true, message: "Typed " + task.text.length + " characters into the focused application.", action: task.action };
+      }
+      if (task.action === "press_key") {
+        const aliases = { CTRL: "LeftControl", CONTROL: "LeftControl", ALT: "LeftAlt", SHIFT: "LeftShift", WIN: "LeftSuper", WINDOWS: "LeftSuper", CMD: "LeftSuper", ENTER: "Enter", RETURN: "Enter", TAB: "Tab", ESC: "Escape", ESCAPE: "Escape", SPACE: "Space", BACKSPACE: "Backspace", DELETE: "Delete", LEFT: "Left", RIGHT: "Right", UP: "Up", DOWN: "Down", HOME: "Home", END: "End", PAGEUP: "PageUp", PAGEDOWN: "PageDown" };
+        const keys = task.key.split("+").map(part => {
+          const name = part.trim().toUpperCase();
+          const keyName = aliases[name] || (name.length === 1 ? name : name[0] + name.slice(1).toLowerCase());
+          const key = Key[keyName];
+          if (key === undefined) throw new Error("Unsupported key: " + part);
+          return key;
+        });
+        if (!keys.length || keys.length > 4) throw new Error("Use a supported key or shortcut such as CTRL+L.");
+        // A shortcut must hold all modifiers and the primary key together.
+        // keyboard.type() releases each key before pressing the next one, which
+        // turns CTRL+L into two unrelated keystrokes instead of a real shortcut.
+        try {
+          await keyboard.pressKey(...keys);
+        } finally {
+          await keyboard.releaseKey(...keys).catch(() => {});
+        }
+        return { ok: true, message: "Pressed " + task.key + ".", action: task.action };
+      }
+      if (task.action === "click" || task.action === "double_click") {
+        const [width, height] = await Promise.all([screen.width(), screen.height()]);
+        if (task.x >= width || task.y >= height) throw new Error("That position is outside the current screen.");
+        await mouse.setPosition({ x: task.x, y: task.y });
+        if (task.action === "double_click") await mouse.doubleClick(Button.LEFT);
+        else await mouse.click(Button.LEFT);
+        return { ok: true, message: (task.action === "double_click" ? "Double-clicked " : "Clicked ") + task.x + ", " + task.y + ".", action: task.action };
+      }
+      if (task.action === "scroll") {
+        if (task.direction === "down") await mouse.scrollDown(task.amount);
+        else await mouse.scrollUp(task.amount);
+        return { ok: true, message: "Scrolled " + task.direction + ".", action: task.action };
+      }
+      const captured = await screen.capture();
+      return { ok: true, message: "Screenshot captured locally.", action: task.action, screenshot: captured.toDataURL() };
+    }
+    await fs.mkdir(this.workspace, { recursive: true });
+    if (task.action === "create_note") {
+      const name = safeName(task.name);
+      const filename = name.toLowerCase().endsWith(".txt") ? name : name + ".txt";
+      const target = path.join(this.workspace, filename);
+      await fs.writeFile(target, task.content + "\n", { encoding: "utf8", flag: "wx" });
+      return { ok: true, message: "Created " + filename + " in MIRADGE Workspace / Local Notes.", action: task.action, path: target };
+    }
+    if (task.action === "list_files") {
+      const entries = await fs.readdir(this.workspace, { withFileTypes: true }).catch(error => error.code === "ENOENT" ? [] : Promise.reject(error));
+      const files = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink()).slice(0, 100).map(entry => entry.name);
+      return { ok: true, message: files.length ? files.join("\n") : "No local notes yet.", action: task.action, files };
+    }
+    if (task.action === "read_file") {
+      const name = safeName(task.name);
+      const target = path.join(this.workspace, name);
+      const stat = await fs.lstat(target);
+      if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) {
+        throw new Error("Only regular note files up to 1 MB can be read; symbolic links are blocked.");
+      }
+      const [realWorkspace, realTarget] = await Promise.all([fs.realpath(this.workspace), fs.realpath(target)]);
+      if (path.dirname(realTarget) !== realWorkspace) throw new Error("The requested note resolves outside the Local Notes folder.");
+      const content = await fs.readFile(realTarget, "utf8");
+      return { ok: true, message: content.slice(0, 12000), action: task.action, truncated: content.length > 12000 };
+    }
+    throw new Error("Unsupported local action.");
+  }
+}
+
+module.exports = { LocalAgent, parseLocalCommand, safeName };
