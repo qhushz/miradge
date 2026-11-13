@@ -8,11 +8,12 @@ const { LocalAgent } = require("./local-agent.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
+const { createAuthState, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
 let agentProcess;
-let agentStatus = "not-paired";
+let agentStatus = "signed-out";
 let lastError = "";
 let logBuffer = "";
 let localAI;
@@ -22,6 +23,9 @@ let notchWindow;
 let tray;
 let assistantExpanded = false;
 let isQuitting = false;
+let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
 
 async function capturePrimaryScreen() {
   const display = desktopScreen.getPrimaryDisplay();
@@ -57,6 +61,97 @@ function saveToken(token) {
   }
   fs.mkdirSync(app.getPath("userData"), { recursive: true });
   fs.writeFileSync(tokenFile(), safeStorage.encryptString(token.trim()));
+}
+
+function authStateFile() {
+  return path.join(app.getPath("userData"), "desktop-auth-state.enc");
+}
+function saveAuthState(state) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  fs.writeFileSync(authStateFile(), safeStorage.encryptString(state));
+}
+function loadAuthState() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    return safeStorage.decryptString(fs.readFileSync(authStateFile())).trim() || null;
+  } catch { return null; }
+}
+function clearAuthState() {
+  try { fs.rmSync(authStateFile(), { force: true }); } catch {}
+}
+async function startDesktopSignIn() {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
+  const state = createAuthState();
+  saveAuthState(state);
+  agentStatus = "signing-in";
+  lastError = "";
+  sendStatus();
+  await shell.openExternal(buildDesktopSignInUrl(BASE_URL, state));
+  return { status: agentStatus };
+}
+async function handleDesktopAuthCallback(rawUrl) {
+  const callback = parseDesktopAuthCallback(rawUrl);
+  if (!callback) return false;
+  const expected = loadAuthState();
+  if (!matchesAuthState(expected, callback.state)) {
+    lastError = "This sign-in link is expired or does not belong to this MIRADGE session. Start sign-in again.";
+    agentStatus = "error";
+    sendStatus();
+    return false;
+  }
+  clearAuthState();
+  try {
+    const response = await fetch(BASE_URL + "/api/agent/desktop-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ handoffCode: callback.handoffCode }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || typeof result.token !== "string" || result.token.length < 40) {
+      throw new Error(result.error || "MIRADGE could not finish desktop authorization. Sign in again.");
+    }
+    saveToken(result.token);
+    lastError = "";
+    startAgent(result.token);
+    return true;
+  } catch (error) {
+    agentStatus = "error";
+    lastError = String(error?.message || error).slice(0, 500);
+    sendStatus();
+    return false;
+  }
+}
+function receiveProtocolUrl(url) {
+  if (typeof url !== "string" || !url.toLowerCase().startsWith("miradge://")) return;
+  pendingProtocolUrl = url;
+  if (app.isReady()) {
+    const current = pendingProtocolUrl;
+    pendingProtocolUrl = null;
+    void handleDesktopAuthCallback(current);
+  }
+}
+async function signOutDesktop() {
+  const token = loadToken();
+  stopAgent();
+  let revoked = false;
+  if (token) {
+    try {
+      const response = await fetch(BASE_URL + "/api/agent/desktop-revoke", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(10000),
+      });
+      revoked = response.ok;
+    } catch {}
+  }
+  try { fs.rmSync(tokenFile(), { force: true }); } catch {}
+  clearAuthState();
+  agentStatus = "signed-out";
+  lastError = token && !revoked ? "Signed out on this PC. Server-side revocation could not be confirmed; revoke this device from MIRADGE → Agent if it is still listed." : "";
+  sendStatus();
+  return { status: agentStatus, revoked };
 }
 
 function sendStatus() {
@@ -270,15 +365,8 @@ ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded:
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
-ipcMain.handle("agent:pair", async (_event, rawToken) => {
-  if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
-    throw new Error("Paste a valid pairing token from your signed-in MIRADGE account.");
-  }
-  stopAgent();
-  saveToken(rawToken);
-  startAgent(rawToken.trim());
-  return { status: agentStatus };
-});
+ipcMain.handle("agent:signIn", () => startDesktopSignIn());
+ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {
   const token = loadToken();
   if (!token) throw new Error("Pair this device first using a token from MIRADGE.");
@@ -292,18 +380,21 @@ ipcMain.handle("agent:status", () => ({
   logs: logBuffer.slice(-2500),
   paired: Boolean(loadToken())
 }));
-ipcMain.handle("agent:openPairing", () => shell.openExternal(BASE_URL + "/agent"));
 ipcMain.handle("agent:openWeb", () => shell.openExternal(BASE_URL));
-ipcMain.handle("agent:clearPairing", () => {
-  stopAgent();
-  try { fs.rmSync(tokenFile(), { force: true }); } catch {}
-  agentStatus = "not-paired";
-  lastError = "";
-  sendStatus();
-  return { status: agentStatus };
-});
+
+
+if (hasSingleInstanceLock) {
+  app.on("second-instance", (_event, commandLine) => {
+    const url = commandLine.find(value => String(value).toLowerCase().startsWith("miradge://"));
+    if (url) receiveProtocolUrl(url);
+    if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); }
+    if (notchWindow && !notchWindow.isDestroyed()) notchWindow.show();
+  });
+}
+app.on("open-url", (event, url) => { event.preventDefault(); receiveProtocolUrl(url); });
 
 app.whenReady().then(() => {
+  app.setAsDefaultProtocolClient("miradge");
   // The local assistant requests microphone access only from its packaged
   // renderer, after the user presses the microphone control.
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
@@ -348,6 +439,7 @@ app.whenReady().then(() => {
   }
   const token = loadToken();
   if (token) startAgent(token);
+  if (pendingProtocolUrl) { const url = pendingProtocolUrl; pendingProtocolUrl = null; void handleDesktopAuthCallback(url); }
   app.setLoginItemSettings({ openAtLogin: true });
   app.on("activate", () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } else createWindow(); });
 });
