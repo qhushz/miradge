@@ -32,3 +32,14 @@ test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
   assert.match(preload, /onAssistantCursor/);
   assert.match(html, /\.assistant-eye\{position:relative/);
 });
+
+test("Nixi eye color communicates listening, thinking, working and speaking states", () => {
+  assert.match(html, /data-state="idle"/);
+  assert.match(html, /data-state="listening"/);
+  assert.match(html, /data-state="thinking"/);
+  assert.match(html, /data-state="working"/);
+  assert.match(html, /data-state="speaking"/);
+  assert.match(html, /setAssistantState\("listening"\)/);
+  assert.match(html, /setAssistantState\("thinking"\)/);
+  assert.match(html, /setAssistantState\("speaking"\)/);
+});
