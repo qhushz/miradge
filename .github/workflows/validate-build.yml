@@ -2,7 +2,7 @@ name: Validate MIRADGE build
 
 on:
   push:
-    branches: [feat/desktop-voice-notch-assistant]
+    branches: [main, feat/desktop-voice-notch-assistant]
   pull_request:
     branches: [main, feat/desktop-qr-pairing-local-mode]
   workflow_dispatch:
@@ -108,7 +108,6 @@ jobs:
           for (const file of ['manifest.json', 'service-worker.js', 'queue-utils.js', 'page-observer.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Package missing required file: ' + file);
           }
-          // Validate every relative ES-module import used by the service worker.
           const worker = fs.readFileSync(path.join(dir, manifest.background.service_worker), 'utf8');
           const imports = [...worker.matchAll(/(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"](\.\/[^'"]+)['"]/g)].map(match => match[1]);
           for (const specifier of imports) {
@@ -130,9 +129,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MIRADGE-Chrome-Agent-0.6.1
-          # Use a file glob so the artifact ZIP contains manifest.json at its root.
-          # Uploading the parent directory adds an extra MIRADGE-Chrome-Agent/ layer,
-          # which made users select a folder that has no manifest.json.
           path: ${{ runner.temp }}/package/MIRADGE-Chrome-Agent/*
           if-no-files-found: error
           retention-days: 30
