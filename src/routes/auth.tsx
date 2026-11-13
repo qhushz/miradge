@@ -92,10 +92,16 @@ function AuthPage() {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (aal?.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel) {
       const { data: factors } = await supabase.auth.mfa.listFactors();
-      const factor = factors?.totp?.[0];
+      const factor =
+        factors?.totp?.find((item) => item.status === "verified") ??
+        factors?.phone?.find((item) => item.status === "verified");
       if (factor) {
         setMfaFactorId(factor.id);
-        setInfo("Enter the 6-digit code from your authenticator app.");
+        setInfo(
+          factor.factor_type === "phone"
+            ? "Enter the one-time code sent to your phone."
+            : "Enter the 6-digit code from your authenticator app.",
+        );
         return;
       }
     }
