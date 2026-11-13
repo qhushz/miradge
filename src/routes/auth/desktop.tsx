@@ -123,7 +123,7 @@ function DesktopAuthHandoff() {
               maxLength={8}
               required
               value={mfaCode}
-              onChange={(event) => setMfaCode(event.target.value.replace(/\\D/g, ""))}
+              onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, ""))}
               placeholder="123456"
               className="w-full rounded-md border border-border bg-background/60 px-4 py-3 text-center text-sm tracking-[0.5em] text-foreground"
             />
