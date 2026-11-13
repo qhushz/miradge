@@ -2092,9 +2092,6 @@ export function Chat({
               </button>
             )}
           </div>
-          <div className="mt-2 text-center text-[11px] text-muted-foreground">
-            {processingAttachments ? "Preparing attachments…" : "Up to 5 attachments per message · Send this batch before adding more. MIRADGE can make mistakes, so double-check it"}
-          </div>
         </div>
       </div>
     </div>
