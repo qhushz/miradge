@@ -22,7 +22,7 @@ Coding tasks use MIRADGE's iterative planner and run shell commands inside `MIRA
 ## Safety boundaries
 
 - Local Mode never starts the cloud poller and never accepts remote commands.
-- Cloud Mode requires an authenticated paired-device token. Do not remove this authentication gate.
+- Cloud Mode requires an authenticated, revocable device credential issued after the user signs in to MIRADGE with the same Google or email/password flow as the website. The desktop app must never ask the user to copy/paste a raw pairing token. A short-lived one-use handoff code is exchanged server-side for the device credential. Do not remove this device-scoped authorization boundary.
 - Keep MIRADGE provider API keys on the server; the local agent does not need them.
 - Treat the cloud pairing/session token like a password; never commit or log it.
 - Mutating shell commands and consequential cloud actions must pass the MIRADGE approval flow.
