@@ -198,7 +198,7 @@ function AuthPage() {
       const { error } = await supabase.auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState)}` : window.location.origin },
       });
       if (error) throw error;
       setInfo("Verification email sent again.");
