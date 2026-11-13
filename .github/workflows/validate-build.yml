@@ -45,6 +45,7 @@ jobs:
           node --test desktop/security.test.cjs
           node --check desktop/main.cjs
           node --test desktop/assistant-notch.test.cjs
+          node --test desktop/assistant-utilities.test.cjs
 
       - name: Assemble a clean unpacked Chrome extension
         shell: bash
