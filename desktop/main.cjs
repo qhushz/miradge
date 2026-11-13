@@ -6,6 +6,7 @@ const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
+const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 
 const BASE_URL = "https://www.miradge.in";
 let windowRef;
@@ -116,8 +117,9 @@ function startAgent(token) {
   });
   agentProcess = child;
 
-  child.stdout.on("data", appendLog);
-  child.stderr.on("data", appendLog);
+  const onAgentOutput = createCurrentProcessOutputHandler(child, () => agentProcess === child, appendLog);
+  child.stdout.on("data", onAgentOutput);
+  child.stderr.on("data", onAgentOutput);
   child.on("spawn", () => {
     // A spawned Node process is not proof of an authenticated agent connection.
     // The local runtime reports "connected" only after a successful API poll.
