@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth/desktop")({
@@ -16,7 +16,7 @@ function DesktopAuthHandoff() {
   const state = params?.get("state") ?? "";
   const codeChallenge = params?.get("challenge") ?? "";
 
-  async function authorizeDesktop(cancelled = () => false) {
+  const authorizeDesktop = useCallback(async (cancelled: () => boolean = () => false) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
     if (sessionError) throw sessionError;
     if (!data.session?.access_token) {
@@ -41,7 +41,7 @@ function DesktopAuthHandoff() {
     callback.searchParams.set("state", state);
     callback.searchParams.set("handoff", result.handoffCode);
     window.location.assign(callback.toString());
-  }
+  }, [codeChallenge, state]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +78,7 @@ function DesktopAuthHandoff() {
     }
     void handoff();
     return () => { cancelled = true; };
-  }, [state, codeChallenge]);
+  }, [state, codeChallenge, authorizeDesktop]);
 
   async function verifyMfa(event: React.FormEvent) {
     event.preventDefault();
