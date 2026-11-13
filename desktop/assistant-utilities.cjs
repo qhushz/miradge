@@ -18,26 +18,26 @@ function durationMs(amount, unit) {
 
 function parseAssistantUtility(input) {
   const text = String(input || "").trim();
-  let match = text.match(/^(?:set\\s+)?(?:a\\s+)?timer\\s+for\\s+(\\d+)\\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)(?:\\s+(?:called|for)\\s+(.+))?$/i);
+  let match = text.match(/^(?:set\s+)?(?:a\s+)?timer\s+for\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)(?:\s+(?:called|for)\s+(.+))?$/i);
   if (match) {
     const delayMs = durationMs(match[1], match[2]);
     if (delayMs) return { action: "timer", delayMs, text: (match[3] || "Timer").trim() };
   }
-  match = text.match(/^remind\\s+me\\s+to\\s+(.+?)\\s+in\\s+(\\d+)\\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)$/i);
-  if (!match) match = text.match(/^remind\\s+me\\s+in\\s+(\\d+)\\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\\s+to\\s+(.+)$/i);
+  match = text.match(/^remind\s+me\s+to\s+(.+?)\s+in\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)$/i);
+  if (!match) match = text.match(/^remind\s+me\s+in\s+(\\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\s+to\s+(.+)$/i);
   if (match) {
-    const reverse = /^remind\\s+me\\s+in/i.test(text);
+    const reverse = /^remind\s+me\s+in/i.test(text);
     const delayMs = durationMs(reverse ? match[1] : match[2], reverse ? match[2] : match[3]);
     const reminderText = (reverse ? match[3] : match[1]).trim();
     if (delayMs && reminderText) return { action: "reminder", delayMs, text: reminderText };
   }
-  match = text.match(/^(?:add|create)\\s+(?:a\\s+)?(?:todo|to-do|task)\\s*[:,-]?\\s*(.{1,240})$/i);
+  match = text.match(/^(?:add|create)\s+(?:a\s+)?(?:todo|to-do|task)\s*[:,-]?\s*(.{1,240})$/i);
   if (match) return { action: "add_todo", text: match[1].trim() };
-  if (/^(?:show|list)\\s+(?:my\\s+)?(?:todos?|to-dos|tasks)$/i.test(text)) return { action: "list_todos" };
-  match = text.match(/^complete\\s+(?:todo|to-do|task)\\s+(\\d+)$/i);
+  if (/^(?:show|list)\s+(?:my\s+)?(?:todos?|to-dos|tasks)$/i.test(text)) return { action: "list_todos" };
+  match = text.match(/^complete\s+(?:todo|to-do|task)\s+(\\d+)$/i);
   if (match) return { action: "complete_todo", index: Number(match[1]) };
-  if (/^(?:show|list)\\s+(?:my\\s+)?reminders$/i.test(text)) return { action: "list_reminders" };
-  if (/^(?:cancel|stop)\\s+(?:my\\s+)?timer$/i.test(text)) return { action: "cancel_timer" };
+  if (/^(?:show|list)\s+(?:my\s+)?reminders$/i.test(text)) return { action: "list_reminders" };
+  if (/^(?:cancel|stop)\s+(?:my\s+)?timer$/i.test(text)) return { action: "cancel_timer" };
   return null;
 }
 
@@ -120,7 +120,7 @@ class AssistantUtilities {
     }
     if (command.action === "list_todos") {
       const open = this.state.todos.filter(x => !x.completedAt);
-      return { action: command.action, message: open.length ? open.map((x,i) => (i+1)+". "+x.text).join("\\n") : "Your task list is clear." };
+      return { action: command.action, message: open.length ? open.map((x,i) => (i+1)+". "+x.text).join("\n") : "Your task list is clear." };
     }
     if (command.action === "complete_todo") {
       const open = this.state.todos.filter(x => !x.completedAt);
@@ -131,7 +131,7 @@ class AssistantUtilities {
     }
     if (command.action === "list_reminders") {
       const items = this.state.reminders.slice().sort((a,b)=>a.dueAt-b.dueAt);
-      return { action: command.action, message: items.length ? items.map(x=>new Date(x.dueAt).toLocaleString()+" — "+x.text).join("\\n") : "You have no pending reminders or timers." };
+      return { action: command.action, message: items.length ? items.map(x=>new Date(x.dueAt).toLocaleString()+" — "+x.text).join("\n") : "You have no pending reminders or timers." };
     }
     if (command.action === "cancel_timer") {
       const item = this.state.reminders.filter(x=>x.kind==="timer").sort((a,b)=>b.createdAt-a.createdAt)[0];
