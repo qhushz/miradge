@@ -52,6 +52,8 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.match(auth, /signInWithOAuth/);
   assert.match(auth, /provider: "google"/);
   assert.match(auth, /completeMfaOrEnter/);
+  assert.match(auth, /factors\?\.phone\?\.find/);
+  assert.match(auth, /item\.status === "verified"/);
   assert.match(auth, /desktopSignIn/);
   assert.match(auth, /auth\/desktop\?state=/);
   assert.match(callback, /exchangeCodeForSession/);
