@@ -21,6 +21,37 @@
 .send{height:34px;width:36px;border:0;border-radius:11px;background:var(--gold);color:#111;font-weight:800;cursor:pointer}.mic{height:34px;width:34px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--text);cursor:pointer}
 .foot{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 3px 0;color:var(--muted);font-size:9px}.foot label{display:flex;align-items:center;gap:5px}.foot input{accent-color:var(--gold)}
 .notice{font-size:9px;color:#b6a987;line-height:1.4;padding:6px 2px 0}.model-setup{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 2px;padding:10px;border:1px solid rgba(197,168,90,.35);border-radius:12px;background:rgba(197,168,90,.08)}.model-setup strong{display:block;font-size:11px}.model-setup span{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.4}.model-setup button{flex:none;border:0;border-radius:9px;padding:8px 10px;background:var(--gold);color:#111;font-weight:800;font-size:10px;cursor:pointer}.model-setup button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}.empty{margin:auto;text-align:center;color:var(--muted);font-size:12px;line-height:1.7;padding:20px}.empty strong{display:block;color:var(--text);font-size:14px;margin-bottom:5px}
+
+/* MIRADGE floating assistant — soft glass finish */
+.shell{padding:4px;border-radius:28px;background:linear-gradient(135deg,rgba(197,168,90,.56),rgba(255,255,255,.16) 38%,rgba(197,168,90,.24));box-shadow:0 24px 76px rgba(0,0,0,.56),0 0 42px rgba(197,168,90,.08)}
+.surface{border-radius:24px;background:linear-gradient(145deg,rgba(22,23,29,.92),rgba(9,10,14,.88));border-color:rgba(255,255,255,.16);backdrop-filter:blur(38px) saturate(155%);-webkit-backdrop-filter:blur(38px) saturate(155%);box-shadow:inset 0 1px rgba(255,255,255,.09)}
+.top{height:66px;padding:0 17px;gap:13px;background:linear-gradient(90deg,rgba(255,255,255,.035),transparent)}
+.mark{width:36px;height:36px;border-radius:14px;background:linear-gradient(145deg,rgba(197,168,90,.22),rgba(255,255,255,.035));box-shadow:inset 0 1px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.25)}
+.brand{letter-spacing:.23em;font-size:11px}.sub{font-size:10px;color:rgba(238,236,229,.52)}
+.status{font-size:9px;letter-spacing:.12em;color:#c7d8c9}
+.dot{box-shadow:0 0 14px rgba(120,214,154,.5)}
+.icon{border-radius:12px;background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.12);transition:background .18s,border-color .18s}
+.icon:hover{background:rgba(255,255,255,.11);border-color:rgba(197,168,90,.42)}
+.panel{padding:0 15px 14px}
+.conversation{gap:12px;padding:12px 4px 16px}
+.message{font-size:12px;line-height:1.65;padding:11px 14px;border-radius:17px}
+.message.user{background:linear-gradient(135deg,#d8bd77,#b79749);box-shadow:0 8px 22px rgba(197,168,90,.14);border-radius:17px 17px 5px 17px}
+.message.assistant{background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.035));border-color:rgba(255,255,255,.105);box-shadow:inset 0 1px rgba(255,255,255,.045);border-radius:17px 17px 17px 5px}
+.message.action{background:rgba(197,168,90,.12);border-color:rgba(197,168,90,.34)}
+.composer{border-radius:19px;padding:8px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.14);box-shadow:inset 0 1px rgba(255,255,255,.045),0 12px 30px rgba(0,0,0,.18);backdrop-filter:blur(24px)}
+#prompt{font-size:12px;padding:8px 7px}
+.send{border-radius:13px;background:linear-gradient(145deg,#dbc17c,#b9994e);box-shadow:0 7px 20px rgba(197,168,90,.18)}
+.mic{border-radius:13px;background:rgba(255,255,255,.045);transition:background .18s,border-color .18s}
+.mic:hover{background:rgba(255,255,255,.10);border-color:rgba(197,168,90,.4)}
+.foot{padding:10px 4px 0;font-size:9px;color:rgba(236,233,224,.52)}
+.notice{color:rgba(197,168,90,.75);font-size:9px;line-height:1.55}
+.model-setup{border-radius:16px;padding:12px;background:linear-gradient(120deg,rgba(197,168,90,.13),rgba(255,255,255,.035));border-color:rgba(197,168,90,.32);box-shadow:inset 0 1px rgba(255,255,255,.05)}
+.model-setup button{border-radius:12px;background:linear-gradient(145deg,#dbc17c,#b9994e)}
+.empty{max-width:260px;margin:auto;color:rgba(237,235,227,.48)}
+.empty strong{font-size:14px;color:#f4f2ed;letter-spacing:-.02em}
+button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.82);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
 </style></head>
 <body><div class="shell" id="shell"><div class="surface">
 <div class="top"><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
