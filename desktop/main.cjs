@@ -369,7 +369,7 @@ ipcMain.handle("agent:signIn", () => startDesktopSignIn());
 ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {
   const token = loadToken();
-  if (!token) throw new Error("Pair this device first using a token from MIRADGE.");
+  if (!token) throw new Error("Sign in to MIRADGE before starting Cloud Mode.");
   startAgent(token);
   return { status: agentStatus };
 });
