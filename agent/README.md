@@ -30,14 +30,8 @@ Coding tasks use MIRADGE's iterative planner and run shell commands inside `MIRA
 
 ## Run Cloud Mode
 
-From the `agent` directory:
+The end-user desktop app starts this runtime after the user signs in through the MIRADGE website. It obtains a device-scoped credential automatically and stores it with Electron safeStorage. Do not ask users to paste a token.
 
-```powershell
-npm install
-$env:MIRADGE_URL="https://miradge.in"
-$env:MIRADGE_SESSION_TOKEN="your_authenticated_or_paired_agent_token"
-$env:MIRADGE_CODE_WORKSPACE="$HOME\Documents\MIRADGE Workspace"
-npm start
-```
+For local development only, the standalone runtime can still be started with a temporary authenticated or paired token in the environment. Never commit or log that value.
 
 The cloud runtime polls only pending `desktop` and `code` tasks. Browser work belongs to the paired Chrome extension.
