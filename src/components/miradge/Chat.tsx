@@ -1473,7 +1473,7 @@ export function Chat({
     setProcessingAttachments(true);
     const next: Attachment[] = [];
     const maxTextBytes = 180_000;
-    const binaryDocument = /\\.(pdf|docx|xlsx|xls|xlsm|ods)$/i;
+    const binaryDocument = /\.(pdf|docx|xlsx|xls|xlsm|ods)$/i;
 
     try {
       for (const file of filesToProcess) {
@@ -1484,7 +1484,7 @@ export function Chat({
             const mimeType = /^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg";
             const contentBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
             const gmailAttachment = contentBase64 && contentBase64.length * 0.75 <= 2 * 1024 * 1024
-              ? { filename: file.name.replace(/[\\r\\n/\\\\]/g, "_").slice(0, 180), mimeType, contentBase64 }
+              ? { filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180), mimeType, contentBase64 }
               : undefined;
             if (!gmailAttachment) setQuotaNotice(file.name + ": it can still be used in chat, but email attachments are limited to 2 MB per file.");
             next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image", gmailAttachment });
@@ -1508,7 +1508,7 @@ export function Chat({
           let gmailAttachment: GmailFileAttachment | undefined;
           if (file.size <= 2 * 1024 * 1024) {
             gmailAttachment = {
-              filename: file.name.replace(/[\\r\\n/\\\\]/g, "_").slice(0, 180),
+              filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180),
               mimeType: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
               contentBase64: arrayBufferToBase64(await file.arrayBuffer()),
             };
