@@ -3,14 +3,14 @@
 // upstream spend) and reject anything that isn't the exact expected shape.
 
 export const LIMITS = {
-  body: 8 * 1024 * 1024, // 8 MB request body (images are inlined base64)
+  body: 32 * 1024 * 1024, // 32 MB request body for up to five sanitized inline images
   prompt: 4000,
   ttsText: 2500,
   code: 40_000,
   stdin: 4000,
   messages: 80,
   messageChars: 24_000,
-  imagesPerMessage: 4,
+  imagesPerMessage: 5,
   imageDataUrl: 6 * 1024 * 1024,
 } as const;
 

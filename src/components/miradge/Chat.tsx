@@ -187,7 +187,7 @@ function multimodalContent(content: string): string | { type: "text" | "image_ur
   const text = content.replace(/!\[[^\]]*\]\(data:image\/[^)]+\)\s*/gi, "").trim();
   return [
     { type: "text", text: text || "Analyze this image and answer the user's request." },
-    ...imageMatches.slice(0, 4).map((match) => ({
+    ...imageMatches.slice(0, 5).map((match) => ({
       type: "image_url" as const,
       image_url: { url: match[1] },
     })),
@@ -234,6 +234,8 @@ export function Chat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [processingAttachments, setProcessingAttachments] = useState(false);
+  const attachmentProcessingRef = useRef(false);
   const [streaming, setStreaming] = useState(false);
   const [lastResponseProvider, setLastResponseProvider] = useState<string | null>(null);
   const [hideProviderIndicatorOnce, setHideProviderIndicatorOnce] = useState(false);
@@ -1217,7 +1219,7 @@ export function Chat({
 
   const send = useCallback(async () => {
     const text = input.trim();
-    if ((!text && attachments.length === 0) || streaming) return;
+    if ((!text && attachments.length === 0) || streaming || attachmentProcessingRef.current) return;
 
     // Opening a single website is a direct browser action, not a computer-agent task.
     // Open before the first await so the browser still recognizes the user's send gesture.
@@ -1454,63 +1456,78 @@ export function Chat({
   }
 
   async function onFiles(files: FileList | null) {
-    if (!files) return;
+    if (!files || attachmentProcessingRef.current) return;
+    const selectedFiles = Array.from(files);
+    const availableSlots = Math.max(0, 5 - attachments.length);
+    if (selectedFiles.length > availableSlots) {
+      setQuotaNotice(
+        availableSlots === 0
+          ? "This message already has 5 attachments. Send it first, then add more to your next message."
+          : "Only " + availableSlots + " more attachment(s) fit in this message. Send these first, then add more in your next message.",
+      );
+    }
+    const filesToProcess = selectedFiles.slice(0, availableSlots);
+    if (filesToProcess.length === 0) return;
+
+    attachmentProcessingRef.current = true;
+    setProcessingAttachments(true);
     const next: Attachment[] = [];
     const maxTextBytes = 180_000;
     const binaryDocument = /\.(pdf|docx|xlsx|xls|xlsm|ods)$/i;
 
-    for (const file of Array.from(files).slice(0, 4)) {
-      try {
-        if (file.type.startsWith("image/")) {
-          const dataUrl = await sanitizeImageForChat(file);
-          const comma = dataUrl.indexOf(",");
-          const mimeType = /^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg";
-          const contentBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
-          const gmailAttachment = contentBase64 && contentBase64.length * 0.75 <= 2 * 1024 * 1024
-            ? { filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180), mimeType, contentBase64 }
-            : undefined;
-          if (!gmailAttachment) setQuotaNotice(file.name + ": it can still be used in chat, but email attachments are limited to 2 MB per file.");
-          next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image", gmailAttachment });
-          continue;
-        }
+    try {
+      for (const file of filesToProcess) {
+        try {
+          if (file.type.startsWith("image/")) {
+            const dataUrl = await sanitizeImageForChat(file);
+            const comma = dataUrl.indexOf(",");
+            const mimeType = /^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg";
+            const contentBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+            const gmailAttachment = contentBase64 && contentBase64.length * 0.75 <= 2 * 1024 * 1024
+              ? { filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180), mimeType, contentBase64 }
+              : undefined;
+            if (!gmailAttachment) setQuotaNotice(file.name + ": it can still be used in chat, but email attachments are limited to 2 MB per file.");
+            next.push({ id: crypto.randomUUID(), dataUrl, name: file.name, kind: "image", gmailAttachment });
+            continue;
+          }
 
-        if (!isSupportedDocumentFile(file)) {
-          setQuotaNotice(`${file.name}: supported files include text/code, PDF, Word (.docx), and Excel/ODS spreadsheets.`);
-          continue;
-        }
-        if (!binaryDocument.test(file.name) && file.size > maxTextBytes) {
-          setQuotaNotice(`${file.name}: text files are limited to 180 KB in chat.`);
-          continue;
-        }
+          if (!isSupportedDocumentFile(file)) {
+            setQuotaNotice(`${file.name}: supported files include text/code, PDF, Word (.docx), and Excel/ODS spreadsheets.`);
+            continue;
+          }
+          if (!binaryDocument.test(file.name) && file.size > maxTextBytes) {
+            setQuotaNotice(`${file.name}: text files are limited to 180 KB in chat.`);
+            continue;
+          }
 
-        // Extract locally in the browser: ordinary text needs no network, while
-        // PDF/Office readers load only when that document type is attached.
-        // The chat API keeps 24k chars per message, so reserve room for the
-        // user's actual question and later bound the combined context at send.
-        const textContent = await extractDocumentText(file, { maxChars: 18_000 });
-        if (!textContent.trim()) {
-          setQuotaNotice(`${file.name}: no readable text was found.`);
-          continue;
+          const textContent = await extractDocumentText(file, { maxChars: 18_000 });
+          if (!textContent.trim()) {
+            setQuotaNotice(`${file.name}: no readable text was found.`);
+            continue;
+          }
+          let gmailAttachment: GmailFileAttachment | undefined;
+          if (file.size <= 2 * 1024 * 1024) {
+            gmailAttachment = {
+              filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180),
+              mimeType: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
+              contentBase64: arrayBufferToBase64(await file.arrayBuffer()),
+            };
+          } else {
+            setQuotaNotice(file.name + ": it can still be read in chat, but email attachments are limited to 2 MB per file.");
+          }
+          next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text", gmailAttachment });
+        } catch (error) {
+          setQuotaNotice(error instanceof Error
+            ? `${file.name}: ${error.message}`
+            : `${file.name}: MIRADGE could not read that file.`);
         }
-        let gmailAttachment: GmailFileAttachment | undefined;
-        if (file.size <= 2 * 1024 * 1024) {
-          gmailAttachment = {
-            filename: file.name.replace(/[\r\n/\\]/g, "_").slice(0, 180),
-            mimeType: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
-            contentBase64: arrayBufferToBase64(await file.arrayBuffer()),
-          };
-        } else {
-          setQuotaNotice(file.name + ": it can still be read in chat, but email attachments are limited to 2 MB per file.");
-        }
-        next.push({ id: crypto.randomUUID(), name: file.name, textContent, kind: "text", gmailAttachment });
-      } catch (error) {
-        setQuotaNotice(error instanceof Error
-          ? `${file.name}: ${error.message}`
-          : `${file.name}: MIRADGE could not read that file.`);
       }
-    }
 
-    setAttachments((prev) => [...prev, ...next].slice(0, 4));
+      setAttachments((prev) => [...prev, ...next].slice(0, 5));
+    } finally {
+      attachmentProcessingRef.current = false;
+      setProcessingAttachments(false);
+    }
   }
 
   const copyMsg = useCallback(async (m: Message) => {
@@ -1981,6 +1998,7 @@ export function Chat({
               type="file"
               accept="image/*,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh,.pdf,.docx,.xlsx,.xls,.xlsm,.ods"
               multiple
+              disabled={processingAttachments}
               className="hidden"
               onChange={(e) => {
                 onFiles(e.target.files);
@@ -1990,6 +2008,7 @@ export function Chat({
 
             <button
               onClick={() => fileInputRef.current?.click()}
+              disabled={processingAttachments}
               className="miradge-composer-attach flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background/50 hover:text-foreground"
               aria-label="Attach files"
               type="button"
@@ -2065,7 +2084,7 @@ export function Chat({
             ) : (
               <button
                 onClick={send}
-                disabled={!input.trim() && attachments.length === 0}
+                disabled={processingAttachments || (!input.trim() && attachments.length === 0)}
                 className="miradge-composer-send flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label="Send"
               >
@@ -2074,7 +2093,7 @@ export function Chat({
             )}
           </div>
           <div className="mt-2 text-center text-[11px] text-muted-foreground">
-            MIRADGE can make mistakes, so double-check it
+            {processingAttachments ? "Preparing attachments…" : "Up to 5 attachments per message · Send this batch before adding more. MIRADGE can make mistakes, so double-check it"}
           </div>
         </div>
       </div>
