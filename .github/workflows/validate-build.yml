@@ -1,8 +1,11 @@
 name: Validate MIRADGE build
 
 on:
+  push:
+    branches: [feat/desktop-voice-notch-assistant]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
