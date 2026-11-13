@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
@@ -16,6 +16,10 @@ let lastError = "";
 let logBuffer = "";
 let localAI;
 let localAgent;
+let notchWindow;
+let tray;
+let assistantExpanded = false;
+let isQuitting = false;
 
 async function capturePrimaryScreen() {
   const display = desktopScreen.getPrimaryDisplay();
@@ -151,6 +155,60 @@ function stopAgent() {
   sendStatus();
 }
 
+
+function sendAssistantEvent(channel, payload) {
+  for (const target of [windowRef, notchWindow]) {
+    if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
+  }
+}
+function placeNotch(width, height) {
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  const area = desktopScreen.getPrimaryDisplay().workArea;
+  notchWindow.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 10, width, height }, true);
+}
+function setAssistantExpanded(expanded) {
+  assistantExpanded = Boolean(expanded);
+  if (!notchWindow || notchWindow.isDestroyed()) return;
+  placeNotch(assistantExpanded ? 440 : 360, assistantExpanded ? 560 : 76);
+  notchWindow.webContents.send("assistant:expanded", assistantExpanded);
+  if (assistantExpanded) notchWindow.focus();
+  else notchWindow.blur();
+}
+function toggleAssistant() {
+  if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow();
+  if (!notchWindow.isVisible()) { notchWindow.show(); setAssistantExpanded(true); }
+  else setAssistantExpanded(!assistantExpanded);
+}
+function createNotchWindow() {
+  if (notchWindow && !notchWindow.isDestroyed()) return notchWindow;
+  notchWindow = new BrowserWindow({
+    width: 360, height: 76, frame: false, transparent: true, backgroundColor: "#00000000",
+    resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: true, hasShadow: false, show: false,
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, webviewTag: false, webSecurity: true, sandbox: true }
+  });
+  notchWindow.setAlwaysOnTop(true, "screen-saver");
+  notchWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  notchWindow.loadFile(path.join(__dirname, "notch.html"));
+  notchWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  notchWindow.webContents.on("will-navigate", (event, url) => { if (!isLocalDocumentNavigation(url, notchWindow.webContents.getURL())) event.preventDefault(); });
+  notchWindow.once("ready-to-show", () => { placeNotch(360, 76); notchWindow.showInactive(); });
+  notchWindow.on("closed", () => { notchWindow = null; assistantExpanded = false; });
+  return notchWindow;
+}
+function createTray() {
+  if (tray) return;
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoBAwogscXRH1H58G64hlKHrgHEIacRnERIombICJHNuR9bAgCzonrIOz9y4IwtCETR6nF5AV4xNM14DkDXh0kzQAEKaGRgGQ0qkODNRDABCCS4FHDC7bgAAAABJRU5ErkJggg==");
+  tray = new Tray(icon);
+  tray.setToolTip("MIRADGE Assistant");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
+    { label: "Open Desktop Workspace", click: () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } } },
+    { type: "separator" }, { label: "Quit MIRADGE", click: () => app.quit() }
+  ]));
+  tray.on("double-click", toggleAssistant);
+}
+
 function createWindow() {
   windowRef = new BrowserWindow({
     width: 900,
@@ -179,6 +237,7 @@ function createWindow() {
   windowRef.webContents.on("will-navigate", (event, url) => {
     if (!isLocalDocumentNavigation(url, windowRef.webContents.getURL())) event.preventDefault();
   });
+  windowRef.on("close", (event) => { if (!isQuitting) { event.preventDefault(); windowRef.hide(); } });
   windowRef.on("closed", () => { windowRef = null; });
 }
 
@@ -193,6 +252,19 @@ ipcMain.handle("local-ai:rename-chat", (_event,v) => localAI.renameChat(v?.id,v?
 ipcMain.handle("local-ai:delete-chat", async (_event,id) => localAI.deleteChat(id));
 ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview(task));
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
+
+
+ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
+  const message = String(rawMessage || "").trim();
+  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
+  catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
+});
+ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
+ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, cloud: { status: agentStatus, paired: Boolean(loadToken()), error: lastError } }));
+ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
+ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
+ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
 ipcMain.handle("agent:pair", async (_event, rawToken) => {
   if (typeof rawToken !== "string" || rawToken.trim().length < 20 || rawToken.length > 4096) {
@@ -234,12 +306,14 @@ app.whenReady().then(() => {
   localAI = new LocalAI({
     app,
     send: (event) => {
-      if (windowRef && !windowRef.isDestroyed()) {
-        windowRef.webContents.send("local-ai:event", event);
-      }
+      sendAssistantEvent("local-ai:event", event);
     }
   });
   createWindow();
+  createNotchWindow();
+  createTray();
+  globalShortcut.register("Alt+Space", toggleAssistant);
+  globalShortcut.register("CommandOrControl+Shift+Space", toggleAssistant);
   // Warm an already-downloaded model in the background so the first substantive
   // offline prompt does not also pay the model-loading cost. Greeting replies
   // remain instant and do not wait for this warm-up.
@@ -257,10 +331,11 @@ app.whenReady().then(() => {
   const token = loadToken();
   if (token) startAgent(token);
   app.setLoginItemSettings({ openAtLogin: true });
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  app.on("activate", () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } else createWindow(); });
 });
 let quittingAfterLocalCleanup = false;
 app.on("before-quit", (event) => {
+  isQuitting = true;
   stopAgent();
   if (!localAI || quittingAfterLocalCleanup) return;
   event.preventDefault();
@@ -269,4 +344,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });
