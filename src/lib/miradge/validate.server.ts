@@ -3,7 +3,8 @@
 // upstream spend) and reject anything that isn't the exact expected shape.
 
 export const LIMITS = {
-  body: 32 * 1024 * 1024, // 32 MB request body for up to five sanitized inline images
+  body: 8 * 1024 * 1024, // Default request body cap for non-chat API routes
+  chatBody: 32 * 1024 * 1024, // Chat-only cap for up to five sanitized inline images
   prompt: 4000,
   ttsText: 2500,
   code: 40_000,
@@ -17,11 +18,11 @@ export const LIMITS = {
 export class BadRequest extends Error {}
 
 /** Parse JSON with a hard size cap. Throws BadRequest on oversize/invalid input. */
-export async function readJson<T>(request: Request): Promise<T> {
+export async function readJson<T>(request: Request, maxBytes = LIMITS.body): Promise<T> {
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > LIMITS.body) throw new BadRequest("Payload too large.");
+  if (declared > maxBytes) throw new BadRequest("Payload too large.");
   const text = await request.text();
-  if (text.length > LIMITS.body) throw new BadRequest("Payload too large.");
+  if (text.length > maxBytes) throw new BadRequest("Payload too large.");
   try {
     return JSON.parse(text) as T;
   } catch {

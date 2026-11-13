@@ -114,7 +114,7 @@ export const Route = createFileRoute("/api/chat")({
         let convo: ChatMsg[] | null;
         let body: Body;
         try {
-          body = await readJson<Body>(request);
+          body = await readJson<Body>(request, LIMITS.chatBody);
           convo = sanitizeMessages(body.messages);
         } catch (err) {
           return badRequest(err);
