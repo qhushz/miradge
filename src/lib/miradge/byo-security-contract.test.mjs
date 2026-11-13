@@ -164,7 +164,7 @@ test("Authenticated credit metering cannot fall back to the guest legacy quota",
 });
 
 
-test("BYO credit exemption is scoped to authenticated BYO chat, not generic billable routes", async () => {
+test("BYO credit exemption is scoped to authenticated BYO requests and explicit Cowork agent tasks", async () => {
   const credits = await read("./credits.server.ts");
   const chat = await read("../../routes/api/chat.ts");
   const start = credits.indexOf("export async function consumeCredit");
@@ -175,8 +175,10 @@ test("BYO credit exemption is scoped to authenticated BYO chat, not generic bill
     "generic billable routes must not treat any active BYO pass as a universal credit exemption");
   assert.match(chat, /const allowed = await consumeByoRateLimit\(authData\.user\.id\)/);
   assert.match(chat, /if \(aiMode === "byo" && byoAccess\.kind === "active"\) \{\s*quota = \{ allowed: true/);
-  assert.match(chat, /BYO_AGENT_NOT_INCLUDED/,
-    "the explicit BYO chat route must continue to reject non-chat agent work");
+  assert.match(chat, /const agentIntent = mode === "cowork" && !imageSearchQuery \\? detectAgentIntent\\(convo\\) : null/);
+  assert.match(chat, /if \\(agentIntent\\) \\{/);
+  assert.match(chat, /if \\(aiMode === "byo" && byoAccess\\.kind === "active"\\)/,
+    "BYO agent task creation must remain behind the verified active-pass gate");
 });
 
 
