@@ -55,7 +55,7 @@ test("desktop main, preload, local model and embedded notch script parse cleanly
   assert.ok(match, "notch renderer script must exist");
   new vm.Script(match[1], { filename: "notch.html inline script" });
   const workspace = read("index.html");
-  const workspaceMatch = workspace.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const workspaceMatch = workspace.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(workspaceMatch, "desktop workspace renderer script must exist");
   new vm.Script(workspaceMatch[1], { filename: "index.html inline script" });
 });
