@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/desktop-voice-notch-assistant]
   pull_request:
-    branches: [main]
+    branches: [main, feat/desktop-qr-pairing-local-mode]
   workflow_dispatch:
 
 permissions:
