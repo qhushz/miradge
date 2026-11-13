@@ -233,20 +233,32 @@ export type ByoAccess =
   | { kind: "blocked"; status: number; message: string }
   | { kind: "active"; userId: string; provider: VaultProvider; apiKey: string; credentials: ByoCredential[] };
 
-export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
-  // This flag is set only after the Vault schema is applied and verified.
-  // Keep routing existing paid BYO passes even if checkout is temporarily disabled;
-  // MIRADGE_BYO_ENABLED gates new purchases, not already-paid entitlements.
-  if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") return { kind: "none" };
-
-  const user = await authenticatedVaultUser(request);
-  if (!user) return { kind: "none" };
-
+export async function resolveByoAccessForUserId(userId: string): Promise<ByoAccess> {
+  if (!userId) return { kind: "none" };
   const admin = supabaseAdmin as any;
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("ai_mode")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) {
+    console.error("[MIRADGE vault] AI mode lookup failed for agent execution.", { code: profileError.code ?? "unknown" });
+    return { kind: "blocked", status: 503, message: "Your AI Mode preference could not be checked safely. Please retry." };
+  }
+  if (profile?.ai_mode !== "byo") return { kind: "none" };
+
+  // BYO must fail closed if its schema is not ready. Never route an account
+  // explicitly set to BYO through MIRADGE platform provider keys.
+  if (process.env.MIRADGE_BYO_SCHEMA_READY !== "true") {
+    return { kind: "blocked", status: 503, message: "BYO protection is not ready. No platform provider was used." };
+  }
+
+  // MIRADGE_BYO_ENABLED gates new purchases, not already-paid entitlements.
+
   const { data: subscription, error } = await admin
     .from("miradge_byo_passes")
     .select("status,plan,current_period_end")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .maybeSingle();
 
   if (error) {
@@ -267,7 +279,7 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
   const { data: credentials, error: credentialError } = await admin
     .from("miradge_vault_credentials")
     .select("provider,updated_at")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
   if (credentialError) {
@@ -283,7 +295,7 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
   // made BYO startup latency grow linearly with the number of saved keys.
   const resolved = (await Promise.all(valid.map(async (credential: { provider: VaultProvider }) => {
     const { data: apiKey, error: keyError } = await admin.rpc("miradge_vault_get_secret", {
-      _user_id: user.id,
+      _user_id: userId,
       _provider: credential.provider,
     });
     if (!keyError && typeof apiKey === "string" && apiKey) {
@@ -299,7 +311,12 @@ export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
     console.error("[MIRADGE vault] No saved credentials could be decrypted safely.");
     return { kind: "blocked", status: 503, message: "Your saved provider keys could not be decrypted safely. Please contact support." };
   }
-  return { kind: "active", userId: user.id, provider: resolved[0].provider, apiKey: resolved[0].apiKey, credentials: resolved };
+  return { kind: "active", userId, provider: resolved[0].provider, apiKey: resolved[0].apiKey, credentials: resolved };
+}
+
+export async function resolveByoAccess(request: Request): Promise<ByoAccess> {
+  const user = await authenticatedVaultUser(request);
+  return user ? resolveByoAccessForUserId(user.id) : { kind: "none" };
 }
 
 

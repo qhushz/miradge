@@ -211,12 +211,10 @@ export const Route = createFileRoute("/api/chat")({
         const imageSearchPromise = imageSearchQuery
           ? searchWebImages(imageSearchQuery)
           : null;
-        if (agentIntent && byoAccess.kind === "active") {
-          return Response.json({
-            error: "The current BYO pass covers chat requests only. Use a standard MIRADGE plan for browser/desktop agent tasks.",
-            code: "BYO_AGENT_NOT_INCLUDED",
-          }, { status: 403, headers: { "Cache-Control": "no-store" } });
-        }
+        // Active BYO users may create agent tasks. Planning and every iterative
+        // execution step use their saved provider credentials with the same
+        // account-wide 20-requests/minute BYO limiter; task claims remain gated
+        // by the active pass and device ownership checks.
         if (agentIntent) {
           // Agent task creation is billable too. Without this reservation,
           // an authenticated client could enqueue unlimited browser tasks
@@ -414,7 +412,7 @@ export const Route = createFileRoute("/api/chat")({
             lastUser.content.some((part) => part.type === "image_url"),
         );
         if (byoAccess.kind === "active" && imageRequest &&
-            !["openai", "gemini", "openrouter"].includes(byoAccess.credentials[0]?.provider ?? "")) {
+            !byoAccess.credentials.some((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))) {
           return Response.json({
             error: "Your saved BYO provider does not support image input. Save an OpenAI, Gemini, or OpenRouter key to send images.",
             code: "BYO_VISION_UNSUPPORTED",
@@ -487,11 +485,13 @@ export const Route = createFileRoute("/api/chat")({
         ];
         if (byoAccess.kind === "active") {
           try {
-            // Only the most recently saved verified provider key receives this prompt.
-            // Do not fan the conversation out across all saved provider accounts.
-            const selectedCredential = byoAccess.credentials[0];
-            if (!selectedCredential) throw new Error("BYO credential unavailable");
-            const result = await streamMiradgeWithUserKeys([selectedCredential], full, effort);
+            // Try the user's verified saved credentials with first-usable-provider wins.
+            // The router aborts losing streams, never falls back to MIRADGE platform keys,
+            // and returns a safe diagnostic only if every saved provider fails.
+            const requestCredentials = imageRequest
+              ? byoAccess.credentials.filter((credential) => ["openai", "gemini", "openrouter"].includes(credential.provider))
+              : byoAccess.credentials;
+            const result = await streamMiradgeWithUserKeys(requestCredentials, full, effort);
             // BYO requests are separately rate-limited and do not consume MIRADGE credits.
             const responseStream = imageSearchPromise && imageSearchQuery
               ? appendImageSearchResults(result.stream, imageSearchPromise, imageSearchQuery)

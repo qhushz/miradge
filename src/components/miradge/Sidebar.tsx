@@ -124,12 +124,12 @@ export function Sidebar({
 
   useEffect(() => {
     let cancelled = false;
-    if (!user || aiMode !== "normal") {
+    if (!user) {
       setThreads([]);
       return;
     }
-    // BYO conversations are deliberately ephemeral: never load cloud history
-    // while BYO is active. Normal-mode history remains available when switched back.
+    // Conversation history is shared across Normal and BYO. The selected mode
+    // changes provider routing, not the conversation identity or history.
     listThreads(projectId)
       .then((items) => { if (!cancelled) setThreads(items); })
       .catch((error) => { if (!cancelled) console.error("[MIRADGE history]", error); });
@@ -652,11 +652,6 @@ export function Sidebar({
                           Sign in
                         </Link>{" "}
                         to keep Normal Mode conversations.
-                      </div>
-                    )}
-                    {user && aiMode === "byo" && (
-                      <div className="mx-3 rounded-2xl border border-border bg-background/40 p-4 text-xs text-muted-foreground">
-                        BYO conversations stay out of MIRADGE cloud history. Switch to Normal Mode to access your previously saved cloud conversations.
                       </div>
                     )}
                     {user && aiMode === null && (

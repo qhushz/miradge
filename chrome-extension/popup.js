@@ -1,15 +1,8 @@
+import { normalizeAgentBase } from "./queue-utils.js";
+
 const url = document.getElementById("url");
 const token = document.getElementById("token");
 const status = document.getElementById("status");
-function normalizeAgentBase(value) {
- const raw=typeof value==="string"&&value.trim()?value.trim():"https://www.miradge.in";
- const input=/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw;
- const url=new URL(input);
- if(url.protocol!=="https:"&&url.protocol!=="http:")throw new Error("MIRADGE URL must use HTTP or HTTPS.");
- if(url.hostname.toLowerCase()==="miradge.in"){url.hostname="www.miradge.in";url.protocol="https:";}
- return url.origin;
-}
-
 async function renderStatus() {
   const value = await chrome.storage.local.get(["connectionHealth", "lastTask"]);
   const health = value.connectionHealth;
