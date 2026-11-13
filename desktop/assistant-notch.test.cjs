@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const read = (name) => fs.readFileSync(path.join(__dirname, name), "utf8");
 
 test("desktop starts a persistent topmost assistant and registers global shortcuts", () => {
@@ -43,4 +44,14 @@ test("notch UI is included in the Windows installer and test chain", () => {
   assert.ok(pkg.build.files.includes("notch.html"));
   assert.match(pkg.scripts.test, /test:assistant-notch/);
   assert.match(pkg.scripts.dist, /test:assistant-notch/);
+});
+
+test("desktop main, preload, local model and embedded notch script parse cleanly", () => {
+  new vm.Script(read("main.cjs"), { filename: "main.cjs" });
+  new vm.Script(read("preload.cjs"), { filename: "preload.cjs" });
+  new vm.Script(read("local-ai.cjs"), { filename: "local-ai.cjs" });
+  const html = read("notch.html");
+  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  assert.ok(match, "notch renderer script must exist");
+  new vm.Script(match[1], { filename: "notch.html inline script" });
 });
