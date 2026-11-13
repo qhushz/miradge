@@ -18,7 +18,7 @@ jobs:
       - name: Check out pull request branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.head_ref || github.ref }}
           persist-credentials: false
 
       - name: Set up Node.js
