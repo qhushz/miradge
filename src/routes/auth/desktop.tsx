@@ -57,7 +57,7 @@ function DesktopAuthHandoff() {
         <h1 className="text-2xl font-semibold">Connect your desktop</h1>
         <p className="mt-3 text-sm text-muted-foreground">{error ?? message}</p>
         {error ? (
-          <a className="mt-6 inline-flex rounded-md border border-border px-4 py-2 text-sm" href="/auth?desktop=1">Return to sign in</a>
+          <a className="mt-6 inline-flex rounded-md border border-border px-4 py-2 text-sm" href={/^[A-Za-z0-9_-]{40,64}$/.test(state) ? "/auth?desktop=1&state=" + encodeURIComponent(state) : "/auth"}>Return to sign in</a>
         ) : (
           <p className="mt-6 text-xs text-muted-foreground">This one-time authorization expires in five minutes and can only be used once.</p>
         )}
