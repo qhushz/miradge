@@ -19,3 +19,10 @@ test("expanded assistant keeps the glass chat workspace and three interaction mo
   assert.match(html, /data-mode="dictate"/);
   assert.match(html, /data-mode="write"/);
 });
+
+
+test("assistant pupils follow pointer direction inside the floating pill", () => {
+  assert.match(html, /class="assistant-pupil"/);
+  assert.match(html, /window\.addEventListener\("pointermove"/);
+  assert.match(html, /pupil\.style\.transform/);
+});
