@@ -27,12 +27,16 @@ export const Route = createFileRoute("/api/agent/desktop-handoff")({
           if (!user.email_confirmed_at) {
             return Response.json({ error: "Verify your MIRADGE email before connecting this desktop." }, { status: 403, ...noStore });
           }
+          const jwtParts = token.split(".");
+          if (jwtParts.length !== 3) return Response.json({ error: "Invalid MIRADGE session." }, { status: 401, ...noStore });
+          const claims = JSON.parse(Buffer.from(jwtParts[1], "base64url").toString("utf8")) as { aal?: string };
           const userClient = createUserSupabaseClient(token);
-          const { data: assurance, error: assuranceError } = await userClient.auth.mfa.getAuthenticatorAssuranceLevel();
-          if (assuranceError) {
+          const { data: factors, error: factorsError } = await userClient.auth.mfa.listFactors();
+          if (factorsError) {
             return Response.json({ error: "Could not verify your MIRADGE sign-in security level." }, { status: 401, ...noStore });
           }
-          if (assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+          const hasVerifiedFactor = [...(factors.totp ?? []), ...(factors.phone ?? [])].some(factor => factor.status === "verified");
+          if (hasVerifiedFactor && (claims.aal ?? "aal1") !== "aal2") {
             return Response.json({ error: "Complete your authenticator verification on MIRADGE before connecting this desktop." }, { status: 403, ...noStore });
           }
         } catch {
