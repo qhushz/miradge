@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
@@ -300,6 +300,13 @@ ipcMain.handle("agent:clearPairing", () => {
 });
 
 app.whenReady().then(() => {
+  // The local assistant requests microphone access only from its packaged
+  // renderer, after the user presses the microphone control.
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const localRenderer = webContents.getURL().startsWith("file://");
+    const audioRequest = permission === "media" && Array.isArray(details?.mediaTypes) && details.mediaTypes.includes("audio");
+    callback(localRenderer && audioRequest);
+  });
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
   localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
