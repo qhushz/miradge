@@ -8,7 +8,7 @@ Local Mode is available without signing in or pairing a device. It supports a sa
 
 ## Cloud Mode
 
-Cloud Mode is optional. Sign in from the desktop workspace using the same MIRADGE account as the website (Google or email and password, including the website's MFA flow). The browser returns a short-lived, single-use authorization code to the desktop app; the server exchanges it for a device-scoped credential. The credential is stored with Electron safeStorage and can be revoked by signing out or from the MIRADGE Agent devices page. Users never copy or paste pairing tokens.
+Cloud Mode is optional. Sign in from the desktop workspace using the same MIRADGE account as the website (Google or email and password, including authenticator-app or phone MFA). The browser returns a short-lived, single-use authorization code to the desktop app. The code is bound to a PKCE challenge; the verifier remains encrypted in Electron safeStorage and is required to exchange the code, protecting against another application intercepting the custom URL scheme. The server then issues a device-scoped credential. That credential is also stored with Electron safeStorage and can be revoked by signing out or from the MIRADGE Agent devices page. Users never copy or paste pairing tokens.
 
 Local Mode and Local Chat remain available without signing in. Cloud Mode is only for account-backed tasks; it is not required to use the floating assistant for offline chat or local actions.
 
