@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   assistantSubmit: (message) => ipcRenderer.invoke("assistant:submit", message),
   assistantConfirm: (task) => ipcRenderer.invoke("assistant:confirm", task),
   assistantStatus: () => ipcRenderer.invoke("assistant:status"),
+  assistantDownloadModel: () => ipcRenderer.invoke("local-ai:download"),
   assistantToggle: () => ipcRenderer.invoke("assistant:toggle"),
   assistantExpand: (expanded) => ipcRenderer.invoke("assistant:expand", expanded),
   assistantWorkspace: () => ipcRenderer.invoke("assistant:workspace"),
