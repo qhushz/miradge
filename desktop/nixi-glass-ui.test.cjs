@@ -21,8 +21,14 @@ test("expanded assistant keeps the glass chat workspace and three interaction mo
 });
 
 
-test("assistant pupils follow pointer direction inside the floating pill", () => {
+test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
+  const preload = fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8");
   assert.match(html, /class="assistant-pupil"/);
-  assert.match(html, /window\.addEventListener\("pointermove"/);
+  assert.match(html, /api\.onAssistantCursor\(followDesktopCursor\)/);
+  assert.match(html, /const cursorX=\(point\.x-point\.bounds\.x\)\*sx/);
   assert.match(html, /pupil\.style\.transform/);
+  assert.match(main, /desktopScreen\.getCursorScreenPoint\(\)/);
+  assert.match(main, /assistant:cursor-position/);
+  assert.match(preload, /onAssistantCursor/);
+  assert.match(html, /\.assistant-eye\{position:relative/);
 });
