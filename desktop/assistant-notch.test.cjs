@@ -55,3 +55,27 @@ test("desktop main, preload, local model and embedded notch script parse cleanly
   assert.ok(match, "notch renderer script must exist");
   new vm.Script(match[1], { filename: "notch.html inline script" });
 });
+
+test("desktop replaces visible pairing-token entry with native account sign-in and callback handling", () => {
+  const main = read("main.cjs");
+  const html = read("index.html");
+  const preload = read("preload.cjs");
+  assert.match(main, /agent:signIn/);
+  assert.match(main, /agent:signOut/);
+  assert.match(main, /setAsDefaultProtocolClient/);
+  assert.match(main, /desktop-activate/);
+  assert.doesNotMatch(main, /agent:pair/);
+  assert.match(html, /Sign in to MIRADGE/);
+  assert.doesNotMatch(html, /id="token"|id="pair"/);
+  assert.match(preload, /signIn/);
+  assert.match(preload, /signOut/);
+});
+
+test("floating assistant exposes one-time offline model setup", () => {
+  const preload = read("preload.cjs");
+  const html = read("notch.html");
+  assert.match(preload, /assistantDownloadModel/);
+  assert.match(html, /Install MIRADGE Offline Brain/);
+  assert.match(html, /assistantDownloadModel/);
+  assert.match(html, /api\.onLocalEvent/);
+});
