@@ -53,7 +53,8 @@ test("first-run MIRADGE onboarding introduces nine usable desktop capabilities",
   assert.match(html, /Say “Hey MIRADGE”/);
   assert.match(html, /Dictate into anything/);
   assert.match(html, /Ask it to write/);
-  assert.match(html, /It sees what you see/);
+  assert.match(html, /Capture what you see/);
+  assert.match(html, /Automatic visual question-answering is not enabled yet/);
   assert.match(html, /Your day handled/);
   assert.match(html, /A teleprompter that listens/);
   assert.match(html, /Your quick controls/);
