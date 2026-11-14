@@ -26,6 +26,11 @@ test("offline speech worker is connected to a packaged Windows runtime", () => {
   assert.match(worker, /def auto_stop_capture/);
   assert.match(worker, /def start_teleprompter/);
   assert.match(worker, /find_script_progress/);
+  assert.match(worker, /deque\(maxlen=8\)/);
+  assert.match(worker, /while len\(pre_roll\) < 32/);
+  assert.match(worker, /strip_wake_prefix\(text\)/);
+  assert.match(worker, /def pause_wakeword_for_capture/);
+  assert.match(worker, /def resume_wakeword/);
   assert.match(preload, /voiceStartTeleprompter/);
 });
 
@@ -42,5 +47,6 @@ test("voice input is offline and has opt-in global shortcuts and wake listening"
   assert.match(html, /onboardingSteps=\[/);
   assert.match(html, /onboardingSkip/);
   assert.match(html, /maybeStartOnboarding/);
+  assert.match(html, /onboardingSteps\.length/);
   assert.match(html, /Ctrl \+ Shift \+ Space/);
 });
