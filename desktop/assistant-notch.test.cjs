@@ -25,12 +25,15 @@ test("assistant renderer uses a narrow preload bridge and explicit confirmation 
   assert.match(html, /Nothing has happened yet/);
 });
 
-test("voice UI selects a mature installed male voice and clearly discloses speech-service limits", () => {
+test("voice UI uses system speech output and private on-device speech input", () => {
   const html = read("notch.html");
   assert.match(html, /david\|mark\|guy\|george\|roger\|daniel\|james\|male/i);
   assert.match(html, /u\.pitch=\.82/);
-  assert.match(html, /may require internet/);
-  assert.match(html, /offline dictation are not enabled/);
+  assert.match(html, /Install the private on-device speech and wake-word models once/);
+  assert.match(html, /Microphone audio stays on this PC/);
+  assert.match(html, /Dictate <span>OFFLINE/);
+  assert.match(html, /Right Alt to dictate/);
+  assert.doesNotMatch(html, /offline dictation are not enabled/i);
 });
 
 test("offline model persona uses a composed mature operator tone", () => {
