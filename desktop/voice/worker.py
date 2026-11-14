@@ -240,8 +240,10 @@ class VoiceWorker:
             return
         if not self.pause_wakeword_for_capture():
             return
-        if self.teleprompter_active:
-            self.stop_teleprompter()
+        if self.teleprompter_active or (self.teleprompter_thread and self.teleprompter_thread.is_alive()):
+            if not self.stop_teleprompter():
+                emit({"type": "error", "message": "The teleprompter is still releasing the microphone. Try again in a moment."})
+                return
         with self.capture_lock:
             if self.capture_mode:
                 return
@@ -396,8 +398,8 @@ class VoiceWorker:
                 self.stop_capture()
 
     def start_teleprompter(self, script: str) -> None:
-        if self.teleprompter_active:
-            emit({"type": "error", "message": "The teleprompter is already following speech."})
+        if self.teleprompter_active or (self.teleprompter_thread and self.teleprompter_thread.is_alive()):
+            emit({"type": "error", "message": "The teleprompter is already following speech or still shutting down."})
             return
         if self.capture_mode:
             emit({"type": "error", "message": "Stop voice capture before starting the teleprompter."})
@@ -475,7 +477,7 @@ class VoiceWorker:
                 self.teleprompter_thread = None
             self.send_status("Teleprompter speech tracking stopped.")
 
-    def stop_teleprompter(self) -> None:
+    def stop_teleprompter(self) -> bool:
         self.teleprompter_active = False
         self.teleprompter_stop.set()
         stream = self.teleprompter_stream
@@ -488,8 +490,12 @@ class VoiceWorker:
                 pass
         thread = self.teleprompter_thread
         if thread and thread is not threading.current_thread():
-            thread.join(timeout=2.0)
+            thread.join(timeout=2.5)
+            if thread.is_alive():
+                self.send_status("Teleprompter is still closing the microphone.")
+                return False
         self.send_status("Teleprompter stopped.")
+        return True
 
     def start_wakeword(self) -> None:
         if self.wake_thread and self.wake_thread.is_alive():
