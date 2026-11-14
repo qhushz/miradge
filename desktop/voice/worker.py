@@ -58,6 +58,10 @@ def is_wake_phrase(text: str) -> bool:
     return bool(re.search(r"\bhey\s+nix(?:i|y|ie)\b", normalized))
 
 
+def strip_wake_prefix(text: str) -> str:
+    return re.sub(r"^\s*hey\s+nix(?:i|y|ie)\b[\s,:;.!?\-]*", "", str(text or ""), flags=re.IGNORECASE).strip()
+
+
 def script_tokens(text: str) -> list[str]:
     return re.findall(r"[a-z0-9']+", str(text or "").lower())
 
@@ -110,6 +114,7 @@ class VoiceWorker:
         self.capture_auto_stop = False
         self.capture_voice_seen = False
         self.capture_last_voice_at = 0.0
+        self.capture_strip_wake_prefix = False
         self.wake_stop = threading.Event()
         self.wake_thread: threading.Thread | None = None
         self.wake_queue: queue.Queue[bytes] = queue.Queue(maxsize=40)
@@ -234,7 +239,7 @@ class VoiceWorker:
         self.wake_enabled = resume_after_capture
         return True
 
-    def start_capture(self, mode: str, auto_stop: bool = False) -> None:
+    def start_capture(self, mode: str, auto_stop: bool = False, pre_roll: list[bytes] | None = None, strip_wake_phrase: bool = False) -> None:
         if mode not in ("command", "dictate"):
             emit({"type": "error", "message": "Unsupported voice capture mode."})
             return
@@ -248,10 +253,15 @@ class VoiceWorker:
             if self.capture_mode:
                 return
             try:
-                _np, sd = self.ensure_audio_modules()
+                np, sd = self.ensure_audio_modules()
                 self.capture_frames = []
+                for audio_chunk in (pre_roll or []):
+                    samples = np.frombuffer(audio_chunk, dtype=np.int16).astype(np.float32) / 32768.0
+                    if samples.size:
+                        self.capture_frames.append(samples.reshape(-1, 1))
                 self.capture_mode = mode
                 self.capture_started = time.monotonic()
+                self.capture_strip_wake_prefix = bool(strip_wake_phrase)
                 self.capture_auto_stop = bool(auto_stop)
                 self.capture_voice_seen = False
                 self.capture_last_voice_at = self.capture_started
@@ -304,6 +314,8 @@ class VoiceWorker:
             mode = self.capture_mode
             self.capture_mode = None
             self.capture_auto_stop = False
+            strip_wake_phrase = self.capture_strip_wake_prefix
+            self.capture_strip_wake_prefix = False
             stream = self.capture_stream
             self.capture_stream = None
             frames = self.capture_frames
@@ -321,9 +333,9 @@ class VoiceWorker:
             return
         self.model_loading = True
         self.send_status("Transcribing locally…")
-        threading.Thread(target=self.transcribe, args=(mode, frames), daemon=True).start()
+        threading.Thread(target=self.transcribe, args=(mode, frames, strip_wake_phrase), daemon=True).start()
 
-    def transcribe(self, mode: str, frames: list[Any]) -> None:
+    def transcribe(self, mode: str, frames: list[Any], strip_wake_phrase: bool = False) -> None:
         try:
             np, _sd = self.ensure_audio_modules()
             audio = np.concatenate(frames, axis=0).reshape(-1)
@@ -336,6 +348,8 @@ class VoiceWorker:
                 condition_on_previous_text=False, without_timestamps=True,
             )
             text = " ".join(segment.text.strip() for segment in segments).strip()
+            if mode == "command" and strip_wake_phrase:
+                text = strip_wake_prefix(text)
             if not text:
                 emit({"type": "error", "message": "I couldn't hear clear speech. Please try again."})
                 return
@@ -567,7 +581,15 @@ class VoiceWorker:
                         stream.close()
                     except Exception: pass
                     self.wake_stream = None
-                    self.start_capture("command", auto_stop=True)
+                    # Keep the recognition block and queued audio so a fast command
+                    # like "Hey Nixi, open Chrome" is not lost while the input stream swaps.
+                    pre_roll = [chunk]
+                    while len(pre_roll) < 6:
+                        try:
+                            pre_roll.append(self.wake_queue.get_nowait())
+                        except queue.Empty:
+                            break
+                    self.start_capture("command", auto_stop=True, pre_roll=pre_roll, strip_wake_phrase=True)
                     break
         except Exception as exc:
             self.wake_enabled = False
