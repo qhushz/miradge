@@ -15,3 +15,12 @@ test("desktop starts in the local floating assistant without opening the sign-in
 test("the full workspace remains explicitly reachable from the assistant", () => {
   assert.match(main, /ipcMain\.handle\("assistant:workspace"[\s\S]{0,240}windowRef\.show\(\)/);
 });
+
+test("packaged voice worker uses a real filesystem working directory", () => {
+  assert.match(main, /cwd: app\.isPackaged \? app\.getPath\("userData"\) : __dirname/);
+});
+
+test("relaunching MIRADGE shows the floating assistant instead of the hidden workspace", () => {
+  assert.match(main, /second-instance[\s\S]*?createNotchWindow\(\)[\s\S]*?setAssistantExpanded\(true\)/);
+  assert.match(main, /windowRef = new BrowserWindow\(\{\s*show: false,/);
+});
