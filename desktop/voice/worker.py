@@ -91,6 +91,9 @@ class VoiceWorker:
         self.capture_lock = threading.RLock()
         self.transcription_lock = threading.Lock()
         self.capture_started = 0.0
+        self.capture_auto_stop = False
+        self.capture_voice_seen = False
+        self.capture_last_voice_at = 0.0
         self.wake_stop = threading.Event()
         self.wake_thread: threading.Thread | None = None
         self.wake_queue: queue.Queue[bytes] = queue.Queue(maxsize=40)
@@ -188,7 +191,7 @@ class VoiceWorker:
         self.vosk_model = vosk.Model(str(self.vosk_dir))
         return self.vosk_model
 
-    def start_capture(self, mode: str) -> None:
+    def start_capture(self, mode: str, auto_stop: bool = False) -> None:
         if self.teleprompter_active:
             self.stop_teleprompter()
         if mode not in ("command", "dictate"):
@@ -209,12 +212,19 @@ class VoiceWorker:
                 self.capture_frames = []
                 self.capture_mode = mode
                 self.capture_started = time.monotonic()
+                self.capture_auto_stop = bool(auto_stop)
+                self.capture_voice_seen = False
+                self.capture_last_voice_at = self.capture_started
                 def audio_callback(indata, frames, time_info, status):
                     if status:
                         emit({"type": "audio-warning", "message": str(status)})
                     with self.capture_lock:
                         if self.capture_mode and time.monotonic() - self.capture_started < MAX_CAPTURE_SECONDS:
                             self.capture_frames.append(indata.copy())
+                            level = float((indata * indata).mean()) ** 0.5
+                            if level >= 0.010:
+                                self.capture_voice_seen = True
+                                self.capture_last_voice_at = time.monotonic()
                 self.capture_stream = sd.InputStream(
                     samplerate=SAMPLE_RATE, channels=1, dtype="float32",
                     blocksize=1600, callback=audio_callback,
@@ -222,6 +232,8 @@ class VoiceWorker:
                 self.capture_stream.start()
                 emit({"type": "capture-started", "mode": mode})
                 self.send_status("Listening on this device. Audio stays local.")
+                if self.capture_auto_stop:
+                    threading.Thread(target=self.auto_stop_capture, args=(mode,), daemon=True).start()
             except Exception as exc:
                 self.capture_mode = None
                 if self.capture_stream:
@@ -231,12 +243,26 @@ class VoiceWorker:
                 emit({"type": "error", "message": "Could not start the microphone: " + str(exc)})
                 self.send_status()
 
+    def auto_stop_capture(self, mode: str) -> None:
+        while not self.closing:
+            time.sleep(0.15)
+            with self.capture_lock:
+                if self.capture_mode != mode or not self.capture_auto_stop:
+                    return
+                elapsed = time.monotonic() - self.capture_started
+                speech_idle = time.monotonic() - self.capture_last_voice_at
+                should_stop = elapsed >= MAX_CAPTURE_SECONDS or (self.capture_voice_seen and speech_idle >= 1.35) or (not self.capture_voice_seen and elapsed >= 7.0)
+            if should_stop:
+                self.stop_capture()
+                return
+
     def stop_capture(self) -> None:
         with self.capture_lock:
             if not self.capture_mode:
                 return
             mode = self.capture_mode
             self.capture_mode = None
+            self.capture_auto_stop = False
             stream = self.capture_stream
             self.capture_stream = None
             frames = self.capture_frames
@@ -334,6 +360,11 @@ class VoiceWorker:
         if self.teleprompter_active:
             emit({"type": "error", "message": "The teleprompter is already following speech."})
             return
+        if self.capture_mode:
+            emit({"type": "error", "message": "Stop voice capture before starting the teleprompter."})
+            return
+        if self.wake_enabled:
+            self.stop_wakeword()
         tokens = script_tokens(script)
         if len(tokens) < 4:
             emit({"type": "error", "message": "Paste a script with at least four words before starting the teleprompter."})
@@ -409,7 +440,6 @@ class VoiceWorker:
             self.teleprompter_active = False
             self.teleprompter_thread = None
             self.send_status("Teleprompter speech tracking stopped.")
-            self.resume_wakeword()
 
     def stop_teleprompter(self) -> None:
         self.teleprompter_active = False
@@ -448,6 +478,9 @@ class VoiceWorker:
                 stream.close()
             except Exception:
                 pass
+        thread = self.wake_thread
+        if thread and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
         self.send_status("Hey Nixi wake-word listening is off.")
 
     def wake_loop(self) -> None:
@@ -484,7 +517,7 @@ class VoiceWorker:
                         stream.close()
                     except Exception: pass
                     self.wake_stream = None
-                    self.start_capture("command")
+                    self.start_capture("command", auto_stop=True)
                     break
         except Exception as exc:
             self.wake_enabled = False
