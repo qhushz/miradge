@@ -1462,8 +1462,8 @@ export function Chat({
     if (selectedFiles.length > availableSlots) {
       setQuotaNotice(
         availableSlots === 0
-          ? "This message already has 5 attachments. Send it first, then add more to your next message."
-          : "Only " + availableSlots + " more attachment(s) fit in this message. Send these first, then add more in your next message.",
+"This message already has 5 attachments. Send this batch before adding more."
+"Only " + availableSlots + " more attachment(s) fit in this message. Send this batch before adding more."
       );
     }
     const filesToProcess = selectedFiles.slice(0, availableSlots);
