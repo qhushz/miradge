@@ -18,6 +18,15 @@ function parseLocalCommand(input) {
     const app = APP_ALIASES.get(appMatch[1].toLowerCase().replace(/[.!?]+$/, "").trim());
     if (app) return { action: "open_app", app };
     const candidate = appMatch[1].replace(/^website\s+/i, "").trim();
+    const commonSites = new Map([
+      ["youtube", "https://www.youtube.com/"],
+      ["google", "https://www.google.com/"],
+      ["gmail", "https://mail.google.com/"],
+      ["google drive", "https://drive.google.com/"],
+      ["chatgpt", "https://chatgpt.com/"],
+    ]);
+    const knownSite = commonSites.get(candidate.toLowerCase());
+    if (knownSite) return { action: "open_url", url: knownSite };
     if (/^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(candidate)) {
       const url = /^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate;
       const parsed = new URL(url);
@@ -25,10 +34,12 @@ function parseLocalCommand(input) {
       return { action: "open_url", url: parsed.toString() };
     }
   }
-  const search = text.match(/^(?:please\s+)?(?:search|look up)\s+(?:for\s+)?([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
-  if (search) {
-    const query = search[1].trim();
-    const engine = search[2].toLowerCase();
+  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
+  const namedSearch = text.match(/^(?:please\s+)?(google|youtube|bing)\s+(?:search\s+for\s+)?([\s\S]{1,300})$/i);
+  const selectedSearch = search || namedSearch;
+  if (selectedSearch) {
+    const query = (search ? selectedSearch[1] : selectedSearch[2]).trim();
+    const engine = (search ? selectedSearch[2] : selectedSearch[1]).toLowerCase();
     const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
       engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
     return { action: "open_url", url: base + encodeURIComponent(query) };

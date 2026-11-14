@@ -22,6 +22,17 @@ test("parses and normalizes website URLs", () => {
   assert.throws(() => parseLocalCommand("open javascript:alert(1)"), /offline tasks/);
 });
 
+test("opens common services and handles natural YouTube search phrasing", () => {
+  assert.equal(parseLocalCommand("open YouTube").url, "https://www.youtube.com/");
+  assert.equal(parseLocalCommand("open Gmail").url, "https://mail.google.com/");
+  assert.equal(parseLocalCommand("find Nixi desktop assistant on YouTube").url,
+    "https://www.youtube.com/results?search_query=Nixi%20desktop%20assistant");
+  assert.equal(parseLocalCommand("play local AI assistant on YouTube").url,
+    "https://www.youtube.com/results?search_query=local%20AI%20assistant");
+  assert.equal(parseLocalCommand("Google search for desktop assistant").url,
+    "https://www.google.com/search?q=desktop%20assistant");
+});
+
 test("parses local note creation and file operations", () => {
   assert.deepEqual(parseLocalCommand("create note named Launch Plan with Ship MIRADGE"), {
     action: "create_note", name: "Launch Plan", content: "Ship MIRADGE"

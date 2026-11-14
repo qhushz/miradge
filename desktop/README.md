@@ -2,9 +2,13 @@
 
 This package creates a Windows installer that bundles the local chat model and the desktop runtime. End users do not need to install Node.js or use PowerShell.
 
+## Local-first startup
+
+MIRADGE Desktop opens directly into the always-on-top floating local assistant. The full desktop workspace stays hidden until the user opens it from the assistant or tray. A saved Cloud Mode credential is not used to start cloud polling automatically; Cloud Mode starts only after an explicit user action. Local chat and supported local actions do not require email sign-in or device pairing. The assistant's eyes track the operating-system cursor across the desktop. The desktop package includes an offline voice worker built into the Windows installer. The first-time setup downloads a local English speech model and a Vosk wake-word model (about 190 MB combined). After setup, hold Right Ctrl to capture a local voice command, hold Right Alt to dictate into the focused Windows application, or explicitly enable the Hey MIRADGE wake phrase. A nine-screen first-run tour explains the local modes, privacy controls and shortcuts. The teleprompter uses the Vosk model to follow spoken script words and scroll the current line into view. The wake-word listener is opt-in; it uses the microphone continuously only while enabled. Speech audio is processed on-device and is not sent to a speech API.
+
 ## Local Mode
 
-Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes: Dictate uses Chromium speech recognition and may require internet; Write uses the installed local model to prepare an editable draft, then asks for confirmation before typing into the focused app.
+Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes. Dictate uses the local faster-whisper model; Write uses the installed local language model to prepare an editable draft, then asks for confirmation before typing into the focused app. Screen capture can produce a local screenshot, but screenshot-to-vision reasoning is not yet connected to the local chat model.
 
 ## Cloud Mode
 
@@ -14,15 +18,18 @@ Local Mode and Local Chat remain available without signing in. Cloud Mode is onl
 
 ## Build
 
-On Windows with Node.js 24 installed:
+On a Windows build machine with Node.js 24 and Python 3.11 installed:
 
 ```powershell
 npm install
+python -m pip install -r voice/requirements.txt pyinstaller
+python -m unittest discover -s voice -p test_worker.py
+npm run build:voice
 npm test
 npm run dist
 ```
 
-The NSIS installer is written to `dist/`. GitHub Actions builds it on Windows; tagged releases named `desktop-vX.Y.Z` publish the installer asset.
+The NSIS installer is written to `dist/`. End users do not need to install Python or Node.js. GitHub Actions builds the installer and runs offline-voice dependency smoke checks on Windows.
 
 ## Security notes
 
