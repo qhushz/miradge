@@ -19,6 +19,10 @@ test("offline speech worker is connected to a packaged Windows runtime", () => {
   assert.match(workflow, /miradge-voice\.exe --model-dir/);
   assert.match(worker, /from faster_whisper import WhisperModel/);
   assert.match(worker, /keyboard\.hook\(self\.on_key_event/);
+  assert.match(worker, /def auto_stop_capture/);
+  assert.match(worker, /def start_teleprompter/);
+  assert.match(worker, /find_script_progress/);
+  assert.match(preload, /voiceStartTeleprompter/);
 });
 
 test("voice input is offline and has opt-in global shortcuts and wake listening", () => {
@@ -29,4 +33,9 @@ test("voice input is offline and has opt-in global shortcuts and wake listening"
   assert.match(html, /voiceEnableHotkeys/);
   assert.match(html, /voiceStartWakeword/);
   assert.match(html, /voiceCapturing/);
+  assert.match(html, /teleprompterStart/);
+  assert.match(html, /teleprompter-progress/);
+  assert.match(html, /onboardingSteps=\[/);
+  assert.match(html, /onboardingSkip/);
+  assert.match(html, /maybeStartOnboarding/);
 });
