@@ -4,7 +4,7 @@ This package creates a Windows installer that bundles the local chat model and t
 
 ## Local-first startup
 
-MIRADGE Desktop opens directly into the always-on-top floating local assistant. The full desktop workspace stays hidden until the user opens it from the assistant or tray. A saved Cloud Mode credential is not used to start cloud polling automatically; Cloud Mode starts only after an explicit user action. Local chat and supported local actions do not require email sign-in or device pairing. The assistant's eyes track the operating-system cursor across the desktop. This build still uses Chromium speech recognition for Dictate (which may require internet); fully offline speech-to-text, wake-word listening, and global hold-to-talk shortcuts are not yet enabled.
+MIRADGE Desktop opens directly into the always-on-top floating local assistant. The full desktop workspace stays hidden until the user opens it from the assistant or tray. A saved Cloud Mode credential is not used to start cloud polling automatically; Cloud Mode starts only after an explicit user action. Local chat and supported local actions do not require email sign-in or device pairing. The assistant's eyes track the operating-system cursor across the desktop. The desktop package includes an offline voice worker built into the Windows installer. The first-time setup downloads a local English speech model and a Vosk wake-word model (about 190 MB combined). After setup, hold Right Ctrl to capture a local voice command, hold Right Alt to dictate into the focused Windows application, or explicitly enable the Hey Nixi wake phrase. The wake-word listener is opt-in; it uses the microphone continuously only while enabled. Speech audio is processed on-device and is not sent to a speech API.
 
 ## Local Mode
 
@@ -26,7 +26,16 @@ npm test
 npm run dist
 ```
 
-The NSIS installer is written to `dist/`. GitHub Actions builds it on Windows; tagged releases named `desktop-vX.Y.Z` publish the installer asset.
+The Windows build also bundles the offline Python voice runtime. On a Windows build machine, install Python 3.11, then run:
+
+```powershell
+python -m pip install -r voice/requirements.txt pyinstaller
+npm run build:voice
+npm test
+npm run dist
+```
+
+The NSIS installer is written to `dist/`. End users do not need to install Python or Node.js. GitHub Actions builds the installer and runs offline-voice dependency smoke checks on Windows.
 
 ## Security notes
 
