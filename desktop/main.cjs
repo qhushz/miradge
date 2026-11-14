@@ -297,7 +297,8 @@ function startVoiceWorker() {
   }
   try {
     const child = spawn(spec.command, spec.args, {
-      cwd: __dirname,
+      // Never use the virtual app.asar path as a child-process working directory.
+      cwd: app.isPackaged ? app.getPath("userData") : __dirname,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, PYTHONIOENCODING: "utf-8" }
@@ -522,8 +523,9 @@ if (hasSingleInstanceLock) {
   app.on("second-instance", (_event, commandLine) => {
     const url = commandLine.find(value => String(value).toLowerCase().startsWith("miradge://"));
     if (url) receiveProtocolUrl(url);
-    if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); }
-    if (notchWindow && !notchWindow.isDestroyed()) notchWindow.show();
+    if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow();
+    if (!notchWindow.isVisible()) notchWindow.showInactive();
+    setAssistantExpanded(true);
   });
 }
 app.on("open-url", (event, url) => { event.preventDefault(); receiveProtocolUrl(url); });
