@@ -294,7 +294,7 @@ jobs:
       - name: Verify anonymous public installer download
         id: verify
         env:
-          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
+          PUBLIC_RELEASE_REPO: qhushz/miradge
         shell: bash
         run: |
           set -euo pipefail
