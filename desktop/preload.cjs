@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   voiceStopWakeword: () => ipcRenderer.invoke("voice:stop-wakeword"),
   voiceStartCapture: (mode) => ipcRenderer.invoke("voice:start-capture", mode),
   voiceStopCapture: () => ipcRenderer.invoke("voice:stop-capture"),
+  voiceStartTeleprompter: (script) => ipcRenderer.invoke("voice:start-teleprompter", script),
+  voiceStopTeleprompter: () => ipcRenderer.invoke("voice:stop-teleprompter"),
   onVoiceEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-event", handler); return () => ipcRenderer.removeListener("assistant:voice-event", handler); },
   onVoiceTranscript: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-transcript", handler); return () => ipcRenderer.removeListener("assistant:voice-transcript", handler); },
   onVoiceDictated: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-dictated", handler); return () => ipcRenderer.removeListener("assistant:voice-dictated", handler); },
