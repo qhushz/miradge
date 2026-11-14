@@ -65,3 +65,8 @@ test("local screenshot results are displayed as safe image previews", () => {
   assert.match(html, /image\.alt="Locally captured desktop screenshot"/);
   assert.match(html, /attachScreenshot\(card,done\.screenshot\)/);
 });
+
+test("first show preserves an expanded assistant state before renderer readiness", () => {
+  assert.match(main, /ready-to-show",[\s\S]*?placeNotch\(assistantExpanded \? 440 : 220, assistantExpanded \? 560 : 58\)/);
+  assert.match(main, /ready-to-show",[\s\S]*?webContents\.send\("assistant:expanded", assistantExpanded\)/);
+});
