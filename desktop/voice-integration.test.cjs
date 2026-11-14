@@ -27,7 +27,7 @@ test("offline speech worker is connected to a packaged Windows runtime", () => {
   assert.match(worker, /def start_teleprompter/);
   assert.match(worker, /find_script_progress/);
   assert.match(worker, /deque\(maxlen=8\)/);
-  assert.match(worker, /while len\(pre_roll\) < 32/);
+  assert.match(worker, /while len\(pre_roll\) < 48/);
   assert.match(worker, /strip_wake_prefix\(text\)/);
   assert.match(worker, /def pause_wakeword_for_capture/);
   assert.match(worker, /def resume_wakeword/);
