@@ -170,6 +170,13 @@ class VoiceWorker:
         with self.capture_lock:
             if self.capture_mode:
                 return
+            if self.wake_stream:
+                try:
+                    self.wake_stream.stop()
+                    self.wake_stream.close()
+                except Exception:
+                    pass
+                self.wake_stream = None
             try:
                 _np, sd = self.ensure_audio_modules()
                 self.capture_frames = []
@@ -353,7 +360,6 @@ class VoiceWorker:
                         stream.close()
                     except Exception: pass
                     self.wake_stream = None
-                    self.wake_enabled = False
                     self.start_capture("command")
                     break
         except Exception as exc:
