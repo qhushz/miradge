@@ -34,9 +34,28 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: desktop/package.json
+      - name: Set up Python for offline voice runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: desktop/voice/requirements.txt
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm install
+      - name: Install offline speech engine build dependencies
+        working-directory: desktop
+        run: python -m pip install --upgrade pip; python -m pip install -r voice/requirements.txt pyinstaller
+      - name: Test offline speech formatting and wake phrase
+        working-directory: desktop/voice
+        run: python -m unittest test_worker
+      - name: Build and verify the bundled offline voice engine
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          ./voice/build.ps1
+          & ./resources/voice/miradge-voice.exe --model-dir "$env:RUNNER_TEMP/miradge-voice-models" --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Offline voice engine dependency self-test failed (exit $LASTEXITCODE)." }
       - name: Verify offline local model download and real inference
         shell: pwsh
         working-directory: desktop
@@ -54,9 +73,13 @@ jobs:
           $nodeExe = Join-Path $appRoot "resources\node\node.exe"
           $unpacked = Join-Path $appRoot "resources\app.asar.unpacked"
           $loader = Join-Path $unpacked "node_modules\tsx\dist\loader.mjs"
-          foreach ($path in @($nodeExe, $unpacked, $loader)) {
+          $voiceExe = Join-Path $appRoot "resources\voice\miradge-voice.exe"
+          foreach ($path in @($nodeExe, $unpacked, $loader, $voiceExe)) {
             if (-not (Test-Path $path)) { throw "Required packaged runtime file is missing: $path" }
           }
+          & $voiceExe --model-dir (Join-Path $env:RUNNER_TEMP "miradge-installed-voice-models") --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Packaged offline voice worker failed its dependency self-test." }
+          Write-Host "Packaged offline speech worker dependencies loaded."
           Push-Location $unpacked
           try {
             & $nodeExe --input-type=module -e "await import('zod'); const { mouse, screen } = await import('@computer-use/nut-js'); const width = await screen.width(); const height = await screen.height(); if (width < 2 || height < 2) throw new Error('Screen dimensions are unavailable.'); const target = { x: Math.min(80, width - 1), y: Math.min(80, height - 1) }; await mouse.setPosition(target); const actual = await mouse.getPosition(); if (Math.abs(actual.x - target.x) > 2 || Math.abs(actual.y - target.y) > 2) throw new Error('Native cursor position did not match requested coordinates: ' + JSON.stringify(actual)); console.log('Bundled Node, automation imports, and native cursor movement passed.')"
