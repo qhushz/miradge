@@ -256,6 +256,12 @@ class VoiceWorker:
             try:
                 np, sd = self.ensure_audio_modules()
                 self.capture_frames = []
+                self.capture_mode = mode
+                self.capture_started = time.monotonic()
+                self.capture_strip_wake_prefix = bool(strip_wake_phrase)
+                self.capture_auto_stop = bool(auto_stop)
+                self.capture_voice_seen = False
+                self.capture_last_voice_at = self.capture_started
                 for audio_chunk in (pre_roll or []):
                     samples = np.frombuffer(audio_chunk, dtype=np.int16).astype(np.float32) / 32768.0
                     if samples.size:
@@ -264,12 +270,6 @@ class VoiceWorker:
                         if level >= 0.010:
                             self.capture_voice_seen = True
                             self.capture_last_voice_at = time.monotonic()
-                self.capture_mode = mode
-                self.capture_started = time.monotonic()
-                self.capture_strip_wake_prefix = bool(strip_wake_phrase)
-                self.capture_auto_stop = bool(auto_stop)
-                self.capture_voice_seen = False
-                self.capture_last_voice_at = self.capture_started
                 def audio_callback(indata, frames, time_info, status):
                     if status:
                         emit({"type": "audio-warning", "message": str(status)})
