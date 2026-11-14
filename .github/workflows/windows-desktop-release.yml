@@ -268,7 +268,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
           PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
-          VERSION: ${{ github.event.repository.name && '1.0.3' }}
+          VERSION: "1.0.3"
           TAG: desktop-v1.0.3
         shell: bash
         run: |
@@ -305,7 +305,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-1.0.3.exe",url:process.env.PUBLIC_RELEASE_URL,version:"1.0.3"}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\\n");'
+          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-1.0.3.exe",url:process.env.PUBLIC_RELEASE_URL,version:"1.0.3"}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/downloads/windows-installer.json
