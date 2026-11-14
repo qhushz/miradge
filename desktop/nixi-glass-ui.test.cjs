@@ -30,6 +30,7 @@ test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
   assert.match(main, /desktopScreen\.getCursorScreenPoint\(\)/);
   assert.match(main, /assistant:cursor-position/);
   assert.match(preload, /onAssistantCursor/);
+  assert.doesNotMatch(main, /!assistantExpanded\\) return/);
   assert.match(html, /\.assistant-eye\{position:relative/);
 });
 
@@ -48,6 +49,7 @@ test("first-run MIRADGE onboarding introduces nine usable desktop capabilities",
   assert.match(html, /id="onboardingOverlay"/);
   assert.match(html, /const onboardingSteps=\[/);
   assert.match(html, /Meet MIRADGE/);
+  assert.doesNotMatch(html, /Hey Nixi|Meet Nixi/);
   assert.match(html, /Say “Hey MIRADGE”/);
   assert.match(html, /Dictate into anything/);
   assert.match(html, /Ask it to write/);
