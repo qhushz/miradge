@@ -134,10 +134,10 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 <div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
 <div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey MIRADGE. Microphone audio stays on this PC.</div>
 <div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
- <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · NIXI DESKTOP</div>
+ <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · DESKTOP ASSISTANT</div>
  <div class="onboarding-progress" id="onboardingProgress">01 / 09 · INTRODUCTION</div>
  <div class="onboarding-kicker" id="onboardingKicker">Meet your assistant</div>
- <h2 id="onboardingTitle">Meet Nixi</h2>
+ <h2 id="onboardingTitle">Meet MIRADGE</h2>
  <p id="onboardingBody">A local-first desktop assistant that can chat, help with everyday work and run approved actions on this PC.</p>
  <div class="onboarding-dots" id="onboardingDots"></div>
  <div class="onboarding-foot"><button class="secondary" id="onboardingSkip" type="button">Skip tour</button><div><button class="secondary" id="onboardingBack" type="button">Back</button> <button id="onboardingNext" type="button">Next</button></div></div>
@@ -248,7 +248,7 @@ wakeToggle.addEventListener("change",async()=>{
 let teleprompterActive=false,teleprompterWords=[];
 const onboardingOverlay=document.getElementById("onboardingOverlay"),onboardingProgress=document.getElementById("onboardingProgress"),onboardingKicker=document.getElementById("onboardingKicker"),onboardingTitle=document.getElementById("onboardingTitle"),onboardingBody=document.getElementById("onboardingBody"),onboardingDots=document.getElementById("onboardingDots"),onboardingSkip=document.getElementById("onboardingSkip"),onboardingBack=document.getElementById("onboardingBack"),onboardingNext=document.getElementById("onboardingNext");
 const onboardingSteps=[
- {kicker:"Your local desktop companion",title:"Meet Nixi",body:"A small, always-on-top assistant for your PC. Chat locally, ask for help and run supported desktop actions with your approval. Local Mode does not need an account or device pairing."},
+ {kicker:"Your local desktop companion",title:"Meet MIRADGE",body:"A small, always-on-top assistant for your PC. Chat locally, ask for help and run supported desktop actions with your approval. Local Mode does not need an account or device pairing."},
  {kicker:"Hands-free commands",title:"Say “Hey MIRADGE”",body:"Install the offline voice models, then enable Hey MIRADGE when you are ready. The microphone listens for the wake phrase only after you turn it on. Enable global shortcuts to hold Right Ctrl and speak a command."},
  {kicker:"Voice typing",title:"Dictate into anything",body:"Enable global shortcuts and hold Right Alt while you speak. MIRADGE transcribes on this PC and types the words into the application that is focused. Say “comma”, “new line” or “question mark” for punctuation."},
  {kicker:"A writing partner",title:"Ask it to write",body:"Describe the email, message or paragraph you need. The local model prepares a draft; review it and confirm before MIRADGE types anything into another app."},
@@ -297,7 +297,12 @@ async function stopTeleprompter(){
  teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;setAssistantState("idle");
 }
 teleprompterOpen.addEventListener("click",openTeleprompter);
-teleprompterClose.addEventListener("click",async()=>{if(teleprompterActive)await stopTeleprompter();teleprompterOverlay.hidden=true;});
+async function closeTeleprompter(){if(teleprompterActive)await stopTeleprompter();teleprompterOverlay.hidden=true;}
+teleprompterClose.addEventListener("click",closeTeleprompter);
+document.addEventListener("keydown",event=>{
+ if(event.key!=="Escape"||teleprompterOverlay.hidden)return;
+ event.preventDefault();event.stopPropagation();void closeTeleprompter();
+},true);
 teleprompterStart.addEventListener("click",async()=>{
  const text=teleprompterScript.value.trim();
  if(!voiceState.wakeWordInstalled){voiceSetup.hidden=false;teleprompterProgress.textContent="Install offline voice models to use the teleprompter.";return;}
@@ -357,6 +362,6 @@ function followDesktopCursor(point){
  }
 }
 api.onAssistantCursor(followDesktopCursor);
-api.onAssistantExpanded(value=>{if(value)resetPupils()});
+
 })();
 </script></body></html>
