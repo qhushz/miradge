@@ -43,3 +43,18 @@ test("Nixi eye color communicates listening, thinking, working and speaking stat
   assert.match(html, /setAssistantState\("thinking"\)/);
   assert.match(html, /setAssistantState\("speaking"\)/);
 });
+
+test("first-run Nixi onboarding introduces nine usable desktop capabilities", () => {
+  assert.match(html, /id="onboardingOverlay"/);
+  assert.match(html, /const onboardingSteps=\[/);
+  assert.match(html, /Meet Nixi/);
+  assert.match(html, /Say “Hey Nixi”/);
+  assert.match(html, /Dictate into anything/);
+  assert.match(html, /Ask it to write/);
+  assert.match(html, /It sees what you see/);
+  assert.match(html, /Your day handled/);
+  assert.match(html, /A teleprompter that listens/);
+  assert.match(html, /Your quick controls/);
+  assert.match(html, /You’re all set/);
+  assert.match(html, /miradge-nixi-onboarding/);
+});
