@@ -56,12 +56,12 @@ def format_dictation(text: str) -> str:
 def is_wake_phrase(text: str) -> bool:
     normalized = re.sub(r"[^a-z ]", " ", str(text or "").lower())
     normalized = re.sub(r"\s+", " ", normalized).strip()
-    return bool(re.search(r"\bhey\s+nix(?:i|y|ie)\b", normalized))
+    return bool(re.search(r"\bhey\s+miradg(?:e|)\b|\bhey\s+mirage\b", normalized))
 
 
 def strip_wake_prefix(text: str) -> str:
     return re.sub(
-        r"^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?hey\s+nix(?:i|y|ie)\b[\s,:;.!?\-]*",
+        r"^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?hey\s+miradg(?:e|)\b[\s,:;.!?\-]*|^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?hey\s+mirage\b[\s,:;.!?\-]*",
         "",
         str(text or ""),
         count=1,
@@ -184,7 +184,7 @@ class VoiceWorker:
                 shutil.move(str(extracted), str(self.vosk_dir))
                 archive.unlink(missing_ok=True)
                 shutil.rmtree(temporary, ignore_errors=True)
-            self.send_status("Offline speech and Hey Nixi models are installed.")
+            self.send_status("Offline speech and Hey MIRADGE models are installed.")
         except Exception as exc:
             emit({"type": "error", "message": "Offline speech model download failed: " + str(exc)})
             self.send_status()
@@ -216,7 +216,7 @@ class VoiceWorker:
         if self.vosk_model is not None:
             return self.vosk_model
         if not (self.vosk_dir / "am" / "final.mdl").is_file():
-            raise RuntimeError("Download the offline speech models to enable Hey Nixi.")
+            raise RuntimeError("Download the offline speech models to enable Hey MIRADGE.")
         import vosk
         vosk.SetLogLevel(-1)
         self.vosk_model = vosk.Model(str(self.vosk_dir))
@@ -240,7 +240,7 @@ class VoiceWorker:
         if thread and thread is not threading.current_thread():
             thread.join(timeout=2.5)
             if thread.is_alive():
-                emit({"type": "error", "message": "The Hey Nixi listener is still stopping. Try the voice shortcut again in a moment."})
+                emit({"type": "error", "message": "The Hey MIRADGE listener is still stopping. Try the voice shortcut again in a moment."})
                 self.send_status()
                 return False
         self.wake_enabled = resume_after_capture
@@ -430,7 +430,7 @@ class VoiceWorker:
             emit({"type": "error", "message": "Stop voice capture before starting the teleprompter."})
             return
         if self.wake_enabled and not self.stop_wakeword():
-            emit({"type": "error", "message": "Hey Nixi is still closing the microphone. Start the teleprompter again in a moment."})
+            emit({"type": "error", "message": "Hey MIRADGE is still closing the microphone. Start the teleprompter again in a moment."})
             return
         tokens = script_tokens(script)
         if len(tokens) < 4:
@@ -524,13 +524,13 @@ class VoiceWorker:
 
     def start_wakeword(self) -> None:
         if self.wake_thread and self.wake_thread.is_alive():
-            emit({"type": "error", "message": "The previous Hey Nixi listener is still stopping. Try again in a moment."})
+            emit({"type": "error", "message": "The previous Hey MIRADGE listener is still stopping. Try again in a moment."})
             return
         if self.teleprompter_active:
-            emit({"type": "error", "message": "Stop the teleprompter before enabling the Hey Nixi listener."})
+            emit({"type": "error", "message": "Stop the teleprompter before enabling the Hey MIRADGE listener."})
             return
         if self.wake_enabled:
-            self.send_status("Hey Nixi listening is already enabled.")
+            self.send_status("Hey MIRADGE listening is already enabled.")
             return
         self.wake_enabled = True
         self.wake_stop.clear()
@@ -553,9 +553,9 @@ class VoiceWorker:
         if thread and thread is not threading.current_thread():
             thread.join(timeout=2.5)
             if thread.is_alive():
-                self.send_status("Hey Nixi is still closing the microphone.")
+                self.send_status("Hey MIRADGE is still closing the microphone.")
                 return False
-        self.send_status("Hey Nixi wake-word listening is off.")
+        self.send_status("Hey MIRADGE wake-word listening is off.")
         return True
 
     def wake_loop(self) -> None:
@@ -563,7 +563,7 @@ class VoiceWorker:
             import sounddevice as sd
             import vosk
             model = self.ensure_vosk()
-            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(["hey nixi", "hey nixie", "hey nixy", "[unk]"]))
+            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(["hey miradge", "hey miradgee", "hey nixy", "[unk]"]))
             def audio_callback(indata, frames, time_info, status):
                 try: self.wake_queue.put_nowait(bytes(indata))
                 except queue.Full: pass
@@ -574,7 +574,7 @@ class VoiceWorker:
             self.wake_stream = stream
             stream.start()
             recent_chunks: deque[bytes] = deque(maxlen=8)
-            self.send_status("Hey Nixi is listening locally for the wake phrase.")
+            self.send_status("Hey MIRADGE is listening locally for the wake phrase.")
             while self.wake_enabled and not self.wake_stop.is_set():
                 try: chunk = self.wake_queue.get(timeout=0.25)
                 except queue.Empty: continue
@@ -595,7 +595,7 @@ class VoiceWorker:
                     except Exception: pass
                     self.wake_stream = None
                     # Retain the wake phrase and a short lead-in plus queued audio so
-                    # "Hey Nixi, open Chrome" survives the microphone stream hand-off.
+                    # "Hey MIRADGE, open Chrome" survives the microphone stream hand-off.
                     pre_roll = list(recent_chunks)
                     while len(pre_roll) < 48:
                         try:
@@ -606,7 +606,7 @@ class VoiceWorker:
                     break
         except Exception as exc:
             self.wake_enabled = False
-            emit({"type": "error", "message": "Hey Nixi wake-word listener failed: " + str(exc)})
+            emit({"type": "error", "message": "Hey MIRADGE wake-word listener failed: " + str(exc)})
             self.send_status()
         finally:
             if self.wake_stream:
