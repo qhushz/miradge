@@ -191,7 +191,28 @@ class VoiceWorker:
         self.vosk_model = vosk.Model(str(self.vosk_dir))
         return self.vosk_model
 
+    def pause_wakeword_for_capture(self) -> None:
+        if not self.wake_stream:
+            return
+        resume_after_capture = self.wake_enabled
+        if resume_after_capture:
+            self.wake_enabled = False
+            self.wake_stop.set()
+        stream = self.wake_stream
+        self.wake_stream = None
+        try:
+            stream.stop()
+            stream.close()
+        except Exception:
+            pass
+        thread = self.wake_thread
+        if thread and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
+        if resume_after_capture:
+            self.wake_enabled = True
+
     def start_capture(self, mode: str, auto_stop: bool = False) -> None:
+        self.pause_wakeword_for_capture()
         if self.teleprompter_active:
             self.stop_teleprompter()
         if mode not in ("command", "dictate"):
@@ -200,13 +221,6 @@ class VoiceWorker:
         with self.capture_lock:
             if self.capture_mode:
                 return
-            if self.wake_stream:
-                try:
-                    self.wake_stream.stop()
-                    self.wake_stream.close()
-                except Exception:
-                    pass
-                self.wake_stream = None
             try:
                 _np, sd = self.ensure_audio_modules()
                 self.capture_frames = []
