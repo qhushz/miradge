@@ -22,6 +22,8 @@ class VoiceTextTests(unittest.TestCase):
         self.assertEqual(strip_wake_prefix("hey nixi, open Chrome"), "open Chrome")
         self.assertEqual(strip_wake_prefix("HEY NIXIE search for birds on YouTube"), "search for birds on YouTube")
         self.assertEqual(strip_wake_prefix("hey nixy: open Gmail"), "open Gmail")
+        self.assertEqual(strip_wake_prefix("Okay, hey nixy: open Calculator"), "open Calculator")
+        self.assertEqual(strip_wake_prefix("please hey nixi open Google"), "open Google")
         self.assertEqual(strip_wake_prefix("open Chrome"), "open Chrome")
 
     def test_teleprompter_follows_incremental_speech_without_rewinding(self):
