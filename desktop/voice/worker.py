@@ -597,7 +597,7 @@ class VoiceWorker:
                     # Retain the wake phrase and a short lead-in plus queued audio so
                     # "Hey Nixi, open Chrome" survives the microphone stream hand-off.
                     pre_roll = list(recent_chunks)
-                    while len(pre_roll) < 32:
+                    while len(pre_roll) < 48:
                         try:
                             pre_roll.append(self.wake_queue.get_nowait())
                         except queue.Empty:
