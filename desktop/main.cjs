@@ -413,7 +413,11 @@ function createNotchWindow() {
   notchWindow.loadFile(path.join(__dirname, "notch.html"));
   notchWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   notchWindow.webContents.on("will-navigate", (event, url) => { if (!isLocalDocumentNavigation(url, notchWindow.webContents.getURL())) event.preventDefault(); });
-  notchWindow.once("ready-to-show", () => { placeNotch(220, 58); notchWindow.showInactive(); });
+  notchWindow.once("ready-to-show", () => {
+    placeNotch(assistantExpanded ? 440 : 220, assistantExpanded ? 560 : 58);
+    notchWindow.showInactive();
+    notchWindow.webContents.send("assistant:expanded", assistantExpanded);
+  });
   notchWindow.on("closed", () => { notchWindow = null; assistantExpanded = false; });
   return notchWindow;
 }
