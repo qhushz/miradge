@@ -66,6 +66,21 @@
 .teleprompter-controls span{color:rgba(236,233,224,.62);font-size:9px}
 .teleprompter-controls .stop{border-color:rgba(255,120,100,.35);background:rgba(155,45,35,.16);color:#ffb4a9}
 .teleprompter-hint{font-size:9px;color:rgba(236,233,224,.48);line-height:1.5}
+.onboarding-overlay{position:absolute;inset:7px;z-index:14;display:flex;align-items:center;justify-content:center;padding:10px;border:1px solid rgba(255,255,255,.15);border-radius:24px;background:linear-gradient(145deg,rgba(12,13,18,.98),rgba(5,6,9,.985));backdrop-filter:blur(38px);box-shadow:0 24px 90px rgba(0,0,0,.76)}
+.onboarding-card{width:100%;display:flex;flex-direction:column;gap:15px}
+.onboarding-mark{display:flex;align-items:center;gap:8px;color:rgba(197,168,90,.92);font-size:9px;letter-spacing:.22em;font-weight:800}
+.onboarding-eyes{display:flex;align-items:center;gap:5px}
+.onboarding-eyes span{width:7px;height:9px;border-radius:50%;background:#f4f2ed;box-shadow:0 0 10px rgba(255,255,255,.24)}
+.onboarding-progress{font-size:9px;color:rgba(236,233,224,.42);letter-spacing:.16em}
+.onboarding-card h2{margin:0;font-size:25px;line-height:1.12;letter-spacing:-.04em;color:#f4f2ed}
+.onboarding-card p{margin:0;color:rgba(236,233,224,.67);font-size:12px;line-height:1.7}
+.onboarding-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.onboarding-foot button{border:1px solid rgba(197,168,90,.36);border-radius:11px;padding:9px 11px;background:rgba(197,168,90,.14);color:#ead9b0;font-size:10px;font-weight:750}
+.onboarding-foot button.secondary{background:transparent;border-color:rgba(255,255,255,.13);color:rgba(244,242,237,.62)}
+.onboarding-dots{display:flex;gap:5px}
+.onboarding-dots span{width:5px;height:5px;border-radius:9px;background:rgba(255,255,255,.15)}
+.onboarding-dots span.active{width:17px;background:#c5a85a}
+.onboarding-kicker{color:rgba(197,168,90,.75);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
 .empty{max-width:260px;margin:auto;color:rgba(237,235,227,.48)}
 .empty strong{font-size:14px;color:#f4f2ed;letter-spacing:-.02em}
 button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.82);outline-offset:3px}
@@ -118,6 +133,15 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
 <div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey Nixi wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
 <div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey Nixi. Microphone audio stays on this PC.</div>
+<div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
+ <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · NIXI DESKTOP</div>
+ <div class="onboarding-progress" id="onboardingProgress">01 / 09 · INTRODUCTION</div>
+ <div class="onboarding-kicker" id="onboardingKicker">Meet your assistant</div>
+ <h2 id="onboardingTitle">Meet Nixi</h2>
+ <p id="onboardingBody">A local-first desktop assistant that can chat, help with everyday work and run approved actions on this PC.</p>
+ <div class="onboarding-dots" id="onboardingDots"></div>
+ <div class="onboarding-foot"><button class="secondary" id="onboardingSkip" type="button">Skip tour</button><div><button class="secondary" id="onboardingBack" type="button">Back</button> <button id="onboardingNext" type="button">Next</button></div></div>
+</div></div>
 <div class="teleprompter-overlay" id="teleprompterOverlay" hidden><div class="teleprompter-card">
  <div class="teleprompter-head"><strong>TELEPROMPTER · LOCAL VOICE FOLLOW</strong><button id="teleprompterClose" type="button">Close</button></div>
  <textarea id="teleprompterScript" maxlength="20000" placeholder="Paste your speech or presentation script here…"></textarea>
@@ -177,7 +201,7 @@ function updateVoiceStatus(value,message){
  hotkeyToggle.textContent=voiceState.hotkeysEnabled?"Disable global shortcuts":"Enable global shortcuts";
  hotkeyToggle.disabled=!voiceState.available;
  wakeToggle.checked=Boolean(voiceState.wakeWordEnabled);
- wakeToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available;
+ wakeToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available||Boolean(voiceState.teleprompterActive);
  if(message)voiceNotice.textContent=message;
  else if(voiceState.available)voiceNotice.textContent="Offline voice ready. Hold Right Ctrl to command, Right Alt to dictate, or enable Hey Nixi. Audio stays on this PC.";
  else voiceNotice.textContent=voiceState.message||"Offline voice engine unavailable in this build.";
@@ -202,6 +226,38 @@ wakeToggle.addEventListener("change",async()=>{
  finally{wakeToggle.disabled=!voiceState.wakeWordInstalled;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
 });
 let teleprompterActive=false,teleprompterWords=[];
+const onboardingOverlay=document.getElementById("onboardingOverlay"),onboardingProgress=document.getElementById("onboardingProgress"),onboardingKicker=document.getElementById("onboardingKicker"),onboardingTitle=document.getElementById("onboardingTitle"),onboardingBody=document.getElementById("onboardingBody"),onboardingDots=document.getElementById("onboardingDots"),onboardingSkip=document.getElementById("onboardingSkip"),onboardingBack=document.getElementById("onboardingBack"),onboardingNext=document.getElementById("onboardingNext");
+const onboardingSteps=[
+ {kicker:"Your local desktop companion",title:"Meet Nixi",body:"A small, always-on-top assistant for your PC. Chat locally, ask for help and run supported desktop actions with your approval. Local Mode does not need an account or device pairing."},
+ {kicker:"Hands-free commands",title:"Say “Hey Nixi”",body:"Install the offline voice models, then enable Hey Nixi when you are ready. The microphone listens for the wake phrase only after you turn it on. You can also hold Right Ctrl to speak a command."},
+ {kicker:"Voice typing",title:"Dictate into anything",body:"Enable global shortcuts and hold Right Alt while you speak. MIRADGE transcribes on this PC and types the words into the application that is focused. Say “comma”, “new line” or “question mark” for punctuation."},
+ {kicker:"A writing partner",title:"Ask it to write",body:"Describe the email, message or paragraph you need. The local model prepares a draft; review it and confirm before MIRADGE types anything into another app."},
+ {kicker:"Screen context",title:"It sees what you see",body:"Ask for help with what is on your screen. Screen capture is requested for the task and processed locally. MIRADGE does not silently stream your screen to a cloud service."},
+ {kicker:"Everyday organization",title:"Your day handled",body:"Create tasks, timers, reminders and local notes. You can ask for them in the assistant; notifications appear through Windows while MIRADGE is running."},
+ {kicker:"Read with confidence",title:"A teleprompter that listens",body:"Paste a script and start the teleprompter. The offline speech tracker follows matching words and scrolls the current phrase into view. It uses your local wake-word speech model."},
+ {kicker:"Shortcuts and control",title:"Your quick controls",body:"Alt + Space opens or collapses the assistant. Enable global shortcuts for Right Ctrl commands and Right Alt dictation. Hey Nixi listening is optional and can be switched off at any time."},
+ {kicker:"Ready when you are",title:"You’re all set",body:"Install the local chat and voice models once while online. After setup, local chat, speech and supported desktop actions work without MIRADGE sign-in, provider keys or cloud credits. Cloud Mode stays optional."}
+];
+let onboardingIndex=0;
+function renderOnboarding(){
+ const step=onboardingSteps[onboardingIndex];onboardingProgress.textContent=String(onboardingIndex+1).padStart(2,"0")+" / "+String(onboardingSteps.length).padStart(2,"0");
+ onboardingKicker.textContent=step.kicker;onboardingTitle.textContent=step.title;onboardingBody.textContent=step.body;
+ onboardingDots.replaceChildren();onboardingSteps.forEach((_,i)=>{const dot=document.createElement("span");if(i===onboardingIndex)dot.classList.add("active");onboardingDots.appendChild(dot);});
+ onboardingBack.disabled=onboardingIndex===0;onboardingBack.style.opacity=onboardingIndex===0?".35":"1";onboardingNext.textContent=onboardingIndex===onboardingSteps.length-1?"Finish":"Next";
+}
+function finishOnboarding(){
+ onboardingOverlay.hidden=true;
+ try{localStorage.setItem("miradge-nixi-onboarding","complete")}catch{}
+}
+onboardingSkip.addEventListener("click",finishOnboarding);
+onboardingBack.addEventListener("click",()=>{if(onboardingIndex>0){onboardingIndex--;renderOnboarding();}});
+onboardingNext.addEventListener("click",()=>{if(onboardingIndex<onboardingSteps.length-1){onboardingIndex++;renderOnboarding();}else finishOnboarding();});
+function maybeStartOnboarding(){
+ let done=false;try{done=localStorage.getItem("miradge-nixi-onboarding")==="complete"}catch{done=true}
+ if(done)return;
+ setExpanded(true);onboardingIndex=0;renderOnboarding();onboardingOverlay.hidden=false;
+}
+setTimeout(maybeStartOnboarding,650);
 function renderTeleprompter(text){
  teleprompterDisplay.replaceChildren();teleprompterWords=[];
  const parts=String(text).match(/[A-Za-z0-9']+|\s+|[^A-Za-z0-9'\s]/g)||[];
