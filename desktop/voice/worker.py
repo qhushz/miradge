@@ -210,31 +210,36 @@ class VoiceWorker:
         self.vosk_model = vosk.Model(str(self.vosk_dir))
         return self.vosk_model
 
-    def pause_wakeword_for_capture(self) -> None:
-        if not self.wake_stream:
-            return
+    def pause_wakeword_for_capture(self) -> bool:
         resume_after_capture = self.wake_enabled
-        if resume_after_capture:
-            self.wake_enabled = False
-            self.wake_stop.set()
+        thread = self.wake_thread
+        if not resume_after_capture and not (thread and thread.is_alive()):
+            return True
+        self.wake_enabled = False
+        self.wake_stop.set()
         stream = self.wake_stream
         self.wake_stream = None
-        try:
-            stream.stop()
-            stream.close()
-        except Exception:
-            pass
-        thread = self.wake_thread
+        if stream:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
         if thread and thread is not threading.current_thread():
-            thread.join(timeout=1.0)
-        if resume_after_capture:
-            self.wake_enabled = True
+            thread.join(timeout=2.5)
+            if thread.is_alive():
+                emit({"type": "error", "message": "The Hey Nixi listener is still stopping. Try the voice shortcut again in a moment."})
+                self.send_status()
+                return False
+        self.wake_enabled = resume_after_capture
+        return True
 
     def start_capture(self, mode: str, auto_stop: bool = False) -> None:
         if mode not in ("command", "dictate"):
             emit({"type": "error", "message": "Unsupported voice capture mode."})
             return
-        self.pause_wakeword_for_capture()
+        if not self.pause_wakeword_for_capture():
+            return
         if self.teleprompter_active:
             self.stop_teleprompter()
         with self.capture_lock:
@@ -397,8 +402,9 @@ class VoiceWorker:
         if self.capture_mode:
             emit({"type": "error", "message": "Stop voice capture before starting the teleprompter."})
             return
-        if self.wake_enabled:
-            self.stop_wakeword()
+        if self.wake_enabled and not self.stop_wakeword():
+            emit({"type": "error", "message": "Hey Nixi is still closing the microphone. Start the teleprompter again in a moment."})
+            return
         tokens = script_tokens(script)
         if len(tokens) < 4:
             emit({"type": "error", "message": "Paste a script with at least four words before starting the teleprompter."})
@@ -486,6 +492,9 @@ class VoiceWorker:
         self.send_status("Teleprompter stopped.")
 
     def start_wakeword(self) -> None:
+        if self.wake_thread and self.wake_thread.is_alive():
+            emit({"type": "error", "message": "The previous Hey Nixi listener is still stopping. Try again in a moment."})
+            return
         if self.teleprompter_active:
             emit({"type": "error", "message": "Stop the teleprompter before enabling the Hey Nixi listener."})
             return
@@ -498,7 +507,7 @@ class VoiceWorker:
         self.wake_thread = threading.Thread(target=self.wake_loop, daemon=True)
         self.wake_thread.start()
 
-    def stop_wakeword(self) -> None:
+    def stop_wakeword(self) -> bool:
         self.wake_enabled = False
         self.wake_stop.set()
         stream = self.wake_stream
@@ -511,8 +520,12 @@ class VoiceWorker:
                 pass
         thread = self.wake_thread
         if thread and thread is not threading.current_thread():
-            thread.join(timeout=2.0)
+            thread.join(timeout=2.5)
+            if thread.is_alive():
+                self.send_status("Hey Nixi is still closing the microphone.")
+                return False
         self.send_status("Hey Nixi wake-word listening is off.")
+        return True
 
     def wake_loop(self) -> None:
         try:
