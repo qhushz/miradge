@@ -46,7 +46,7 @@ def format_dictation(text: str) -> str:
     value = re.sub(r"([,.;:!?])(?=\S)", r"\1 ", value)
     value = re.sub(r" *\n *", "\n", value).strip()
     if value:
-        value = value[0].upper() + value[1:]
+        value = "\n".join(line[:1].upper() + line[1:] for line in value.split("\n"))
         if value[-1] not in ".!?":
             value += "."
     return value
@@ -423,7 +423,17 @@ class VoiceWorker:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", required=True)
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    if args.self_test:
+        import numpy
+        import sounddevice
+        import keyboard
+        import vosk
+        import faster_whisper
+        import huggingface_hub
+        emit({"type": "self-test", "ok": True, "packages": ["numpy", "sounddevice", "keyboard", "vosk", "faster-whisper", "huggingface-hub"]})
+        return
     VoiceWorker(Path(args.model_dir)).run()
 
 if __name__ == "__main__":
