@@ -12,6 +12,7 @@ import os
 import queue
 import re
 import shutil
+import stat
 import sys
 import threading
 import time
@@ -71,6 +72,21 @@ def find_script_progress(script: list[str], spoken: list[str], current_index: in
             if start + size > current_index and script[start:start + size] == suffix:
                 return start + size
     return current_index
+
+
+def safe_extract_zip(archive_path: Path, destination: Path) -> None:
+    """Extract a downloaded archive while rejecting traversal and symlink entries."""
+    destination.mkdir(parents=True, exist_ok=True)
+    root = destination.resolve()
+    with zipfile.ZipFile(archive_path) as package:
+        for entry in package.infolist():
+            target = (root / entry.filename).resolve()
+            if target != root and root not in target.parents:
+                raise RuntimeError("The downloaded model archive contains an unsafe path.")
+            mode = (entry.external_attr >> 16) & 0o170000
+            if stat.S_ISLNK(mode):
+                raise RuntimeError("The downloaded model archive contains a symbolic link.")
+        package.extractall(root)
 
 
 class VoiceWorker:
@@ -137,15 +153,18 @@ class VoiceWorker:
             from huggingface_hub import snapshot_download
             self.model_root.mkdir(parents=True, exist_ok=True)
             if not (self.whisper_dir / "model.bin").is_file():
-                snapshot_download(repo_id=WHISPER_REPO, local_dir=str(self.whisper_dir), local_dir_use_symlinks=False)
+                snapshot_download(
+                    repo_id=WHISPER_REPO,
+                    local_dir=str(self.whisper_dir),
+                    allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"],
+                )
             if not (self.vosk_dir / "am" / "final.mdl").is_file():
                 archive = self.model_root / "vosk-model.zip"
                 urllib.request.urlretrieve(VOSK_URL, archive)
                 temporary = self.model_root / "vosk-extract"
                 shutil.rmtree(temporary, ignore_errors=True)
                 temporary.mkdir(parents=True, exist_ok=True)
-                with zipfile.ZipFile(archive) as package:
-                    package.extractall(temporary)
+                safe_extract_zip(archive, temporary)
                 extracted = temporary / "vosk-model-small-en-us-0.15"
                 if not (extracted / "am" / "final.mdl").is_file():
                     raise RuntimeError("The offline wake-word model download did not contain a valid model.")
@@ -212,12 +231,12 @@ class VoiceWorker:
             self.wake_enabled = True
 
     def start_capture(self, mode: str, auto_stop: bool = False) -> None:
-        self.pause_wakeword_for_capture()
-        if self.teleprompter_active:
-            self.stop_teleprompter()
         if mode not in ("command", "dictate"):
             emit({"type": "error", "message": "Unsupported voice capture mode."})
             return
+        self.pause_wakeword_for_capture()
+        if self.teleprompter_active:
+            self.stop_teleprompter()
         with self.capture_lock:
             if self.capture_mode:
                 return
@@ -256,6 +275,7 @@ class VoiceWorker:
                 self.capture_stream = None
                 emit({"type": "error", "message": "Could not start the microphone: " + str(exc)})
                 self.send_status()
+                self.resume_wakeword()
 
     def auto_stop_capture(self, mode: str) -> None:
         while not self.closing:
@@ -383,13 +403,6 @@ class VoiceWorker:
         if len(tokens) < 4:
             emit({"type": "error", "message": "Paste a script with at least four words before starting the teleprompter."})
             return
-        if self.wake_stream:
-            try:
-                self.wake_stream.stop()
-                self.wake_stream.close()
-            except Exception:
-                pass
-            self.wake_stream = None
         self.teleprompter_tokens = tokens
         self.teleprompter_index = 0
         self.teleprompter_active = True
@@ -452,7 +465,8 @@ class VoiceWorker:
                     pass
                 self.teleprompter_stream = None
             self.teleprompter_active = False
-            self.teleprompter_thread = None
+            if self.teleprompter_thread is threading.current_thread():
+                self.teleprompter_thread = None
             self.send_status("Teleprompter speech tracking stopped.")
 
     def stop_teleprompter(self) -> None:
@@ -466,6 +480,9 @@ class VoiceWorker:
                 stream.close()
             except Exception:
                 pass
+        thread = self.teleprompter_thread
+        if thread and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
         self.send_status("Teleprompter stopped.")
 
     def start_wakeword(self) -> None:
@@ -494,7 +511,7 @@ class VoiceWorker:
                 pass
         thread = self.wake_thread
         if thread and thread is not threading.current_thread():
-            thread.join(timeout=1.0)
+            thread.join(timeout=2.0)
         self.send_status("Hey Nixi wake-word listening is off.")
 
     def wake_loop(self) -> None:
@@ -548,6 +565,8 @@ class VoiceWorker:
 
     def resume_wakeword(self) -> None:
         if self.wake_enabled and not self.closing:
+            if self.wake_thread and self.wake_thread.is_alive():
+                return
             self.wake_stop.clear()
             self.wake_queue = queue.Queue(maxsize=40)
             thread = threading.Thread(target=self.wake_loop, daemon=True)
