@@ -1,5 +1,8 @@
+import tempfile
 import unittest
-from worker import format_dictation, find_script_progress, is_wake_phrase, script_tokens
+import zipfile
+from pathlib import Path
+from worker import format_dictation, find_script_progress, is_wake_phrase, safe_extract_zip, script_tokens
 
 class VoiceTextTests(unittest.TestCase):
     def test_dictation_punctuation(self):
@@ -15,11 +18,24 @@ class VoiceTextTests(unittest.TestCase):
         self.assertFalse(is_wake_phrase("hello there"))
         self.assertFalse(is_wake_phrase("nixi"))
 
-    def test_teleprompter_follows_script_words_without_rewinding(self):
+    def test_teleprompter_follows_incremental_speech_without_rewinding(self):
         script = script_tokens("Today we will build MIRADGE and make it easier for everyone.")
-        self.assertEqual(find_script_progress(script, script_tokens("we will build MIRADGE"), 0), 5)
-        self.assertEqual(find_script_progress(script, script_tokens("today we"), 5), 5)
-        self.assertEqual(find_script_progress(script, script_tokens("make it easier"), 5), 9)
+        progress = find_script_progress(script, script_tokens("we will build MIRADGE"), 0)
+        self.assertEqual(progress, 5)
+        progress = find_script_progress(script, script_tokens("today we will build MIRADGE"), progress)
+        self.assertEqual(progress, 5)
+        self.assertEqual(find_script_progress(script, script_tokens("make it easier"), progress), 9)
+
+    def test_zip_extraction_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive = root / "unsafe.zip"
+            destination = root / "models"
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("../escaped.txt", "not allowed")
+            with self.assertRaisesRegex(RuntimeError, "unsafe path"):
+                safe_extract_zip(archive, destination)
+            self.assertFalse((root / "escaped.txt").exists())
 
 if __name__ == "__main__":
     unittest.main()
