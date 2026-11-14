@@ -1,0 +1,32 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const read = (file) => fs.readFileSync(path.join(__dirname, file), "utf8");
+
+test("offline speech worker is connected to a packaged Windows runtime", () => {
+  const main = read("main.cjs");
+  const preload = read("preload.cjs");
+  const pkg = JSON.parse(read("package.json"));
+  const workflow = read("../.github/workflows/windows-desktop-release.yml");
+  const worker = read("voice/worker.py");
+  assert.match(main, /startVoiceWorker\(\)/);
+  assert.match(main, /assistant:voice-transcript/);
+  assert.match(preload, /voiceStartCapture/);
+  assert.match(preload, /voiceStartWakeword/);
+  assert.ok(pkg.build.extraResources.some(item => item.to === "voice" && item.filter.includes("miradge-voice.exe")));
+  assert.match(workflow, /python -m unittest test_worker/);
+  assert.match(workflow, /miradge-voice\.exe --model-dir/);
+  assert.match(worker, /from faster_whisper import WhisperModel/);
+  assert.match(worker, /keyboard\.hook\(self\.on_key_event/);
+});
+
+test("voice input is offline and has opt-in global shortcuts and wake listening", () => {
+  const html = read("notch.html");
+  assert.doesNotMatch(html, /SpeechRecognition|webkitSpeechRecognition/);
+  assert.match(html, /Hold Right Ctrl/);
+  assert.match(html, /Right Alt/);
+  assert.match(html, /voiceEnableHotkeys/);
+  assert.match(html, /voiceStartWakeword/);
+  assert.match(html, /voiceCapturing/);
+});
