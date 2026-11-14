@@ -19,7 +19,7 @@ class VoiceTextTests(unittest.TestCase):
         script = script_tokens("Today we will build MIRADGE and make it easier for everyone.")
         self.assertEqual(find_script_progress(script, script_tokens("we will build MIRADGE"), 0), 5)
         self.assertEqual(find_script_progress(script, script_tokens("today we"), 5), 5)
-        self.assertEqual(find_script_progress(script, script_tokens("make it easier"), 5), 8)
+        self.assertEqual(find_script_progress(script, script_tokens("make it easier"), 5), 9)
 
 if __name__ == "__main__":
     unittest.main()
