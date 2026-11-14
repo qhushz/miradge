@@ -60,7 +60,13 @@ def is_wake_phrase(text: str) -> bool:
 
 
 def strip_wake_prefix(text: str) -> str:
-    return re.sub(r"^\s*hey\s+nix(?:i|y|ie)\b[\s,:;.!?\-]*", "", str(text or ""), flags=re.IGNORECASE).strip()
+    return re.sub(
+        r"^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?hey\s+nix(?:i|y|ie)\b[\s,:;.!?\-]*",
+        "",
+        str(text or ""),
+        count=1,
+        flags=re.IGNORECASE,
+    ).strip()
 
 
 def script_tokens(text: str) -> list[str]:
@@ -567,7 +573,7 @@ class VoiceWorker:
             )
             self.wake_stream = stream
             stream.start()
-            recent_chunks: deque[bytes] = deque(maxlen=12)
+            recent_chunks: deque[bytes] = deque(maxlen=8)
             self.send_status("Hey Nixi is listening locally for the wake phrase.")
             while self.wake_enabled and not self.wake_stop.is_set():
                 try: chunk = self.wake_queue.get(timeout=0.25)
