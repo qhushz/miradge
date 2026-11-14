@@ -109,10 +109,10 @@ test("floating assistant exposes Command, Dictate and local Write modes with con
   assert.match(html, /data-mode="command"/);
   assert.match(html, /data-mode="dictate"/);
   assert.match(html, /data-mode="write"/);
-  assert.match(html, /Dictate <span>ONLINE/);
+  assert.match(html, /Dictate <span>OFFLINE/);
   assert.match(html, /Write <span>LOCAL/);
   assert.match(html, /Draft a polished, ready-to-use message/);
-  assert.match(html, /confirmTyping\(text,"Dictation ready"\)/);
+  assert.match(html, /confirmTyping\(text,"Offline dictation ready"\)/);
   assert.match(html, /api\.assistantConfirm\("type "\+finalText\)/);
   assert.match(html, /Nothing has been typed yet/);
 });
