@@ -379,7 +379,7 @@ function setAssistantExpanded(expanded) {
   else notchWindow.blur();
 }
 function sendAssistantCursorPosition() {
-  if (!notchWindow || notchWindow.isDestroyed() || !notchWindow.isVisible() || assistantExpanded) return;
+  if (!notchWindow || notchWindow.isDestroyed() || !notchWindow.isVisible()) return;
   const point = desktopScreen.getCursorScreenPoint();
   const bounds = notchWindow.getBounds();
   notchWindow.webContents.send("assistant:cursor-position", {
