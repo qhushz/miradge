@@ -2,7 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from worker import format_dictation, find_script_progress, is_wake_phrase, safe_extract_zip, script_tokens
+from worker import format_dictation, find_script_progress, is_wake_phrase, safe_extract_zip, script_tokens, strip_wake_prefix
 
 class VoiceTextTests(unittest.TestCase):
     def test_dictation_punctuation(self):
@@ -17,6 +17,12 @@ class VoiceTextTests(unittest.TestCase):
         self.assertTrue(is_wake_phrase("hey nixy"))
         self.assertFalse(is_wake_phrase("hello there"))
         self.assertFalse(is_wake_phrase("nixi"))
+
+    def test_wake_phrase_is_removed_before_command_parsing(self):
+        self.assertEqual(strip_wake_prefix("hey nixi, open Chrome"), "open Chrome")
+        self.assertEqual(strip_wake_prefix("HEY NIXIE search for birds on YouTube"), "search for birds on YouTube")
+        self.assertEqual(strip_wake_prefix("hey nixy: open Gmail"), "open Gmail")
+        self.assertEqual(strip_wake_prefix("open Chrome"), "open Chrome")
 
     def test_teleprompter_follows_incremental_speech_without_rewinding(self):
         script = script_tokens("Today we will build MIRADGE and make it easier for everyone.")
