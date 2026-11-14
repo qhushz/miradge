@@ -131,8 +131,8 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey Nixi wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
-<div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey Nixi. Microphone audio stays on this PC.</div>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
+<div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey MIRADGE. Microphone audio stays on this PC.</div>
 <div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
  <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · NIXI DESKTOP</div>
  <div class="onboarding-progress" id="onboardingProgress">01 / 09 · INTRODUCTION</div>
@@ -211,7 +211,7 @@ function updateVoiceStatus(value,message){
  if(!voiceState.installed||!voiceState.wakeWordInstalled){
   voiceSetup.hidden=false;
   voiceTitle.textContent=voiceState.installed?"Finish offline wake-word setup":"Install private offline voice";
-  voiceDetail.textContent=message||"Downloads the English offline speech recognizer and Hey Nixi wake-word model. About 190 MB once; no cloud speech service is used.";
+  voiceDetail.textContent=message||"Downloads the English offline speech recognizer and Hey MIRADGE wake-word model. About 190 MB once; no cloud speech service is used.";
   voiceInstall.textContent=voiceState.installed?"Finish setup":"Install voice · ~190 MB";
  }
  voiceInstall.disabled=Boolean(message&&/Downloading offline speech/i.test(message));
@@ -220,7 +220,7 @@ function updateVoiceStatus(value,message){
  wakeToggle.checked=Boolean(voiceState.wakeWordEnabled);
  wakeToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available||Boolean(voiceState.teleprompterActive);
  if(message)voiceNotice.textContent=message;
- else if(voiceState.available)voiceNotice.textContent="Offline voice ready. Hold Right Ctrl to command, Right Alt to dictate, or enable Hey Nixi. Audio stays on this PC.";
+ else if(voiceState.available)voiceNotice.textContent="Offline voice ready. Hold Right Ctrl to command, Right Alt to dictate, or enable Hey MIRADGE. Audio stays on this PC.";
  else voiceNotice.textContent=voiceState.message||"Offline voice engine unavailable in this build.";
  if(voiceState.recording){voiceCapturing=true;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
  else if(!voiceCapturing){mic.textContent="🎙";if(status.textContent==="LISTENING")status.textContent=mode.toUpperCase();}
@@ -242,20 +242,20 @@ hotkeyToggle.addEventListener("click",async()=>{
 wakeToggle.addEventListener("change",async()=>{
  wakeToggle.disabled=true;
  try{if(wakeToggle.checked)await api.voiceStartWakeword();else await api.voiceStopWakeword();}
- catch(error){wakeToggle.checked=false;addMessage("Hey Nixi could not be enabled: "+(error?.message||error));}
+ catch(error){wakeToggle.checked=false;addMessage("Hey MIRADGE could not be enabled: "+(error?.message||error));}
  finally{wakeToggle.disabled=!voiceState.wakeWordInstalled;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
 });
 let teleprompterActive=false,teleprompterWords=[];
 const onboardingOverlay=document.getElementById("onboardingOverlay"),onboardingProgress=document.getElementById("onboardingProgress"),onboardingKicker=document.getElementById("onboardingKicker"),onboardingTitle=document.getElementById("onboardingTitle"),onboardingBody=document.getElementById("onboardingBody"),onboardingDots=document.getElementById("onboardingDots"),onboardingSkip=document.getElementById("onboardingSkip"),onboardingBack=document.getElementById("onboardingBack"),onboardingNext=document.getElementById("onboardingNext");
 const onboardingSteps=[
  {kicker:"Your local desktop companion",title:"Meet Nixi",body:"A small, always-on-top assistant for your PC. Chat locally, ask for help and run supported desktop actions with your approval. Local Mode does not need an account or device pairing."},
- {kicker:"Hands-free commands",title:"Say “Hey Nixi”",body:"Install the offline voice models, then enable Hey Nixi when you are ready. The microphone listens for the wake phrase only after you turn it on. Enable global shortcuts to hold Right Ctrl and speak a command."},
+ {kicker:"Hands-free commands",title:"Say “Hey MIRADGE”",body:"Install the offline voice models, then enable Hey MIRADGE when you are ready. The microphone listens for the wake phrase only after you turn it on. Enable global shortcuts to hold Right Ctrl and speak a command."},
  {kicker:"Voice typing",title:"Dictate into anything",body:"Enable global shortcuts and hold Right Alt while you speak. MIRADGE transcribes on this PC and types the words into the application that is focused. Say “comma”, “new line” or “question mark” for punctuation."},
  {kicker:"A writing partner",title:"Ask it to write",body:"Describe the email, message or paragraph you need. The local model prepares a draft; review it and confirm before MIRADGE types anything into another app."},
  {kicker:"Screen context",title:"Capture what you see",body:"MIRADGE can capture a screenshot locally when you request it. Automatic visual question-answering is not enabled yet, so it will not pretend it understood an image it has only captured."},
  {kicker:"Everyday organization",title:"Your day handled",body:"Create tasks, timers, reminders and local notes. You can ask for them in the assistant; notifications appear through Windows while MIRADGE is running."},
  {kicker:"Read with confidence",title:"A teleprompter that listens",body:"Paste a script and start the teleprompter. The offline speech tracker follows matching words and scrolls the current phrase into view. It uses your local wake-word speech model."},
- {kicker:"Shortcuts and control",title:"Your quick controls",body:"Ctrl + Shift + Space opens or collapses the assistant. Enable global shortcuts for Right Ctrl commands and Right Alt dictation. Hey Nixi listening is optional and can be switched off at any time."},
+ {kicker:"Shortcuts and control",title:"Your quick controls",body:"Ctrl + Shift + Space opens or collapses the assistant. Enable global shortcuts for Right Ctrl commands and Right Alt dictation. Hey MIRADGE listening is optional and can be switched off at any time."},
  {kicker:"Ready when you are",title:"You’re all set",body:"Install the local chat and voice models once while online. After setup, local chat, speech and supported desktop actions work without MIRADGE sign-in, provider keys or cloud credits. Cloud Mode stays optional."}
 ];
 let onboardingIndex=0;
