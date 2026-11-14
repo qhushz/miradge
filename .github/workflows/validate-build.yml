@@ -64,7 +64,7 @@ jobs:
           node --test desktop/nixi-glass-ui.test.cjs
           node --test desktop/local-first-startup.test.cjs
           node --test desktop/voice-integration.test.cjs
-          python -m unittest test_worker
+          python -m unittest discover -s desktop/voice -p test_worker.py
         working-directory: .
 
       - name: Assemble a clean unpacked Chrome extension
