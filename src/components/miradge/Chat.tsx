@@ -2092,6 +2092,7 @@ export function Chat({
               </button>
             )}
           </div>
+          <p className="mt-2 text-center text-[11px] text-muted-foreground">MIRADGE can make mistakes, so double-check it</p>
         </div>
       </div>
     </div>
