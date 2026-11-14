@@ -8,7 +8,7 @@ MIRADGE Desktop opens directly into the always-on-top floating local assistant. 
 
 ## Local Mode
 
-Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes: Dictate uses Chromium speech recognition and may require internet; Write uses the installed local model to prepare an editable draft, then asks for confirmation before typing into the focused app.
+Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes. Dictate uses the local faster-whisper model; Write uses the installed local language model to prepare an editable draft, then asks for confirmation before typing into the focused app. Screen capture can produce a local screenshot, but screenshot-to-vision reasoning is not yet connected to the local chat model.
 
 ## Cloud Mode
 
@@ -18,17 +18,10 @@ Local Mode and Local Chat remain available without signing in. Cloud Mode is onl
 
 ## Build
 
-On Windows with Node.js 24 installed:
+On a Windows build machine with Node.js 24 and Python 3.11 installed:
 
 ```powershell
 npm install
-npm test
-npm run dist
-```
-
-The Windows build also bundles the offline Python voice runtime. On a Windows build machine, install Python 3.11, then run:
-
-```powershell
 python -m pip install -r voice/requirements.txt pyinstaller
 npm run build:voice
 npm test
