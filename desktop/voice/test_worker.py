@@ -13,18 +13,22 @@ class VoiceTextTests(unittest.TestCase):
         self.assertEqual(format_dictation("first line new paragraph second line"),
                          "First line\n\nsecond line.")
     def test_wake_phrase_variants(self):
-        self.assertTrue(is_wake_phrase("hey nixi"))
-        self.assertTrue(is_wake_phrase("HEY NIXIE please listen"))
-        self.assertTrue(is_wake_phrase("hey nixy"))
+        self.assertTrue(is_wake_phrase("hey miradge"))
+        self.assertTrue(is_wake_phrase("HEY MIRADGE please listen"))
+        self.assertTrue(is_wake_phrase("hey mirage"))
+        self.assertFalse(is_wake_phrase("hey nixi"))
+        self.assertTrue(is_wake_phrase("hey miradge"))
         self.assertFalse(is_wake_phrase("hello there"))
-        self.assertFalse(is_wake_phrase("nixi"))
+        self.assertFalse(is_wake_phrase("miradge"))
 
     def test_wake_phrase_is_removed_before_command_parsing(self):
-        self.assertEqual(strip_wake_prefix("hey nixi, open Chrome"), "open Chrome")
-        self.assertEqual(strip_wake_prefix("HEY NIXIE search for birds on YouTube"), "search for birds on YouTube")
-        self.assertEqual(strip_wake_prefix("hey nixy: open Gmail"), "open Gmail")
-        self.assertEqual(strip_wake_prefix("Okay, hey nixy: open Calculator"), "open Calculator")
-        self.assertEqual(strip_wake_prefix("please hey nixi open Google"), "open Google")
+        self.assertEqual(strip_wake_prefix("hey miradge, open Chrome"), "open Chrome")
+        self.assertEqual(strip_wake_prefix("HEY MIRADGE search for birds on YouTube"), "search for birds on YouTube")
+        self.assertEqual(strip_wake_prefix("hey mirage, open Chrome"), "open Chrome")
+        self.assertEqual(strip_wake_prefix("hey nixi, open Chrome"), "hey nixi, open Chrome")
+        self.assertEqual(strip_wake_prefix("hey miradge: open Gmail"), "open Gmail")
+        self.assertEqual(strip_wake_prefix("Okay, hey miradge: open Calculator"), "open Calculator")
+        self.assertEqual(strip_wake_prefix("please hey miradge open Google"), "open Google")
         self.assertEqual(strip_wake_prefix("open Chrome"), "open Chrome")
 
     def test_teleprompter_follows_incremental_speech_without_rewinding(self):
