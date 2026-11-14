@@ -161,6 +161,23 @@ api.onAssistantExpanded(value=>{document.body.classList.toggle("expanded",!!valu
 document.getElementById("collapse").addEventListener("click",()=>setExpanded(false));
 document.getElementById("workspace").addEventListener("click",()=>api.assistantWorkspace());
 function addMessage(text,kind="assistant"){const n=document.createElement("div");n.className="message "+kind;n.textContent=text;conversation.appendChild(n);conversation.scrollTop=conversation.scrollHeight;return n}
+function attachScreenshot(card,source){
+ if(typeof source!=="string"||!source.startsWith("data:image/"))return;
+ const image=document.createElement("img");
+ image.className="screen-capture";
+ image.alt="Locally captured desktop screenshot";
+ image.src=source;
+ image.loading="lazy";
+ image.style.display="block";
+ image.style.width="100%";
+ image.style.maxHeight="230px";
+ image.style.marginTop="10px";
+ image.style.objectFit="contain";
+ image.style.borderRadius="12px";
+ image.style.border="1px solid rgba(255,255,255,.14)";
+ card.appendChild(image);
+ conversation.scrollTop=conversation.scrollHeight;
+}
 function cleanText(text){return String(text||"").replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/[`*_>#]/g,"").trim().slice(0,12000)}
 function chooseVoice(){voices=window.speechSynthesis?window.speechSynthesis.getVoices():[];const en=voices.filter(v=>/^en[-_]/i.test(v.lang));const male=en.find(v=>/david|mark|guy|george|roger|daniel|james|male/i.test(v.name));const v=male||en.find(x=>/microsoft/i.test(x.name))||en[0]||voices[0];voiceName.textContent=v?(male?"Mature male · ":"System voice · ")+v.name:"System voice";return v||null}
 function speak(text){if(!autoSpeak.checked||!window.speechSynthesis||!text)return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cleanText(text)),v=chooseVoice();if(v)u.voice=v;u.lang=v?.lang||"en-IN";u.rate=.94;u.pitch=.82;u.volume=1;u.onstart=()=>setAssistantState("speaking");u.onend=()=>setAssistantState("idle");u.onerror=()=>setAssistantState("idle");window.speechSynthesis.speak(u)}
@@ -173,7 +190,7 @@ async function submitMessage(text){if(busy||!text.trim())return;busy=true;setAss
 try{
  if(mode==="dictate"){pending.remove();confirmTyping(text,"Dictation ready");return;}
  if(mode==="write"){const result=await api.assistantSubmit("Draft a polished, ready-to-use message for this request. Keep it under 900 characters and preserve the user's intent: "+text);pending.remove();if(result.kind==="chat"){addMessage(result.answer);confirmTyping(result.answer,"Local draft · review before typing");}else if(result.kind==="utility"){addMessage(result.answer);speak(result.answer)}else{addMessage("I couldn't create a text draft from that request. Try describing the intended message more clearly.");}return;}
- const result=await api.assistantSubmit(text);pending.remove();if(result.kind==="utility"){addMessage(result.answer);speak(result.answer)}else if(result.kind==="action"){const preview=result.preview;if(preview.requiresConfirmation){const card=addMessage("Action preview: "+preview.summary+"\nNothing has happened yet. Confirm to execute this on the active desktop.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Confirm action";const no=document.createElement("button");no.textContent="Cancel";no.className="secondary";row.append(yes,no);card.appendChild(row);yes.addEventListener("click",async()=>{yes.disabled=true;no.disabled=true;status.textContent="EXECUTING";setAssistantState("working");try{const done=await api.assistantConfirm(text);card.textContent=done.message||"Action completed.";speak(card.textContent)}catch(e){card.textContent="Action failed: "+(e?.message||e)}finally{setAssistantState("idle");status.textContent="READY"}});no.addEventListener("click",()=>{card.textContent="Action cancelled. Nothing was executed."})}else{const done=await api.assistantConfirm(text),reply=done.message||preview.summary||"Completed.";addMessage(reply);speak(reply)}}else{addMessage(result.answer);speak(result.answer)}
+ const result=await api.assistantSubmit(text);pending.remove();if(result.kind==="utility"){addMessage(result.answer);speak(result.answer)}else if(result.kind==="action"){const preview=result.preview;if(preview.requiresConfirmation){const card=addMessage("Action preview: "+preview.summary+"\nNothing has happened yet. Confirm to execute this on the active desktop.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Confirm action";const no=document.createElement("button");no.textContent="Cancel";no.className="secondary";row.append(yes,no);card.appendChild(row);yes.addEventListener("click",async()=>{yes.disabled=true;no.disabled=true;status.textContent="EXECUTING";setAssistantState("working");try{const done=await api.assistantConfirm(text);card.textContent=done.message||"Action completed.";attachScreenshot(card,done.screenshot);speak(card.textContent)}catch(e){card.textContent="Action failed: "+(e?.message||e)}finally{setAssistantState("idle");status.textContent="READY"}});no.addEventListener("click",()=>{card.textContent="Action cancelled. Nothing was executed."})}else{const done=await api.assistantConfirm(text),reply=done.message||preview.summary||"Completed.",card=addMessage(reply);attachScreenshot(card,done.screenshot);speak(reply)}}else{addMessage(result.answer);speak(result.answer)}
 }catch(e){pending.textContent=e?.message||"MIRADGE could not complete that request.";pending.classList.remove("pending")}finally{busy=false;setAssistantState("idle");send.disabled=false;status.textContent=mode.toUpperCase();prompt.focus()}}
 form.addEventListener("submit",e=>{e.preventDefault();void submitMessage(prompt.value)});
 prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}if(e.key==="Escape")setExpanded(false)});
