@@ -53,6 +53,19 @@
 .voice-toggle{padding:7px 9px;border:1px solid rgba(197,168,90,.32);border-radius:10px;background:rgba(197,168,90,.12);color:#e8d7aa;font-size:9px;font-weight:700}
 .voice-toggle:disabled{opacity:.45}
 .voice-install-detail{font-size:9px!important;line-height:1.45!important}
+.teleprompter-overlay{position:absolute;inset:8px;z-index:12;display:flex;align-items:center;justify-content:center;padding:10px;border:1px solid rgba(255,255,255,.13);border-radius:23px;background:rgba(7,8,11,.96);backdrop-filter:blur(36px);box-shadow:0 20px 80px rgba(0,0,0,.7)}
+.teleprompter-card{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:10px}
+.teleprompter-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.teleprompter-head strong{font-size:12px;letter-spacing:.12em}
+.teleprompter-head button,.teleprompter-controls button{border:1px solid rgba(197,168,90,.35);border-radius:10px;background:rgba(197,168,90,.12);color:#e9d8ad;padding:7px 10px;font-size:10px;font-weight:700}
+#teleprompterScript{width:100%;flex:1;min-height:100px;resize:none;padding:13px;border:1px solid rgba(255,255,255,.13);border-radius:13px;background:rgba(255,255,255,.045);color:#f4f2ed;font:12px/1.6 Inter,"Segoe UI",sans-serif;outline:none}
+.teleprompter-display{flex:1;min-height:0;overflow:auto;padding:20px 14px;border:1px solid rgba(255,255,255,.10);border-radius:13px;background:rgba(255,255,255,.025);font:22px/1.85 Inter,"Segoe UI",sans-serif;color:rgba(244,242,237,.72);scroll-behavior:smooth}
+.teleprompter-word.current{background:rgba(197,168,90,.88);color:#101010;border-radius:5px;box-shadow:0 0 20px rgba(197,168,90,.22)}
+.teleprompter-word.spoken{color:#f4f2ed}
+.teleprompter-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.teleprompter-controls span{color:rgba(236,233,224,.62);font-size:9px}
+.teleprompter-controls .stop{border-color:rgba(255,120,100,.35);background:rgba(155,45,35,.16);color:#ffb4a9}
+.teleprompter-hint{font-size:9px;color:rgba(236,233,224,.48);line-height:1.5}
 .empty{max-width:260px;margin:auto;color:rgba(237,235,227,.48)}
 .empty strong{font-size:14px;color:#f4f2ed;letter-spacing:-.02em}
 button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.82);outline-offset:3px}
@@ -103,13 +116,20 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey Nixi wake word</label></div>
-<div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey Nixi. Microphone audio stays on this PC.</div></section>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey Nixi wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
+<div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey Nixi. Microphone audio stays on this PC.</div>
+<div class="teleprompter-overlay" id="teleprompterOverlay" hidden><div class="teleprompter-card">
+ <div class="teleprompter-head"><strong>TELEPROMPTER · LOCAL VOICE FOLLOW</strong><button id="teleprompterClose" type="button">Close</button></div>
+ <textarea id="teleprompterScript" maxlength="20000" placeholder="Paste your speech or presentation script here…"></textarea>
+ <div class="teleprompter-display" id="teleprompterDisplay" hidden aria-live="off"></div>
+ <div class="teleprompter-controls"><div><button id="teleprompterStart" type="button">Start listening</button><button class="stop" id="teleprompterStop" type="button" disabled>Stop</button></div><span id="teleprompterProgress">Your script is processed locally. The voice tracker does not upload audio.</span></div>
+ <div class="teleprompter-hint">Read naturally. MIRADGE follows matching words and scrolls the current line into view. Keep the microphone available while this mode is active.</div>
+</div></div></section>
 </div></div>
 <script>
 (() => {
 const api=window.miradgeDesktop, shell=document.getElementById("shell"), conversation=document.getElementById("conversation"), form=document.getElementById("form"), prompt=document.getElementById("prompt"), mic=document.getElementById("mic"), send=document.getElementById("send"), status=document.getElementById("status"), autoSpeak=document.getElementById("autoSpeak"), voiceName=document.getElementById("voiceName"), modeSwitch=document.getElementById("modeSwitch");
-let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),voiceNotice=document.getElementById("voiceNotice");
+let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),voiceNotice=document.getElementById("voiceNotice"),teleprompterOpen=document.getElementById("teleprompterOpen"),teleprompterOverlay=document.getElementById("teleprompterOverlay"),teleprompterClose=document.getElementById("teleprompterClose"),teleprompterScript=document.getElementById("teleprompterScript"),teleprompterDisplay=document.getElementById("teleprompterDisplay"),teleprompterStart=document.getElementById("teleprompterStart"),teleprompterStop=document.getElementById("teleprompterStop"),teleprompterProgress=document.getElementById("teleprompterProgress");
 try{autoSpeak.checked=localStorage.getItem("miradge-assistant-speak")!=="off"}catch{}
 function setAssistantState(next){shell.dataset.state=next||"idle"}
 function setExpanded(value){document.body.classList.toggle("expanded",!!value);shell.classList.toggle("expanded",!!value);api.assistantExpand(!!value).catch(()=>{});if(value)setTimeout(()=>prompt.focus(),100)}
@@ -181,10 +201,42 @@ wakeToggle.addEventListener("change",async()=>{
  catch(error){wakeToggle.checked=false;addMessage("Hey Nixi could not be enabled: "+(error?.message||error));}
  finally{wakeToggle.disabled=!voiceState.wakeWordInstalled;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
 });
+let teleprompterActive=false,teleprompterWords=[];
+function renderTeleprompter(text){
+ teleprompterDisplay.replaceChildren();teleprompterWords=[];
+ const parts=String(text).match(/[A-Za-z0-9']+|\s+|[^A-Za-z0-9'\s]/g)||[];
+ for(const part of parts){
+  if(/^[A-Za-z0-9']+$/.test(part)){
+   const span=document.createElement("span");span.className="teleprompter-word";span.textContent=part;teleprompterDisplay.appendChild(span);teleprompterWords.push(span);
+  }else teleprompterDisplay.appendChild(document.createTextNode(part));
+ }
+}
+function openTeleprompter(){
+ teleprompterOverlay.hidden=false;
+ if(teleprompterActive){teleprompterDisplay.hidden=false;teleprompterScript.hidden=true;}
+ else{teleprompterDisplay.hidden=true;teleprompterScript.hidden=false;}
+}
+async function stopTeleprompter(){
+ try{await api.voiceStopTeleprompter();}catch(error){teleprompterProgress.textContent=error?.message||"Teleprompter could not stop cleanly."}
+ teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;setAssistantState("idle");
+}
+teleprompterOpen.addEventListener("click",openTeleprompter);
+teleprompterClose.addEventListener("click",async()=>{if(teleprompterActive)await stopTeleprompter();teleprompterOverlay.hidden=true;});
+teleprompterStart.addEventListener("click",async()=>{
+ const text=teleprompterScript.value.trim();
+ if(!voiceState.wakeWordInstalled){voiceSetup.hidden=false;teleprompterProgress.textContent="Install offline voice models to use the teleprompter.";return;}
+ if(text.split(/\s+/).length<4){teleprompterProgress.textContent="Paste a script with at least four words.";return;}
+ renderTeleprompter(text);teleprompterScript.hidden=true;teleprompterDisplay.hidden=false;teleprompterProgress.textContent="Starting offline speech tracking…";teleprompterStart.disabled=true;teleprompterStop.disabled=false;
+ try{await api.voiceStartTeleprompter(text);teleprompterActive=true;setAssistantState("listening");}
+ catch(error){teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterScript.hidden=false;teleprompterDisplay.hidden=true;teleprompterProgress.textContent=error?.message||"Teleprompter could not start.";}
+});
+teleprompterStop.addEventListener("click",()=>{void stopTeleprompter();});
 api.onVoiceEvent(event=>{
- if(event.type==="status")updateVoiceStatus(event.status,event.message);
+ if(event.type==="status"){updateVoiceStatus(event.status,event.message);if(event.status?.teleprompterActive)teleprompterActive=true;}
  else if(event.type==="capture-started"){voiceCapturing=true;manualVoiceCapture=manualVoiceCapture||false;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
- else if(event.type==="error"){voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
+ else if(event.type==="teleprompter-started"){teleprompterProgress.textContent="Following your speech offline…";teleprompterActive=true;}
+ else if(event.type==="teleprompter-progress"){const count=Math.min(teleprompterWords.length,event.wordIndex||0);for(let i=0;i<count;i++)teleprompterWords[i].classList.add("spoken");const current=teleprompterWords[count-1];if(current){current.classList.add("current");current.scrollIntoView({block:"center",behavior:"smooth"});}teleprompterProgress.textContent=(event.progress||0)+"% · "+count+" / "+(event.totalWords||teleprompterWords.length)+" words";}
+ else if(event.type==="error"){voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";if(teleprompterActive){teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterProgress.textContent=event.message||"Teleprompter stopped.";}setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
  else if(event.type==="wakeword"){setExpanded(true);status.textContent="LISTENING";}
 });
 api.onVoiceTranscript(event=>{
