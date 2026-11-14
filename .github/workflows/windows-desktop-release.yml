@@ -275,11 +275,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
           PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
-          VERSION: ${{ env.VERSION }}
-          TAG: desktop-v${{ env.VERSION }}
         shell: bash
         run: |
           set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          TAG="desktop-v$VERSION"
           test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
           INSTALLER="desktop/dist/MIRADGE-Setup-${VERSION}.exe"
           test -s "$INSTALLER" || { echo "Built installer is missing or empty."; exit 1; }
@@ -295,11 +295,11 @@ jobs:
         id: verify
         env:
           PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
-          TAG: desktop-v${{ env.VERSION }}
-          VERSION: ${{ env.VERSION }}
         shell: bash
         run: |
           set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          TAG="desktop-v$VERSION"
           FILE="MIRADGE-Setup-${VERSION}.exe"
           URL="https://github.com/$PUBLIC_RELEASE_REPO/releases/download/$TAG/$FILE"
           STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
@@ -310,10 +310,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}
-          VERSION: ${{ env.VERSION }}
         shell: bash
         run: |
           set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          export VERSION
           node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-"+process.env.VERSION+".exe",url:process.env.PUBLIC_RELEASE_URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
