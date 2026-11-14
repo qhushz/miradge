@@ -47,6 +47,12 @@
 .notice{color:rgba(197,168,90,.75);font-size:9px;line-height:1.55}
 .model-setup{border-radius:16px;padding:12px;background:linear-gradient(120deg,rgba(197,168,90,.13),rgba(255,255,255,.035));border-color:rgba(197,168,90,.32);box-shadow:inset 0 1px rgba(255,255,255,.05)}
 .model-setup button{border-radius:12px;background:linear-gradient(145deg,#dbc17c,#b9994e)}
+.voice-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px}
+.voice-controls label{display:flex;align-items:center;gap:6px;margin:0;color:rgba(236,233,224,.66);font-size:9px}
+.voice-controls input{accent-color:var(--gold)}
+.voice-toggle{padding:7px 9px;border:1px solid rgba(197,168,90,.32);border-radius:10px;background:rgba(197,168,90,.12);color:#e8d7aa;font-size:9px;font-weight:700}
+.voice-toggle:disabled{opacity:.45}
+.voice-install-detail{font-size:9px!important;line-height:1.45!important}
 .empty{max-width:260px;margin:auto;color:rgba(237,235,227,.48)}
 .empty strong{font-size:14px;color:#f4f2ed;letter-spacing:-.02em}
 button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.82);outline-offset:3px}
@@ -93,15 +99,17 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 <body><div class="shell" id="shell" data-state="idle"><div class="surface">
 <div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"><i class="assistant-pupil"></i></span><span class="assistant-eye"><i class="assistant-pupil"></i></span></div><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
 <section class="panel"><div class="model-setup" id="modelSetup" hidden><div><strong id="modelTitle">Offline brain not installed</strong><span id="modelDetail">Download once while online. Your conversations then run locally.</span></div><button id="downloadModel" type="button">Download · 491 MB</button></div><div class="conversation" id="conversation" aria-live="polite"><div class="empty"><strong>Good to see you.</strong>Speak or type. I can chat locally and run supported desktop actions with your approval.</div></div>
-<div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>ONLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
+<div class="model-setup" id="voiceSetup" hidden><div><strong id="voiceTitle">Install offline voice</strong><span id="voiceDetail" class="voice-install-detail">Install the private on-device speech and wake-word models once. Audio never leaves this PC.</span></div><button id="voiceInstall" type="button">Install voice · ~190 MB</button></div>
+<div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="notice">Voice input uses the available speech service and may require internet. Local wake-word listening and fully offline dictation are not enabled in this build.</div></section>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey Nixi wake word</label></div>
+<div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey Nixi. Microphone audio stays on this PC.</div></section>
 </div></div>
 <script>
 (() => {
 const api=window.miradgeDesktop, shell=document.getElementById("shell"), conversation=document.getElementById("conversation"), form=document.getElementById("form"), prompt=document.getElementById("prompt"), mic=document.getElementById("mic"), send=document.getElementById("send"), status=document.getElementById("status"), autoSpeak=document.getElementById("autoSpeak"), voiceName=document.getElementById("voiceName"), modeSwitch=document.getElementById("modeSwitch");
-let recognition=null,busy=false,voices=[],mode="command";const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel");
+let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),voiceNotice=document.getElementById("voiceNotice");
 try{autoSpeak.checked=localStorage.getItem("miradge-assistant-speak")!=="off"}catch{}
 function setAssistantState(next){shell.dataset.state=next||"idle"}
 function setExpanded(value){document.body.classList.toggle("expanded",!!value);shell.classList.toggle("expanded",!!value);api.assistantExpand(!!value).catch(()=>{});if(value)setTimeout(()=>prompt.focus(),100)}
@@ -125,11 +133,81 @@ try{
 }catch(e){pending.textContent=e?.message||"MIRADGE could not complete that request.";pending.classList.remove("pending")}finally{busy=false;setAssistantState("idle");send.disabled=false;status.textContent=mode.toUpperCase();prompt.focus()}}
 form.addEventListener("submit",e=>{e.preventDefault();void submitMessage(prompt.value)});
 prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}if(e.key==="Escape")setExpanded(false)});
-mic.addEventListener("click",()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){addMessage("Voice recognition is unavailable in this speech runtime. You can still type.");return}if(recognition){recognition.stop();recognition=null;mic.textContent="🎙";status.textContent="READY";setAssistantState("idle");return}recognition=new R();recognition.lang="en-IN";recognition.interimResults=true;recognition.continuous=false;recognition.onstart=()=>{mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening")};recognition.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++)t+=e.results[i][0].transcript;prompt.value=t};recognition.onerror=e=>{setAssistantState("idle");addMessage("Voice input stopped: "+e.error+". Type your request or try again.")};recognition.onend=()=>{recognition=null;mic.textContent="🎙";status.textContent="READY";setAssistantState("idle")};try{recognition.start()}catch(e){recognition=null;setAssistantState("idle");addMessage("Could not start microphone: "+(e?.message||e))}});
+mic.addEventListener("click",async()=>{
+ if(voiceCapturing){await api.voiceStopCapture().catch(e=>addMessage("Could not stop voice capture: "+(e?.message||e)));return}
+ if(!voiceState.installed){voiceSetup.hidden=false;addMessage("Install the offline voice models once before using the microphone.");return}
+ manualVoiceCapture=true;
+ try{await api.voiceStartCapture("command");}
+ catch(e){manualVoiceCapture=false;addMessage("Offline microphone could not start: "+(e?.message||e));}
+});
 function updateModelStatus(local,message){if(!local)return;if(local.installed){modelSetup.hidden=true;document.getElementById("sub").textContent=local.ready?"Offline brain ready · private local chat":"Offline brain installed · will load on first message";}else{modelSetup.hidden=false;document.getElementById("sub").textContent="Offline brain needs a one-time download";modelTitle.textContent="Install MIRADGE Offline Brain";modelDetail.textContent=message||"Download 491 MB once while online. After that, local chat works without internet, credits or provider keys.";downloadModel.disabled=Boolean(local.downloading);}}
 downloadModel.addEventListener("click",async()=>{downloadModel.disabled=true;modelTitle.textContent="Downloading offline brain…";modelDetail.textContent="Keep MIRADGE open while the 491 MB model downloads and verifies.";try{const local=await api.assistantDownloadModel();updateModelStatus(local,"Model downloaded and verified. Local chat is ready.");}catch(error){modelTitle.textContent="Model download failed";modelDetail.textContent=error?.message||"Try again when your connection is stable.";downloadModel.disabled=false;}});
 api.onLocalEvent(event=>{if(event.type==="download"){modelSetup.hidden=false;modelTitle.textContent="Downloading offline brain…";modelDetail.textContent=event.progress+"% · "+(event.message||"Downloading and verifying…");downloadModel.disabled=true;}else if(event.type==="status")updateModelStatus(event.status,event.message);});
 api.assistantStatus().then(s=>updateModelStatus(s.local)).catch(()=>{});
+function updateVoiceStatus(value,message){
+ if(value)voiceState={...voiceState,...value};
+ voiceSetup.hidden=Boolean(voiceState.installed&&voiceState.wakeWordInstalled);
+ if(!voiceState.installed||!voiceState.wakeWordInstalled){
+  voiceSetup.hidden=false;
+  voiceTitle.textContent=voiceState.installed?"Finish offline wake-word setup":"Install private offline voice";
+  voiceDetail.textContent=message||"Downloads the English offline speech recognizer and Hey Nixi wake-word model. About 190 MB once; no cloud speech service is used.";
+  voiceInstall.textContent=voiceState.installed?"Finish setup":"Install voice · ~190 MB";
+ }
+ voiceInstall.disabled=Boolean(message&&/Downloading offline speech/i.test(message));
+ hotkeyToggle.textContent=voiceState.hotkeysEnabled?"Disable global shortcuts":"Enable global shortcuts";
+ hotkeyToggle.disabled=!voiceState.available;
+ wakeToggle.checked=Boolean(voiceState.wakeWordEnabled);
+ wakeToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available;
+ if(message)voiceNotice.textContent=message;
+ else if(voiceState.available)voiceNotice.textContent="Offline voice ready. Hold Right Ctrl to command, Right Alt to dictate, or enable Hey Nixi. Audio stays on this PC.";
+ else voiceNotice.textContent=voiceState.message||"Offline voice engine unavailable in this build.";
+ if(voiceState.recording){voiceCapturing=true;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
+ else if(!voiceCapturing){mic.textContent="🎙";if(status.textContent==="LISTENING")status.textContent=mode.toUpperCase();}
+}
+voiceInstall.addEventListener("click",async()=>{
+ voiceInstall.disabled=true;voiceTitle.textContent="Installing offline voice…";voiceDetail.textContent="Downloading the local English speech and wake-word models. The files stay in this PC's app-data folder.";
+ try{await api.voiceDownload();}
+ catch(error){voiceInstall.disabled=false;voiceDetail.textContent=error?.message||"Could not start the local model download.";}
+});
+hotkeyToggle.addEventListener("click",async()=>{
+ hotkeyToggle.disabled=true;
+ try{if(voiceState.hotkeysEnabled)await api.voiceDisableHotkeys();else await api.voiceEnableHotkeys();}
+ catch(error){addMessage("Global shortcuts could not be changed: "+(error?.message||error));}
+ finally{hotkeyToggle.disabled=false;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
+});
+wakeToggle.addEventListener("change",async()=>{
+ wakeToggle.disabled=true;
+ try{if(wakeToggle.checked)await api.voiceStartWakeword();else await api.voiceStopWakeword();}
+ catch(error){wakeToggle.checked=false;addMessage("Hey Nixi could not be enabled: "+(error?.message||error));}
+ finally{wakeToggle.disabled=!voiceState.wakeWordInstalled;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
+});
+api.onVoiceEvent(event=>{
+ if(event.type==="status")updateVoiceStatus(event.status,event.message);
+ else if(event.type==="capture-started"){voiceCapturing=true;manualVoiceCapture=manualVoiceCapture||false;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
+ else if(event.type==="error"){voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
+ else if(event.type==="wakeword"){setExpanded(true);status.textContent="LISTENING";}
+});
+api.onVoiceTranscript(event=>{
+ const text=String(event?.text||"").trim();
+ if(!text)return;
+ voiceCapturing=false;mic.textContent="🎙";setAssistantState("thinking");
+ if(manualVoiceCapture){
+  manualVoiceCapture=false;
+  setExpanded(true);
+  setTimeout(()=>{if(mode==="dictate")confirmTyping(text,"Offline dictation ready");else void submitMessage(text);},120);
+  return;
+ }
+ setExpanded(true);
+ setTimeout(()=>{mode="command";setMode("command");void submitMessage(text);},120);
+});
+api.onVoiceDictated(event=>{
+ voiceCapturing=false;mic.textContent="🎙";setAssistantState("idle");
+ status.textContent="DICTATED";
+ voiceNotice.textContent="Inserted offline dictation into the focused app.";
+ setTimeout(()=>{if(status.textContent==="DICTATED")status.textContent=mode.toUpperCase();},1600);
+});
+api.voiceStatus().then(updateVoiceStatus).catch(error=>updateVoiceStatus(null,error?.message||"Offline voice status unavailable."));
+
 // Follow the OS cursor across the entire desktop, including other applications.
 const pupils=[...document.querySelectorAll(".assistant-pupil")];
 function resetPupils(){pupils.forEach(p=>p.style.transform="translate(-50%,-50%)")}
