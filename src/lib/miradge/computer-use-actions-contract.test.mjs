@@ -564,20 +564,24 @@ test("Windows desktop UI Automation validates handles before native interaction"
   assert.ok(runtime.includes('targetDescription: z.string().min(1).max(200)'), "local typing and key actions must retain their observed target descriptions");
 });
 
-test("Windows installer is published from a tested main-branch deployment without manual tag creation", async () => {
+test("Windows installer is published to the public mirror only after a verified main-branch build", async () => {
   const workflow = await read("../../../.github/workflows/windows-desktop-release.yml");
   const desktopPackage = JSON.parse(await read("../../../desktop/package.json"));
   const version = desktopPackage.version;
-  assert.ok(workflow.includes('branches: [main]'), "a successful merge to main must trigger the Windows installer release pipeline");
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "public manifest and release steps must run only after the main-branch build");
-  assert.ok(workflow.includes("tag_name: desktop-v" + version), "the release action must create the versioned installer tag itself");
-  assert.ok(workflow.includes("target_commitish: ${{ github.sha }}"), "the desktop release tag must point at the exact tested main commit");
-  assert.ok(workflow.includes('version = "' + version + '" '.trim()), "the public installer manifest must publish the semver version");
-  assert.ok(workflow.includes('filename = "MIRADGE-Setup-' + version + '.exe"'), "the manifest filename must match the installer version");
-  assert.ok(!workflow.includes('tags:\n      - "desktop-v*"'), "the release workflow must not require a manual Git tag push");
-  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must still be preserved as a CI artifact before publishing");  assert.ok(workflow.includes('$releaseApi = "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/releases/tags/$tag"'), "the public manifest step must verify the actual GitHub release before publishing");
-  assert.ok(workflow.includes('$asset.size -le 0'), "the public manifest must not link an empty or missing installer asset");
-
+  assert.ok(workflow.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/main'"), "publishing must run only after a successful push to main");
+  assert.ok(workflow.includes("needs: build-windows"), "publishing must wait for the Windows build and smoke tests");
+  assert.ok(workflow.includes("qhushz/miradge-downloads"), "the public installer must be hosted outside the private source repository");
+  assert.ok(workflow.includes("secrets.MIRADGE_RELEASES_TOKEN"), "publishing must use a dedicated token for the public downloads repository");
+  assert.ok(workflow.includes("gh release create") && workflow.includes("gh release upload"), "the pipeline must create or update the public versioned release");
+  assert.ok(workflow.includes("curl -L -sS") && workflow.includes("'%{http_code}'") && workflow.includes('test "$STATUS" = "200"'), "the installer URL must be anonymously verified before publishing the manifest");
+  assert.ok(workflow.includes('require("./desktop/package.json").version') || workflow.includes("require('./desktop/package.json').version"), "the release version must come from desktop/package.json");
+  assert.ok(workflow.includes('filename:"MIRADGE-Setup-"+process.env.VERSION+".exe"'), "the manifest filename must be derived from the verified release version");
+  assert.ok(workflow.includes("PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}"), "the manifest must use only the verified public URL");
+  assert.ok(workflow.includes("git push origin HEAD:main"), "the verified manifest update must be committed to main");
+  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must be preserved as a CI artifact before publishing");
+  assert.ok(workflow.includes("MIRADGE-Setup-${VERSION}.exe"), "the build artifact filename must match the package version");
+  assert.ok(!workflow.includes('https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/'), "the public manifest must not point at the private source repository");
+  assert.ok(version === "1.0.3", "the current desktop package version must be the intended 1.0.3 release");
 });
 
 test("Desktop installer preserves the local agent ESM package boundary", async () => {
