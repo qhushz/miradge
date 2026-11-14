@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          EXPECTED_TAG="desktop-v$(node -p \"require('./desktop/package.json').version\")"
+          EXPECTED_TAG="desktop-v$(node -p "require('./desktop/package.json').version")"
           test "$TAG" = "$EXPECTED_TAG" || { echo "Refusing to publish $TAG; this source tree is version $EXPECTED_TAG."; exit 1; }
           mkdir -p "$RUNNER_TEMP/miradge-installer"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
