@@ -1,3 +1,4 @@
+import stat
 import tempfile
 import unittest
 import zipfile
@@ -44,6 +45,20 @@ class VoiceTextTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsafe path"):
                 safe_extract_zip(archive, destination)
             self.assertFalse((root / "escaped.txt").exists())
+
+    def test_zip_extraction_rejects_symlink_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive = root / "symlink.zip"
+            destination = root / "models"
+            link = zipfile.ZipInfo("model-link")
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr(link, "../outside.txt")
+            with self.assertRaisesRegex(RuntimeError, "symbolic link"):
+                safe_extract_zip(archive, destination)
+            self.assertFalse((destination / "model-link").exists())
 
 if __name__ == "__main__":
     unittest.main()
