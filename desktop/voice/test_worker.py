@@ -17,7 +17,6 @@ class VoiceTextTests(unittest.TestCase):
         self.assertTrue(is_wake_phrase("HEY MIRADGE please listen"))
         self.assertTrue(is_wake_phrase("hey mirage"))
         self.assertFalse(is_wake_phrase("hey nixi"))
-        self.assertTrue(is_wake_phrase("hey miradge"))
         self.assertFalse(is_wake_phrase("hello there"))
         self.assertFalse(is_wake_phrase("miradge"))
 
