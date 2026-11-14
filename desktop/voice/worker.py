@@ -563,7 +563,7 @@ class VoiceWorker:
             import sounddevice as sd
             import vosk
             model = self.ensure_vosk()
-            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(["hey miradge", "hey miradgee", "hey nixy", "[unk]"]))
+            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(["hey miradge", "hey mirage", "[unk]"]))
             def audio_callback(indata, frames, time_info, status):
                 try: self.wake_queue.put_nowait(bytes(indata))
                 except queue.Full: pass
