@@ -224,6 +224,9 @@ function updateVoiceStatus(value,message){
  else voiceNotice.textContent=voiceState.message||"Offline voice engine unavailable in this build.";
  if(voiceState.recording){voiceCapturing=true;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
  else if(!voiceCapturing){mic.textContent="🎙";if(status.textContent==="LISTENING")status.textContent=mode.toUpperCase();}
+ if(voiceState.state==="thinking")setAssistantState("thinking");
+ else if(voiceState.state==="listening")setAssistantState("listening");
+ else if(voiceState.state==="idle"&&!busy&&!teleprompterActive)setAssistantState("idle");
 }
 voiceInstall.addEventListener("click",async()=>{
  voiceInstall.disabled=true;voiceTitle.textContent="Installing offline voice…";voiceDetail.textContent="Downloading the local English speech and wake-word models. The files stay in this PC's app-data folder.";
@@ -246,7 +249,7 @@ let teleprompterActive=false,teleprompterWords=[];
 const onboardingOverlay=document.getElementById("onboardingOverlay"),onboardingProgress=document.getElementById("onboardingProgress"),onboardingKicker=document.getElementById("onboardingKicker"),onboardingTitle=document.getElementById("onboardingTitle"),onboardingBody=document.getElementById("onboardingBody"),onboardingDots=document.getElementById("onboardingDots"),onboardingSkip=document.getElementById("onboardingSkip"),onboardingBack=document.getElementById("onboardingBack"),onboardingNext=document.getElementById("onboardingNext");
 const onboardingSteps=[
  {kicker:"Your local desktop companion",title:"Meet Nixi",body:"A small, always-on-top assistant for your PC. Chat locally, ask for help and run supported desktop actions with your approval. Local Mode does not need an account or device pairing."},
- {kicker:"Hands-free commands",title:"Say “Hey Nixi”",body:"Install the offline voice models, then enable Hey Nixi when you are ready. The microphone listens for the wake phrase only after you turn it on. You can also hold Right Ctrl to speak a command."},
+ {kicker:"Hands-free commands",title:"Say “Hey Nixi”",body:"Install the offline voice models, then enable Hey Nixi when you are ready. The microphone listens for the wake phrase only after you turn it on. Enable global shortcuts to hold Right Ctrl and speak a command."},
  {kicker:"Voice typing",title:"Dictate into anything",body:"Enable global shortcuts and hold Right Alt while you speak. MIRADGE transcribes on this PC and types the words into the application that is focused. Say “comma”, “new line” or “question mark” for punctuation."},
  {kicker:"A writing partner",title:"Ask it to write",body:"Describe the email, message or paragraph you need. The local model prepares a draft; review it and confirm before MIRADGE types anything into another app."},
  {kicker:"Screen context",title:"Capture what you see",body:"MIRADGE can capture a screenshot locally when you request it. Automatic visual question-answering is not enabled yet, so it will not pretend it understood an image it has only captured."},
