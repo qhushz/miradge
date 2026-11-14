@@ -30,7 +30,7 @@ test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
   assert.match(main, /desktopScreen\.getCursorScreenPoint\(\)/);
   assert.match(main, /assistant:cursor-position/);
   assert.match(preload, /onAssistantCursor/);
-  assert.doesNotMatch(main, /!assistantExpanded\\) return/);
+  assert.doesNotMatch(main, /assistantExpanded\) return/);
   assert.match(html, /\.assistant-eye\{position:relative/);
 });
 
