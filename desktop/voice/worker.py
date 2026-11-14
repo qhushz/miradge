@@ -7,6 +7,7 @@ user-data directory; no audio or transcript is uploaded by this worker.
 """
 from __future__ import annotations
 import argparse
+from collections import deque
 import json
 import os
 import queue
@@ -259,6 +260,10 @@ class VoiceWorker:
                     samples = np.frombuffer(audio_chunk, dtype=np.int16).astype(np.float32) / 32768.0
                     if samples.size:
                         self.capture_frames.append(samples.reshape(-1, 1))
+                        level = float((samples * samples).mean()) ** 0.5
+                        if level >= 0.010:
+                            self.capture_voice_seen = True
+                            self.capture_last_voice_at = time.monotonic()
                 self.capture_mode = mode
                 self.capture_started = time.monotonic()
                 self.capture_strip_wake_prefix = bool(strip_wake_phrase)
@@ -562,10 +567,12 @@ class VoiceWorker:
             )
             self.wake_stream = stream
             stream.start()
+            recent_chunks: deque[bytes] = deque(maxlen=12)
             self.send_status("Hey Nixi is listening locally for the wake phrase.")
             while self.wake_enabled and not self.wake_stop.is_set():
                 try: chunk = self.wake_queue.get(timeout=0.25)
                 except queue.Empty: continue
+                recent_chunks.append(chunk)
                 recognized = ""
                 if recognizer.AcceptWaveform(chunk):
                     try: recognized = json.loads(recognizer.Result()).get("text", "")
@@ -581,10 +588,10 @@ class VoiceWorker:
                         stream.close()
                     except Exception: pass
                     self.wake_stream = None
-                    # Keep the recognition block and queued audio so a fast command
-                    # like "Hey Nixi, open Chrome" is not lost while the input stream swaps.
-                    pre_roll = [chunk]
-                    while len(pre_roll) < 6:
+                    # Retain the wake phrase and a short lead-in plus queued audio so
+                    # "Hey Nixi, open Chrome" survives the microphone stream hand-off.
+                    pre_roll = list(recent_chunks)
+                    while len(pre_roll) < 32:
                         try:
                             pre_roll.append(self.wake_queue.get_nowait())
                         except queue.Empty:
@@ -602,10 +609,13 @@ class VoiceWorker:
                     self.wake_stream.close()
                 except Exception: pass
                 self.wake_stream = None
-            self.wake_thread = None
+            if self.wake_thread is threading.current_thread():
+                self.wake_thread = None
+            if self.wake_enabled and not self.closing and not self.capture_mode and not self.teleprompter_active:
+                self.resume_wakeword()
 
     def resume_wakeword(self) -> None:
-        if self.wake_enabled and not self.closing:
+        if self.wake_enabled and not self.closing and not self.capture_mode and not self.teleprompter_active:
             if self.wake_thread and self.wake_thread.is_alive():
                 return
             self.wake_stop.clear()
