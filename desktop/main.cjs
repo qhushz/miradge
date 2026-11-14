@@ -23,6 +23,13 @@ let notchWindow;
 let tray;
 let assistantExpanded = false;
 let notchCursorTimer = null;
+let voiceWorker = null;
+let voiceWorkerErrorBuffer = "";
+let voiceWorkerStatus = {
+  available: false, installed: false, wakeWordInstalled: false,
+  hotkeysEnabled: false, wakeWordEnabled: false, recording: false,
+  modelReady: false, state: "idle", message: "Starting local voice engine…"
+};
 let isQuitting = false;
 let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -258,6 +265,100 @@ function stopAgent() {
 }
 
 
+function voiceWorkerArguments() {
+  const packagedBinary = path.join(process.resourcesPath || "", "voice", "miradge-voice.exe");
+  const developmentBinary = path.join(__dirname, "resources", "voice", "miradge-voice.exe");
+  const modelDir = path.join(app.getPath("userData"), "models", "voice");
+  if (app.isPackaged) {
+    if (!fs.existsSync(packagedBinary)) return null;
+    return { command: packagedBinary, args: ["--model-dir", modelDir] };
+  }
+  if (fs.existsSync(developmentBinary)) return { command: developmentBinary, args: ["--model-dir", modelDir] };
+  const script = path.join(__dirname, "voice", "worker.py");
+  if (!fs.existsSync(script)) return null;
+  const command = process.env.MIRADGE_PYTHON || (process.platform === "win32" ? "py" : "python3");
+  const args = process.platform === "win32"
+    ? ["-3", "-u", script, "--model-dir", modelDir]
+    : ["-u", script, "--model-dir", modelDir];
+  return { command, args };
+}
+
+function startVoiceWorker() {
+  if (voiceWorker && voiceWorker.exitCode === null && !voiceWorker.killed) return voiceWorker;
+  const spec = voiceWorkerArguments();
+  if (!spec) {
+    voiceWorkerStatus = {
+      ...voiceWorkerStatus,
+      available: false,
+      message: "The offline voice engine is missing from this installation. Rebuild the Windows installer."
+    };
+    sendAssistantEvent("assistant:voice-event", { type: "status", status: voiceWorkerStatus, message: voiceWorkerStatus.message });
+    return null;
+  }
+  try {
+    const child = spawn(spec.command, spec.args, {
+      cwd: __dirname,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { ...process.env, PYTHONIOENCODING: "utf-8" }
+    });
+    voiceWorker = child;
+    let pending = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      pending += chunk;
+      const lines = pending.split(/\r?\n/);
+      pending = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const event = JSON.parse(line);
+          if (event.type === "status" && event.status) {
+            voiceWorkerStatus = { available: true, ...event.status, message: event.message || "" };
+          }
+          if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
+          sendAssistantEvent("assistant:voice-event", event);
+          if (event.type === "transcript") sendAssistantEvent("assistant:voice-transcript", event);
+          if (event.type === "dictated") sendAssistantEvent("assistant:voice-dictated", event);
+        } catch {
+          voiceWorkerErrorBuffer = (voiceWorkerErrorBuffer + line).slice(-1200);
+        }
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      voiceWorkerErrorBuffer = (voiceWorkerErrorBuffer + chunk).slice(-1200);
+    });
+    child.on("error", (error) => {
+      if (voiceWorker === child) voiceWorker = null;
+      voiceWorkerStatus = { ...voiceWorkerStatus, available: false, error: error.message, message: "Could not start the offline voice engine." };
+      sendAssistantEvent("assistant:voice-event", { type: "status", status: voiceWorkerStatus, message: voiceWorkerStatus.message });
+    });
+    child.on("exit", (code) => {
+      if (voiceWorker === child) voiceWorker = null;
+      if (!isQuitting && code !== 0) {
+        const detail = voiceWorkerErrorBuffer.trim().slice(-500);
+        voiceWorkerStatus = { ...voiceWorkerStatus, available: false, message: "Offline voice engine stopped unexpectedly." };
+        sendAssistantEvent("assistant:voice-event", { type: "error", message: voiceWorkerStatus.message + (detail ? " " + detail : "") });
+      }
+    });
+    return child;
+  } catch (error) {
+    voiceWorkerStatus = { ...voiceWorkerStatus, available: false, error: String(error?.message || error) };
+    sendAssistantEvent("assistant:voice-event", { type: "status", status: voiceWorkerStatus, message: "Could not start offline voice." });
+    return null;
+  }
+}
+
+function sendVoiceCommand(payload) {
+  const child = voiceWorker || startVoiceWorker();
+  if (!child || child.exitCode !== null || child.killed) {
+    throw new Error(voiceWorkerStatus.message || "The offline voice engine is unavailable.");
+  }
+  child.stdin.write(JSON.stringify(payload) + "\n");
+  return { accepted: true };
+}
+
 function sendAssistantEvent(channel, payload) {
   for (const target of [windowRef, notchWindow]) {
     if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
@@ -388,6 +489,15 @@ ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded:
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
+ipcMain.handle("voice:status", () => voiceWorkerStatus);
+ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
+ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));
+ipcMain.handle("voice:disable-hotkeys", () => sendVoiceCommand({ type: "disable-hotkeys" }));
+ipcMain.handle("voice:start-wakeword", () => sendVoiceCommand({ type: "start-wakeword" }));
+ipcMain.handle("voice:stop-wakeword", () => sendVoiceCommand({ type: "stop-wakeword" }));
+ipcMain.handle("voice:start-capture", (_event, mode) => sendVoiceCommand({ type: "start-capture", mode }));
+ipcMain.handle("voice:stop-capture", () => sendVoiceCommand({ type: "stop-capture" }));
+
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
 ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {
@@ -441,6 +551,7 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  startVoiceWorker();
   createWindow();
   createNotchWindow();
   createTray();
@@ -472,6 +583,11 @@ app.on("before-quit", (event) => {
   if (notchCursorTimer) clearInterval(notchCursorTimer);
   notchCursorTimer = null;
   stopAgent();
+  if (voiceWorker) {
+    try { voiceWorker.stdin.write(JSON.stringify({ type: "shutdown" }) + "\n"); } catch {}
+    try { voiceWorker.kill(); } catch {}
+    voiceWorker = null;
+  }
   if (assistantUtilities) assistantUtilities.dispose();
   if (!localAI || quittingAfterLocalCleanup) return;
   event.preventDefault();
