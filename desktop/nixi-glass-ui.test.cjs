@@ -33,7 +33,7 @@ test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
   assert.match(html, /\.assistant-eye\{position:relative/);
 });
 
-test("Nixi eye color communicates listening, thinking, working and speaking states", () => {
+test("MIRADGE eye color communicates listening, thinking, working and speaking states", () => {
   assert.match(html, /data-state="idle"/);
   assert.match(html, /data-state="listening"/);
   assert.match(html, /data-state="thinking"/);
@@ -44,11 +44,11 @@ test("Nixi eye color communicates listening, thinking, working and speaking stat
   assert.match(html, /setAssistantState\("speaking"\)/);
 });
 
-test("first-run Nixi onboarding introduces nine usable desktop capabilities", () => {
+test("first-run MIRADGE onboarding introduces nine usable desktop capabilities", () => {
   assert.match(html, /id="onboardingOverlay"/);
   assert.match(html, /const onboardingSteps=\[/);
-  assert.match(html, /Meet Nixi/);
-  assert.match(html, /Say “Hey Nixi”/);
+  assert.match(html, /Meet MIRADGE/);
+  assert.match(html, /Say “Hey MIRADGE”/);
   assert.match(html, /Dictate into anything/);
   assert.match(html, /Ask it to write/);
   assert.match(html, /It sees what you see/);
@@ -69,4 +69,10 @@ test("local screenshot results are displayed as safe image previews", () => {
 test("first show preserves an expanded assistant state before renderer readiness", () => {
   assert.match(main, /ready-to-show",[\s\S]*?placeNotch\(assistantExpanded \? 440 : 220, assistantExpanded \? 560 : 58\)/);
   assert.match(main, /ready-to-show",[\s\S]*?webContents\.send\("assistant:expanded", assistantExpanded\)/);
+});
+
+test("Escape closes the teleprompter and stops its microphone tracker", () => {
+  assert.match(html, /async function closeTeleprompter\(\)/);
+  assert.match(html, /event\.key!=="Escape"\|\|teleprompterOverlay\.hidden/);
+  assert.match(html, /if\(teleprompterActive\)await stopTeleprompter\(\)/);
 });
