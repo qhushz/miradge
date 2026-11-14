@@ -58,3 +58,10 @@ test("first-run Nixi onboarding introduces nine usable desktop capabilities", ()
   assert.match(html, /You’re all set/);
   assert.match(html, /miradge-nixi-onboarding/);
 });
+
+test("local screenshot results are displayed as safe image previews", () => {
+  assert.match(html, /function attachScreenshot\(card,source\)/);
+  assert.match(html, /source\.startsWith\("data:image\/"\)/);
+  assert.match(html, /image\.alt="Locally captured desktop screenshot"/);
+  assert.match(html, /attachScreenshot\(card,done\.screenshot\)/);
+});
