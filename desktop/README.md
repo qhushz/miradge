@@ -23,6 +23,7 @@ On a Windows build machine with Node.js 24 and Python 3.11 installed:
 ```powershell
 npm install
 python -m pip install -r voice/requirements.txt pyinstaller
+python -m unittest discover -s voice -p test_worker.py
 npm run build:voice
 npm test
 npm run dist
