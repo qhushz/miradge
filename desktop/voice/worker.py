@@ -56,6 +56,23 @@ def is_wake_phrase(text: str) -> bool:
     normalized = re.sub(r"\s+", " ", normalized).strip()
     return bool(re.search(r"\bhey\s+nix(?:i|y|ie)\b", normalized))
 
+
+def script_tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", str(text or "").lower())
+
+
+def find_script_progress(script: list[str], spoken: list[str], current_index: int = 0) -> int:
+    if not script or not spoken:
+        return current_index
+    lower_bound = max(0, current_index - 3)
+    for size in range(min(8, len(spoken)), 1, -1):
+        suffix = spoken[-size:]
+        for start in range(lower_bound, len(script) - size + 1):
+            if start + size > current_index and script[start:start + size] == suffix:
+                return start + size
+    return current_index
+
+
 class VoiceWorker:
     def __init__(self, model_root: Path):
         self.model_root = model_root
@@ -78,6 +95,13 @@ class VoiceWorker:
         self.wake_thread: threading.Thread | None = None
         self.wake_queue: queue.Queue[bytes] = queue.Queue(maxsize=40)
         self.wake_stream = None
+        self.teleprompter_stream = None
+        self.teleprompter_thread: threading.Thread | None = None
+        self.teleprompter_queue: queue.Queue[bytes] = queue.Queue(maxsize=60)
+        self.teleprompter_stop = threading.Event()
+        self.teleprompter_active = False
+        self.teleprompter_tokens: list[str] = []
+        self.teleprompter_index = 0
         self.closing = False
         self.model_loading = False
 
@@ -87,9 +111,10 @@ class VoiceWorker:
             "wakeWordInstalled": (self.vosk_dir / "am" / "final.mdl").is_file(),
             "hotkeysEnabled": self.hotkeys_enabled,
             "wakeWordEnabled": self.wake_enabled,
-            "recording": self.capture_mode is not None,
+            "recording": self.capture_mode is not None or self.teleprompter_active,
+            "teleprompterActive": self.teleprompter_active,
             "modelReady": self.whisper is not None,
-            "state": "listening" if self.capture_mode else ("thinking" if self.model_loading else "idle"),
+            "state": "listening" if self.capture_mode or self.teleprompter_active or self.wake_enabled else ("thinking" if self.model_loading else "idle"),
         }
 
     def send_status(self, message: str | None = None) -> None:
@@ -164,6 +189,8 @@ class VoiceWorker:
         return self.vosk_model
 
     def start_capture(self, mode: str) -> None:
+        if self.teleprompter_active:
+            self.stop_teleprompter()
         if mode not in ("command", "dictate"):
             emit({"type": "error", "message": "Unsupported voice capture mode."})
             return
@@ -284,7 +311,7 @@ class VoiceWorker:
         self.send_status("Global voice shortcuts are disabled.")
 
     def on_key_event(self, event) -> None:
-        if not self.hotkeys_enabled or self.closing:
+        if not self.hotkeys_enabled or self.closing or self.teleprompter_active:
             return
         name = str(getattr(event, "name", "") or "").lower()
         if name not in ("right ctrl", "right alt", "alt gr"):
@@ -303,7 +330,104 @@ class VoiceWorker:
                 self.active_key = None
                 self.stop_capture()
 
+    def start_teleprompter(self, script: str) -> None:
+        if self.teleprompter_active:
+            emit({"type": "error", "message": "The teleprompter is already following speech."})
+            return
+        tokens = script_tokens(script)
+        if len(tokens) < 4:
+            emit({"type": "error", "message": "Paste a script with at least four words before starting the teleprompter."})
+            return
+        if self.wake_stream:
+            try:
+                self.wake_stream.stop()
+                self.wake_stream.close()
+            except Exception:
+                pass
+            self.wake_stream = None
+        self.teleprompter_tokens = tokens
+        self.teleprompter_index = 0
+        self.teleprompter_active = True
+        self.teleprompter_stop.clear()
+        self.teleprompter_queue = queue.Queue(maxsize=60)
+        self.teleprompter_thread = threading.Thread(target=self.teleprompter_loop, daemon=True)
+        self.teleprompter_thread.start()
+
+    def teleprompter_loop(self) -> None:
+        try:
+            import sounddevice as sd
+            import vosk
+            model = self.ensure_vosk()
+            recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE)
+            def audio_callback(indata, frames, time_info, status):
+                try:
+                    self.teleprompter_queue.put_nowait(bytes(indata))
+                except queue.Full:
+                    pass
+            stream = sd.RawInputStream(
+                samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16",
+                channels=1, callback=audio_callback,
+            )
+            self.teleprompter_stream = stream
+            stream.start()
+            emit({"type": "teleprompter-started"})
+            self.send_status("Teleprompter is following your speech locally.")
+            while self.teleprompter_active and not self.teleprompter_stop.is_set():
+                try:
+                    chunk = self.teleprompter_queue.get(timeout=0.25)
+                except queue.Empty:
+                    continue
+                if recognizer.AcceptWaveform(chunk):
+                    try:
+                        recognized = json.loads(recognizer.Result()).get("text", "")
+                    except Exception:
+                        recognized = ""
+                else:
+                    try:
+                        recognized = json.loads(recognizer.PartialResult()).get("partial", "")
+                    except Exception:
+                        recognized = ""
+                progress = find_script_progress(self.teleprompter_tokens, script_tokens(recognized), self.teleprompter_index)
+                if progress > self.teleprompter_index:
+                    self.teleprompter_index = progress
+                    emit({
+                        "type": "teleprompter-progress",
+                        "wordIndex": progress,
+                        "totalWords": len(self.teleprompter_tokens),
+                        "progress": round(progress / max(1, len(self.teleprompter_tokens)) * 100),
+                    })
+        except Exception as exc:
+            emit({"type": "error", "message": "Teleprompter speech tracking failed: " + str(exc)})
+        finally:
+            if self.teleprompter_stream:
+                try:
+                    self.teleprompter_stream.stop()
+                    self.teleprompter_stream.close()
+                except Exception:
+                    pass
+                self.teleprompter_stream = None
+            self.teleprompter_active = False
+            self.teleprompter_thread = None
+            self.send_status("Teleprompter speech tracking stopped.")
+            self.resume_wakeword()
+
+    def stop_teleprompter(self) -> None:
+        self.teleprompter_active = False
+        self.teleprompter_stop.set()
+        stream = self.teleprompter_stream
+        self.teleprompter_stream = None
+        if stream:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+        self.send_status("Teleprompter stopped.")
+
     def start_wakeword(self) -> None:
+        if self.teleprompter_active:
+            emit({"type": "error", "message": "Stop the teleprompter before enabling the Hey Nixi listener."})
+            return
         if self.wake_enabled:
             self.send_status("Hey Nixi listening is already enabled.")
             return
@@ -394,6 +518,8 @@ class VoiceWorker:
         elif kind == "enable-hotkeys": self.enable_hotkeys()
         elif kind == "disable-hotkeys": self.disable_hotkeys()
         elif kind == "start-wakeword": self.start_wakeword()
+        elif kind == "start-teleprompter": self.start_teleprompter(str(payload.get("script", "")))
+        elif kind == "stop-teleprompter": self.stop_teleprompter()
         elif kind == "stop-wakeword": self.stop_wakeword()
         elif kind == "start-capture": self.start_capture(str(payload.get("mode", "command")))
         elif kind == "stop-capture": self.stop_capture()
@@ -402,6 +528,7 @@ class VoiceWorker:
             self.closing = True
             self.disable_hotkeys()
             self.stop_wakeword()
+            self.stop_teleprompter()
             self.stop_capture()
 
     def run(self) -> None:
@@ -418,6 +545,7 @@ class VoiceWorker:
         self.closing = True
         self.disable_hotkeys()
         self.stop_wakeword()
+        self.stop_teleprompter()
         self.stop_capture()
 
 def main() -> None:
