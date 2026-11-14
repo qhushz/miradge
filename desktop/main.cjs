@@ -497,6 +497,8 @@ ipcMain.handle("voice:start-wakeword", () => sendVoiceCommand({ type: "start-wak
 ipcMain.handle("voice:stop-wakeword", () => sendVoiceCommand({ type: "stop-wakeword" }));
 ipcMain.handle("voice:start-capture", (_event, mode) => sendVoiceCommand({ type: "start-capture", mode }));
 ipcMain.handle("voice:stop-capture", () => sendVoiceCommand({ type: "stop-capture" }));
+ipcMain.handle("voice:start-teleprompter", (_event, script) => sendVoiceCommand({ type: "start-teleprompter", script: String(script || "").slice(0, 20000) }));
+ipcMain.handle("voice:stop-teleprompter", () => sendVoiceCommand({ type: "stop-teleprompter" }));
 
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
 ipcMain.handle("agent:signOut", () => signOutDesktop());
