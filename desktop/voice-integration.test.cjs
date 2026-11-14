@@ -10,6 +10,7 @@ test("offline speech worker is connected to a packaged Windows runtime", () => {
   const pkg = JSON.parse(read("package.json"));
   const workflow = read("../.github/workflows/windows-desktop-release.yml");
   const worker = read("voice/worker.py");
+  const build = read("voice/build.ps1");
   assert.match(main, /startVoiceWorker\(\)/);
   assert.match(main, /assistant:voice-transcript/);
   assert.match(preload, /voiceStartCapture/);
@@ -19,6 +20,9 @@ test("offline speech worker is connected to a packaged Windows runtime", () => {
   assert.match(workflow, /miradge-voice\.exe --model-dir/);
   assert.match(worker, /from faster_whisper import WhisperModel/);
   assert.match(worker, /keyboard\.hook\(self\.on_key_event/);
+  assert.match(build, /--onefile/);
+  assert.match(build, /--collect-all faster_whisper/);
+  assert.match(build, /--collect-all sounddevice/);
   assert.match(worker, /def auto_stop_capture/);
   assert.match(worker, /def start_teleprompter/);
   assert.match(worker, /find_script_progress/);
@@ -38,4 +42,5 @@ test("voice input is offline and has opt-in global shortcuts and wake listening"
   assert.match(html, /onboardingSteps=\[/);
   assert.match(html, /onboardingSkip/);
   assert.match(html, /maybeStartOnboarding/);
+  assert.match(html, /Ctrl \+ Shift \+ Space/);
 });
