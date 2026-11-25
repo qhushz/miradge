@@ -7,8 +7,8 @@ import { resolveByoAccess } from "@/lib/miradge/vault.server";
 import { providerUnavailableCode, providerUnavailableMessage } from "@/lib/miradge/provider-status";
 import { detectAgentIntent, requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { LIMITS, badRequest, readJson } from "@/lib/miradge/validate.server";
-import { consumeQuota, quotaResponse } from "@/lib/miradge/quota.server";
-import { refundCredit } from "@/lib/miradge/credits.server";
+import { quotaResponse } from "@/lib/miradge/quota.server";
+import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 
 type Kind = "browser" | "desktop" | "code";
 
@@ -110,12 +110,12 @@ export const Route = createFileRoute("/api/agent/plan")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const quota = await consumeQuota(request);
+        const quota = await consumeAgentCredit(request, "requests");
         if (!quota.allowed) return quotaResponse(quota);
 
         const uid = await userId(request);
         if (!uid) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json({ error: "Sign in to use MIRADGE Agent." }, { status: 401 });
         }
 
@@ -123,7 +123,7 @@ export const Route = createFileRoute("/api/agent/plan")({
         try {
           body = await readJson<Body>(request);
         } catch (err) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return badRequest(err);
         }
 
@@ -132,7 +132,7 @@ export const Route = createFileRoute("/api/agent/plan")({
             ? body.goal.trim().slice(0, LIMITS.messageChars)
             : "";
         if (!goal) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json({ error: "goal required" }, { status: 400 });
         }
 
@@ -162,7 +162,7 @@ export const Route = createFileRoute("/api/agent/plan")({
           try {
             const byoAccess = await resolveByoAccess(request);
             if (byoAccess.kind === "blocked") {
-              await refundCredit(request, "requests");
+              if (quota.plan !== "byo") await refundCredit(request, "requests");
               return Response.json({ error: byoAccess.message, code: "BYO_ACCESS_BLOCKED" }, { status: byoAccess.status });
             }
             let stream: ReadableStream<Uint8Array>;
@@ -179,7 +179,7 @@ export const Route = createFileRoute("/api/agent/plan")({
               unavailableReason = result.unavailableReason;
             }
             if (provider === "unavailable") {
-              await refundCredit(request, "requests");
+              if (quota.plan !== "byo") await refundCredit(request, "requests");
               return Response.json(
                 {
                   error: providerUnavailableMessage(unavailableReason),
@@ -205,7 +205,7 @@ export const Route = createFileRoute("/api/agent/plan")({
               reader.releaseLock();
             }
           } catch (error) {
-            await refundCredit(request, "requests");
+            if (quota.plan !== "byo") await refundCredit(request, "requests");
             console.error("[MIRADGE agent plan]", error);
             return Response.json({ error: "MIRADGE Agent planning is temporarily unavailable." }, { status: 503 });
           }
@@ -213,12 +213,12 @@ export const Route = createFileRoute("/api/agent/plan")({
           planned = extractJson(output);
         }
         if (!planned) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json({ error: "MIRADGE could not produce a safe executable plan." }, { status: 422 });
         }
 
         if (planned.title.trim().toLowerCase() === "needs clarification" && planned.instructions.actions.length === 0) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json(
             { error: "This goal needs a multi-stage plan that the current single-task executor cannot safely represent yet. Break it into a concrete browser, desktop, or coding task." },
             { status: 422 },
@@ -236,7 +236,7 @@ export const Route = createFileRoute("/api/agent/plan")({
           new Set(serverActionTypes).size > 1
         );
         if (invalidServerActionPlan) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json(
             { error: "Research actions must be separate desktop-agent tasks." },
             { status: 422 },
@@ -268,7 +268,7 @@ export const Route = createFileRoute("/api/agent/plan")({
           .single();
 
         if (error || !data) {
-          await refundCredit(request, "requests");
+          if (quota.plan !== "byo") await refundCredit(request, "requests");
           return Response.json({ error: "Could not create agent task." }, { status: 500 });
         }
 
