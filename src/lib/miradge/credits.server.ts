@@ -255,12 +255,14 @@ export async function consumeAgentCredit(
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
-    const [{ data: profile, error: profileError }, { data: pass, error: passError }] = await Promise.all([
-      db.from("profiles").select("ai_mode").eq("id", id.userId).maybeSingle(),
-      db.from("miradge_byo_passes").select("status,current_period_end").eq("user_id", id.userId).maybeSingle(),
-    ]);
+    const { data: profile, error: profileError } = await db
+      .from("profiles").select("ai_mode").eq("id", id.userId).maybeSingle();
+    if (profileError) return unavailable(resource);
+    if (profile?.ai_mode !== "byo") return consumeCredit(request, resource);
 
-    if (profileError || passError) return unavailable(resource);
+    const { data: pass, error: passError } = await db
+      .from("miradge_byo_passes").select("status,current_period_end").eq("user_id", id.userId).maybeSingle();
+    if (passError) return unavailable(resource);
     const activeByoPass =
       profile?.ai_mode === "byo" &&
       pass?.status === "active" &&
