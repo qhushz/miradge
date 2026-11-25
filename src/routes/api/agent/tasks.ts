@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
-import { consumeCredit, refundCredit } from "@/lib/miradge/credits.server";
+import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { quotaResponse } from "@/lib/miradge/quota.server";
 import { deviceOwnsTask, withDeviceOwner, withoutDeviceOwner } from "@/lib/miradge/agent-device-lease";
 
@@ -123,7 +123,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
               const billing = result.billing && typeof result.billing === "object"
                 ? result.billing as Record<string, unknown>
                 : {};
-              if (billing.coworkCharged === true) {
+              if (billing.coworkCharged === true && billing.coworkPlan !== "byo") {
                 await refundCredit(request, "cowork");
               }
             }
@@ -297,6 +297,8 @@ export const Route = createFileRoute("/api/agent/tasks")({
             ? (currentResult.billing as Record<string, unknown>)
             : {};
         const coworkCharged = billing.coworkCharged === true;
+        const coworkByo = billing.coworkPlan === "byo";
+        let coworkPlan = "normal";
         const currentStatus = currentTask?.status as TaskStatus | undefined;
 
         if (!currentStatus) {
@@ -355,8 +357,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
           !coworkCharged &&
           (currentTask?.status === "pending" || currentTask?.status === "planning")
         ) {
-          const cowork = await consumeCredit(request, "cowork");
+          const cowork = await consumeAgentCredit(request, "cowork");
           if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
+          coworkPlan = cowork.plan === "byo" ? "byo" : "normal";
         }
 
         const update: Database["public"]["Tables"]["agent_tasks"]["Update"] = {
@@ -372,7 +375,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
         const nextBilling =
           body.status === "executing" && !coworkCharged
-            ? { ...billing, coworkCharged: true }
+            ? { ...billing, coworkCharged: true, coworkPlan }
             : billing;
 
         const incomingResult = body.result && typeof body.result === "object" && !Array.isArray(body.result)
@@ -430,7 +433,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
 
         if (error) {
-          if (body.status === "executing" && !coworkCharged) {
+          if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
             await refundCredit(request, "cowork");
           }
           return Response.json(
@@ -449,7 +452,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           );
         }
 
-        if (["failed", "cancelled"].includes(body.status) && coworkCharged) {
+        if (["failed", "cancelled"].includes(body.status) && coworkCharged && !coworkByo) {
           await refundCredit(request, "cowork");
         }
 
