@@ -443,7 +443,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
 
         if (!data) {
-          if (body.status === "executing" && !coworkCharged) {
+          if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
             await refundCredit(request, "cowork");
           }
           return Response.json(
