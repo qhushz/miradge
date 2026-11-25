@@ -226,3 +226,31 @@ test("BYO checkout cancels unissued payment links when validation or persistence
   assert.match(checkout, /if \(link\.id\) await cancelUnissuedLink\(link\.id\)/);
   assert.match(checkout, /if \(insertError\) \{\s*await cancelUnissuedLink\(link\.id\)/);
 });
+
+
+test("Active BYO passes cover agent planning and Chrome Cowork without touching the Normal wallet", async () => {
+  const credits = await read("./credits.server.ts");
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+
+  assert.match(credits, /export async function consumeAgentCredit/);
+  assert.match(credits, /profile\?\.ai_mode === "byo"/);
+  assert.match(credits, /pass\?\.status === "active"/);
+  assert.match(credits, /pass\.current_period_end/);
+  assert.match(credits, /consumeByoRateLimit\(id\.userId\)/);
+  assert.match(credits, /plan: "byo"/);
+
+  assert.match(plan, /consumeAgentCredit\(request, "requests"\)/);
+  assert.match(plan, /quota\.plan !== "byo"\) await refundCredit/);
+  assert.match(tasks, /consumeAgentCredit\(request, "cowork"\)/);
+  assert.match(tasks, /coworkPlan/);
+  assert.match(tasks, /billing\.coworkPlan !== "byo"/);
+  assert.match(tasks, /coworkCharged && !coworkByo/);
+
+  const genericMetering = credits.slice(
+    credits.indexOf("export async function consumeCredit"),
+    credits.indexOf("export async function consumeAgentCredit"),
+  );
+  assert.doesNotMatch(genericMetering, /miradge_byo_passes|consumeByoRateLimit/,
+    "BYO exemption must remain limited to explicit agent request/Cowork billing");
+});
