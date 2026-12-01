@@ -570,7 +570,8 @@ test("Windows installer is published to the public mirror only after a verified 
   const version = desktopPackage.version;
   assert.ok(workflow.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/main'"), "publishing must run only after a successful push to main");
   assert.ok(workflow.includes("needs: build-windows"), "publishing must wait for the Windows build and smoke tests");
-  assert.ok(workflow.includes("qhushz/miradge-downloads"), "the public installer must be hosted outside the private source repository");
+  assert.equal((workflow.match(/PUBLIC_RELEASE_REPO: qhushz\/miradge-downloads/g) || []).length, 2, "publishing and anonymous verification must both use the public downloads repository");
+  assert.doesNotMatch(workflow, /PUBLIC_RELEASE_REPO: qhushz\/miradge\s/, "the private source repository must never be used for the public installer URL");
   assert.ok(workflow.includes("secrets.MIRADGE_RELEASES_TOKEN"), "publishing must use a dedicated token for the public downloads repository");
   assert.ok(workflow.includes("gh release create") && workflow.includes("gh release upload"), "the pipeline must create or update the public versioned release");
   assert.ok(workflow.includes("curl -L -sS") && workflow.includes("'%{http_code}'") && workflow.includes('test "$STATUS" = "200"'), "the installer URL must be anonymously verified before publishing the manifest");
