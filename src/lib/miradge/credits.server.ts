@@ -239,6 +239,67 @@ export async function consumeCredit(
   }
 }
 
+/**
+ * Agent planning and execution use BYO entitlements instead of the normal
+ * request/Cowork wallet when the signed-in account has selected BYO and its
+ * prepaid pass is still active. This exemption is deliberately agent-only;
+ * generic billable routes must continue to use consumeCredit().
+ */
+export async function consumeAgentCredit(
+  request: Request,
+  resource: "requests" | "cowork",
+): Promise<CreditResult> {
+  const id = await resolve(request);
+  if (!id.userId) return consumeCredit(request, resource);
+
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { data: profile, error: profileError } = await db
+      .from("profiles").select("ai_mode").eq("id", id.userId).maybeSingle();
+    if (profileError) return unavailable(resource);
+    if (profile?.ai_mode !== "byo") return consumeCredit(request, resource);
+
+    const { data: pass, error: passError } = await db
+      .from("miradge_byo_passes").select("status,current_period_end").eq("user_id", id.userId).maybeSingle();
+    if (passError) return unavailable(resource);
+    const activeByoPass =
+      profile?.ai_mode === "byo" &&
+      pass?.status === "active" &&
+      typeof pass.current_period_end === "string" &&
+      new Date(pass.current_period_end).getTime() > Date.now();
+
+    if (!activeByoPass) return consumeCredit(request, resource);
+
+    const { consumeByoRateLimit } = await import("@/lib/miradge/vault.server");
+    const rateAllowed = await consumeByoRateLimit(id.userId);
+    if (rateAllowed === null) return unavailable(resource);
+    if (!rateAllowed) {
+      return {
+        allowed: false,
+        reason: "rate",
+        used: 20,
+        limit: 20,
+        remaining: 0,
+        resource,
+        plan: "byo",
+      };
+    }
+
+    return {
+      allowed: true,
+      reason: null,
+      used: 0,
+      limit: 20,
+      remaining: 20,
+      resource,
+      plan: "byo",
+    };
+  } catch {
+    return unavailable(resource);
+  }
+}
+
 export async function peekCredits(request: Request): Promise<CreditSnapshot | null> {
   const id = await resolve(request);
 

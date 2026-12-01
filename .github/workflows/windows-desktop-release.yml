@@ -93,7 +93,9 @@ jobs:
               'Add-Type -AssemblyName System.Windows.Forms'
               '$form = New-Object System.Windows.Forms.Form'
               '$form.Text = "MIRADGE Keyboard Smoke"'
-              '$form.StartPosition = "CenterScreen"'
+              '$form.StartPosition = "Manual"'
+              '$form.Location = New-Object System.Drawing.Point(100,100)'
+              '$form.TopMost = $true'
               '$form.Width = 640'
               '$form.Height = 180'
               '$textBox = New-Object System.Windows.Forms.TextBox'
@@ -125,7 +127,7 @@ jobs:
               [MiradgeKeyboardSmokeWindow]::ShowWindow($windowHandle, 5) | Out-Null
               [MiradgeKeyboardSmokeWindow]::SetForegroundWindow($windowHandle) | Out-Null
               Start-Sleep -Milliseconds 500
-              & $nodeExe --input-type=module -e "const { keyboard, Key } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await keyboard.type('SHOULD_BE_REPLACED'); try { await keyboard.pressKey(Key.LeftControl, Key.A); } finally { await keyboard.releaseKey(Key.LeftControl, Key.A).catch(() => {}); } await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent.')"
+              & $nodeExe --input-type=module -e "const { keyboard, mouse, Key, Button } = await import('@computer-use/nut-js'); keyboard.config.autoDelayMs = 10; await mouse.setPosition({ x: 150, y: 150 }); await mouse.click(Button.LEFT); await keyboard.type('SHOULD_BE_REPLACED'); try { await keyboard.pressKey(Key.LeftControl, Key.A); } finally { await keyboard.releaseKey(Key.LeftControl, Key.A).catch(() => {}); } await keyboard.type('MIRADGE_NATIVE_KEYBOARD_SMOKE'); console.log('Native keyboard typing and Ctrl+A sent after focusing the real text field.')"
               if ($LASTEXITCODE -ne 0) { throw "Native keyboard input failed (exit $LASTEXITCODE)." }
               Wait-Process -Id $target.Id -Timeout 20
               if (-not (Test-Path $keyboardFile)) { throw "Native keyboard smoke target did not capture its text." }
@@ -273,14 +275,20 @@ jobs:
 
       - name: Publish installer to the public downloads repository
         env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLIC_RELEASE_REPO: qhushz/miradge
+          GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
         shell: bash
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./desktop/package.json').version")"
           TAG="desktop-v$VERSION"
           test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
+          if ! gh repo view "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            echo "Creating the public downloads repository..."
+            gh repo create "$PUBLIC_RELEASE_REPO" --public --add-readme --description "Official public release downloads for MIRADGE desktop installers." --disable-issues --disable-wiki
+          fi
+          VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
+          test "$VISIBILITY" = "public" || { echo "Downloads repository must be public; found visibility=$VISIBILITY."; exit 1; }
           INSTALLER="desktop/dist/MIRADGE-Setup-${VERSION}.exe"
           test -s "$INSTALLER" || { echo "Built installer is missing or empty."; exit 1; }
           if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
@@ -294,7 +302,7 @@ jobs:
       - name: Verify anonymous public installer download
         id: verify
         env:
-          PUBLIC_RELEASE_REPO: qhushz/miradge
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
         shell: bash
         run: |
           set -euo pipefail

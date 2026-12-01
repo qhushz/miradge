@@ -18,8 +18,8 @@ test("Every externally triggerable paid-provider route retains request or resour
     ["../../routes/api/realtime.ts", ["consumeQuota(request", 'consumeCredit(request, "audio_minutes"', "quotaResponse("]],
     ["../../routes/api/gmail.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/command.ts", ["consumeQuota(request", "quotaResponse("]],
-    ["../../routes/api/agent/plan.ts", ["consumeQuota(request", "quotaResponse("]],
-    ["../../routes/api/agent/tasks.ts", ['consumeCredit(request, "cowork")', "quotaResponse("]],
+    ["../../routes/api/agent/plan.ts", ['consumeAgentCredit(request, "requests")', "quotaResponse("]],
+    ["../../routes/api/agent/tasks.ts", ['consumeAgentCredit(request, "cowork")', "quotaResponse("]],
   ];
 
   for (const [path, requiredMarkers] of guardedRoutes) {
@@ -66,6 +66,6 @@ test("Paired agent steps remain owner-bound and capped, with task-level cowork b
   assert.ok(step.includes("if (stepCount >= 24)"), "Execution steps must keep the per-task step cap");
 
   const tasks = await source("../../routes/api/agent/tasks.ts");
-  assert.ok(tasks.includes('consumeCredit(request, "cowork")'), "Starting a task must reserve a cowork credit");
+  assert.ok(tasks.includes('consumeAgentCredit(request, "cowork")'), "Starting a task must reserve a cowork credit");
   assert.ok(tasks.includes("coworkCharged"), "Task progress must not be charged a second time");
 });
