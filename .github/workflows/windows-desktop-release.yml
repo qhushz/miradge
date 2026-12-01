@@ -273,8 +273,8 @@ jobs:
 
       - name: Publish installer to the public downloads repository
         env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLIC_RELEASE_REPO: qhushz/miradge
+          GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
         shell: bash
         run: |
           set -euo pipefail
