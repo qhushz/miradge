@@ -283,6 +283,12 @@ jobs:
           VERSION="$(node -p "require('./desktop/package.json').version")"
           TAG="desktop-v$VERSION"
           test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
+          if ! gh repo view "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            echo "Creating the public downloads repository..."
+            gh repo create "$PUBLIC_RELEASE_REPO" --public --add-readme --description "Official public release downloads for MIRADGE desktop installers." --disable-issues --disable-wiki
+          fi
+          VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
+          test "$VISIBILITY" = "public" || { echo "Downloads repository must be public; found visibility=$VISIBILITY."; exit 1; }
           INSTALLER="desktop/dist/MIRADGE-Setup-${VERSION}.exe"
           test -s "$INSTALLER" || { echo "Built installer is missing or empty."; exit 1; }
           if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
