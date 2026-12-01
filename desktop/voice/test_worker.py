@@ -11,7 +11,7 @@ class VoiceTextTests(unittest.TestCase):
                          "Hello, how are you?\nThank you.")
     def test_dictation_paragraph(self):
         self.assertEqual(format_dictation("first line new paragraph second line"),
-                         "First line\n\nsecond line.")
+                         "First line\n\nSecond line.")
     def test_wake_phrase_variants(self):
         self.assertTrue(is_wake_phrase("hey miradge"))
         self.assertTrue(is_wake_phrase("HEY MIRADGE please listen"))
