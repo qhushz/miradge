@@ -46,6 +46,14 @@ jobs:
           fi
           VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
           test "$VISIBILITY" = "public" || { echo "Downloads repository is not public."; exit 1; }
+          # A repository created earlier without a README is public but has no branch.
+          # GitHub cannot create a Release until the first commit exists.
+          if ! gh api "repos/$PUBLIC_RELEASE_REPO/contents/README.md" >/dev/null 2>&1; then
+            README_B64="$(printf '%s\n' '# MIRADGE Desktop Downloads' '' 'Official public release assets for MIRADGE desktop installers.' '' 'Releases: https://github.com/qhushz/miradge-downloads/releases' | base64 -w0)"
+            gh api --method PUT "repos/$PUBLIC_RELEASE_REPO/contents/README.md" \
+              -f message="chore: initialize public downloads repository" \
+              -f content="$README_B64"
+          fi
           if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" "$FILE" --repo "$PUBLIC_RELEASE_REPO" --clobber
           else
