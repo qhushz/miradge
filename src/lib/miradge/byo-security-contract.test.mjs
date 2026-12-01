@@ -168,11 +168,21 @@ test("BYO credit exemption is scoped to authenticated BYO requests and explicit 
   const credits = await read("./credits.server.ts");
   const chat = await read("../../routes/api/chat.ts");
   const start = credits.indexOf("export async function consumeCredit");
-  const end = credits.indexOf("export async function peekCredits", start);
-  assert.ok(start >= 0 && end > start, "generic credit-metering function must be present");
-  const genericMetering = credits.slice(start, end);
+  const agentStart = credits.indexOf("export async function consumeAgentCredit", start);
+  const end = credits.indexOf("export async function peekCredits", agentStart);
+  assert.ok(start >= 0 && agentStart > start && end > agentStart, "generic and agent-specific credit-metering functions must be present");
+  const genericMetering = credits.slice(start, agentStart);
+  const agentMetering = credits.slice(agentStart, end);
   assert.doesNotMatch(genericMetering, /miradge_byo_passes|miradge_consume_byo_rate/,
     "generic billable routes must not treat any active BYO pass as a universal credit exemption");
+  assert.match(agentMetering, /from\("profiles"\)\.select\("ai_mode"\)/);
+  assert.match(agentMetering, /from\("miradge_byo_passes"\)/);
+  assert.match(agentMetering, /pass\?\.status === "active"/);
+  assert.match(agentMetering, /consumeByoRateLimit\(id\.userId\)/);
+  const plan = await read("../../routes/api/agent/plan.ts");
+  const tasks = await read("../../routes/api/agent/tasks.ts");
+  assert.match(plan, /consumeAgentCredit\(request, "requests"\)/);
+  assert.match(tasks, /consumeAgentCredit\(request, "cowork"\)/);
   assert.match(chat, /const allowed = await consumeByoRateLimit\(authData\.user\.id\)/);
   assert.match(chat, /if \(aiMode === "byo" && byoAccess\.kind === "active"\) \{\s*quota = \{ allowed: true/);
   assert.match(chat, /const agentIntent = mode === "cowork" && !imageSearchQuery \? detectAgentIntent\(convo\) : null/);
