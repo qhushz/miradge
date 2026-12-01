@@ -573,6 +573,8 @@ test("Windows installer is published to the public mirror only after a verified 
   assert.equal((workflow.match(/PUBLIC_RELEASE_REPO: qhushz\/miradge-downloads/g) || []).length, 2, "publishing and anonymous verification must both use the public downloads repository");
   assert.doesNotMatch(workflow, /PUBLIC_RELEASE_REPO: qhushz\/miradge\s/, "the private source repository must never be used for the public installer URL");
   assert.ok(workflow.includes("secrets.MIRADGE_RELEASES_TOKEN"), "publishing must use a dedicated token for the public downloads repository");
+  assert.ok(workflow.includes("gh repo create") && workflow.includes("--public") && workflow.includes("--add-readme"), "the release job must initialize the public downloads repository if it does not exist");
+  assert.ok(workflow.includes("gh api \"repos/$PUBLIC_RELEASE_REPO\" --jq '.visibility'") && workflow.includes('test "$VISIBILITY" = "public"'), "the pipeline must reject a private downloads repository");
   assert.ok(workflow.includes("gh release create") && workflow.includes("gh release upload"), "the pipeline must create or update the public versioned release");
   assert.ok(workflow.includes("curl -L -sS") && workflow.includes("'%{http_code}'") && workflow.includes('test "$STATUS" = "200"'), "the installer URL must be anonymously verified before publishing the manifest");
   assert.ok(workflow.includes('require("./desktop/package.json").version') || workflow.includes("require('./desktop/package.json').version"), "the release version must come from desktop/package.json");
