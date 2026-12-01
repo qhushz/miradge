@@ -26,13 +26,13 @@ test("BYO Cowork execution is covered by the active pass and per-step request li
   const plan = await read("../../routes/api/agent/plan.ts");
   const step = await read("../../routes/api/agent/step.ts");
   const tasks = await read("../../routes/api/agent/tasks.ts");
-  assert.match(plan, /consumeQuota\(request\)/);
+  assert.match(plan, /consumeAgentCredit\(request, "requests"\)/);
   assert.match(plan, /resolveByoAccess\(request\)/);
   assert.match(plan, /streamMiradgeWithUserKeys\(byoAccess\.credentials, messages, "low"\)/);
   assert.match(step, /resolveByoAccessForUserId\(auth\.userId\)/);
   assert.match(step, /consumeByoRateLimit\(auth\.userId\)/);
   assert.match(step, /streamMiradgeWithUserKeys\(byoAccess\.credentials, messages, "low"\)/);
-  assert.match(tasks, /consumeCredit\(request, "cowork"\)/);
+  assert.match(tasks, /consumeAgentCredit\(request, "cowork"\)/);
 });
 
 test("Profile AI Mode preference is persisted server-side for both modes", async () => {
