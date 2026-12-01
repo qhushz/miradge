@@ -1,0 +1,78 @@
+name: Publish verified MIRADGE desktop installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-windows-installer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download installer from the completed Windows build steps
+        uses: actions/download-artifact@v4
+        with:
+          name: MIRADGE-Windows-Installer
+          path: desktop/dist
+          repository: qhushz/miradge
+          run-id: 46656272458
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish to public downloads repository
+        env:
+          GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
+          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          TAG="desktop-v$VERSION"
+          FILE="desktop/dist/MIRADGE-Setup-${VERSION}.exe"
+          test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
+          test -s "$FILE" || { echo "Downloaded installer is missing."; ls -lah desktop/dist; exit 1; }
+          if ! gh repo view "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            gh repo create "$PUBLIC_RELEASE_REPO" --public --add-readme --description "Official public release downloads for MIRADGE desktop installers." --disable-issues --disable-wiki
+          fi
+          VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
+          test "$VISIBILITY" = "public" || { echo "Downloads repository is not public."; exit 1; }
+          if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --repo "$PUBLIC_RELEASE_REPO" --clobber
+          else
+            gh release create "$TAG" "$FILE" --repo "$PUBLIC_RELEASE_REPO" --title "MIRADGE Desktop $VERSION" --notes "Official MIRADGE Windows installer."
+          fi
+
+      - name: Verify anonymous installer download
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          URL="https://github.com/qhushz/miradge-downloads/releases/download/desktop-v$VERSION/MIRADGE-Setup-$VERSION.exe"
+          STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
+          test "$STATUS" = "200" || { echo "Public installer verification failed: HTTP $STATUS"; exit 1; }
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Update website download manifest after verification
+        env:
+          PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          export VERSION
+          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-"+process.env.VERSION+".exe",url:process.env.PUBLIC_RELEASE_URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/windows-installer.json
+          git diff --cached --quiet || { git commit -m "chore: publish verified public desktop installer URL"; git push origin HEAD:main; }
