@@ -6,6 +6,7 @@ const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
+const { createVoiceOutput } = require("./voice-output.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -19,6 +20,7 @@ let logBuffer = "";
 let localAI;
 let localAgent;
 let assistantUtilities;
+let voiceOutput;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -494,7 +496,9 @@ ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded:
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
-ipcMain.handle("voice:status", () => voiceWorkerStatus);
+ipcMain.handle("voice:status", () => ({ ...voiceWorkerStatus, output: voiceOutput ? voiceOutput.status() : { speaking: false } }));
+ipcMain.handle("voice:speak", (_event, text) => voiceOutput.speak(String(text || "")));
+ipcMain.handle("voice:stop-speaking", () => voiceOutput.stop());
 ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
 ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));
 ipcMain.handle("voice:disable-hotkeys", () => sendVoiceCommand({ type: "disable-hotkeys" }));
@@ -559,6 +563,7 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  voiceOutput = createVoiceOutput();
   startVoiceWorker();
   createWindow();
   createNotchWindow();
@@ -591,6 +596,7 @@ app.on("before-quit", (event) => {
   if (notchCursorTimer) clearInterval(notchCursorTimer);
   notchCursorTimer = null;
   stopAgent();
+  if (voiceOutput) voiceOutput.stop();
   if (voiceWorker) {
     try { voiceWorker.stdin.write(JSON.stringify({ type: "shutdown" }) + "\n"); } catch {}
     try { voiceWorker.kill(); } catch {}
