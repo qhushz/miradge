@@ -2,6 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const fsSync = require("node:fs");
+const { runPython } = require("./python-runner.cjs");
 
 const APP_ALIASES = new Map([
   ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
@@ -54,6 +55,8 @@ function parseLocalCommand(input) {
   if (click) return { action: click[1].toLowerCase().startsWith("double") ? "double_click" : "click", x: Number(click[2]), y: Number(click[3]), requiresConfirmation: true };
   const scroll = text.match(/^scroll\s+(up|down)(?:\s+(\d{1,2}))?$/i);
   if (scroll) return { action: "scroll", direction: scroll[1].toLowerCase(), amount: Math.min(10, Number(scroll[2] || 3)), requiresConfirmation: true };
+  const pythonRun = text.match(/^(?:please\s+)?run\s+python\s+(?:file\s+)?["']?([^"'\n]{1,160}\.py)["']?$/i);
+  if (pythonRun) return { action: "run_python", file: pythonRun[1].trim(), requiresConfirmation: true };
   if (/^(?:take\s+)?screenshot$/i.test(text)) return { action: "screenshot" };
   if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
   if (/^(?:workspace|project)\s+(?:list|show)\s+files$/i.test(text)) return { action: "workspace_list_files" };
@@ -119,6 +122,7 @@ class LocalAgent {
       case "double_click": summary = "Double-click screen position " + task.x + ", " + task.y; break;
       case "scroll": summary = "Scroll " + task.direction + " " + task.amount + " steps"; break;
       case "screenshot": summary = "Capture the current screen"; break;
+      case "run_python": summary = "Run Python file " + task.file + " inside MIRADGE Projects workspace"; break;
       default: summary = "Run local task";
     }
     return {
@@ -159,6 +163,11 @@ class LocalAgent {
     const task = parseLocalCommand(input);
     if (task.requiresConfirmation && options.confirmed !== true) {
       throw new Error("This action needs your explicit confirmation. Review the preview and confirm before running it.");
+    }
+    if (task.action === "run_python") {
+      await fs.mkdir(this.projectWorkspace, { recursive: true });
+      const result = await runPython({ workspace: this.projectWorkspace, file: task.file, onOutput: event => options.onOutput?.(event) });
+      return { ...result, action: task.action, message: result.ok ? "Python finished successfully (exit code 0)." : "Python exited with code " + result.exitCode + ". Review stderr/output below." };
     }
     if (task.action === "open_app") {
       const windowsRoot = process.env.WINDIR || "C:\\Windows";
