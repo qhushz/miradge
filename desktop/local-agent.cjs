@@ -56,9 +56,14 @@ function parseLocalCommand(input) {
   if (scroll) return { action: "scroll", direction: scroll[1].toLowerCase(), amount: Math.min(10, Number(scroll[2] || 3)), requiresConfirmation: true };
   if (/^(?:take\s+)?screenshot$/i.test(text)) return { action: "screenshot" };
   if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
+  if (/^(?:workspace|project)\s+(?:list|show)\s+files$/i.test(text)) return { action: "workspace_list_files" };
+  const workspaceRead = text.match(/^(?:workspace|project)\s+(?:read|open)\s+file\s+["']?([^"'\n]{1,160})["']?$/i);
+  if (workspaceRead) return { action: "workspace_read_file", name: workspaceRead[1].trim() };
+  const workspaceCreate = text.match(/^(?:workspace|project)\s+create\s+file\s+["']?([^"'\n]{1,160})["']?\s+(?:with|saying|containing)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
+  if (workspaceCreate) return { action: "workspace_create_file", name: workspaceCreate[1].trim(), content: workspaceCreate[2].trim(), requiresConfirmation: true };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
-  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in MIRADGE Workspace / Local Notes. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
+  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
 function parseLocalSequence(input) {
@@ -80,6 +85,7 @@ class LocalAgent {
     this.computer = computer;
     this.captureScreen = captureScreen;
     this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
+    this.projectWorkspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Projects");
   }
 
   preview(input) {
@@ -102,6 +108,9 @@ class LocalAgent {
       case "open_app": summary = "Open " + task.app; break;
       case "open_url": summary = "Open " + new URL(task.url).hostname; break;
       case "create_note": summary = "Create a new note named " + safeName(task.name); break;
+      case "workspace_list_files": summary = "List files in MIRADGE Workspace / Projects"; break;
+      case "workspace_read_file": summary = "Read " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
+      case "workspace_create_file": summary = "Create " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
       case "list_files": summary = "List files in Local Notes"; break;
       case "read_file": summary = "Read " + safeName(task.name) + " from Local Notes"; break;
       case "type_text": summary = "Type text into the currently focused application"; break;
@@ -233,6 +242,30 @@ class LocalAgent {
       }
       const captured = await screen.capture();
       return { ok: true, message: "Screenshot captured locally.", action: task.action, screenshot: captured.toDataURL() };
+    }
+    if (task.action.startsWith("workspace_")) {
+      await fs.mkdir(this.projectWorkspace, { recursive: true });
+      const name = safeName(task.name || "");
+      const target = path.join(this.projectWorkspace, name);
+      if (task.action === "workspace_list_files") {
+        const entries = await fs.readdir(this.projectWorkspace, { withFileTypes: true });
+        const files = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink()).slice(0, 100).map(entry => entry.name);
+        return { ok: true, action: task.action, files, message: files.length ? files.join("\\n") : "No project files yet. Workspace: Documents/MIRADGE Workspace/Projects" };
+      }
+      if (task.action === "workspace_create_file") {
+        await fs.writeFile(target, task.content + "\\n", { encoding: "utf8", flag: "wx" });
+        return { ok: true, action: task.action, message: "Created " + name + " in MIRADGE Workspace / Projects.", path: target };
+      }
+      if (task.action === "workspace_read_file") {
+        const stat = await fs.lstat(target);
+        if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) {
+          throw new Error("Only regular workspace files up to 1 MB can be read; symbolic links are blocked.");
+        }
+        const [realWorkspace, realTarget] = await Promise.all([fs.realpath(this.projectWorkspace), fs.realpath(target)]);
+        if (path.dirname(realTarget) !== realWorkspace) throw new Error("The requested file resolves outside the Projects workspace.");
+        const content = await fs.readFile(realTarget, "utf8");
+        return { ok: true, action: task.action, message: content.slice(0, 12000), truncated: content.length > 12000 };
+      }
     }
     await fs.mkdir(this.workspace, { recursive: true });
     if (task.action === "create_note") {
