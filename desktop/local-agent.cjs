@@ -245,13 +245,13 @@ class LocalAgent {
     }
     if (task.action.startsWith("workspace_")) {
       await fs.mkdir(this.projectWorkspace, { recursive: true });
-      const name = safeName(task.name || "");
-      const target = path.join(this.projectWorkspace, name);
       if (task.action === "workspace_list_files") {
         const entries = await fs.readdir(this.projectWorkspace, { withFileTypes: true });
         const files = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink()).slice(0, 100).map(entry => entry.name);
         return { ok: true, action: task.action, files, message: files.length ? files.join("\\n") : "No project files yet. Workspace: Documents/MIRADGE Workspace/Projects" };
       }
+      const name = safeName(task.name || "");
+      const target = path.join(this.projectWorkspace, name);
       if (task.action === "workspace_create_file") {
         await fs.writeFile(target, task.content + "\\n", { encoding: "utf8", flag: "wx" });
         return { ok: true, action: task.action, message: "Created " + name + " in MIRADGE Workspace / Projects.", path: target };
