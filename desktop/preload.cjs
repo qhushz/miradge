@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   voiceStopTeleprompter: () => ipcRenderer.invoke("voice:stop-teleprompter"),
   onVoiceEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-event", handler); return () => ipcRenderer.removeListener("assistant:voice-event", handler); },
   onVoiceTranscript: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-transcript", handler); return () => ipcRenderer.removeListener("assistant:voice-transcript", handler); },
+  onVoiceResponse: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-response", handler); return () => ipcRenderer.removeListener("assistant:voice-response", handler); },
   onVoiceDictated: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-dictated", handler); return () => ipcRenderer.removeListener("assistant:voice-dictated", handler); },
   previewLocalTask: (task) => ipcRenderer.invoke("local-agent:preview", task),
   runLocalTask: (task, confirmed = false) => ipcRenderer.invoke("local-agent:run", { task, confirmed }),
