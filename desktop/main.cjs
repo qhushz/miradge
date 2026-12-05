@@ -363,6 +363,8 @@ async function handleVoiceConversation(transcript) {
   const wakeEnabled = voiceWorkerStatus.wakeWordEnabled === true;
   if (wakeEnabled) {
     try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
+  }
+  let speechStarted = false;
   try {
     const result = await ipcAssistantSubmit(text);
     const response = result.kind === "action"
@@ -373,20 +375,23 @@ async function handleVoiceConversation(transcript) {
       if (result.kind !== "action" && voiceOutput) {
         wakeResumePending = wakeEnabled;
         voiceOutput.speak(response);
+        speechStarted = true;
       }
     }
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
     sendAssistantEvent("assistant:voice-response", { text: message, kind: "error", transcript: text });
     if (voiceOutput) {
-      try { voiceOutput.speak(message); } catch {}
+      try {
+        wakeResumePending = wakeEnabled;
+        voiceOutput.speak(message);
+        speechStarted = true;
+      } catch {}
     }
   }
-  // The wake listener is opt-in and remains enabled across a spoken reply.
-  if (wakeEnabled) {
-    setTimeout(() => {
-      try { sendVoiceCommand({ type: "start-wakeword" }); } catch {}
-    }, 400);
+  // Keep the microphone listener paused while the PC speaks to prevent self-triggering.
+  if (wakeEnabled && !speechStarted) {
+    setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
   }
 }
 
