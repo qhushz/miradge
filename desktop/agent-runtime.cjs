@@ -64,7 +64,17 @@ class AgentRuntime {
     this.clock = clock;
   }
 
-  async run(task, { signal, context = {} } = {}) {
+  run(task, options = {}) {
+    const signal = options.signal;
+    return this._run(task, options).catch(error => {
+      if (signal?.aborted) {
+        return { ok: false, cancelled: true, summary: "", history: [] };
+      }
+      throw error;
+    });
+  }
+
+  async _run(task, { signal, context = {} } = {}) {
     if (typeof task !== "string" || !task.trim() || task.length > 8000) throw new Error("Enter a task up to 8,000 characters.");
     if (signal?.aborted) return { ok: false, cancelled: true, summary: "", history: [] };
     const history = [];
