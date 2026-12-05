@@ -9,7 +9,7 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test voice-integration.test.cjs && node --test local-first-startup.test.cjs && npm run prepare:agent && electron-builder --win nsis && npm run test:python-runner",
+    "dist": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test voice-integration.test.cjs && node --test local-first-startup.test.cjs && npm run prepare:agent && electron-builder --win nsis && npm run test:python-runner && npm run test:voice-output",
     "test:security": "node --test security.test.cjs",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
@@ -20,7 +20,8 @@
     "test:assistant-utilities": "node --test assistant-utilities.test.cjs",
     "test:auth-handoff": "node --test auth-handoff.test.cjs",
     "build:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File voice/build.ps1",
-    "test:python-runner": "node --test python-runner.test.cjs"
+    "test:python-runner": "node --test python-runner.test.cjs",
+    "test:voice-output": "node --test voice-output.test.cjs"
   },
   "dependencies": {
     "node": "^24.10.0",
@@ -53,7 +54,8 @@
       "assistant-utilities.cjs",
       "auth-handoff.cjs",
       "python-runner.cjs",
-      "agent-runtime.cjs"
+      "agent-runtime.cjs",
+      "voice-output.cjs"
     ],
     "extraResources": [
       {
