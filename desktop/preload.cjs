@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   onAssistantExpanded: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:expanded", handler); return () => ipcRenderer.removeListener("assistant:expanded", handler); },
   onAssistantCursor: (callback) => { const handler = (_event, point) => callback(point); ipcRenderer.on("assistant:cursor-position", handler); return () => ipcRenderer.removeListener("assistant:cursor-position", handler); },
   voiceStatus: () => ipcRenderer.invoke("voice:status"),
+  voiceSpeak: (text) => ipcRenderer.invoke("voice:speak", text),
+  voiceStopSpeaking: () => ipcRenderer.invoke("voice:stop-speaking"),
   voiceDownload: () => ipcRenderer.invoke("voice:download"),
   voiceEnableHotkeys: () => ipcRenderer.invoke("voice:enable-hotkeys"),
   voiceDisableHotkeys: () => ipcRenderer.invoke("voice:disable-hotkeys"),
