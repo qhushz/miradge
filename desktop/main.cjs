@@ -7,6 +7,7 @@ const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
+const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -21,6 +22,7 @@ let localAI;
 let localAgent;
 let assistantUtilities;
 let voiceOutput;
+let voiceTaskRouter;
 let wakeResumePending = false;
 let wakeConversationPending = false;
 let notchWindow;
@@ -360,24 +362,24 @@ function startVoiceWorker() {
 
 async function handleVoiceConversation(transcript, fromWakeword = false) {
   const text = String(transcript || "").trim().slice(0, 4000);
-  if (!text) return;
+  if (!text || !voiceTaskRouter) return;
   const wakeEnabled = fromWakeword || voiceWorkerStatus.wakeWordEnabled === true;
   if (wakeEnabled) {
     try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
   }
   let speechStarted = false;
   try {
-    const result = await ipcAssistantSubmit(text);
-    const response = result.kind === "action"
-      ? (result.preview?.summary || "I found a local action. Please review and confirm it in MIRADGE.")
-      : String(result.answer || "");
-    if (response) {
-      sendAssistantEvent("assistant:voice-response", { text: response, kind: result.kind, transcript: text });
-      if (result.kind !== "action" && voiceOutput) {
-        wakeResumePending = wakeEnabled;
-        voiceOutput.speak(response);
-        speechStarted = true;
-      }
+    const outcome = await voiceTaskRouter.handle(text);
+    const response = String(outcome.reply || "Done.");
+    sendAssistantEvent("assistant:voice-response", {
+      text: response, kind: outcome.kind, transcript: text,
+      task: outcome.task || null, result: outcome.result || null,
+      awaitingConfirmation: voiceTaskRouter.status().awaitingConfirmation
+    });
+    if (voiceOutput && response) {
+      wakeResumePending = wakeEnabled;
+      voiceOutput.speak(response);
+      speechStarted = true;
     }
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
@@ -390,7 +392,6 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
       } catch {}
     }
   }
-  // Keep the microphone listener paused while the PC speaks to prevent self-triggering.
   if (wakeEnabled && !speechStarted) {
     setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
   }
@@ -609,6 +610,16 @@ app.whenReady().then(() => {
     app,
     send: (event) => {
       sendAssistantEvent("local-ai:event", event);
+    }
+  });
+  voiceTaskRouter = createVoiceTaskRouter({
+    preview: (task) => localAgent.preview(task),
+    run: (task, options) => localAgent.run(task, options),
+    chat: async (message) => {
+      const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+      if (utility) return utility.message;
+      const result = await localAI.chat(message);
+      return String(result.answer || "");
     }
   });
   voiceOutput = createVoiceOutput({ onComplete: () => {
