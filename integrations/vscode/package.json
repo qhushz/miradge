@@ -1,0 +1,42 @@
+{
+  "name": "miradge-vscode",
+  "displayName": "MIRADGE Local Coding Companion",
+  "description": "Connect VS Code projects to the MIRADGE desktop assistant and run Python locally.",
+  "version": "0.1.0",
+  "publisher": "miradge",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "miradge.openDesktop",
+        "title": "MIRADGE: Open Desktop Assistant"
+      },
+      {
+        "command": "miradge.runPython",
+        "title": "MIRADGE: Run Current Python File"
+      },
+      {
+        "command": "miradge.explainSelection",
+        "title": "MIRADGE: Copy Selection for Local Assistant"
+      },
+      {
+        "command": "miradge.copyWorkspaceContext",
+        "title": "MIRADGE: Copy Workspace Context"
+      }
+    ]
+  },
+  "scripts": {
+    "lint": "node --check extension.js",
+    "test": "node --test test/*.test.js"
+  }
+}
