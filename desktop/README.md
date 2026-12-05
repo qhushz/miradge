@@ -52,3 +52,8 @@ The NSIS installer is written to `dist/`. End users do not need to install Pytho
 ## Agent runtime foundation
 
 The new bounded runtime in `agent-runtime.cjs` validates structured plans, dispatches only registered tools, clips observations, reports progress, checks cancellation between steps, and asks for approval before sensitive tool execution. It is a reusable engine foundation; it is not yet wired to the local/cloud model planner or a full UI task timeline. The Python runner is wired into the existing Local Mode confirmation flow and has workspace and symlink safety tests.
+
+
+## Local voice response output
+
+Desktop exposes `voiceSpeak(text)` and `voiceStopSpeaking()` through its restricted preload API. On Windows, this uses the built-in System.Speech synthesizer (no model download or cloud request), passes user text as base64 data to an encoded PowerShell command rather than interpolating it into a shell script, and limits each utterance to 3,000 characters. Speech can be stopped by the user. This is a local TTS building block; it is not yet an always-on full-duplex voice-call UI or automatic response playback after every wake-word transcript.
