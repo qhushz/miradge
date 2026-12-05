@@ -321,7 +321,10 @@ function startVoiceWorker() {
           }
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
-          if (event.type === "transcript") sendAssistantEvent("assistant:voice-transcript", event);
+          if (event.type === "transcript") {
+            sendAssistantEvent("assistant:voice-transcript", event);
+            if (event.mode === "command") void handleVoiceConversation(event.text);
+          }
           if (event.type === "dictated") sendAssistantEvent("assistant:voice-dictated", event);
         } catch {
           voiceWorkerErrorBuffer = (voiceWorkerErrorBuffer + line).slice(-1200);
@@ -350,6 +353,48 @@ function startVoiceWorker() {
     voiceWorkerStatus = { ...voiceWorkerStatus, available: false, error: String(error?.message || error) };
     sendAssistantEvent("assistant:voice-event", { type: "status", status: voiceWorkerStatus, message: "Could not start offline voice." });
     return null;
+  }
+}
+
+async function handleVoiceConversation(transcript) {
+  const text = String(transcript || "").trim().slice(0, 4000);
+  if (!text) return;
+  const wakeEnabled = voiceWorkerStatus.wakeWordEnabled === true;
+  if (wakeEnabled) {
+    try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
+  try {
+    const result = await ipcAssistantSubmit(text);
+    const response = result.kind === "action"
+      ? (result.preview?.summary || "I found a local action. Please review and confirm it in MIRADGE.")
+      : String(result.answer || "");
+    if (response) {
+      sendAssistantEvent("assistant:voice-response", { text: response, kind: result.kind, transcript: text });
+      if (result.kind !== "action" && voiceOutput) voiceOutput.speak(response);
+    }
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 500);
+    sendAssistantEvent("assistant:voice-response", { text: message, kind: "error", transcript: text });
+    if (voiceOutput) {
+      try { voiceOutput.speak(message); } catch {}
+    }
+  }
+  // The wake listener is opt-in and remains enabled across a spoken reply.
+  if (wakeEnabled) {
+    setTimeout(() => {
+      try { sendVoiceCommand({ type: "start-wakeword" }); } catch {}
+    }, 400);
+  }
+}
+
+async function ipcAssistantSubmit(rawMessage) {
+  const message = String(rawMessage || "").trim();
+  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+  if (utility) return { kind: "utility", answer: utility.message };
+  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
+  catch {
+    const result = await localAI.chat(message);
+    return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
   }
 }
 
@@ -482,14 +527,7 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
-ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
-  const message = String(rawMessage || "").trim();
-  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
-  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
-  if (utility) return { kind: "utility", answer: utility.message };
-  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
-  catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
-});
+ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
 ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
 ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
