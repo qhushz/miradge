@@ -264,8 +264,8 @@ class LocalAgent {
         const files = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink()).slice(0, 100).map(entry => entry.name);
         return { ok: true, action: task.action, files, message: files.length ? files.join("\\n") : "No project files yet. Workspace: Documents/MIRADGE Workspace/Projects" };
       }
-      const name = safeName(task.name || "");
-      const target = path.join(this.projectWorkspace, name);
+      const name = task.action === "workspace_undo" ? null : safeName(task.name || "");
+      const target = name ? path.join(this.projectWorkspace, name) : null;
       if (task.action === "workspace_replace_file") {
         const stat = await fs.lstat(target);
         if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) throw new Error("Only regular workspace files up to 1 MB can be edited; symbolic links are blocked.");
