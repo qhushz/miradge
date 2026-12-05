@@ -17,7 +17,7 @@ The offline local task parser also supports a small project-file workspace at `D
 - `workspace read file filename.ext` reads a regular file up to 1 MB.
 - `workspace create file filename.ext with your content` creates a new file and requires the Local Mode confirmation step.
 
-These file operations are limited to the workspace root (no traversal or arbitrary folder access). Reads reject symbolic links and resolved paths outside the workspace. Creation uses exclusive mode and will not overwrite an existing file. This is a foundation for broader project-agent workflows; it is not yet a general autonomous coding loop.
+These file operations are limited to the workspace root (no traversal or arbitrary folder access). Reads reject symbolic links and resolved paths outside the workspace. Creation uses exclusive mode and will not overwrite an existing file. This is still a bounded local workspace, not a self-directed coding agent. Local Mode now also supports `run python file hello.py` after preview/explicit confirmation: it launches the selected `.py` file with `shell:false`, confines the script to the Projects workspace (including realpath/symlink checks), caps stdout/stderr, and kills the process on timeout. Python must already be installed on the user's PC. It does not yet autonomously edit files, inspect diagnostics, iterate model-generated patches, or connect to VS Code.
 
 ## Cloud Mode
 
@@ -47,3 +47,8 @@ The NSIS installer is written to `dist/`. End users do not need to install Pytho
 - The desktop app loads no remote content into its privileged renderer; the UI is local HTML with context isolation and a restricted preload bridge.
 - A successful installer build is not equivalent to verified end-to-end task execution. Test install, upgrade, uninstall, local offline tasks, account sign-in, device revocation, and task execution on a clean Windows machine.
 - Sign the Windows executable with a code-signing certificate before public launch.
+
+
+## Agent runtime foundation
+
+The new bounded runtime in `agent-runtime.cjs` validates structured plans, dispatches only registered tools, clips observations, reports progress, checks cancellation between steps, and asks for approval before sensitive tool execution. It is a reusable engine foundation; it is not yet wired to the local/cloud model planner or a full UI task timeline. The Python runner is wired into the existing Local Mode confirmation flow and has workspace and symlink safety tests.
