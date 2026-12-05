@@ -216,3 +216,31 @@ test("previews and executes a confirmed multi-step local sequence", async () => 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("parses project workspace list, read and confirmed create commands", () => {
+  assert.equal(parseLocalCommand("workspace list files").action, "workspace_list_files");
+  assert.deepEqual(parseLocalCommand("project read file brief.txt"), {
+    action: "workspace_read_file", name: "brief.txt"
+  });
+  assert.deepEqual(parseLocalCommand("workspace create file brief.txt with MIRADGE plan"), {
+    action: "workspace_create_file", name: "brief.txt", content: "MIRADGE plan", requiresConfirmation: true
+  });
+});
+
+test("executes workspace list, read and create with confirmation and no overwrite", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-project-workspace-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  try {
+    await assert.rejects(agent.run("workspace create file brief.txt with a plan"), /explicit confirmation/);
+    const created = await agent.run("workspace create file brief.txt with a plan", { confirmed: true });
+    assert.equal(created.ok, true);
+    const listed = await agent.run("workspace list files");
+    assert.deepEqual(listed.files, ["brief.txt"]);
+    const read = await agent.run("workspace read file brief.txt");
+    assert.equal(read.message, "a plan\\n");
+    await assert.rejects(agent.run("workspace create file brief.txt with overwrite", { confirmed: true }), /EEXIST/);
+    await assert.rejects(agent.run("workspace read file ../outside.txt"), /ENOENT/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

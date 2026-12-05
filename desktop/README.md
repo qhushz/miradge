@@ -10,6 +10,15 @@ MIRADGE Desktop opens directly into the always-on-top floating local assistant. 
 
 Local Mode is available without signing in or pairing a device. It supports a safe allowlist of local tasks: opening supported applications and HTTP(S) websites; searching Google, YouTube, or Bing; typing text; pressing keys and shortcuts; clicking/double-clicking screen coordinates; scrolling; capturing a screenshot through Electron's desktop capture API; and creating/listing/reading notes in `Documents\MIRADGE Workspace\Local Notes`. Keyboard, mouse, and scroll actions require explicit confirmation, click coordinates are checked against the active display, and arbitrary shell commands or remote tasks are blocked. The offline chat model is a separate feature and must be downloaded once before it can generate substantive replies without internet access. The floating assistant and Local Chat workspace both expose the same download and verification flow, so users can install the model without opening a separate pairing screen. The current local task interface uses a constrained command parser; it is not yet a general natural-language visual planner that can independently inspect and navigate arbitrary applications. The floating notch offers Command, Dictate, and Write modes. Dictate uses the local faster-whisper model; Write uses the installed local language model to prepare an editable draft, then asks for confirmation before typing into the focused app. Screen capture can produce a local screenshot, but screenshot-to-vision reasoning is not yet connected to the local chat model.
 
+## Local Project Workspace
+
+The offline local task parser also supports a small project-file workspace at `Documents\\MIRADGE Workspace\\Projects`:
+- `workspace list files` lists up to 100 regular files in the workspace root.
+- `workspace read file filename.ext` reads a regular file up to 1 MB.
+- `workspace create file filename.ext with your content` creates a new file and requires the Local Mode confirmation step.
+
+These file operations are limited to the workspace root (no traversal or arbitrary folder access). Reads reject symbolic links and resolved paths outside the workspace. Creation uses exclusive mode and will not overwrite an existing file. This is a foundation for broader project-agent workflows; it is not yet a general autonomous coding loop.
+
 ## Cloud Mode
 
 Cloud Mode is optional. Sign in from the desktop workspace using the same MIRADGE account as the website (Google or email and password, including authenticator-app or phone MFA). The browser returns a short-lived, single-use authorization code to the desktop app. The code is bound to a PKCE challenge; the verifier remains encrypted in Electron safeStorage and is required to exchange the code, protecting against another application intercepting the custom URL scheme. The server then issues a device-scoped credential. That credential is also stored with Electron safeStorage and can be revoked by signing out or from the MIRADGE Agent devices page. Users never copy or paste pairing tokens.
