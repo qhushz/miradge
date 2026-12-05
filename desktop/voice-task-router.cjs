@@ -11,8 +11,12 @@ function createVoiceTaskRouter({ preview, run, chat }) {
     if (pendingTask && CONFIRM.test(text)) {
       const task = pendingTask;
       pendingTask = null;
-      const result = await run(task, { confirmed: true });
-      return { kind: "executed", task, result, reply: result.message || "Task completed." };
+      try {
+        const result = await run(task, { confirmed: true });
+        return { kind: "executed", task, result, reply: result.message || "Task completed." };
+      } catch (error) {
+        return { kind: "error", task, reply: String(error?.message || error).slice(0, 500) };
+      }
     }
     if (pendingTask && CANCEL.test(text)) {
       pendingTask = null;
@@ -22,22 +26,26 @@ function createVoiceTaskRouter({ preview, run, chat }) {
       return { kind: "awaiting-confirmation", reply: "I still need your confirmation. Say confirm to run it, or cancel to stop." };
     }
 
+    let plan;
     try {
-      const plan = await preview(text);
-      if (plan.requiresConfirmation) {
-        pendingTask = text;
-        return { kind: "confirmation-required", plan, reply: "I can do that. " + plan.summary + ". Say confirm to run it, or cancel to stop." };
+      plan = await preview(text);
+    } catch {
+      try {
+        const answer = await chat(text);
+        return { kind: "chat", answer, reply: answer };
+      } catch (error) {
+        return { kind: "error", reply: String(error?.message || error).slice(0, 500) };
       }
+    }
+    if (plan.requiresConfirmation) {
+      pendingTask = text;
+      return { kind: "confirmation-required", plan, reply: "I can do that. " + plan.summary + ". Say confirm to run it, or cancel to stop." };
+    }
+    try {
       const result = await run(text, { confirmed: false });
       return { kind: "executed", task: text, result, reply: result.message || "Task completed." };
     } catch (error) {
-      // A command outside the local action grammar is handled as a normal local chat turn.
-      if (/needs your explicit confirmation|explicit confirmation/i.test(String(error?.message || error))) {
-        pendingTask = text;
-        return { kind: "confirmation-required", plan: await preview(text), reply: "This task needs your confirmation before I run it. Say confirm or cancel." };
-      }
-      const answer = await chat(text);
-      return { kind: "chat", answer, reply: answer };
+      return { kind: "error", task: text, reply: String(error?.message || error).slice(0, 500) };
     }
   }
 
