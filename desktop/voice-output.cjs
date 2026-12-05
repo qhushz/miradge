@@ -6,7 +6,7 @@ function encodePowerShell(script) {
   return Buffer.from(script, "utf16le").toString("base64");
 }
 
-function createVoiceOutput({ spawnProcess = spawn, platform = process.platform } = {}) {
+function createVoiceOutput({ spawnProcess = spawn, platform = process.platform, onComplete = () => {} } = {}) {
   let processRef = null;
   function stop() {
     if (!processRef) return { stopped: false };
@@ -27,8 +27,8 @@ function createVoiceOutput({ spawnProcess = spawn, platform = process.platform }
       windowsHide: true, shell: false, stdio: "ignore"
     });
     processRef = child;
-    child.once("close", () => { if (processRef === child) processRef = null; });
-    child.once("error", () => { if (processRef === child) processRef = null; });
+    child.once("close", () => { if (processRef === child) processRef = null; onComplete(); });
+    child.once("error", () => { if (processRef === child) processRef = null; onComplete(); });
     return { started: true, chars: message.length };
   }
   return { speak, stop, status: () => ({ speaking: Boolean(processRef) }) };
