@@ -266,7 +266,7 @@ test("workspace exact-match edit requires confirmation and supports backup undo"
     const target = path.join(root, "MIRADGE Workspace", "Projects", "hello.py");
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, "print('hello')\nprint('world')\n", "utf8");
-    const command = "workspace replace in file hello.py text \\"hello\\" with \\"MIRADGE\\"";
+    const command = "workspace replace in file hello.py text \"hello\" with \"MIRADGE\"";
     assert.equal(agent.preview(command).requiresConfirmation, true);
     await assert.rejects(agent.run(command), /explicit confirmation/);
     const edited = await agent.run(command, { confirmed: true });
@@ -275,7 +275,7 @@ test("workspace exact-match edit requires confirmation and supports backup undo"
     const undo = await agent.run("workspace undo last edit", { confirmed: true });
     assert.equal(undo.ok, true);
     assert.equal(await fs.readFile(target, "utf8"), "print('hello')\nprint('world')\n");
-    await assert.rejects(agent.run("workspace replace in file hello.py text \\"print\\" with \\"x\\"", { confirmed: true }), /more than once/);
+    await assert.rejects(agent.run("workspace replace in file hello.py text \"print\" with \"x\"", { confirmed: true }), /more than once/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
