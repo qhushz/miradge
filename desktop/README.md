@@ -60,3 +60,8 @@ Desktop exposes `voiceSpeak(text)` and `voiceStopSpeaking()` through its restric
 
 
 Local Mode now supports an explicit-confirmation exact-match edit for a regular file at the top level of MIRADGE Workspace / Projects. It requires the target snippet to occur exactly once, saves the original under `.miradge-backups`, writes through a temporary file, and exposes `workspace undo last edit` to restore the latest backup. It is intentionally not a general AI patching loop yet: the user supplies the old/new snippet, and edits are not automatically generated from model reasoning.
+
+
+## Wake-word to spoken assistant loop
+
+When the user enables the existing opt-in `Hey MIRADGE` listener, the local wake recognizer starts a short command capture. A command transcript is routed to the desktop's existing local assistant dispatch (offline utilities, bounded local action preview, or LocalAI chat). Text replies and errors are sent to the local UI response event and spoken through Windows System.Speech; actions are announced as previews and still require user confirmation. The wake listener pauses while the assistant speaks and resumes afterward to avoid triggering on its own audio. No voice transcript or response is sent to MIRADGE cloud by this loop. This is wake → command → answer → speak → listen again; it is not full-duplex interruption while the assistant is talking.
