@@ -26,7 +26,7 @@ test("requires spoken confirmation before risky tasks and then executes", async 
   assert.equal(preview.kind, "confirmation-required");
   assert.equal(router.status().awaitingConfirmation, true);
   assert.equal(calls.length, 0);
-  const result = await router.handle("confirm");
+  const result = await router.handle("confirm.");
   assert.equal(result.kind, "executed");
   assert.equal(result.reply, "Python finished.");
   assert.deepEqual(calls, [{ task: "run python hello.py", options: { confirmed: true } }]);
@@ -41,7 +41,7 @@ test("voice cancellation discards a pending risky task", async () => {
     chat: async () => "chat"
   });
   await router.handle("type text hello");
-  const result = await router.handle("cancel");
+  const result = await router.handle("cancel.");
   assert.equal(result.kind, "cancelled");
   assert.equal(runs, 0);
 });
