@@ -244,3 +244,16 @@ test("executes workspace list, read and create with confirmation and no overwrit
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("Python project execution is parsed and requires explicit confirmation", () => {
+  assert.deepEqual(parseLocalCommand("run python file hello.py"), {
+    action: "run_python", file: "hello.py", requiresConfirmation: true
+  });
+  const root = "C:\\temp\\miradge-test";
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  assert.deepEqual(agent.preview("run python file hello.py"), {
+    action: "run_python",
+    summary: "Run Python file hello.py inside MIRADGE Projects workspace",
+    requiresConfirmation: true
+  });
+});
