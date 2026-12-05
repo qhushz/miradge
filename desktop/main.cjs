@@ -611,7 +611,7 @@ app.whenReady().then(() => {
     }
   });
   voiceOutput = createVoiceOutput({ onComplete: () => {
-    if (!wakeResumePending) return;
+    if (!wakeResumePending || isQuitting) return;
     wakeResumePending = false;
     setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 350);
   } });
