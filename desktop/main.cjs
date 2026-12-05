@@ -21,6 +21,7 @@ let localAI;
 let localAgent;
 let assistantUtilities;
 let voiceOutput;
+let wakeResumePending = false;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -369,7 +370,10 @@ async function handleVoiceConversation(transcript) {
       : String(result.answer || "");
     if (response) {
       sendAssistantEvent("assistant:voice-response", { text: response, kind: result.kind, transcript: text });
-      if (result.kind !== "action" && voiceOutput) voiceOutput.speak(response);
+      if (result.kind !== "action" && voiceOutput) {
+        wakeResumePending = wakeEnabled;
+        voiceOutput.speak(response);
+      }
     }
   } catch (error) {
     const message = String(error?.message || error).slice(0, 500);
@@ -601,7 +605,11 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
-  voiceOutput = createVoiceOutput();
+  voiceOutput = createVoiceOutput({ onComplete: () => {
+    if (!wakeResumePending) return;
+    wakeResumePending = false;
+    setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 350);
+  } });
   startVoiceWorker();
   createWindow();
   createNotchWindow();
