@@ -57,3 +57,6 @@ The new bounded runtime in `agent-runtime.cjs` validates structured plans, dispa
 ## Local voice response output
 
 Desktop exposes `voiceSpeak(text)` and `voiceStopSpeaking()` through its restricted preload API. On Windows, this uses the built-in System.Speech synthesizer (no model download or cloud request), passes user text as base64 data to an encoded PowerShell command rather than interpolating it into a shell script, and limits each utterance to 3,000 characters. Speech can be stopped by the user. This is a local TTS building block; it is not yet an always-on full-duplex voice-call UI or automatic response playback after every wake-word transcript.
+
+
+Local Mode now supports an explicit-confirmation exact-match edit for a regular file at the top level of MIRADGE Workspace / Projects. It requires the target snippet to occur exactly once, saves the original under `.miradge-backups`, writes through a temporary file, and exposes `workspace undo last edit` to restore the latest backup. It is intentionally not a general AI patching loop yet: the user supplies the old/new snippet, and edits are not automatically generated from model reasoning.
