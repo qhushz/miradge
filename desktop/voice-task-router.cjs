@@ -6,9 +6,10 @@ function createVoiceTaskRouter({ preview, run, chat }) {
 
   async function handle(input) {
     const text = String(input || "").trim().slice(0, 4000);
+    const normalized = text.replace(/[.!?]+$/g, "").trim();
     if (!text) return { kind: "empty", reply: "I didn't catch a command." };
 
-    if (pendingTask && CONFIRM.test(text)) {
+    if (pendingTask && CONFIRM.test(normalized)) {
       const task = pendingTask;
       pendingTask = null;
       try {
@@ -18,7 +19,7 @@ function createVoiceTaskRouter({ preview, run, chat }) {
         return { kind: "error", task, reply: String(error?.message || error).slice(0, 500) };
       }
     }
-    if (pendingTask && CANCEL.test(text)) {
+    if (pendingTask && CANCEL.test(normalized)) {
       pendingTask = null;
       return { kind: "cancelled", reply: "Okay. I cancelled that task." };
     }
