@@ -64,17 +64,7 @@ class AgentRuntime {
     this.clock = clock;
   }
 
-  run(task, options = {}) {
-    const signal = options.signal;
-    return this._run(task, options).catch(error => {
-      if (signal?.aborted) {
-        return { ok: false, cancelled: true, summary: "", history: [] };
-      }
-      throw error;
-    });
-  }
-
-  async _run(task, { signal, context = {} } = {}) {
+  async run(task, { signal, context = {} } = {}) {
     if (typeof task !== "string" || !task.trim() || task.length > 8000) throw new Error("Enter a task up to 8,000 characters.");
     if (signal?.aborted) return { ok: false, cancelled: true, summary: "", history: [] };
     const history = [];
@@ -117,12 +107,18 @@ class AgentRuntime {
         }
       }
       this.onProgress({ state: "executing", step: index + 1, total: steps.length, tool: step.tool, reason: step.reason });
-      const result = await withTimeout(
-        () => tool.execute(args, { signal, task, context, history }),
-        this.limits.stepTimeoutMs,
-        "Tool (" + step.tool + ")",
-        signal
-      );
+      let result;
+      try {
+        result = await withTimeout(
+          () => tool.execute(args, { signal, task, context, history }),
+          this.limits.stepTimeoutMs,
+          "Tool (" + step.tool + ")",
+          signal
+        );
+      } catch (error) {
+        if (signal?.aborted) return { ok: false, cancelled: true, summary: plan.summary, history };
+        throw error;
+      }
       if (signal?.aborted) return { ok: false, cancelled: true, summary: plan.summary, history };
       const observation = clipOutput(result, this.limits.maxToolOutputChars);
       history.push({ step: index + 1, tool: step.tool, status: "success", observation });
