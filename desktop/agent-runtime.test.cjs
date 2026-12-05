@@ -63,3 +63,40 @@ test("stops before executing the next step after cancellation", async () => {
 test("clips oversized tool observations", () => {
   assert.match(clipOutput("x".repeat(20), 8), /output clipped/);
 });
+
+
+test("bounds planner time and rejects an unresolved plan", async () => {
+  const runtime = new AgentRuntime({
+    planner: () => new Promise(() => {}),
+    tools: {},
+    limits: { plannerTimeoutMs: 15 }
+  });
+  await assert.rejects(runtime.run("do work"), /Planning timed out/);
+});
+
+test("cancellation interrupts a pending planner", async () => {
+  const controller = new AbortController();
+  const runtime = new AgentRuntime({
+    planner: () => new Promise(() => {}),
+    tools: {}
+  });
+  const pending = runtime.run("do work", { signal: controller.signal });
+  controller.abort(new Error("User cancelled."));
+  await assert.rejects(pending, /User cancelled/);
+});
+
+test("tool timeout rejects and clears its timeout guard", async () => {
+  const runtime = new AgentRuntime({
+    planner: async () => ({ summary: "Run a tool", steps: [{ tool: "slow", args: {}, reason: "Test timeout" }] }),
+    tools: { slow: { validate: async args => args, execute: () => new Promise(() => {}) } },
+    limits: { stepTimeoutMs: 15 }
+  });
+  await assert.rejects(runtime.run("run slow tool"), /Tool \(slow\) timed out/);
+});
+
+test("rejects oversized serialized plan arguments", () => {
+  assert.throws(() => validatePlan({
+    summary: "small summary",
+    steps: [{ tool: "read", args: { content: "x".repeat(9000) }, reason: "read" }]
+  }), /Plan payload is too large/);
+});
