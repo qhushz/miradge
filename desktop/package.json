@@ -13,7 +13,7 @@
     "test:security": "node --test security.test.cjs",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
-    "test": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test local-first-startup.test.cjs && node --test voice-integration.test.cjs && npm run test:python-runner && npm run test:voice-output",
+    "test": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test local-first-startup.test.cjs && node --test voice-integration.test.cjs && npm run test:python-runner && npm run test:voice-output && npm run test:voice-task-router && npm run test:agent-runtime",
     "test:local-agent": "node --test local-agent.test.cjs",
     "test:local-ai": "node --test local-ai.test.cjs",
     "test:assistant-notch": "node --test assistant-notch.test.cjs",
