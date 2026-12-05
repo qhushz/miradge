@@ -22,6 +22,7 @@ let localAgent;
 let assistantUtilities;
 let voiceOutput;
 let wakeResumePending = false;
+let wakeConversationPending = false;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -357,10 +358,10 @@ function startVoiceWorker() {
   }
 }
 
-async function handleVoiceConversation(transcript) {
+async function handleVoiceConversation(transcript, fromWakeword = false) {
   const text = String(transcript || "").trim().slice(0, 4000);
   if (!text) return;
-  const wakeEnabled = voiceWorkerStatus.wakeWordEnabled === true;
+  const wakeEnabled = fromWakeword || voiceWorkerStatus.wakeWordEnabled === true;
   if (wakeEnabled) {
     try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
   }
