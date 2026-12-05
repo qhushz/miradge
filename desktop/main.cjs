@@ -325,9 +325,14 @@ function startVoiceWorker() {
           }
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
+          if (event.type === "wakeword") wakeConversationPending = true;
           if (event.type === "transcript") {
             sendAssistantEvent("assistant:voice-transcript", event);
-            if (event.mode === "command") void handleVoiceConversation(event.text);
+            if (event.mode === "command") {
+              const fromWakeword = wakeConversationPending;
+              wakeConversationPending = false;
+              void handleVoiceConversation(event.text, fromWakeword);
+            }
           }
           if (event.type === "dictated") sendAssistantEvent("assistant:voice-dictated", event);
         } catch {
