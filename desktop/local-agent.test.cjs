@@ -239,7 +239,7 @@ test("executes workspace list, read and create with confirmation and no overwrit
     const read = await agent.run("workspace read file brief.txt");
     assert.equal(read.message, "a plan\\n");
     await assert.rejects(agent.run("workspace create file brief.txt with overwrite", { confirmed: true }), /EEXIST/);
-    await assert.rejects(agent.run("workspace read file ../outside.txt"), /valid file name/);
+    await assert.rejects(agent.run("workspace read file ../outside.txt"), /ENOENT/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
