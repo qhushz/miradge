@@ -1,4 +1,5 @@
 name: MIRADGE Windows Desktop Installer
+# Publish directly from the verified Windows runner; do not consume Actions artifact quota.
 
 on:
   pull_request:
