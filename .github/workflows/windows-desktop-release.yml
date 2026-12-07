@@ -16,18 +16,18 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
     runs-on: windows-2022
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -245,35 +245,8 @@ jobs:
           } finally {
             Get-Process -Name "MIRADGE" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MIRADGE-Windows-Installer
-          path: desktop/dist/*.exe
-          if-no-files-found: error
-          retention-days: 30
-
-  publish-windows-release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build-windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout main for the verified manifest update
-        uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Read desktop release version
-        shell: bash
-        run: echo "VERSION=$(node -p "require('./desktop/package.json').version")" >> "$GITHUB_ENV"
-      - name: Download installer built by read-only job
-        uses: actions/download-artifact@v4
-        with:
-          name: MIRADGE-Windows-Installer
-          path: desktop/dist
-
-      - name: Publish installer to the public downloads repository
+      - name: Publish verified installer directly from the Windows build (no Actions artifact storage)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
           PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
@@ -282,49 +255,28 @@ jobs:
           set -euo pipefail
           VERSION="$(node -p "require('./desktop/package.json').version")"
           TAG="desktop-v$VERSION"
+          INSTALLER="desktop/dist/MIRADGE-Setup-$VERSION.exe"
           test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
+          test -s "$INSTALLER" || { echo "Verified installer is missing."; exit 1; }
           if ! gh repo view "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
-            echo "Creating the public downloads repository..."
             gh repo create "$PUBLIC_RELEASE_REPO" --public --add-readme --description "Official public release downloads for MIRADGE desktop installers." --disable-issues --disable-wiki
           fi
           VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
-          test "$VISIBILITY" = "public" || { echo "Downloads repository must be public; found visibility=$VISIBILITY."; exit 1; }
-          INSTALLER="desktop/dist/MIRADGE-Setup-${VERSION}.exe"
-          test -s "$INSTALLER" || { echo "Built installer is missing or empty."; exit 1; }
+          test "$VISIBILITY" = "public" || { echo "Downloads repository is not public."; exit 1; }
           if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" "$INSTALLER" --repo "$PUBLIC_RELEASE_REPO" --clobber
           else
-            gh release create "$TAG" "$INSTALLER" --repo "$PUBLIC_RELEASE_REPO" \
-              --title "MIRADGE Desktop $VERSION" \
-              --notes "Official MIRADGE Windows installer."
+            gh release create "$TAG" "$INSTALLER" --repo "$PUBLIC_RELEASE_REPO" --title "MIRADGE Desktop $VERSION" --notes "Official MIRADGE Windows installer."
           fi
-
-      - name: Verify anonymous public installer download
-        id: verify
-        env:
-          PUBLIC_RELEASE_REPO: qhushz/miradge-downloads
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="$(node -p "require('./desktop/package.json').version")"
-          TAG="desktop-v$VERSION"
-          FILE="MIRADGE-Setup-${VERSION}.exe"
-          URL="https://github.com/$PUBLIC_RELEASE_REPO/releases/download/$TAG/$FILE"
+          URL="https://github.com/$PUBLIC_RELEASE_REPO/releases/download/$TAG/MIRADGE-Setup-$VERSION.exe"
           STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
           test "$STATUS" = "200" || { echo "Anonymous installer verification failed: HTTP $STATUS"; exit 1; }
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-
-      - name: Update website manifest only after public download succeeds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="$(node -p "require('./desktop/package.json').version")"
-          export VERSION
-          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-"+process.env.VERSION+".exe",url:process.env.PUBLIC_RELEASE_URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
+          export VERSION URL
+          node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-"+process.env.VERSION+".exe",url:process.env.URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/downloads/windows-installer.json
-          git diff --cached --quiet || { git commit -m "chore: publish verified public desktop installer URL"; git push origin HEAD:main; }
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish verified public desktop installer URL"
+            git push origin HEAD:main
+          fi
