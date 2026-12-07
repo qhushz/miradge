@@ -569,8 +569,10 @@ test("Windows installer is published to the public mirror only after a verified 
   const desktopPackage = JSON.parse(await read("../../../desktop/package.json"));
   const version = desktopPackage.version;
   assert.ok(workflow.includes("if: github.event_name == 'push' && github.ref == 'refs/heads/main'"), "publishing must run only after a successful push to main");
-  assert.ok(workflow.includes("needs: build-windows"), "publishing must wait for the Windows build and smoke tests");
-  assert.equal((workflow.match(/PUBLIC_RELEASE_REPO: qhushz\/miradge-downloads/g) || []).length, 2, "publishing and anonymous verification must both use the public downloads repository");
+  const smokeIndex = workflow.indexOf("name: Install and launch smoke test");
+  const publishIndex = workflow.indexOf("name: Publish verified installer directly from the Windows build");
+  assert.ok(smokeIndex >= 0 && publishIndex > smokeIndex, "publishing must happen only after installer installation and launch smoke tests");
+  assert.equal((workflow.match(/PUBLIC_RELEASE_REPO: qhushz\/miradge-downloads/g) || []).length, 1, "publishing and anonymous verification must share the public downloads repository setting");
   assert.doesNotMatch(workflow, /PUBLIC_RELEASE_REPO: qhushz\/miradge\s/, "the private source repository must never be used for the public installer URL");
   assert.ok(workflow.includes("secrets.MIRADGE_RELEASES_TOKEN"), "publishing must use a dedicated token for the public downloads repository");
   assert.ok(workflow.includes("gh repo create") && workflow.includes("--public") && workflow.includes("--add-readme"), "the release job must initialize the public downloads repository if it does not exist");
@@ -579,10 +581,10 @@ test("Windows installer is published to the public mirror only after a verified 
   assert.ok(workflow.includes("curl -L -sS") && workflow.includes("'%{http_code}'") && workflow.includes('test "$STATUS" = "200"'), "the installer URL must be anonymously verified before publishing the manifest");
   assert.ok(workflow.includes('require("./desktop/package.json").version') || workflow.includes("require('./desktop/package.json').version"), "the release version must come from desktop/package.json");
   assert.ok(workflow.includes('filename:"MIRADGE-Setup-"+process.env.VERSION+".exe"'), "the manifest filename must be derived from the verified release version");
-  assert.ok(workflow.includes("PUBLIC_RELEASE_URL: ${{ steps.verify.outputs.url }}"), "the manifest must use only the verified public URL");
+  assert.ok(workflow.includes('export VERSION URL') && workflow.includes("url:process.env.URL"), "the manifest must use only the anonymously verified public URL");
   assert.ok(workflow.includes("git push origin HEAD:main"), "the verified manifest update must be committed to main");
-  assert.ok(workflow.includes("Upload installer artifact"), "the EXE must be preserved as a CI artifact before publishing");
-  assert.ok(workflow.includes("MIRADGE-Setup-${VERSION}.exe"), "the build artifact filename must match the package version");
+  assert.ok(workflow.includes("no Actions artifact storage") && !workflow.includes("actions/upload-artifact"), "publishing must not depend on exhausted Actions artifact storage");
+  assert.ok(workflow.includes("MIRADGE-Setup-$VERSION.exe"), "the installer filename must match the package version");
   assert.ok(!workflow.includes('https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/'), "the public manifest must not point at the private source repository");
   assert.ok(version === "1.0.3", "the current desktop package version must be the intended 1.0.3 release");
 });
