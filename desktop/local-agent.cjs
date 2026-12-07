@@ -2,6 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const fsSync = require("node:fs");
+const { runPython } = require("./python-runner.cjs");
 
 const APP_ALIASES = new Map([
   ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
@@ -54,6 +55,8 @@ function parseLocalCommand(input) {
   if (click) return { action: click[1].toLowerCase().startsWith("double") ? "double_click" : "click", x: Number(click[2]), y: Number(click[3]), requiresConfirmation: true };
   const scroll = text.match(/^scroll\s+(up|down)(?:\s+(\d{1,2}))?$/i);
   if (scroll) return { action: "scroll", direction: scroll[1].toLowerCase(), amount: Math.min(10, Number(scroll[2] || 3)), requiresConfirmation: true };
+  const pythonRun = text.match(/^(?:please\s+)?run\s+python\s+(?:file\s+)?["']?([^"'\n]{1,160}\.py)["']?$/i);
+  if (pythonRun) return { action: "run_python", file: pythonRun[1].trim(), requiresConfirmation: true };
   if (/^(?:take\s+)?screenshot$/i.test(text)) return { action: "screenshot" };
   if (/^(?:list|show)\s+(?:my\s+)?(?:local\s+)?files$/i.test(text)) return { action: "list_files" };
   if (/^(?:workspace|project)\s+(?:list|show)\s+files$/i.test(text)) return { action: "workspace_list_files" };
@@ -61,6 +64,9 @@ function parseLocalCommand(input) {
   if (workspaceRead) return { action: "workspace_read_file", name: workspaceRead[1].trim() };
   const workspaceCreate = text.match(/^(?:workspace|project)\s+create\s+file\s+["']?([^"'\n]{1,160})["']?\s+(?:with|saying|containing)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
   if (workspaceCreate) return { action: "workspace_create_file", name: workspaceCreate[1].trim(), content: workspaceCreate[2].trim(), requiresConfirmation: true };
+  const workspaceReplace = text.match(/^(?:workspace|project)\s+replace\s+in\s+file\s+["']?([^"'\n]{1,160})["']?\s+text\s+["']([\s\S]{1,1000}?)["']\s+with\s+["']([\s\S]{1,1000}?)["']$/i);
+  if (workspaceReplace) return { action: "workspace_replace_file", name: workspaceReplace[1].trim(), oldText: workspaceReplace[2], newText: workspaceReplace[3], requiresConfirmation: true };
+  if (/^(?:workspace|project)\s+undo\s+(?:the\s+)?last\s+edit$/i.test(text)) return { action: "workspace_undo", requiresConfirmation: true };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
   throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
@@ -111,6 +117,8 @@ class LocalAgent {
       case "workspace_list_files": summary = "List files in MIRADGE Workspace / Projects"; break;
       case "workspace_read_file": summary = "Read " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
       case "workspace_create_file": summary = "Create " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
+      case "workspace_replace_file": summary = "Replace one exact text match in " + safeName(task.name) + " with a backup"; break;
+      case "workspace_undo": summary = "Restore the last workspace edit from its backup"; break;
       case "list_files": summary = "List files in Local Notes"; break;
       case "read_file": summary = "Read " + safeName(task.name) + " from Local Notes"; break;
       case "type_text": summary = "Type text into the currently focused application"; break;
@@ -119,6 +127,7 @@ class LocalAgent {
       case "double_click": summary = "Double-click screen position " + task.x + ", " + task.y; break;
       case "scroll": summary = "Scroll " + task.direction + " " + task.amount + " steps"; break;
       case "screenshot": summary = "Capture the current screen"; break;
+      case "run_python": summary = "Run Python file " + task.file + " inside MIRADGE Projects workspace"; break;
       default: summary = "Run local task";
     }
     return {
@@ -159,6 +168,11 @@ class LocalAgent {
     const task = parseLocalCommand(input);
     if (task.requiresConfirmation && options.confirmed !== true) {
       throw new Error("This action needs your explicit confirmation. Review the preview and confirm before running it.");
+    }
+    if (task.action === "run_python") {
+      await fs.mkdir(this.projectWorkspace, { recursive: true });
+      const result = await runPython({ workspace: this.projectWorkspace, file: task.file, onOutput: event => options.onOutput?.(event) });
+      return { ...result, action: task.action, message: result.ok ? "Python finished successfully (exit code 0)." : "Python exited with code " + result.exitCode + ". Review stderr/output below." };
     }
     if (task.action === "open_app") {
       const windowsRoot = process.env.WINDIR || "C:\\Windows";
@@ -250,8 +264,45 @@ class LocalAgent {
         const files = entries.filter(entry => entry.isFile() && !entry.isSymbolicLink()).slice(0, 100).map(entry => entry.name);
         return { ok: true, action: task.action, files, message: files.length ? files.join("\\n") : "No project files yet. Workspace: Documents/MIRADGE Workspace/Projects" };
       }
-      const name = safeName(task.name || "");
-      const target = path.join(this.projectWorkspace, name);
+      const name = task.action === "workspace_undo" ? null : safeName(task.name || "");
+      const target = name ? path.join(this.projectWorkspace, name) : null;
+      if (task.action === "workspace_replace_file") {
+        const stat = await fs.lstat(target);
+        if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) throw new Error("Only regular workspace files up to 1 MB can be edited; symbolic links are blocked.");
+        const [realWorkspace, realTarget] = await Promise.all([fs.realpath(this.projectWorkspace), fs.realpath(target)]);
+        if (path.dirname(realTarget) !== realWorkspace) throw new Error("The requested file resolves outside the Projects workspace.");
+        const original = await fs.readFile(realTarget, "utf8");
+        const first = original.indexOf(task.oldText);
+        if (first < 0) throw new Error("The exact text was not found. No changes were made.");
+        if (original.indexOf(task.oldText, first + task.oldText.length) >= 0) throw new Error("The text appears more than once. Make the target snippet more specific; no changes were made.");
+        const backupDir = path.join(this.projectWorkspace, ".miradge-backups");
+        await fs.mkdir(backupDir, { recursive: true });
+        const backup = path.join(backupDir, name + "." + Date.now() + ".bak");
+        await fs.writeFile(backup, original, { encoding: "utf8", flag: "wx" });
+        const updated = original.slice(0, first) + task.newText + original.slice(first + task.oldText.length);
+        const temp = target + ".miradge-tmp";
+        await fs.writeFile(temp, updated, { encoding: "utf8", flag: "wx" });
+        await fs.rename(temp, target);
+        await fs.writeFile(path.join(backupDir, "last-edit.json"), JSON.stringify({ name, backup: path.basename(backup), editedAt: Date.now() }), "utf8");
+        return { ok: true, action: task.action, message: "Replaced one exact match in " + name + ". Original saved to MIRADGE Workspace / Projects / .miradge-backups; use workspace undo last edit to restore it.", backup: path.basename(backup) };
+      }
+      if (task.action === "workspace_undo") {
+        const backupDir = path.join(this.projectWorkspace, ".miradge-backups");
+        const record = JSON.parse(await fs.readFile(path.join(backupDir, "last-edit.json"), "utf8"));
+        const undoName = safeName(record.name);
+        const undoTarget = path.join(this.projectWorkspace, undoName);
+        const backupPath = path.join(backupDir, safeName(record.backup));
+        const [targetStat, backupStat, realWorkspace, realTarget, realBackup, realBackupDir] = await Promise.all([
+          fs.lstat(undoTarget), fs.lstat(backupPath), fs.realpath(this.projectWorkspace), fs.realpath(undoTarget), fs.realpath(backupPath), fs.realpath(backupDir)
+        ]);
+        if (targetStat.isSymbolicLink() || backupStat.isSymbolicLink() || !targetStat.isFile() || !backupStat.isFile()) throw new Error("Undo only supports regular files; symbolic links are blocked.");
+        if (path.dirname(realTarget) !== realWorkspace || path.dirname(realBackup) !== realBackupDir) throw new Error("Undo files resolve outside the workspace backup folder.");
+        const restored = await fs.readFile(realBackup, "utf8");
+        const temp = undoTarget + ".miradge-undo-tmp";
+        await fs.writeFile(temp, restored, { encoding: "utf8", flag: "wx" });
+        await fs.rename(temp, undoTarget);
+        return { ok: true, action: task.action, message: "Restored " + undoName + " from the last backup. The backup was kept." };
+      }
       if (task.action === "workspace_create_file") {
         await fs.writeFile(target, task.content + "\\n", { encoding: "utf8", flag: "wx" });
         return { ok: true, action: task.action, message: "Created " + name + " in MIRADGE Workspace / Projects.", path: target };

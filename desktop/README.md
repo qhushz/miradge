@@ -17,7 +17,7 @@ The offline local task parser also supports a small project-file workspace at `D
 - `workspace read file filename.ext` reads a regular file up to 1 MB.
 - `workspace create file filename.ext with your content` creates a new file and requires the Local Mode confirmation step.
 
-These file operations are limited to the workspace root (no traversal or arbitrary folder access). Reads reject symbolic links and resolved paths outside the workspace. Creation uses exclusive mode and will not overwrite an existing file. This is a foundation for broader project-agent workflows; it is not yet a general autonomous coding loop.
+These file operations are limited to the workspace root (no traversal or arbitrary folder access). Reads reject symbolic links and resolved paths outside the workspace. Creation uses exclusive mode and will not overwrite an existing file. This is still a bounded local workspace, not a self-directed coding agent. Local Mode now also supports `run python file hello.py` after preview/explicit confirmation: it launches the selected `.py` file with `shell:false`, confines the script to the Projects workspace (including realpath/symlink checks), caps stdout/stderr, and kills the process on timeout. Python must already be installed on the user's PC. It does not yet autonomously edit files, inspect diagnostics, iterate model-generated patches, or connect to VS Code.
 
 ## Cloud Mode
 
@@ -47,3 +47,26 @@ The NSIS installer is written to `dist/`. End users do not need to install Pytho
 - The desktop app loads no remote content into its privileged renderer; the UI is local HTML with context isolation and a restricted preload bridge.
 - A successful installer build is not equivalent to verified end-to-end task execution. Test install, upgrade, uninstall, local offline tasks, account sign-in, device revocation, and task execution on a clean Windows machine.
 - Sign the Windows executable with a code-signing certificate before public launch.
+
+
+## Agent runtime foundation
+
+The new bounded runtime in `agent-runtime.cjs` validates structured plans, dispatches only registered tools, clips observations, reports progress, checks cancellation between steps, and asks for approval before sensitive tool execution. It is a reusable engine foundation; it is not yet wired to the local/cloud model planner or a full UI task timeline. The Python runner is wired into the existing Local Mode confirmation flow and has workspace and symlink safety tests.
+
+
+## Local voice response output
+
+Desktop exposes `voiceSpeak(text)` and `voiceStopSpeaking()` through its restricted preload API. On Windows, this uses the built-in System.Speech synthesizer (no model download or cloud request), passes user text as base64 data to an encoded PowerShell command rather than interpolating it into a shell script, and limits each utterance to 3,000 characters. Speech can be stopped by the user. This is a local TTS building block; it is not yet an always-on full-duplex voice-call UI or automatic response playback after every wake-word transcript.
+
+
+Local Mode now supports an explicit-confirmation exact-match edit for a regular file at the top level of MIRADGE Workspace / Projects. It requires the target snippet to occur exactly once, saves the original under `.miradge-backups`, writes through a temporary file, and exposes `workspace undo last edit` to restore the latest backup. It is intentionally not a general AI patching loop yet: the user supplies the old/new snippet, and edits are not automatically generated from model reasoning.
+
+
+## Wake-word to spoken assistant loop
+
+When the user enables the existing opt-in `Hey MIRADGE` listener, the local wake recognizer starts a short command capture. A command transcript is routed through the local voice task router. Supported low-risk local commands (for example, opening an allowlisted app/site, listing or reading workspace files, and creating a note) are executed immediately. Actions marked sensitive by the local command parser (for example, running Python, typing into the focused app, or editing a project file) are held as a pending task and require the user to say “confirm” or “cancel” in the next wake-word turn. Unknown requests go to LocalAI chat. Results and errors are spoken through Windows System.Speech and emitted to the local UI. The wake listener pauses while the assistant speaks and resumes afterward to avoid triggering on its own audio. No voice transcript or response is sent to MIRADGE cloud by this loop. This is wake → command → execute/confirm → speak → listen again; it is not full-duplex interruption while the assistant is talking.
+
+
+### Voice task execution
+
+The local voice router is packaged with the desktop app and covered by unit tests. It calls the same bounded `LocalAgent` command parser and executor used by the desktop's local task controls; it does not create a second privileged automation path. Only commands recognized by the allowlisted local parser can run. Multi-step commands may use the explicit word `then` and are limited to six steps. If any step requires confirmation, the entire sequence waits for a spoken `confirm` or `cancel`. The current behavior is deterministic command automation, not Hermes-level model planning or arbitrary natural-language computer use.

@@ -244,3 +244,39 @@ test("executes workspace list, read and create with confirmation and no overwrit
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("Python project execution is parsed and requires explicit confirmation", () => {
+  assert.deepEqual(parseLocalCommand("run python file hello.py"), {
+    action: "run_python", file: "hello.py", requiresConfirmation: true
+  });
+  const root = "C:\\temp\\miradge-test";
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  assert.deepEqual(agent.preview("run python file hello.py"), {
+    action: "run_python",
+    summary: "Run Python file hello.py inside MIRADGE Projects workspace",
+    requiresConfirmation: true
+  });
+});
+
+
+test("workspace exact-match edit requires confirmation and supports backup undo", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "miradge-workspace-edit-"));
+  const agent = new LocalAgent({ app: { getPath: () => root }, shell: { openExternal: async () => {} } });
+  try {
+    const target = path.join(root, "MIRADGE Workspace", "Projects", "hello.py");
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, "print('hello')\nprint('world')\n", "utf8");
+    const command = "workspace replace in file hello.py text \"hello\" with \"MIRADGE\"";
+    assert.equal(agent.preview(command).requiresConfirmation, true);
+    await assert.rejects(agent.run(command), /explicit confirmation/);
+    const edited = await agent.run(command, { confirmed: true });
+    assert.equal(edited.ok, true);
+    assert.equal(await fs.readFile(target, "utf8"), "print('MIRADGE')\nprint('world')\n");
+    const undo = await agent.run("workspace undo last edit", { confirmed: true });
+    assert.equal(undo.ok, true);
+    assert.equal(await fs.readFile(target, "utf8"), "print('hello')\nprint('world')\n");
+    await assert.rejects(agent.run("workspace replace in file hello.py text \"print\" with \"x\"", { confirmed: true }), /more than once/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,24 @@
+name: MIRADGE VS Code Companion Tests
+on:
+  pull_request:
+    paths:
+      - "integrations/vscode/**"
+      - ".github/workflows/vscode-companion.yml"
+  push:
+    branches: [main]
+    paths:
+      - "integrations/vscode/**"
+      - ".github/workflows/vscode-companion.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Syntax check extension
+        run: node --check integrations/vscode/extension.js
+      - name: Test contributed commands and workspace context safeguards
+        working-directory: integrations/vscode
+        run: node --test test/*.test.js

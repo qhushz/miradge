@@ -6,6 +6,8 @@ const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
+const { createVoiceOutput } = require("./voice-output.cjs");
+const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -19,6 +21,10 @@ let logBuffer = "";
 let localAI;
 let localAgent;
 let assistantUtilities;
+let voiceOutput;
+let voiceTaskRouter;
+let wakeResumePending = false;
+let wakeConversationPending = false;
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -319,7 +325,15 @@ function startVoiceWorker() {
           }
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
-          if (event.type === "transcript") sendAssistantEvent("assistant:voice-transcript", event);
+          if (event.type === "wakeword") wakeConversationPending = true;
+          if (event.type === "transcript") {
+            sendAssistantEvent("assistant:voice-transcript", event);
+            if (event.mode === "command") {
+              const fromWakeword = wakeConversationPending;
+              wakeConversationPending = false;
+              void handleVoiceConversation(event.text, fromWakeword);
+            }
+          }
           if (event.type === "dictated") sendAssistantEvent("assistant:voice-dictated", event);
         } catch {
           voiceWorkerErrorBuffer = (voiceWorkerErrorBuffer + line).slice(-1200);
@@ -348,6 +362,55 @@ function startVoiceWorker() {
     voiceWorkerStatus = { ...voiceWorkerStatus, available: false, error: String(error?.message || error) };
     sendAssistantEvent("assistant:voice-event", { type: "status", status: voiceWorkerStatus, message: "Could not start offline voice." });
     return null;
+  }
+}
+
+async function handleVoiceConversation(transcript, fromWakeword = false) {
+  const text = String(transcript || "").trim().slice(0, 4000);
+  if (!text || !voiceTaskRouter) return;
+  const wakeEnabled = fromWakeword || voiceWorkerStatus.wakeWordEnabled === true;
+  if (wakeEnabled) {
+    try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
+  }
+  let speechStarted = false;
+  try {
+    const outcome = await voiceTaskRouter.handle(text);
+    const response = String(outcome.reply || "Done.");
+    sendAssistantEvent("assistant:voice-response", {
+      text: response, kind: outcome.kind, transcript: text,
+      task: outcome.task || null, result: outcome.result || null,
+      awaitingConfirmation: voiceTaskRouter.status().awaitingConfirmation
+    });
+    if (voiceOutput && response) {
+      wakeResumePending = wakeEnabled;
+      voiceOutput.speak(response);
+      speechStarted = true;
+    }
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 500);
+    sendAssistantEvent("assistant:voice-response", { text: message, kind: "error", transcript: text });
+    if (voiceOutput) {
+      try {
+        wakeResumePending = wakeEnabled;
+        voiceOutput.speak(message);
+        speechStarted = true;
+      } catch {}
+    }
+  }
+  if (wakeEnabled && !speechStarted) {
+    setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
+  }
+}
+
+async function ipcAssistantSubmit(rawMessage) {
+  const message = String(rawMessage || "").trim();
+  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
+  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+  if (utility) return { kind: "utility", answer: utility.message };
+  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
+  catch {
+    const result = await localAI.chat(message);
+    return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
   }
 }
 
@@ -480,21 +543,16 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
-ipcMain.handle("assistant:submit", async (_event, rawMessage) => {
-  const message = String(rawMessage || "").trim();
-  if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
-  const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
-  if (utility) return { kind: "utility", answer: utility.message };
-  try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
-  catch { const result = await localAI.chat(message); return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true }; }
-});
+ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
 ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
 ipcMain.handle("assistant:toggle", () => { toggleAssistant(); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(expanded); return { expanded: assistantExpanded }; });
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
-ipcMain.handle("voice:status", () => voiceWorkerStatus);
+ipcMain.handle("voice:status", () => ({ ...voiceWorkerStatus, output: voiceOutput ? voiceOutput.status() : { speaking: false } }));
+ipcMain.handle("voice:speak", (_event, text) => voiceOutput.speak(String(text || "")));
+ipcMain.handle("voice:stop-speaking", () => voiceOutput.stop());
 ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
 ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));
 ipcMain.handle("voice:disable-hotkeys", () => sendVoiceCommand({ type: "disable-hotkeys" }));
@@ -559,6 +617,21 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  voiceTaskRouter = createVoiceTaskRouter({
+    preview: (task) => localAgent.preview(task),
+    run: (task, options) => localAgent.run(task, options),
+    chat: async (message) => {
+      const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
+      if (utility) return utility.message;
+      const result = await localAI.chat(message);
+      return String(result.answer || "");
+    }
+  });
+  voiceOutput = createVoiceOutput({ onComplete: () => {
+    if (!wakeResumePending || isQuitting) return;
+    wakeResumePending = false;
+    setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 350);
+  } });
   startVoiceWorker();
   createWindow();
   createNotchWindow();
@@ -591,6 +664,7 @@ app.on("before-quit", (event) => {
   if (notchCursorTimer) clearInterval(notchCursorTimer);
   notchCursorTimer = null;
   stopAgent();
+  if (voiceOutput) voiceOutput.stop();
   if (voiceWorker) {
     try { voiceWorker.stdin.write(JSON.stringify({ type: "shutdown" }) + "\n"); } catch {}
     try { voiceWorker.kill(); } catch {}
