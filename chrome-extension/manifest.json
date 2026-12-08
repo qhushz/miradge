@@ -16,10 +16,6 @@
     "webNavigation",
     "notifications"
   ],
-  "host_permissions": [
-    "https://*/*",
-    "http://*/*"
-  ],
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"
@@ -50,5 +46,9 @@
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
-  }
+  },
+  "optional_host_permissions": [
+    "https://miradge.in/*",
+    "https://www.miradge.in/*"
+  ]
 }
