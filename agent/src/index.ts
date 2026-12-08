@@ -37,7 +37,7 @@ const DesktopAction = z.discriminatedUnion("action", [
 ]);
 
 const CodeAction = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]), cwd: z.string().max(1000).optional() }),
+  z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]) }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
   z.object({ action: z.literal("workspace_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
@@ -522,15 +522,15 @@ async function runCode(task:Task) {
 
       const cp = await import("node:child_process");
       const tools: Record<string, { executable: string; args: string[]; label: string }> = {
-        git_status: { executable: "git", args: ["status", "--short", "--branch"], label: "git status --short --branch" },
-        git_diff: { executable: "git", args: ["diff", "--stat"], label: "git diff --stat" },
-        test_unit: { executable: process.platform === "win32" ? "node.exe" : "node", args: ["--test", "desktop/agent-runtime.test.cjs"], label: "desktop agent runtime unit tests" },
+        git_status: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "status", "--short", "--branch"], label: "git status --short --branch (hooks and fsmonitor disabled)" },
+        git_diff: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "diff", "--stat", "--no-ext-diff", "--no-textconv"], label: "git diff --stat (hooks, fsmonitor, ext-diff and textconv disabled)" },
+        test_unit: { executable: process.platform === "win32" ? "npm.cmd" : "npm", args: ["test"], label: "configured project test script (npm test; requires user approval)" },
       };
       const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(selected.executable, selected.args, {
-          cwd: safeCodeCwd(action.cwd),
+          cwd: safeCodeCwd(),
           shell: false,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
