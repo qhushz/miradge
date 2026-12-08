@@ -80,6 +80,7 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
   if (kind === "code") {
     if (name === "workspace_list") return action.path === undefined || isText(action.path, 1000);
     if (name === "workspace_read") return isText(action.path, 1000);
+    if (name === "workspace_write") return isText(action.path, 1000) && typeof action.text === "string" && action.text.length <= 20000;
     if (name === "run_tool") return ["git_status", "git_diff", "test_unit"].includes(String(action.tool)) &&
       (action.cwd === undefined || isText(action.cwd, 1000));
     return false;
@@ -260,6 +261,7 @@ When finished:
 Available actions:
 {"action":"workspace_list","path":"src"}
 {"action":"workspace_read","path":"src/server.ts"}
+{"action":"workspace_write","path":"src/server.ts","text":"approved replacement content"}
 {"action":"run_tool","tool":"git_status"}
 
 Rules:
