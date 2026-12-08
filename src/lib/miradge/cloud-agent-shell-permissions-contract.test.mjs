@@ -77,12 +77,29 @@ test("extension supports third-party sites only through activeTab after user inv
   assert.match(permissionDocs, /does not.*persistent background polling there/);
 });
 
+// Returns one job's YAML block (2-space-indented key under `jobs:`) so assertions
+// cannot accidentally span into a neighbouring job.
+function workflowJobNames(workflow) {
+  const jobs = workflow.split(/^jobs:\s*$/m)[1] ?? "";
+  return [...jobs.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)].map(match => match[1]);
+}
+function workflowJob(workflow, name) {
+  const jobs = workflow.split(/^jobs:\s*$/m)[1] ?? "";
+  const start = jobs.search(new RegExp("^  " + name + ":\\s*$", "m"));
+  assert.notEqual(start, -1, "workflow job not found: " + name);
+  const rest = jobs.slice(start + 1);
+  const next = rest.search(/^  [A-Za-z0-9_-]+:\s*$/m);
+  return next === -1 ? rest : rest.slice(0, next);
+}
+
 test("Windows PR build is read-only and only trusted main publish job has contents write", () => {
   assert.match(releaseWorkflow, /permissions:\s+contents: read/);
-  assert.match(releaseWorkflow, /build-windows:[\s\S]*?permissions:\s+contents: read/);
+  assert.match(workflowJob(releaseWorkflow, "build-windows"), /permissions:\s+contents: read/);
   assert.match(releaseWorkflow, /persist-credentials: false/);
   assert.match(releaseWorkflow, /publish-manifest:[\s\S]*?if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[\s\S]*?permissions:\s+contents: write/);
-  assert.doesNotMatch(releaseWorkflow, /build-windows:[\s\S]*?permissions:\s+contents: write/);
+  assert.doesNotMatch(workflowJob(releaseWorkflow, "build-windows"), /contents: write/);
+  const writers = workflowJobNames(releaseWorkflow).filter(name => /contents: write/.test(workflowJob(releaseWorkflow, name)));
+  assert.deepEqual(writers, ["publish-manifest"]);
   assert.match(releaseWorkflow, /Code-sign installer for trusted main-branch publication/);
   assert.match(releaseWorkflow, /Refusing to publish an unsigned installer/);
   assert.match(releaseWorkflow, /signtool verify \/pa \/v/);
