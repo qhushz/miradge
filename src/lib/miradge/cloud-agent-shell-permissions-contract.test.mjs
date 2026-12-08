@@ -38,6 +38,9 @@ test("Windows PR build is read-only and only trusted main publish job has conten
   assert.match(releaseWorkflow, /persist-credentials: false/);
   assert.match(releaseWorkflow, /publish-manifest:[\\s\\S]*?if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[\\s\\S]*?permissions:\\n      contents: write/);
   assert.doesNotMatch(releaseWorkflow, /build-windows:[\\s\\S]*?permissions:\\n      contents: write/);
+  assert.match(releaseWorkflow, /Code-sign installer for trusted main-branch publication/);
+  assert.match(releaseWorkflow, /Refusing to publish an unsigned installer/);
+  assert.match(releaseWorkflow, /signtool verify \/pa \/v/);
   assert.match(releaseWorkflow, /sha256sum "\$INSTALLER" > "\$CHECKSUM"/);
   assert.match(releaseWorkflow, /gh release upload "\$TAG" "\$INSTALLER" "\$CHECKSUM"/);
 });
