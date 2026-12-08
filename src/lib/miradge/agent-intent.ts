@@ -96,6 +96,7 @@ export function requiresAgentApproval(instructions: { actions?: unknown[] }): bo
     const action = String((raw as { action?: unknown }).action ?? "");
     if (action === "workspace_list" || action === "workspace_read") return false;
     if (action === "workspace_write") return true;
+    if (action === "run_tool") return String((raw as { tool?: unknown }).tool ?? "") === "test_unit";
     if (action === "shell") return !isReadOnlyShell(String((raw as { command?: unknown }).command ?? ""));
     if (["send_message","send_email","purchase","payment","enter_otp","use_credentials","captcha","book","download","download_file","delete_file","edit_file","submit_form","file_upload","handle_dialog","close_tab","clipboard_read","clipboard_write","file_write"].includes(action)) return true;
     if (action === "fill_form") {
