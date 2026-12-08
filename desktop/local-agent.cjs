@@ -78,7 +78,7 @@ function parseLocalCommand(input) {
   if (/^(?:workspace|project)\s+undo\s+(?:the\s+)?last\s+edit$/i.test(text)) return { action: "workspace_undo", requiresConfirmation: true };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
-  throw new Error("I can do these offline tasks: open Chrome, Firefox, Notepad, Calculator or File Explorer; search Google, YouTube, Bing or Firefox; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
+  throw new Error("I can do these offline tasks: open installed Windows apps by their Start Menu name or executable; search Google, YouTube, Bing or Firefox; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
 function parseLocalSequence(input) {
