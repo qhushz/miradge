@@ -6,6 +6,7 @@ const agentSource = await readFile(new URL("../../../agent/src/index.ts", import
 const serverStep = await readFile(new URL("../../routes/api/agent/step.ts", import.meta.url), "utf8");
 const manifest = JSON.parse(await readFile(new URL("../../../chrome-extension/manifest.json", import.meta.url), "utf8"));
 const permissionDocs = await readFile(new URL("../../../chrome-extension/PERMISSIONS.md", import.meta.url), "utf8");
+const releaseWorkflow = await readFile(new URL("../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
 
 test("cloud code agent does not accept or execute AI-provided shell command strings", () => {
   assert.doesNotMatch(agentSource, /action:\s*z\.literal\(["']shell["']\)/);
@@ -29,4 +30,14 @@ test("Chrome extension does not request blanket HTTP or HTTPS host access", () =
   assert.deepEqual(manifest.optional_host_permissions, ["https://miradge.in/*", "https://www.miradge.in/*"]);
   assert.ok(manifest.permissions.includes("activeTab"));
   assert.match(permissionDocs, /does not request wildcard access to arbitrary sites/i);
+});
+
+test("Windows PR build is read-only and only trusted main publish job has contents write", () => {
+  assert.match(releaseWorkflow, /permissions:\\n  contents: read/);
+  assert.match(releaseWorkflow, /build-windows:[\\s\\S]*?permissions:\\n      contents: read/);
+  assert.match(releaseWorkflow, /persist-credentials: false/);
+  assert.match(releaseWorkflow, /publish-manifest:[\\s\\S]*?if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[\\s\\S]*?permissions:\\n      contents: write/);
+  assert.doesNotMatch(releaseWorkflow, /build-windows:[\\s\\S]*?permissions:\\n      contents: write/);
+  assert.match(releaseWorkflow, /sha256sum "\$INSTALLER" > "\$CHECKSUM"/);
+  assert.match(releaseWorkflow, /gh release upload "\$TAG" "\$INSTALLER" "\$CHECKSUM"/);
 });
