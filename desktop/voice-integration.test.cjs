@@ -50,3 +50,12 @@ test("voice input is offline and has opt-in global shortcuts and wake listening"
   assert.match(html, /onboardingSteps\.length/);
   assert.match(html, /Ctrl \+ Shift \+ Space/);
 });
+
+test("wake command popup collapses immediately after transcript while task submission continues", () => {
+  const html = read("notch.html");
+  const handler = html.slice(html.indexOf("api.onVoiceTranscript(event=>"), html.indexOf("api.onVoiceDictated(event=>"));
+  assert.match(handler, /setExpanded\(false\)/);
+  assert.match(handler, /status\.textContent="WORKING"/);
+  assert.match(handler, /void submitMessage\(text\)/);
+  assert.ok(handler.indexOf("setExpanded(false)") < handler.indexOf("void submitMessage(text)"));
+});
