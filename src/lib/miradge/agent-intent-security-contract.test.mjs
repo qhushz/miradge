@@ -6,10 +6,10 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("cloud code agent has no shell action and only accepts fixed named tools", async () => {
   const source = await read("./agent-intent.ts");
-  const step = await read("../../routes/api/agent/step.ts");
-  assert.doesNotMatch(source, /action:\\s*z\\.literal\\(["']shell["']\\)/);
-  assert.doesNotMatch(source, /action\\.command/);
-  assert.match(source, /z\\.enum\\(\\["git_status",\\s*"git_diff",\\s*"test_unit"\\]\\)/);
+  assert.doesNotMatch(source, /action:\s*z\.literal\(["\']shell["\']\)/);
+  assert.doesNotMatch(source, /action\.command/);
+  assert.match(source, /z\.enum\(\["git_status",\s*"git_diff",\s*"test_unit"\]\)/);
+  assert.match(source, /shell:\s*false/);
   assert.match(source, /shell:\\s*false/);
   assert.match(step, /name === "run_tool"/);
   assert.doesNotMatch(step, /name === "shell"/);
