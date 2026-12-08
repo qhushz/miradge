@@ -36,7 +36,9 @@ test("test_unit uses a fixed configurable script and requires user approval", ()
   assert.match(agentSource, /\["npm test", "node --test"\]/);
   assert.match(agentSource, /args: process\.platform === "win32" \? \[npmCli, "test"\] : \["test"\]/);
   assert.match(agentSource, /requires user approval/);
-  assert.match(intentSource, /if \(action === "run_tool"\) return String\(\(raw as \{ tool\?: unknown \}\)\.tool \?\? ""\) === "test_unit"/);\n  assert.match(serverStep, /test_unit runs only the operator-configured fixed script/);\n  assert.match(serverStep, /always requires explicit user approval/);
+  assert.match(intentSource, /if \(action === "run_tool"\) return String\(\(raw as \{ tool\?: unknown \}\)\.tool \?\? ""\) === "test_unit"/);
+  assert.match(serverStep, /test_unit runs only the operator-configured fixed script/);
+  assert.match(serverStep, /always requires explicit user approval/);
   assert.doesNotMatch(agentSource, /action\.command/);
   assert.doesNotMatch(agentSource, /(?:npm|pnpm|yarn)\s+(?:install|add|publish)/);
   assert.doesNotMatch(agentSource, /(?:curl|wget|Invoke-WebRequest)/);
