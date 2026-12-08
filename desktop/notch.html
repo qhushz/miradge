@@ -330,8 +330,13 @@ api.onVoiceTranscript(event=>{
   setTimeout(()=>{if(mode==="dictate")confirmTyping(text,"Offline dictation ready");else void submitMessage(text);},120);
   return;
  }
- setExpanded(true);
- setTimeout(()=>{mode="command";setMode("command");void submitMessage(text);},120);
+ // Hide the listening card as soon as the user finishes speaking.
+ // Keep task processing alive in the renderer; the floating pill returns
+ // immediately instead of staying over the user's desktop while work runs.
+ setExpanded(false);
+ status.textContent="WORKING";
+ setAssistantState("working");
+ setTimeout(()=>{mode="command";setMode("command");void submitMessage(text);},80);
 });
 api.onVoiceDictated(event=>{
  voiceCapturing=false;mic.textContent="🎙";setAssistantState("idle");
