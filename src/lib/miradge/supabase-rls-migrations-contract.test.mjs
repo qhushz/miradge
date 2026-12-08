@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
 
 const migrationRoot = new URL("../../../supabase/migrations/", import.meta.url);
 const migrationFiles = (await readdir(migrationRoot)).filter(name => name.endsWith(".sql"));
