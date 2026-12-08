@@ -40,7 +40,12 @@ const { LocalAI } = require("./local-ai.cjs");
     }
     console.log("MIRADGE_LOCAL_AI_SMOKE_OK: verified model download, SHA-256, local inference, native history restore, and local history.");
   } finally {
-    await Promise.allSettled([ai.dispose(), timeoutAI.dispose(), resumed?.dispose()]);
+    for (const instance of [resumed, ai, timeoutAI]) {
+      if (!instance) continue;
+      try { await instance.dispose(); } catch (error) {
+        console.warn("Local AI smoke-test cleanup warning:", error.message);
+      }
+    }
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {}
     try { fs.rmSync(dataDir + "-timeout", { recursive: true, force: true }); } catch {}
   }
