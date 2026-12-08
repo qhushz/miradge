@@ -7,6 +7,7 @@ const serverStep = await readFile(new URL("../../routes/api/agent/step.ts", impo
 const manifest = JSON.parse(await readFile(new URL("../../../chrome-extension/manifest.json", import.meta.url), "utf8"));
 const permissionDocs = await readFile(new URL("../../../chrome-extension/PERMISSIONS.md", import.meta.url), "utf8");
 const releaseWorkflow = await readFile(new URL("../../../.github/workflows/windows-desktop-release.yml", import.meta.url), "utf8");
+const agentPage = await readFile(new URL("../../routes/agent.tsx", import.meta.url), "utf8");
 
 test("cloud code agent does not accept or execute AI-provided shell command strings", () => {
   assert.doesNotMatch(agentSource, /action:\s*z\.literal\(["']shell["']\)/);
@@ -43,4 +44,11 @@ test("Windows PR build is read-only and only trusted main publish job has conten
   assert.match(releaseWorkflow, /signtool verify \/pa \/v/);
   assert.match(releaseWorkflow, /sha256sum "\$INSTALLER" > "\$CHECKSUM"/);
   assert.match(releaseWorkflow, /gh release upload "\$TAG" "\$INSTALLER" "\$CHECKSUM"/);
+});
+
+test("agent connect page discloses actual executor scope and safety limits", () => {
+  assert.match(agentPage, /not universal automation for every installed app/i);
+  assert.match(agentPage, /arbitrary shell commands are disabled/i);
+  assert.match(agentPage, /require explicit approval/i);
+  assert.match(agentPage, /untrusted input and cannot authorize actions/i);
 });
