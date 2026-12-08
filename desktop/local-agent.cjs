@@ -223,7 +223,7 @@ class LocalAgent {
 
         if (!selected) {
           // Discover installed packaged and classic apps from the Windows Start Menu.
-          const ps = "$apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
+          const ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
           const encoded = Buffer.from(ps, "utf16le").toString("base64");
           const discovered = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
             encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024
