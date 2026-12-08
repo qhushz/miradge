@@ -87,6 +87,15 @@ Use this document as a release gate. Mark PASS only after a real end-to-end run 
 - [ ] Uninstall; verify app files removed and document which user data/configs are intentionally retained or removed.
 - [ ] Reinstall and verify clean startup; test low-memory/low-disk device separately.
 
+## 10. Chrome extension on non-MIRADGE sites
+
+- [ ] Install the unpacked extension and verify `chrome://extensions` shows no blanket `http://*/*` or `https://*/*` host permission.
+- [ ] Open a non-MIRADGE site such as wikipedia.org; click the MIRADGE toolbar action and verify the extension can inspect the explicitly active tab using temporary `activeTab` plus `scripting` permission.
+- [ ] Verify extension does not inject its content bridge into third-party pages automatically; its declared content scripts are limited to miradge.in origins.
+- [ ] Switch to another tab without explicitly invoking MIRADGE there; verify no silent inspection or page action.
+- [ ] Close the side panel and inspect extension permissions; verify no persistent third-party host permission was granted.
+- [ ] Document expected limitation: non-MIRADGE site support is user-invoked active-tab operation, not continuous background monitoring or automatic cross-site content-bridge support. Add an explicit optional host permission only if a future feature requires persistent origin access, requested at a user gesture and covered by a permission test.
+
 ## 9. Two-user RLS / permissions
 
 - [ ] Enumerate every ordinary table in public schema; confirm RLS enabled and at least one policy exists.
