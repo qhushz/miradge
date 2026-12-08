@@ -17,13 +17,13 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-2022
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
