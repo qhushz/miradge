@@ -212,24 +212,38 @@ class LocalAgent {
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
           };
       let selected = targets[task.app];
-      if (process.platform === "win32" && !selected) {
-        // Discover installed packaged and classic apps from the Windows Start Menu.
-        const ps = "$apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
-        const encoded = Buffer.from(ps, "utf16le").toString("base64");
-        const discovered = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
-          encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024
-        });
-        if (discovered.status === 0 && discovered.stdout) {
-          try {
-            const parsed = JSON.parse(discovered.stdout.trim());
-            const apps = Array.isArray(parsed) ? parsed : [parsed];
-            const wanted = String(task.app).toLowerCase();
-            const match = apps.find(item => String(item.Name || "").toLowerCase() === wanted)
-              || apps.find(item => String(item.Name || "").toLowerCase().includes(wanted));
-            if (match && match.AppID) selected = ["explorer.exe", ["shell:AppsFolder\\" + match.AppID]];
-          } catch {}
+      if (process.platform === "win32") {
+        // Resolve bare executable names before spawning; known aliases such as
+        // "code" or "winword.exe" are not guaranteed to be on PATH.
+        if (selected && typeof selected === "string" && !path.isAbsolute(selected) && !selected.includes(path.sep)) {
+          const found = spawnSync("where.exe", [selected], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+          const executable = String(found.stdout || "").split(/\r?\n/).map(line => line.trim()).find(Boolean);
+          selected = found.status === 0 && executable ? executable : null;
         }
-        // Also support ordinary command-line apps installed outside the Start Menu.
+
+        if (!selected) {
+          // Discover installed packaged and classic apps from the Windows Start Menu.
+          const ps = "$apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
+          const encoded = Buffer.from(ps, "utf16le").toString("base64");
+          const discovered = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+            encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024
+          });
+          if (discovered.status === 0 && discovered.stdout) {
+            try {
+              const parsed = JSON.parse(discovered.stdout.trim());
+              const apps = Array.isArray(parsed) ? parsed : [parsed];
+              const aliasName = [...APP_ALIASES.entries()].find(([, value]) => value === task.app)?.[0];
+              const wanted = [...new Set([String(task.app).toLowerCase(), aliasName].filter(Boolean))];
+              const names = apps.map(item => ({ item, name: String(item.Name || "").toLowerCase() }));
+              const match = names.find(entry => wanted.includes(entry.name))
+                || names.find(entry => wanted.some(name => entry.name.startsWith(name)))
+                || names.find(entry => wanted.some(name => entry.name.includes(name)));
+              if (match && match.item.AppID) selected = ["explorer.exe", ["shell:AppsFolder\\" + match.item.AppID]];
+            } catch {}
+          }
+        }
+
+        // Last fallback for apps installed outside the Start Menu.
         if (!selected) {
           const found = spawnSync("where.exe", [String(task.app)], { encoding: "utf8", windowsHide: true, timeout: 5000 });
           const executable = String(found.stdout || "").split(/\r?\n/).map(line => line.trim()).find(Boolean);
