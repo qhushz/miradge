@@ -38,6 +38,10 @@ node --test desktop/agent-runtime.test.cjs desktop/security.test.cjs desktop/loc
 
 The project is actively developed. Do not treat a route, UI control, provider adapter, or code path as proof of a production-ready feature. Live provider setup, account permissions, payments, desktop behavior on a clean Windows machine, and user-to-user data isolation require the real end-to-end checks listed in the readiness and launch QA documents.
 
+## Release signing
+
+Trusted main-branch Windows installer publication is gated on Authenticode signing and signature verification. Configure the certificate bundle and password as GitHub Actions secrets named `MIRADGE_CODESIGN_CERTIFICATE_BASE64` and `MIRADGE_CODESIGN_CERTIFICATE_PASSWORD`. The workflow attaches a SHA-256 checksum sidecar to the public release. Without a valid trusted signing certificate, the installer publish job intentionally fails closed; a CI build alone is not a signed release.
+
 ## Security
 
 - Keep provider credentials and signing certificates in a secret manager; never commit or paste them into issue comments or chat.
