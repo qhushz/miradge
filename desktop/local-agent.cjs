@@ -191,7 +191,8 @@ class LocalAgent {
       const targets = process.platform === "win32"
         ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
         : {
-            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],\n            firefox: process.platform === "darwin" ? ["open", ["-a", "Firefox"]] : ["firefox", []],
+            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
+            firefox: process.platform === "darwin" ? ["open", ["-a", "Firefox"]] : ["firefox", []],
             notepad: process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
             calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
