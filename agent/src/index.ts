@@ -40,6 +40,7 @@ const CodeAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]), cwd: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
+  z.object({ action: z.literal("workspace_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
 ]);
 type Task = {
   id:string;
@@ -509,6 +510,13 @@ async function runCode(task:Task) {
           "WORKSPACE FILE: " + path.relative(CODE_WORKSPACE, target) + "\n" +
           redacted.slice(0, 20000) + (redacted.length > 20000 ? "\n[TRUNCATED]" : ""),
         );
+        continue;
+      }
+
+      if (action.action === "workspace_write") {
+        const target = await safeWorkspaceWritePath(action.path);
+        await writeFile(target, action.text, { encoding: "utf8", flag: "w" });
+        observations.push("WORKSPACE WRITE: " + path.relative(CODE_WORKSPACE, target) + "\nSaved " + action.text.length + " characters after explicit approval.");
         continue;
       }
 
