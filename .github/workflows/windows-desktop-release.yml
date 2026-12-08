@@ -230,7 +230,8 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: |
-          $installer = Join-Path $PWD "dist\MIRADGE-Setup-1.0.3.exe"
+          $version = node -p "require('./package.json').version"
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-$version.exe"
           if (-not (Test-Path $installer)) { throw "Installer executable was not produced." }
           $installDir = Join-Path $env:RUNNER_TEMP "miradge-installed-smoke"
           $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru

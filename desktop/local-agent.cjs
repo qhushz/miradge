@@ -1,12 +1,18 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fsSync = require("node:fs");
 const { runPython } = require("./python-runner.cjs");
 
 const APP_ALIASES = new Map([
-  ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
+  ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"], ["firefox", "firefox"], ["mozilla firefox", "firefox"],
   ["notepad", "notepad"], ["text editor", "notepad"],
+  ["visual studio code", "vscode"], ["vs code", "vscode"], ["code", "vscode"],
+  ["word", "word"], ["microsoft word", "word"], ["excel", "excel"], ["powerpoint", "powerpoint"],
+  ["outlook", "outlook"], ["teams", "teams"], ["slack", "slack"], ["discord", "discord"],
+  ["spotify", "spotify"], ["whatsapp", "whatsapp"], ["telegram", "telegram"],
+  ["obsidian", "obsidian"], ["notion", "notion"], ["figma", "figma"], ["postman", "postman"],
+  ["windows terminal", "terminal"], ["terminal", "terminal"], ["powershell", "powershell"],
   ["calculator", "calculator"], ["calc", "calculator"],
   ["file explorer", "explorer"], ["explorer", "explorer"], ["files", "explorer"],
 ]);
@@ -34,8 +40,11 @@ function parseLocalCommand(input) {
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only normal websites can be opened.");
       return { action: "open_url", url: parsed.toString() };
     }
+    if (candidate.length <= 100 && !/[<>:"|?*]/.test(candidate)) {
+      return { action: "open_app", app: APP_ALIASES.get(candidate.toLowerCase()) || candidate };
+    }
   }
-  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
+  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox)$/i);
   const namedSearch = text.match(/^(?:please\s+)?(google|youtube|bing)\s+(?:search\s+for\s+)?([\s\S]{1,300})$/i);
   const selectedSearch = search || namedSearch;
   if (selectedSearch) {
@@ -43,7 +52,7 @@ function parseLocalCommand(input) {
     const engine = (search ? selectedSearch[2] : selectedSearch[1]).toLowerCase();
     const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
       engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
-    return { action: "open_url", url: base + encodeURIComponent(query) };
+    return { action: "open_url", url: base + encodeURIComponent(query), browser: engine === "firefox" ? "firefox" : null };
   }
   const note = text.match(/^(?:please\s+)?(?:create|write|make)\s+(?:a\s+)?note\s+(?:named\s+)?["']?([^"'\n]{1,80}?)["']?\s+(?:with|saying|that says)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
   if (note) return { action: "create_note", name: note[1].trim(), content: note[2].trim() };
@@ -69,7 +78,7 @@ function parseLocalCommand(input) {
   if (/^(?:workspace|project)\s+undo\s+(?:the\s+)?last\s+edit$/i.test(text)) return { action: "workspace_undo", requiresConfirmation: true };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
-  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
+  throw new Error("I can do these offline tasks: open installed Windows apps by their Start Menu name or executable; search Google, YouTube, Bing or Firefox; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
 function parseLocalSequence(input) {
@@ -112,7 +121,7 @@ class LocalAgent {
     let summary;
     switch (task.action) {
       case "open_app": summary = "Open " + task.app; break;
-      case "open_url": summary = "Open " + new URL(task.url).hostname; break;
+      case "open_url": summary = "Open " + new URL(task.url).hostname + (task.browser === "firefox" ? " in Firefox" : ""); break;
       case "create_note": summary = "Create a new note named " + safeName(task.name); break;
       case "workspace_list_files": summary = "List files in MIRADGE Workspace / Projects"; break;
       case "workspace_read_file": summary = "Read " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
@@ -183,19 +192,65 @@ class LocalAgent {
       ];
       const windowsTargets = {
         chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),
+        firefox: [path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Mozilla Firefox", "firefox.exe"), path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"), path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Mozilla Firefox", "firefox.exe")].find(candidate => fsSync.existsSync(candidate)) || "firefox.exe",
         notepad: path.join(windowsRoot, "System32", "notepad.exe"),
         calculator: path.join(windowsRoot, "System32", "calc.exe"),
         explorer: path.join(windowsRoot, "explorer.exe"),
+        vscode: "code", word: "winword.exe", excel: "excel.exe", powerpoint: "powerpnt.exe",
+        outlook: "outlook.exe", teams: "ms-teams.exe", slack: "slack.exe", discord: "discord.exe",
+        spotify: "spotify.exe", whatsapp: "WhatsApp.exe", telegram: "Telegram.exe",
+        obsidian: "Obsidian.exe", notion: "Notion.exe", figma: "Figma.exe", postman: "Postman.exe",
+        terminal: "wt.exe", powershell: "powershell.exe",
       };
       const targets = process.platform === "win32"
         ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
         : {
             chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
+            firefox: process.platform === "darwin" ? ["open", ["-a", "Firefox"]] : ["firefox", []],
             notepad: process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
             calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
           };
-      const selected = targets[task.app];
+      let selected = targets[task.app];
+      if (process.platform === "win32") {
+        // Resolve bare executable names before spawning; known aliases such as
+        // "code" or "winword.exe" are not guaranteed to be on PATH.
+        if (selected && typeof selected === "string" && !path.isAbsolute(selected) && !selected.includes(path.sep)) {
+          const found = spawnSync("where.exe", [selected], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+          const executable = String(found.stdout || "").split(/\r?\n/).map(line => line.trim()).find(Boolean);
+          selected = found.status === 0 && executable ? executable : null;
+        }
+
+        if (!selected) {
+          // Discover installed packaged and classic apps from the Windows Start Menu.
+          const ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
+          const encoded = Buffer.from(ps, "utf16le").toString("base64");
+          const discovered = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+            encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024
+          });
+          if (discovered.status === 0 && discovered.stdout) {
+            try {
+              const parsed = JSON.parse(discovered.stdout.trim());
+              const apps = Array.isArray(parsed) ? parsed : [parsed];
+              const aliasName = [...APP_ALIASES.entries()].find(([, value]) => value === task.app)?.[0];
+              const wanted = [...new Set([String(task.app).toLowerCase(), aliasName].filter(Boolean))];
+              const names = apps.map(item => ({ item, name: String(item.Name || "").toLowerCase() }));
+              const match = names.find(entry => wanted.includes(entry.name))
+                || names.find(entry => wanted.some(name => entry.name.startsWith(name)))
+                || names.find(entry => wanted.some(name => entry.name.includes(name)));
+              if (match && match.item.AppID) selected = ["explorer.exe", ["shell:AppsFolder\\" + match.item.AppID]];
+            } catch {}
+          }
+        }
+
+        // Last fallback for apps installed outside the Start Menu.
+        if (!selected) {
+          const found = spawnSync("where.exe", [String(task.app)], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+          const executable = String(found.stdout || "").split(/\r?\n/).map(line => line.trim()).find(Boolean);
+          if (found.status === 0 && executable) selected = executable;
+        }
+      }
+      if (!selected) throw new Error("I couldn't find an installed app named " + task.app + ". Check its Start Menu name or install it first.");
       const [command, args] = Array.isArray(selected) ? selected : [selected, []];
       await new Promise((resolve, reject) => {
         const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
