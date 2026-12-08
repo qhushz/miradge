@@ -516,7 +516,7 @@ async function runCode(task:Task) {
       const tools: Record<string, { executable: string; args: string[]; label: string }> = {
         git_status: { executable: "git", args: ["status", "--short", "--branch"], label: "git status --short --branch" },
         git_diff: { executable: "git", args: ["diff", "--stat"], label: "git diff --stat" },
-        test_unit: { executable: process.platform === "win32" ? "node.exe" : "node", args: ["--test", "agent/src/index.test.ts"], label: "fixed agent unit test suite" },
+        test_unit: { executable: process.platform === "win32" ? "node.exe" : "node", args: ["--test", "desktop/agent-runtime.test.cjs"], label: "desktop agent runtime unit tests" },
       };
       const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
