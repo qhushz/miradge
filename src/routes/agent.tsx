@@ -137,6 +137,13 @@ function AgentConnect() {
           Pair the MIRADGE Chrome extension and, separately, the local desktop runtime with this account. Ordinary website navigation such as opening YouTube does not need the computer agent.
           Native mouse, keyboard, screenshot, and coding actions require the local runtime to be installed and running on your computer.
         </p>
+        <div className="mt-5 rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-sm font-semibold">Current agent limits and safety</h2>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            MIRADGE Agent is an observation-driven executor, not universal automation for every installed app. Desktop and browser actions are limited to registered tools and observed controls. The coding agent has workspace-confined file tools and fixed read-only test / Git status / diff commands; arbitrary shell commands are disabled. File changes and consequential actions require explicit approval. Screen, page, file and tool-result text is untrusted input and cannot authorize actions.
+          </p>
+        </div>
+
         <div className="mt-8 rounded-2xl border border-border bg-card p-6">
           <button
             type="button"

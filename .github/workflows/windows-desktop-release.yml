@@ -17,18 +17,18 @@ on:
       - ".github/workflows/windows-desktop-release.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-2022
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -66,6 +66,28 @@ jobs:
       - name: Build MIRADGE installer
         working-directory: desktop
         run: npm run dist
+      - name: Code-sign installer for trusted main-branch publication
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          MIRADGE_CODESIGN_CERTIFICATE_BASE64: ${{ secrets.MIRADGE_CODESIGN_CERTIFICATE_BASE64 }}
+          MIRADGE_CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.MIRADGE_CODESIGN_CERTIFICATE_PASSWORD }}
+        working-directory: desktop
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_BASE64) -or [string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_PASSWORD)) {
+            throw "Refusing to publish an unsigned installer. Configure MIRADGE_CODESIGN_CERTIFICATE_BASE64 and MIRADGE_CODESIGN_CERTIFICATE_PASSWORD in GitHub Actions secrets."
+          }
+          $version = node -p "require('./package.json').version"
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-$version.exe"
+          $certificate = Join-Path $env:RUNNER_TEMP "miradge-codesign.pfx"
+          [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:MIRADGE_CODESIGN_CERTIFICATE_BASE64))
+          $signtool = (Get-Command signtool.exe -ErrorAction Stop).Source
+          & $signtool sign /f $certificate /p $env:MIRADGE_CODESIGN_CERTIFICATE_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $installer
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer signing failed." }
+          & $signtool verify /pa /v $installer
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer signature verification failed." }
+          Remove-Item $certificate -Force
+          Write-Host "Installer Authenticode signature verified."
       - name: Smoke-test bundled Node and desktop automation dependencies
         shell: pwsh
         working-directory: desktop
@@ -260,19 +282,43 @@ jobs:
           INSTALLER="desktop/dist/MIRADGE-Setup-$VERSION.exe"
           test -n "$GH_TOKEN" || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
           test -s "$INSTALLER" || { echo "Verified installer is missing."; exit 1; }
+          CHECKSUM="$INSTALLER.sha256"
+          sha256sum "$INSTALLER" > "$CHECKSUM"
           if ! gh repo view "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
             gh repo create "$PUBLIC_RELEASE_REPO" --public --add-readme --description "Official public release downloads for MIRADGE desktop installers." --disable-issues --disable-wiki
           fi
           VISIBILITY="$(gh api "repos/$PUBLIC_RELEASE_REPO" --jq '.visibility')"
           test "$VISIBILITY" = "public" || { echo "Downloads repository is not public."; exit 1; }
           if gh release view "$TAG" --repo "$PUBLIC_RELEASE_REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$INSTALLER" --repo "$PUBLIC_RELEASE_REPO" --clobber
+            gh release upload "$TAG" "$INSTALLER" "$CHECKSUM" --repo "$PUBLIC_RELEASE_REPO" --clobber
           else
-            gh release create "$TAG" "$INSTALLER" --repo "$PUBLIC_RELEASE_REPO" --title "MIRADGE Desktop $VERSION" --notes "Official MIRADGE Windows installer."
+            gh release create "$TAG" "$INSTALLER" "$CHECKSUM" --repo "$PUBLIC_RELEASE_REPO" --title "MIRADGE Desktop $VERSION" --notes "Official MIRADGE Windows installer. SHA-256 checksum is attached as $VERSION installer .sha256 asset."
           fi
           URL="https://github.com/$PUBLIC_RELEASE_REPO/releases/download/$TAG/MIRADGE-Setup-$VERSION.exe"
           STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
           test "$STATUS" = "200" || { echo "Anonymous installer verification failed: HTTP $STATUS"; exit 1; }
+          echo "Verified release asset: $URL"
+
+  publish-manifest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout trusted main branch for manifest publication
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Update website manifest only after the verified Windows publish job succeeded
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          URL="https://github.com/qhushz/miradge-downloads/releases/download/desktop-v$VERSION/MIRADGE-Setup-$VERSION.exe"
+          STATUS="$(curl -L -sS -o /dev/null -w '%{http_code}' "$URL")"
+          test "$STATUS" = "200" || { echo "Public installer verification failed: HTTP $STATUS"; exit 1; }
           export VERSION URL
           node -e 'const fs=require("node:fs"); const p="public/downloads/windows-installer.json"; const old=JSON.parse(fs.readFileSync(p,"utf8")); const next={...old,publishedAt:new Date().toISOString(),filename:"MIRADGE-Setup-"+process.env.VERSION+".exe",url:process.env.URL,version:process.env.VERSION}; fs.writeFileSync(p,JSON.stringify(next,null,2)+"\n");'
           git config user.name "github-actions[bot]"

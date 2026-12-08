@@ -36,18 +36,12 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot") }),
 ]);
 
-const ShellAction = z.object({
-  action: z.literal("shell"),
-  command: z.string().min(1).max(12000),
-  cwd: z.string().max(1000).optional(),
-});
-
 const CodeAction = z.discriminatedUnion("action", [
-  ShellAction,
+  z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]) }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
+  z.object({ action: z.literal("workspace_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
 ]);
-
 type Task = {
   id:string;
   kind:"desktop"|"code";
@@ -519,14 +513,32 @@ async function runCode(task:Task) {
         continue;
       }
 
-      const cp = await import("node:child_process");
-      const isWindows = process.platform === "win32";
-      const command = isWindows ? "cmd.exe" : "bash";
-      const args = isWindows ? ["/d", "/s", "/c", action.command] : ["-lc", action.command];
+      if (action.action === "workspace_write") {
+        const target = await safeWorkspaceWritePath(action.path);
+        await writeFile(target, action.text, { encoding: "utf8", flag: "w" });
+        observations.push("WORKSPACE WRITE: " + path.relative(CODE_WORKSPACE, target) + "\nSaved " + action.text.length + " characters after explicit approval.");
+        continue;
+      }
 
+      const cp = await import("node:child_process");
+      const testScript = process.env.MIRADGE_AGENT_TEST_SCRIPT ?? "npm test";
+      if (!["npm test", "node --test"].includes(testScript)) {
+        throw new Error("MIRADGE_AGENT_TEST_SCRIPT must be one of the fixed scripts: npm test or node --test.");
+      }
+      const npmCli = process.env.MIRADGE_NPM_CLI_PATH || path.resolve(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
+      const tools: Record<string, { executable: string; args: string[]; label: string }> = {
+        git_status: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "status", "--short", "--branch"], label: "git status --short --branch (hooks and fsmonitor disabled)" },
+        git_diff: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "diff", "--stat", "--no-ext-diff", "--no-textconv"], label: "git diff --stat (hooks, fsmonitor, ext-diff and textconv disabled)" },
+        test_unit: testScript === "npm test"
+        ? { executable: process.platform === "win32" ? process.execPath : "npm", args: process.platform === "win32" ? [npmCli, "test"] : ["test"], label: "configured npm test script (requires user approval)" }
+        : { executable: process.platform === "win32" ? process.execPath : "node", args: process.platform === "win32" ? ["--test"] : ["--test"], label: "configured node --test script (requires user approval)" },
+      };
+      const selected = tools[action.tool];
+      if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
-        const child = cp.spawn(command, args, {
-          cwd: safeCodeCwd(action.cwd),
+        const child = cp.spawn(selected.executable, selected.args, {
+          cwd: safeCodeCwd(),
+          shell: false,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
@@ -534,22 +546,18 @@ async function runCode(task:Task) {
         let stderr = "";
         const timer = setTimeout(() => {
           child.kill();
-          reject(new Error("shell command timed out after 60 seconds"));
+          reject(new Error("Named tool timed out after 60 seconds."));
         }, 60000);
-        child.stdout.on("data", (chunk) => { stdout += String(chunk); });
-        child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-        child.on("error", (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
+        child.stdout.on("data", (chunk) => { stdout += String(chunk); if (stdout.length > 30000) child.kill(); });
+        child.stderr.on("data", (chunk) => { stderr += String(chunk); if (stderr.length > 30000) child.kill(); });
+        child.on("error", (error) => { clearTimeout(timer); reject(error); });
         child.on("close", (code) => {
           clearTimeout(timer);
           resolve({ code, stdout: stdout.slice(0, 30000), stderr: stderr.slice(0, 30000) });
         });
       });
-
       observations.push(
-        `COMMAND: ${action.command}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
+        `NAMED TOOL: ${selected.label}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
       );
     }
   }
