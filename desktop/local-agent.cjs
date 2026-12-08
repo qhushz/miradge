@@ -1,6 +1,6 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fsSync = require("node:fs");
 const { runPython } = require("./python-runner.cjs");
 
@@ -211,7 +211,32 @@ class LocalAgent {
             calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
           };
-      const selected = targets[task.app] || (process.platform === "win32" ? task.app + ".exe" : task.app);
+      let selected = targets[task.app];
+      if (process.platform === "win32" && !selected) {
+        // Discover installed packaged and classic apps from the Windows Start Menu.
+        const ps = "$apps = Get-StartApps | ConvertTo-Json -Compress; [Console]::Out.Write($apps)";
+        const encoded = Buffer.from(ps, "utf16le").toString("base64");
+        const discovered = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+          encoding: "utf8", windowsHide: true, timeout: 10000, maxBuffer: 4 * 1024 * 1024
+        });
+        if (discovered.status === 0 && discovered.stdout) {
+          try {
+            const parsed = JSON.parse(discovered.stdout.trim());
+            const apps = Array.isArray(parsed) ? parsed : [parsed];
+            const wanted = String(task.app).toLowerCase();
+            const match = apps.find(item => String(item.Name || "").toLowerCase() === wanted)
+              || apps.find(item => String(item.Name || "").toLowerCase().includes(wanted));
+            if (match && match.AppID) selected = ["explorer.exe", ["shell:AppsFolder\\" + match.AppID]];
+          } catch {}
+        }
+        // Also support ordinary command-line apps installed outside the Start Menu.
+        if (!selected) {
+          const found = spawnSync("where.exe", [String(task.app)], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+          const executable = String(found.stdout || "").split(/\r?\n/).map(line => line.trim()).find(Boolean);
+          if (found.status === 0 && executable) selected = executable;
+        }
+      }
+      if (!selected) throw new Error("I couldn't find an installed app named " + task.app + ". Check its Start Menu name or install it first.");
       const [command, args] = Array.isArray(selected) ? selected : [selected, []];
       await new Promise((resolve, reject) => {
         const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
