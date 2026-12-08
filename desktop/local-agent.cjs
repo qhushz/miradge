@@ -7,6 +7,12 @@ const { runPython } = require("./python-runner.cjs");
 const APP_ALIASES = new Map([
   ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"], ["firefox", "firefox"], ["mozilla firefox", "firefox"],
   ["notepad", "notepad"], ["text editor", "notepad"],
+  ["visual studio code", "vscode"], ["vs code", "vscode"], ["code", "vscode"],
+  ["word", "word"], ["microsoft word", "word"], ["excel", "excel"], ["powerpoint", "powerpoint"],
+  ["outlook", "outlook"], ["teams", "teams"], ["slack", "slack"], ["discord", "discord"],
+  ["spotify", "spotify"], ["whatsapp", "whatsapp"], ["telegram", "telegram"],
+  ["obsidian", "obsidian"], ["notion", "notion"], ["figma", "figma"], ["postman", "postman"],
+  ["windows terminal", "terminal"], ["terminal", "terminal"], ["powershell", "powershell"],
   ["calculator", "calculator"], ["calc", "calculator"],
   ["file explorer", "explorer"], ["explorer", "explorer"], ["files", "explorer"],
 ]);
@@ -33,6 +39,9 @@ function parseLocalCommand(input) {
       const parsed = new URL(url);
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only normal websites can be opened.");
       return { action: "open_url", url: parsed.toString() };
+    }
+    if (candidate.length <= 100 && !/[<>:"|?*]/.test(candidate)) {
+      return { action: "open_app", app: APP_ALIASES.get(candidate.toLowerCase()) || candidate };
     }
   }
   const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox)$/i);
@@ -187,6 +196,11 @@ class LocalAgent {
         notepad: path.join(windowsRoot, "System32", "notepad.exe"),
         calculator: path.join(windowsRoot, "System32", "calc.exe"),
         explorer: path.join(windowsRoot, "explorer.exe"),
+        vscode: "code", word: "winword.exe", excel: "excel.exe", powerpoint: "powerpnt.exe",
+        outlook: "outlook.exe", teams: "ms-teams.exe", slack: "slack.exe", discord: "discord.exe",
+        spotify: "spotify.exe", whatsapp: "WhatsApp.exe", telegram: "Telegram.exe",
+        obsidian: "Obsidian.exe", notion: "Notion.exe", figma: "Figma.exe", postman: "Postman.exe",
+        terminal: "wt.exe", powershell: "powershell.exe",
       };
       const targets = process.platform === "win32"
         ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
@@ -197,7 +211,7 @@ class LocalAgent {
             calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
           };
-      const selected = targets[task.app];
+      const selected = targets[task.app] || (process.platform === "win32" ? task.app + ".exe" : task.app);
       const [command, args] = Array.isArray(selected) ? selected : [selected, []];
       await new Promise((resolve, reject) => {
         const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
