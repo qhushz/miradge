@@ -5,7 +5,7 @@ const fsSync = require("node:fs");
 const { runPython } = require("./python-runner.cjs");
 
 const APP_ALIASES = new Map([
-  ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"],
+  ["chrome", "chrome"], ["google chrome", "chrome"], ["browser", "chrome"], ["firefox", "firefox"], ["mozilla firefox", "firefox"],
   ["notepad", "notepad"], ["text editor", "notepad"],
   ["calculator", "calculator"], ["calc", "calculator"],
   ["file explorer", "explorer"], ["explorer", "explorer"], ["files", "explorer"],
@@ -69,7 +69,7 @@ function parseLocalCommand(input) {
   if (/^(?:workspace|project)\s+undo\s+(?:the\s+)?last\s+edit$/i.test(text)) return { action: "workspace_undo", requiresConfirmation: true };
   const read = text.match(/^(?:read|open)\s+(?:the\s+)?(?:local\s+)?file\s+["']?([^"'\n]{1,120})["']?$/i);
   if (read) return { action: "read_file", name: read[1].trim() };
-  throw new Error("I can do these offline tasks: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
+  throw new Error("I can do these offline tasks: open Chrome, Firefox, Notepad, Calculator or File Explorer; search Google, YouTube, Bing or Firefox; open an HTTP(S) website; type text; press a key or shortcut; click/double-click screen coordinates; scroll; take a screenshot; create, list or read notes in Local Notes; list, read or create files in MIRADGE Workspace / Projects. Keyboard and mouse actions require confirmation. Arbitrary shell commands are blocked.");
 }
 
 function parseLocalSequence(input) {
@@ -182,7 +182,7 @@ class LocalAgent {
         path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Google", "Chrome", "Application", "chrome.exe"),
       ];
       const windowsTargets = {
-        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),
+        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),\n        firefox: [path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Mozilla Firefox", "firefox.exe"), path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"), path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Mozilla Firefox", "firefox.exe")].find(candidate => fsSync.existsSync(candidate)) || "firefox.exe",
         notepad: path.join(windowsRoot, "System32", "notepad.exe"),
         calculator: path.join(windowsRoot, "System32", "calc.exe"),
         explorer: path.join(windowsRoot, "explorer.exe"),
@@ -190,7 +190,7 @@ class LocalAgent {
       const targets = process.platform === "win32"
         ? { ...windowsTargets, chrome: windowsTargets.chrome || "chrome.exe" }
         : {
-            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],
+            chrome: process.platform === "darwin" ? ["open", ["-a", "Google Chrome"]] : ["google-chrome", []],\n            firefox: process.platform === "darwin" ? ["open", ["-a", "Firefox"]] : ["firefox", []],
             notepad: process.platform === "darwin" ? ["open", ["-a", "TextEdit"]] : ["gedit", []],
             calculator: process.platform === "darwin" ? ["open", ["-a", "Calculator"]] : ["gnome-calculator", []],
             explorer: process.platform === "darwin" ? ["open", [this.app.getPath("documents")]] : ["xdg-open", [this.app.getPath("documents")]],
