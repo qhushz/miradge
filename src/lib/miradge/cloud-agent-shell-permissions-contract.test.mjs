@@ -24,8 +24,14 @@ test("cloud code agent does not accept or execute AI-provided shell command stri
 test("cloud agent exposes only fixed read-only git and unit-test tools, not network/install/write commands", () => {
   assert.match(agentSource, /git_status:.*status.*short.*branch/);
   assert.match(agentSource, /git_diff:.*diff.*stat/);
-  assert.match(agentSource, /test_unit:.*args: \["test"\].*label:.*npm test.*requires user approval/);\n  assert.match(intentSource, /if \(action === "run_tool"\) return String\(\(raw as \{ tool\?: unknown \}\)\.tool \?\? ""\) === "test_unit"/);
-  assert.match(agentSource, /core\.fsmonitor=false/);\n  assert.match(agentSource, /core\.hooksPath=/);\n  assert.match(agentSource, /--no-optional-locks/);\n  assert.match(agentSource, /--no-ext-diff/);\n  assert.match(agentSource, /--no-textconv/);\n  assert.doesNotMatch(agentSource, /(?:npm|pnpm|yarn)\s+(?:install|add|publish)/);
+  assert.match(agentSource, /test_unit:.*args: \["test"\].*label:.*npm test.*requires user approval/);
+  assert.match(intentSource, /if \(action === "run_tool"\) return String\(\(raw as \{ tool\?: unknown \}\)\.tool \?\? ""\) === "test_unit"/);
+  assert.match(agentSource, /core\.fsmonitor=false/);
+  assert.match(agentSource, /core\.hooksPath=/);
+  assert.match(agentSource, /--no-optional-locks/);
+  assert.match(agentSource, /--no-ext-diff/);
+  assert.match(agentSource, /--no-textconv/);
+  assert.doesNotMatch(agentSource, /(?:npm|pnpm|yarn)\s+(?:install|add|publish)/);
   assert.doesNotMatch(agentSource, /(?:curl|wget|Invoke-WebRequest)/);
 });
 
