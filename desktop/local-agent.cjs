@@ -35,7 +35,7 @@ function parseLocalCommand(input) {
       return { action: "open_url", url: parsed.toString() };
     }
   }
-  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing)$/i);
+  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox)$/i);
   const namedSearch = text.match(/^(?:please\s+)?(google|youtube|bing)\s+(?:search\s+for\s+)?([\s\S]{1,300})$/i);
   const selectedSearch = search || namedSearch;
   if (selectedSearch) {
@@ -43,7 +43,7 @@ function parseLocalCommand(input) {
     const engine = (search ? selectedSearch[2] : selectedSearch[1]).toLowerCase();
     const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
       engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
-    return { action: "open_url", url: base + encodeURIComponent(query) };
+    return { action: "open_url", url: base + encodeURIComponent(query), browser: engine === "firefox" ? "firefox" : null };
   }
   const note = text.match(/^(?:please\s+)?(?:create|write|make)\s+(?:a\s+)?note\s+(?:named\s+)?["']?([^"'\n]{1,80}?)["']?\s+(?:with|saying|that says)\s*[:,-]?\s*([\s\S]{1,1500})$/i);
   if (note) return { action: "create_note", name: note[1].trim(), content: note[2].trim() };
@@ -112,7 +112,7 @@ class LocalAgent {
     let summary;
     switch (task.action) {
       case "open_app": summary = "Open " + task.app; break;
-      case "open_url": summary = "Open " + new URL(task.url).hostname; break;
+      case "open_url": summary = "Open " + new URL(task.url).hostname + (task.browser === "firefox" ? " in Firefox" : ""); break;
       case "create_note": summary = "Create a new note named " + safeName(task.name); break;
       case "workspace_list_files": summary = "List files in MIRADGE Workspace / Projects"; break;
       case "workspace_read_file": summary = "Read " + safeName(task.name) + " in MIRADGE Workspace / Projects"; break;
