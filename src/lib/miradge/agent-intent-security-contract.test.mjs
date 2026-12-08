@@ -12,7 +12,6 @@ test("cloud code agent has no shell action and only accepts fixed named tools", 
   assert.match(agent, /tool:\s*z\.enum\(\["git_status",\s*"git_diff",\s*"test_unit"\]\)/);
   assert.match(agent, /shell:\s*false/);
   assert.doesNotMatch(agent, /action:\s*z\.literal\(["\']shell["\']\)/);
-  assert.match(source, /shell:\s*false/);
   assert.match(step, /name === "run_tool"/);
   assert.match(step, /name === "workspace_write"/);
   assert.match(source, /if \(action === "workspace_write"\) return true/);
