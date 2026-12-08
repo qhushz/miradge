@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const migrationRoot = new URL("../../../../supabase/migrations/", import.meta.url);
+const migrationRoot = new URL("../../../supabase/migrations/", import.meta.url);
 const migrationFiles = (await readdir(migrationRoot)).filter(name => name.endsWith(".sql"));
 const sql = (await Promise.all(migrationFiles.map(name => readFile(new URL(name, migrationRoot), "utf8")))).join("\n");
 
@@ -22,7 +22,7 @@ test("every table created in public migrations has RLS enabled and at least one 
 });
 
 test("migration contract includes an executable catalog audit for RLS and policy coverage", async () => {
-  const audit = await readFile(new URL("../tests/rls-public-tables.sql", import.meta.url), "utf8");
+  const audit = await readFile(new URL("../../../supabase/tests/rls-public-tables.sql", import.meta.url), "utf8");
   assert.match(audit, /pg_class/);
   assert.match(audit, /relrowsecurity/);
   assert.match(audit, /pg_policies/);
