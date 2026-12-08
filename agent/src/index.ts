@@ -521,10 +521,10 @@ async function runCode(task:Task) {
       }
 
       const cp = await import("node:child_process");
-      const tools: Record<string, { executable: string; args: string[]; label: string }> = {
+      const testScript = process.env.MIRADGE_AGENT_TEST_SCRIPT ?? "npm test";\n      if (!["npm test", "node --test"].includes(testScript)) {\n        throw new Error("MIRADGE_AGENT_TEST_SCRIPT must be one of the fixed scripts: npm test or node --test.");\n      }\n      const npmCli = process.env.MIRADGE_NPM_CLI_PATH || path.resolve(path.dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");\n      const tools: Record<string, { executable: string; args: string[]; label: string }> = {
         git_status: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "status", "--short", "--branch"], label: "git status --short --branch (hooks and fsmonitor disabled)" },
         git_diff: { executable: "git", args: ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + (process.platform === "win32" ? "NUL" : "/dev/null"), "--no-pager", "--no-optional-locks", "diff", "--stat", "--no-ext-diff", "--no-textconv"], label: "git diff --stat (hooks, fsmonitor, ext-diff and textconv disabled)" },
-        test_unit: { executable: process.platform === "win32" ? "npm.cmd" : "npm", args: ["test"], label: "configured project test script (npm test; requires user approval)" },
+        test_unit: testScript === "npm test"\n        ? { executable: process.platform === "win32" ? process.execPath : "npm", args: process.platform === "win32" ? [npmCli, "test"] : ["test"], label: "configured npm test script (requires user approval)" }\n        : { executable: process.platform === "win32" ? process.execPath : "node", args: process.platform === "win32" ? ["--test"] : ["--test"], label: "configured node --test script (requires user approval)" },
       };
       const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
