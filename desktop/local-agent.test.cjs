@@ -11,6 +11,9 @@ test("parses allowlisted offline app launches", () => {
   assert.deepEqual(parseLocalCommand("launch calculator"), { action: "open_app", app: "calculator" });
   assert.deepEqual(parseLocalCommand("open File Explorer"), { action: "open_app", app: "explorer" });
   assert.deepEqual(parseLocalCommand("open Firefox"), { action: "open_app", app: "firefox" });
+  assert.deepEqual(parseLocalCommand("open Blender"), { action: "open_app", app: "Blender" });
+  assert.deepEqual(parseLocalCommand("launch Visual Studio Code"), { action: "open_app", app: "vscode" });
+  assert.deepEqual(parseLocalCommand("start My Custom App"), { action: "open_app", app: "My Custom App" });
 });
 
 test("parses and normalizes website URLs", () => {
