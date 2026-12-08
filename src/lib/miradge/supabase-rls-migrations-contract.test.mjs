@@ -5,10 +5,9 @@ import { readdir, readFile } from "node:fs/promises";
 const migrationRoot = new URL("../../../supabase/migrations/", import.meta.url);
 const migrationFiles = (await readdir(migrationRoot)).filter(name => name.endsWith(".sql")).sort();
 const migrations = await Promise.all(migrationFiles.map(name => readFile(new URL(name, migrationRoot), "utf8")));
-const ident = '"(?:[^"]|"")*"|[\\w$]+';
 
 function normalizeIdentifier(value) {
-  return value.replace(/"/g, "").replace(/""/g, '"').toLowerCase();
+  return value.replace(/"/g, "").toLowerCase();
 }
 
 function publicTableNames(pattern) {
@@ -24,37 +23,35 @@ function publicTableNames(pattern) {
 
 function finalPolicies() {
   const state = new Map();
-  const policyIdent = new RegExp("^\\\\s*drop\\\\s+policy\\\\s+(?:if\\\\s+exists\\\\s+)?(" + ident + ")\\\\s+on\\\\s+(?:(" + ident + ")\\\\s*\\\\.\\\\s*)?(" + ident + ")", "i");
-  const createIdent = new RegExp("^\\\\s*create\\\\s+(?:or\\\\s+replace\\\\s+)?policy\\\\s+(" + ident + ")\\\\s+on\\\\s+(?:(" + ident + ")\\\\s*\\\\.\\\\s*)?(" + ident + ")", "i");
-  for (const migration of migrations) {
-    const statements = migration.match(/(?:create\s+(?:or\s+replace\s+)?policy|drop\s+policy)\b[\s\S]*?;/gi) ?? [];
-    for (const statement of statements) {
-      const drop = statement.match(policyIdent);
-      if (drop) {
-        const name = normalizeIdentifier(drop[1]);
-        const schema = drop[2] ? normalizeIdentifier(drop[2]) : "public";
-        const table = normalizeIdentifier(drop[3]);
-        if (schema === "public") state.delete(schema + "." + table + "." + name);
-        continue;
-      }
-      const create = statement.match(createIdent);
-      if (!create) continue;
-      const name = normalizeIdentifier(create[1]);
-      const schema = create[2] ? normalizeIdentifier(create[2]) : "public";
-      const table = normalizeIdentifier(create[3]);
-      if (schema !== "public") continue;
-      const to = statement.match(/\bto\s+([\s\S]*?)(?=\busing\b|\bwith\s+check\b|;)/i);
-      const roles = to ? to[1].split(",").map(role => normalizeIdentifier(role.trim())).filter(Boolean) : ["public"];
-      const using = statement.match(/\busing\s*\(([^)]*)\)/i)?.[1]?.trim() ?? null;
-      state.set(schema + "." + table + "." + name, { schema, table, name, roles, using });
+  const statements = migrations.flatMap(migration =>
+    migration.match(/(?:create\s+(?:or\s+replace\s+)?policy|drop\s+policy)\b[\s\S]*?;/gi) ?? []
+  );
+  for (const statement of statements) {
+    const drop = statement.match(/^\s*drop\s+policy\s+(?:if\s+exists\s+)?("?[\w$]+"?)\s+on\s+(?:(?:"?([\w$]+)"?)\s*\.\s*)("?[\w$]+"?)/i);
+    if (drop) {
+      const name = normalizeIdentifier(drop[1]);
+      const schema = drop[2] ? normalizeIdentifier(drop[2]) : "public";
+      const table = normalizeIdentifier(drop[3]);
+      if (schema === "public") state.delete(schema + "." + table + "." + name);
+      continue;
     }
+    const create = statement.match(/^\s*create\s+(?:or\s+replace\s+)?policy\s+("?[\w$]+"?)\s+on\s+(?:(?:"?([\w$]+)"?)\s*\.\s*)("?[\w$]+"?)/i);
+    if (!create) continue;
+    const name = normalizeIdentifier(create[1]);
+    const schema = create[2] ? normalizeIdentifier(create[2]) : "public";
+    const table = normalizeIdentifier(create[3]);
+    if (schema !== "public") continue;
+    const to = statement.match(/\bto\s+([\s\S]*?)(?=\busing\b|\bwith\s+check\b|;)/i);
+    const roles = to ? to[1].split(",").map(role => normalizeIdentifier(role.trim())).filter(Boolean) : ["public"];
+    const using = statement.match(/\busing\s*\(([^)]*)\)/i)?.[1]?.trim() ?? null;
+    state.set(schema + "." + table + "." + name, { schema, table, name, roles, using });
   }
   return [...state.values()];
 }
 
 test("every table created in public migrations has RLS enabled and final explicit policies", () => {
-  const created = publicTableNames(new RegExp("create\\\\s+table\\\\s+(?:if\\\\s+not\\\\s+exists\\\\s+)?(?:((" + ident + ")\\\\s*\\\\.\\\\s*))?(" + ident + ")", "ig"));
-  const enabled = publicTableNames(new RegExp("alter\\\\s+table\\\\s+(?:if\\\\s+exists\\\\s+)?(?:((" + ident + ")\\\\s*\\\\.\\\\s*))?(" + ident + ")\\\\s+enable\\\\s+row\\\\s+level\\\\s+security", "ig"));
+  const created = publicTableNames(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:(?:"?([\w$]+)"?)\s*\.\s*)("?[\w$]+"?)/ig);
+  const enabled = publicTableNames(/alter\s+table\s+(?:if\s+exists\s+)?(?:(?:"?([\w$]+)"?)\s*\.\s*)("?[\w$]+"?)\s+enable\s+row\s+level\s+security/ig);
   const policies = finalPolicies();
   const policyTables = new Set(policies.map(policy => policy.table));
   const missingRls = [...created].filter(table => !enabled.has(table));
