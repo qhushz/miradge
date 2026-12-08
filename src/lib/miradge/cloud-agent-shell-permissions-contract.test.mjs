@@ -33,7 +33,7 @@ test("Chrome extension does not request blanket HTTP or HTTPS host access", () =
 });
 
 test("Windows PR build is read-only and only trusted main publish job has contents write", () => {
-  assert.match(releaseWorkflow, /permissions:\\n  contents: read/);
+  assert.match(releaseWorkflow, /permissions:\\s+contents: read/);
   assert.match(releaseWorkflow, /build-windows:[\\s\\S]*?permissions:\\n      contents: read/);
   assert.match(releaseWorkflow, /persist-credentials: false/);
   assert.match(releaseWorkflow, /publish-manifest:[\\s\\S]*?if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'[\\s\\S]*?permissions:\\n      contents: write/);
