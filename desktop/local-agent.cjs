@@ -182,7 +182,8 @@ class LocalAgent {
         path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Google", "Chrome", "Application", "chrome.exe"),
       ];
       const windowsTargets = {
-        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),\n        firefox: [path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Mozilla Firefox", "firefox.exe"), path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"), path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Mozilla Firefox", "firefox.exe")].find(candidate => fsSync.existsSync(candidate)) || "firefox.exe",
+        chrome: chromeCandidates.find(candidate => fsSync.existsSync(candidate)),
+        firefox: [path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Mozilla Firefox", "firefox.exe"), path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"), path.join(process.env.LOCALAPPDATA || path.join(this.app.getPath("home"), "AppData", "Local"), "Mozilla Firefox", "firefox.exe")].find(candidate => fsSync.existsSync(candidate)) || "firefox.exe",
         notepad: path.join(windowsRoot, "System32", "notepad.exe"),
         calculator: path.join(windowsRoot, "System32", "calc.exe"),
         explorer: path.join(windowsRoot, "explorer.exe"),
