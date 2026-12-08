@@ -66,6 +66,28 @@ jobs:
       - name: Build MIRADGE installer
         working-directory: desktop
         run: npm run dist
+      - name: Code-sign installer for trusted main-branch publication
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          MIRADGE_CODESIGN_CERTIFICATE_BASE64: ${{ secrets.MIRADGE_CODESIGN_CERTIFICATE_BASE64 }}
+          MIRADGE_CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.MIRADGE_CODESIGN_CERTIFICATE_PASSWORD }}
+        working-directory: desktop
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_BASE64) -or [string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_PASSWORD)) {
+            throw "Refusing to publish an unsigned installer. Configure MIRADGE_CODESIGN_CERTIFICATE_BASE64 and MIRADGE_CODESIGN_CERTIFICATE_PASSWORD in GitHub Actions secrets."
+          }
+          $version = node -p "require('./package.json').version"
+          $installer = Join-Path $PWD "dist\MIRADGE-Setup-$version.exe"
+          $certificate = Join-Path $env:RUNNER_TEMP "miradge-codesign.pfx"
+          [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:MIRADGE_CODESIGN_CERTIFICATE_BASE64))
+          $signtool = (Get-Command signtool.exe -ErrorAction Stop).Source
+          & $signtool sign /f $certificate /p $env:MIRADGE_CODESIGN_CERTIFICATE_PASSWORD /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $installer
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer signing failed." }
+          & $signtool verify /pa /v $installer
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer signature verification failed." }
+          Remove-Item $certificate -Force
+          Write-Host "Installer Authenticode signature verified."
       - name: Smoke-test bundled Node and desktop automation dependencies
         shell: pwsh
         working-directory: desktop
