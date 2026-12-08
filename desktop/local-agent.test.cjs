@@ -9,7 +9,8 @@ const { parseLocalCommand, safeName } = require("./local-agent.cjs");
 test("parses allowlisted offline app launches", () => {
   assert.deepEqual(parseLocalCommand("open Chrome"), { action: "open_app", app: "chrome" });
   assert.deepEqual(parseLocalCommand("launch calculator"), { action: "open_app", app: "calculator" });
-  assert.deepEqual(parseLocalCommand("open File Explorer"), { action: "open_app", app: "explorer" });\n  assert.deepEqual(parseLocalCommand("open Firefox"), { action: "open_app", app: "firefox" });
+  assert.deepEqual(parseLocalCommand("open File Explorer"), { action: "open_app", app: "explorer" });
+  assert.deepEqual(parseLocalCommand("open Firefox"), { action: "open_app", app: "firefox" });
 });
 
 test("parses and normalizes website URLs", () => {
