@@ -36,18 +36,11 @@ const DesktopAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("screenshot") }),
 ]);
 
-const ShellAction = z.object({
-  action: z.literal("shell"),
-  command: z.string().min(1).max(12000),
-  cwd: z.string().max(1000).optional(),
-});
-
 const CodeAction = z.discriminatedUnion("action", [
-  ShellAction,
+  z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]), cwd: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
 ]);
-
 type Task = {
   id:string;
   kind:"desktop"|"code";
@@ -520,13 +513,17 @@ async function runCode(task:Task) {
       }
 
       const cp = await import("node:child_process");
-      const isWindows = process.platform === "win32";
-      const command = isWindows ? "cmd.exe" : "bash";
-      const args = isWindows ? ["/d", "/s", "/c", action.command] : ["-lc", action.command];
-
+      const tools: Record<string, { executable: string; args: string[]; label: string }> = {
+        git_status: { executable: "git", args: ["status", "--short", "--branch"], label: "git status --short --branch" },
+        git_diff: { executable: "git", args: ["diff", "--stat"], label: "git diff --stat" },
+        test_unit: { executable: process.platform === "win32" ? "node.exe" : "node", args: ["--test", "agent/src/index.test.ts"], label: "fixed agent unit test suite" },
+      };
+      const selected = tools[action.tool];
+      if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
-        const child = cp.spawn(command, args, {
+        const child = cp.spawn(selected.executable, selected.args, {
           cwd: safeCodeCwd(action.cwd),
+          shell: false,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
@@ -534,22 +531,18 @@ async function runCode(task:Task) {
         let stderr = "";
         const timer = setTimeout(() => {
           child.kill();
-          reject(new Error("shell command timed out after 60 seconds"));
+          reject(new Error("Named tool timed out after 60 seconds."));
         }, 60000);
-        child.stdout.on("data", (chunk) => { stdout += String(chunk); });
-        child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-        child.on("error", (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
+        child.stdout.on("data", (chunk) => { stdout += String(chunk); if (stdout.length > 30000) child.kill(); });
+        child.stderr.on("data", (chunk) => { stderr += String(chunk); if (stderr.length > 30000) child.kill(); });
+        child.on("error", (error) => { clearTimeout(timer); reject(error); });
         child.on("close", (code) => {
           clearTimeout(timer);
           resolve({ code, stdout: stdout.slice(0, 30000), stderr: stderr.slice(0, 30000) });
         });
       });
-
       observations.push(
-        `COMMAND: ${action.command}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
+        `NAMED TOOL: ${selected.label}\nEXIT: ${result.code ?? "unknown"}\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`,
       );
     }
   }
