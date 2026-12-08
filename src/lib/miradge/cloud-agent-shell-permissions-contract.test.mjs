@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const agentSource = await readFile(new URL("../../agent/src/index.ts", import.meta.url), "utf8");
+const serverStep = await readFile(new URL("../../routes/api/agent/step.ts", import.meta.url), "utf8");
 const manifest = JSON.parse(await readFile(new URL("../../chrome-extension/manifest.json", import.meta.url), "utf8"));
 const permissionDocs = await readFile(new URL("../../chrome-extension/PERMISSIONS.md", import.meta.url), "utf8");
 
