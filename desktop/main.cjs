@@ -5,6 +5,8 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { createModelManager } = require("./model-manager.cjs");
+const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -22,6 +24,9 @@ let logBuffer = "";
 let localAI;
 let localAgent;
 let brainService;
+let modelManager;
+let localApiServer;
+let localGenerateGetter;
 let assistantUtilities;
 let voiceOutput;
 let voiceTaskRouter;
@@ -557,6 +562,13 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
+ipcMain.handle("brain:models", async () => ({ recommended: modelManager.recommended(), installedIds: modelManager.installed().map(t => t.id), builtIn: fs.existsSync(localAI.modelPath) }));
+ipcMain.handle("brain:download-model", async () => { const t = await modelManager.download(); return { id: t.id, label: t.label }; });
+ipcMain.handle("brain:editor-server", async (_event, enable) => {
+  if (enable === true) await localApiServer.start();
+  else if (enable === false) await localApiServer.stop();
+  return localApiServer.info();
+});
 ipcMain.handle("brain:status", async () => brainService.status());
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
@@ -638,17 +650,30 @@ app.whenReady().then(() => {
     }
   });
   {
+    const modelsDir = path.join(app.getPath("userData"), "models");
+    modelManager = createModelManager({
+      modelsDir, totalRam: require("node:os").totalmem(),
+      onProgress: (p) => sendAssistantEvent("assistant:brain-model", p)
+    });
+    localGenerateGetter = createLocalGenerate({ loadModelPath: async () => {
+      const best = modelManager.bestInstalledPath() || (fs.existsSync(localAI.modelPath) ? localAI.modelPath : null);
+      if (!best) throw new Error("Download an offline model first so I can think without internet.");
+      return best;
+    } });
+    localApiServer = createLocalApiServer({
+      token: (() => { const f = path.join(app.getPath("userData"), "brain", "local-api-token.txt"); try { return fs.readFileSync(f, "utf8").trim() || undefined; } catch { const t = require("node:crypto").randomBytes(24).toString("hex"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); return t; } })(),
+      getGenerate: localGenerateGetter
+    });
+  }
+  {
     const brainDir = path.join(app.getPath("userData"), "brain");
     brainService = createBrainService({
       localAgent,
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       isOnline: () => require("electron").net.isOnline(),
       memory: createFileMemory(path.join(brainDir, "memory.json")),
-      // Offline brain uses the model already installed for Local Chat; bigger tiers are a later step.
-      getLocalGenerate: createLocalGenerate({ loadModelPath: async () => {
-        if (!fs.existsSync(localAI.modelPath)) throw new Error("Download the offline model first so I can think without internet.");
-        return localAI.modelPath;
-      } }),
+      // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
+      getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {
         sendAssistantEvent("assistant:" + channel.replace(":", "-"), payload);
         if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak("I need your okay on screen for that."); } catch {} }
@@ -716,5 +741,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); } catch {} });
 app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });

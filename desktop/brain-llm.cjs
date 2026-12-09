@@ -15,10 +15,10 @@ const PROVIDERS = Object.freeze({
 
 // Pick the strongest local model the PC can run comfortably. Sizes are approximate Q4 GGUF files.
 const LOCAL_TIERS = Object.freeze([
-  { id: "coder-7b", minRamGb: 14, label: "Qwen2.5-Coder 7B", approxGb: 4.7, note: "best offline vibe-coding" },
-  { id: "chat-3b", minRamGb: 7, label: "Qwen2.5 3B Instruct", approxGb: 2.0, note: "good offline assistant" },
-  { id: "chat-0.5b", minRamGb: 0, label: "Qwen2.5 0.5B Instruct", approxGb: 0.4, note: "basic commands and short chat" }
-]);
+  { id: "coder-7b", minRamGb: 12, label: "Qwen2.5-Coder 7B", approxGb: 4.7, repo: "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF", file: "qwen2.5-coder-7b-instruct-q4_k_m.gguf", note: "best offline vibe-coding" },
+  { id: "chat-1.5b", minRamGb: 6, label: "Qwen2.5 1.5B Instruct", approxGb: 1.1, repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF", file: "qwen2.5-1.5b-instruct-q4_k_m.gguf", note: "decent offline assistant" },
+  { id: "chat-0.5b", minRamGb: 0, label: "Qwen2.5 0.5B Instruct", approxGb: 0.4, repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", file: "qwen2.5-0.5b-instruct-q4_k_m.gguf", note: "basic commands and short chat" }
+]); // all Apache-2.0 (the 3B is research-only, so it is deliberately not used)
 
 function chooseLocalTier(totalRamBytes = os.totalmem()) {
   const gb = Number(totalRamBytes) / 1024 ** 3;

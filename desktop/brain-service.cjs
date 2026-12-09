@@ -102,7 +102,7 @@ function createLocalGenerate({ loadModelPath }) {
       const { getLlama, LlamaChatSession } = await import("node-llama-cpp");
       const llama = await getLlama();
       const model = await llama.loadModel({ modelPath });
-      const context = await model.createContext({ contextSize: 4096 });
+      const context = await model.createContext({ contextSize: 4096, sequences: 2 });
       state = { llama, model, context, LlamaChatSession };
     }
     return async (prompt, { grammarSchema, signal } = {}) => {

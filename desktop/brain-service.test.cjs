@@ -38,8 +38,9 @@ test("failed LocalAgent result becomes a tool error", async () => {
 
 test("RAM based model chooser", () => {
   assert.equal(chooseLocalTier(4 * GB).id, "chat-0.5b");
-  assert.equal(chooseLocalTier(8 * GB).id, "chat-3b");
+  assert.equal(chooseLocalTier(8 * GB).id, "chat-1.5b");
   assert.equal(chooseLocalTier(16 * GB).id, "coder-7b");
+  assert.equal(chooseLocalTier(5 * GB).id, "chat-0.5b");
 });
 
 test("parseDecision is tolerant and safe", () => {
@@ -155,4 +156,48 @@ test("every command the tools build is accepted by the real LocalAgent grammar",
   assert.deepEqual(Object.keys(samples).sort(), Object.keys(tools).sort());
   for (const [name, args] of Object.entries(samples)) await tools[name].execute(args);
   for (const c of cmds) assert.doesNotThrow(() => parseLocalCommand(c), c);
+});
+
+test("model manager verifies the host checksum and discards bad downloads", async () => {
+  const { createModelManager } = require("./model-manager.cjs");
+  const crypto = require("node:crypto");
+  const tier = require("./brain-llm.cjs").LOCAL_TIERS.find(t => t.id === "chat-1.5b");
+  const body = Buffer.from("fake-gguf-bytes");
+  const sha = crypto.createHash("sha256").update(body).digest("hex");
+  const mkFetch = (oid, bytes) => async url => url.includes("/api/models/")
+    ? { ok: true, json: async () => [{ path: tier.file, lfs: { oid, size: body.length } }] }
+    : { ok: true, body: new Response(bytes).body };
+  const dir = tmp(); const seen = [];
+  const mgr = createModelManager({ modelsDir: dir, fetchImpl: mkFetch(sha, body), onProgress: p => seen.push(p.progress), totalRam: 8 * GB });
+  assert.equal(mgr.recommended().id, "chat-1.5b");
+  assert.equal(mgr.bestInstalledPath(), null);
+  await mgr.download();
+  assert.ok(mgr.bestInstalledPath().endsWith(tier.file));
+  assert.equal(seen.at(-1), 100);
+  const dir2 = tmp();
+  const bad = createModelManager({ modelsDir: dir2, fetchImpl: mkFetch("0".repeat(64), body), totalRam: 8 * GB });
+  await assert.rejects(bad.download(), /integrity/);
+  assert.deepEqual(fs.readdirSync(dir2), []);
+  const nohash = createModelManager({ modelsDir: tmp(), fetchImpl: async () => ({ ok: true, json: async () => [] }), totalRam: 8 * GB });
+  await assert.rejects(nohash.download(), /checksum/);
+});
+
+test("local API server: loopback auth, completions, streaming, rejects browsers", async () => {
+  const { createLocalApiServer } = require("./local-api-server.cjs");
+  const srv = createLocalApiServer({ getGenerate: async () => async prompt => "echo:" + prompt.includes("USER: hi") });
+  const port = await srv.start(0);
+  const base = "http://127.0.0.1:" + port;
+  const auth = { authorization: "Bearer " + srv.token, "content-type": "application/json" };
+  try {
+    assert.equal((await fetch(base + "/v1/models")).status, 401);
+    assert.equal((await fetch(base + "/v1/models", { headers: { ...auth, origin: "https://evil.example" } })).status, 403);
+    assert.equal((await fetch(base + "/v1/models", { headers: auth })).status, 200);
+    const r = await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }) });
+    assert.equal((await r.json()).choices[0].message.content, "echo:true");
+    const s = await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: JSON.stringify({ stream: true, messages: [{ role: "user", content: "hi" }] }) });
+    const text = await s.text();
+    assert.match(text, /echo:true/); assert.match(text, /\[DONE\]/);
+    assert.equal((await fetch(base + "/v1/chat/completions", { method: "POST", headers: auth, body: "{bad" })).status, 400);
+    assert.equal((await fetch(base + "/nope", { headers: auth })).status, 404);
+  } finally { await srv.stop(); }
 });

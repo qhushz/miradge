@@ -367,4 +367,25 @@ api.onAssistantCursor(followDesktopCursor);
 
 if(api.onBrainApproval){api.onBrainApproval(req=>{const card=addMessage("MIRADGE wants to: "+String(req.say||req.description||req.tool).slice(0,300)+"\nTool: "+String(req.tool)+"\nNothing happens until you approve.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Approve";const no=document.createElement("button");no.textContent="Deny";no.className="secondary";row.append(yes,no);card.appendChild(row);const done=ok=>{yes.disabled=true;no.disabled=true;api.brainApprove(req.id,ok).then(()=>{card.textContent=ok?"Approved. Working on it.":"Denied. Nothing was done."}).catch(()=>{card.textContent="That request already expired."})};yes.addEventListener("click",()=>done(true));no.addEventListener("click",()=>done(false))})}
 if(api.onBrainMode){api.onBrainMode(v=>{status.textContent=v.mode==="offline"?"OFFLINE":"ONLINE"})}
+
+(()=>{if(!api.brainStatus)return;const actions=document.querySelector(".actions"),panel=document.querySelector(".panel");if(!actions||!panel)return;
+const gear=document.createElement("button");gear.className="icon";gear.id="brainGear";gear.title="Brain settings";gear.textContent="⚙";actions.prepend(gear);
+const box=document.createElement("div");box.className="model-setup";box.id="brainSettings";box.hidden=true;box.style.cssText="display:none;flex-direction:column;gap:8px;align-items:stretch";
+const mk=(t,txt)=>{const e=document.createElement(t);if(txt)e.textContent=txt;return e};
+const title=mk("strong","Brain settings"),info=mk("span","");
+const provider=mk("select");[["openai","OpenAI"],["groq","Groq"],["openrouter","OpenRouter"],["anthropic","Anthropic"]].forEach(([v,l])=>{const o=mk("option",l);o.value=v;provider.appendChild(o)});
+const key=mk("input");key.type="password";key.placeholder="Paste your API key (stays on this PC)";key.autocomplete="off";key.maxLength=400;
+const row1=mk("div");row1.className="confirm";const save=mk("button","Save key"),clear=mk("button","Remove key");clear.className="secondary";row1.append(save,clear);
+const dl=mk("button","Download best offline model"),prog=mk("span","");
+const ed=mk("button","Turn on VS Code (Continue) server"),edInfo=mk("span","");edInfo.style.cssText="user-select:all;word-break:break-all";
+box.append(title,info,provider,key,row1,dl,prog,ed,edInfo);panel.prepend(box);
+let serverOn=false;
+async function refresh(){try{const st=await api.brainStatus(),m=await api.brainModels();info.textContent=(st.hasKey?"Online brain: "+st.provider+" key saved. ":"No online key yet. ")+(m.installedIds.length||m.builtIn?"Offline model ready.":"No offline model yet.")+" Recommended for this PC: "+m.recommended.label+" (~"+m.recommended.approxGb+" GB).";dl.textContent="Download "+m.recommended.label+" · ~"+m.recommended.approxGb+" GB";dl.disabled=m.installedIds.includes(m.recommended.id)}catch(e){info.textContent="Could not read settings: "+(e?.message||e)}}
+gear.addEventListener("click",()=>{const open=box.style.display==="none";box.style.display=open?"flex":"none";box.hidden=!open;if(open)refresh()});
+save.addEventListener("click",async()=>{try{await api.brainSaveKey(provider.value,key.value);key.value="";info.textContent="Key saved securely on this PC.";refresh()}catch(e){info.textContent=String(e?.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,"")}});
+clear.addEventListener("click",async()=>{await api.brainClearKey();refresh()});
+dl.addEventListener("click",async()=>{dl.disabled=true;try{const t=await api.brainDownloadModel();prog.textContent=t.label+" installed.";}catch(e){prog.textContent=String(e?.message||e)}refresh()});
+if(api.onBrainModel)api.onBrainModel(p=>{prog.textContent=(p.message||"")+" "+(p.progress!=null?p.progress+"%":"")});
+ed.addEventListener("click",async()=>{try{serverOn=!serverOn;const i=await api.brainEditorServer(serverOn);ed.textContent=serverOn?"Turn off VS Code server":"Turn on VS Code (Continue) server";edInfo.textContent=serverOn?"In Continue add an OpenAI-compatible model. apiBase: "+i.baseUrl+"  model: "+i.model+"  apiKey: "+i.apiKey:""}catch(e){serverOn=false;edInfo.textContent=String(e?.message||e)}});
+})();
 </script></body></html>
