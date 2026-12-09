@@ -59,6 +59,7 @@
       "agent-runtime.cjs",
       "voice-output.cjs",
       "voice-task-router.cjs",
+      "agent-process-output.cjs",
       "agent-brain.cjs",
       "brain-tools.cjs",
       "brain-llm.cjs",
