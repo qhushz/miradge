@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
@@ -20,6 +21,7 @@ let lastError = "";
 let logBuffer = "";
 let localAI;
 let localAgent;
+let brainService;
 let assistantUtilities;
 let voiceOutput;
 let voiceTaskRouter;
@@ -402,6 +404,18 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
   }
 }
 
+async function brainOrLocalChat(message) {
+  if (brainService && brainService.isReady()) {
+    try {
+      const outcome = await brainService.ask(message);
+      if (outcome?.reply) return { answer: String(outcome.reply), durationMs: 0, instant: false };
+    } catch (error) {
+      if (!localAI) throw error;
+    }
+  }
+  return localAI.chat(message);
+}
+
 async function ipcAssistantSubmit(rawMessage) {
   const message = String(rawMessage || "").trim();
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
@@ -409,7 +423,7 @@ async function ipcAssistantSubmit(rawMessage) {
   if (utility) return { kind: "utility", answer: utility.message };
   try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
   catch {
-    const result = await localAI.chat(message);
+    const result = await brainOrLocalChat(message);
     return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
   }
 }
@@ -543,6 +557,12 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
+ipcMain.handle("brain:status", async () => brainService.status());
+ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
+ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
+ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
+ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); return brainService.status(); });
+ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
 ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
@@ -617,13 +637,31 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  {
+    const brainDir = path.join(app.getPath("userData"), "brain");
+    brainService = createBrainService({
+      localAgent,
+      keys: createKeyStore({ dir: brainDir, safeStorage }),
+      isOnline: () => require("electron").net.isOnline(),
+      memory: createFileMemory(path.join(brainDir, "memory.json")),
+      // Offline brain uses the model already installed for Local Chat; bigger tiers are a later step.
+      getLocalGenerate: createLocalGenerate({ loadModelPath: async () => {
+        if (!fs.existsSync(localAI.modelPath)) throw new Error("Download the offline model first so I can think without internet.");
+        return localAI.modelPath;
+      } }),
+      send: (channel, payload) => {
+        sendAssistantEvent("assistant:" + channel.replace(":", "-"), payload);
+        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak("I need your okay on screen for that."); } catch {} }
+      }
+    });
+  }
   voiceTaskRouter = createVoiceTaskRouter({
     preview: (task) => localAgent.preview(task),
     run: (task, options) => localAgent.run(task, options),
     chat: async (message) => {
       const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
       if (utility) return utility.message;
-      const result = await localAI.chat(message);
+      const result = await brainOrLocalChat(message);
       return String(result.answer || "");
     }
   });

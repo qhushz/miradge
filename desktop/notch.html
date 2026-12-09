@@ -364,4 +364,7 @@ function followDesktopCursor(point){
 api.onAssistantCursor(followDesktopCursor);
 
 })();
+
+if(api.onBrainApproval){api.onBrainApproval(req=>{const card=addMessage("MIRADGE wants to: "+String(req.say||req.description||req.tool).slice(0,300)+"\nTool: "+String(req.tool)+"\nNothing happens until you approve.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Approve";const no=document.createElement("button");no.textContent="Deny";no.className="secondary";row.append(yes,no);card.appendChild(row);const done=ok=>{yes.disabled=true;no.disabled=true;api.brainApprove(req.id,ok).then(()=>{card.textContent=ok?"Approved. Working on it.":"Denied. Nothing was done."}).catch(()=>{card.textContent="That request already expired."})};yes.addEventListener("click",()=>done(true));no.addEventListener("click",()=>done(false))})}
+if(api.onBrainMode){api.onBrainMode(v=>{status.textContent=v.mode==="offline"?"OFFLINE":"ONLINE"})}
 </script></body></html>
