@@ -86,6 +86,9 @@ function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = nul
       resolve(approved === true);
       return true;
     },
+    // Lets a spoken "yes"/"no" answer the oldest waiting approval.
+    answerLatest(approved) { const id = pending.keys().next().value; return id === undefined ? false : this.approve(id, approved); },
+    hasPendingApproval() { return pending.size > 0; },
     cancel() { running?.controller.abort(); for (const resolve of pending.values()) resolve(false); pending.clear(); },
     isReady() { return Boolean(keys.load()) || Boolean(localLLM); },
     saveKey: cfg => keys.save(cfg),

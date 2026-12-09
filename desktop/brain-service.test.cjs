@@ -201,3 +201,16 @@ test("local API server: loopback auth, completions, streaming, rejects browsers"
     assert.equal((await fetch(base + "/nope", { headers: auth })).status, 404);
   } finally { await srv.stop(); }
 });
+
+test("spoken yes/no can answer the oldest pending approval", async () => {
+  const replies = ['{"type":"tool_call","tool":"press_key","args_json":"{\\"key\\":\\"enter\\"}","say":"Pressing."}', '{"type":"final","tool":"none","args_json":"","say":"Done."}'];
+  const ran = [];
+  const service = createBrainService({
+    localAgent: { run: async c => { ran.push(c); return { ok: true }; } }, keys: { load: () => null }, isOnline: () => false,
+    getLocalGenerate: async () => async () => replies.shift(),
+    send: ch => { if (ch === "brain:approval") setImmediate(() => { assert.equal(service.hasPendingApproval(), true); service.answerLatest(true); }); }
+  });
+  await service.ask("press enter");
+  assert.deepEqual(ran, ["press enter"]);
+  assert.equal(service.answerLatest(true), false);
+});

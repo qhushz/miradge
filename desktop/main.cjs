@@ -380,6 +380,16 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
     try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
   }
   let speechStarted = false;
+  if (brainService?.hasPendingApproval()) {
+    const yes = /^(?:yes|yeah|yep|sure|ok(?:ay)?|approve|do it|go ahead|confirm)\b/i.test(text);
+    const no = /^(?:no|nope|cancel|stop|deny|don'?t|never mind)\b/i.test(text);
+    if (yes || no) {
+      brainService.answerLatest(yes);
+      if (voiceOutput) { wakeResumePending = wakeEnabled; voiceOutput.speak(yes ? "On it." : "Okay, cancelled."); }
+      else if (wakeEnabled) setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
+      return;
+    }
+  }
   try {
     const outcome = await voiceTaskRouter.handle(text);
     const response = String(outcome.reply || "Done.");
@@ -676,7 +686,7 @@ app.whenReady().then(() => {
       getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {
         sendAssistantEvent("assistant:" + channel.replace(":", "-"), payload);
-        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak("I need your okay on screen for that."); } catch {} }
+        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak((payload.say ? String(payload.say).slice(0, 160) + " " : "") + "Say yes or no, or tap approve."); } catch {} }
       }
     });
   }
