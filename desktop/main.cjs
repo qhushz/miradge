@@ -5,6 +5,9 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { createModelManager } = require("./model-manager.cjs");
+const { createLocalApiServer } = require("./local-api-server.cjs");
+const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
@@ -20,6 +23,10 @@ let lastError = "";
 let logBuffer = "";
 let localAI;
 let localAgent;
+let brainService;
+let modelManager;
+let localApiServer;
+let localGenerateGetter;
 let assistantUtilities;
 let voiceOutput;
 let voiceTaskRouter;
@@ -373,6 +380,16 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
     try { sendVoiceCommand({ type: "stop-wakeword" }); } catch {}
   }
   let speechStarted = false;
+  if (brainService?.hasPendingApproval()) {
+    const yes = /^(?:yes|yeah|yep|sure|ok(?:ay)?|approve|do it|go ahead|confirm)\b/i.test(text);
+    const no = /^(?:no|nope|cancel|stop|deny|don'?t|never mind)\b/i.test(text);
+    if (yes || no) {
+      brainService.answerLatest(yes);
+      if (voiceOutput) { wakeResumePending = wakeEnabled; voiceOutput.speak(yes ? "On it." : "Okay, cancelled."); }
+      else if (wakeEnabled) setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
+      return;
+    }
+  }
   try {
     const outcome = await voiceTaskRouter.handle(text);
     const response = String(outcome.reply || "Done.");
@@ -402,6 +419,18 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
   }
 }
 
+async function brainOrLocalChat(message) {
+  if (brainService && brainService.isReady()) {
+    try {
+      const outcome = await brainService.ask(message);
+      if (outcome?.reply) return { answer: String(outcome.reply), durationMs: 0, instant: false };
+    } catch (error) {
+      if (!localAI) throw error;
+    }
+  }
+  return localAI.chat(message);
+}
+
 async function ipcAssistantSubmit(rawMessage) {
   const message = String(rawMessage || "").trim();
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
@@ -409,7 +438,7 @@ async function ipcAssistantSubmit(rawMessage) {
   if (utility) return { kind: "utility", answer: utility.message };
   try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
   catch {
-    const result = await localAI.chat(message);
+    const result = await brainOrLocalChat(message);
     return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
   }
 }
@@ -543,6 +572,19 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
+ipcMain.handle("brain:models", async () => ({ recommended: modelManager.recommended(), installedIds: modelManager.installed().map(t => t.id), builtIn: fs.existsSync(localAI.modelPath) }));
+ipcMain.handle("brain:download-model", async () => { const t = await modelManager.download(); return { id: t.id, label: t.label }; });
+ipcMain.handle("brain:editor-server", async (_event, enable) => {
+  if (enable === true) await localApiServer.start();
+  else if (enable === false) await localApiServer.stop();
+  return localApiServer.info();
+});
+ipcMain.handle("brain:status", async () => brainService.status());
+ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
+ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
+ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
+ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); return brainService.status(); });
+ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
 ipcMain.handle("assistant:status", () => ({ local: localAI ? localAI.status() : null, utilities: assistantUtilities ? { todos: assistantUtilities.state.todos.filter(x => !x.completedAt).length, reminders: assistantUtilities.state.reminders.length } : null, cloud: { status: agentStatus, signedIn: Boolean(loadToken()), error: lastError } }));
@@ -617,13 +659,44 @@ app.whenReady().then(() => {
       sendAssistantEvent("local-ai:event", event);
     }
   });
+  {
+    const modelsDir = path.join(app.getPath("userData"), "models");
+    modelManager = createModelManager({
+      modelsDir, totalRam: require("node:os").totalmem(),
+      onProgress: (p) => sendAssistantEvent("assistant:brain-model", p)
+    });
+    localGenerateGetter = createLocalGenerate({ loadModelPath: async () => {
+      const best = modelManager.bestInstalledPath() || (fs.existsSync(localAI.modelPath) ? localAI.modelPath : null);
+      if (!best) throw new Error("Download an offline model first so I can think without internet.");
+      return best;
+    } });
+    localApiServer = createLocalApiServer({
+      token: (() => { const f = path.join(app.getPath("userData"), "brain", "local-api-token.txt"); try { return fs.readFileSync(f, "utf8").trim() || undefined; } catch { const t = require("node:crypto").randomBytes(24).toString("hex"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); return t; } })(),
+      getGenerate: localGenerateGetter
+    });
+  }
+  {
+    const brainDir = path.join(app.getPath("userData"), "brain");
+    brainService = createBrainService({
+      localAgent,
+      keys: createKeyStore({ dir: brainDir, safeStorage }),
+      isOnline: () => require("electron").net.isOnline(),
+      memory: createFileMemory(path.join(brainDir, "memory.json")),
+      // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
+      getLocalGenerate: localGenerateGetter,
+      send: (channel, payload) => {
+        sendAssistantEvent("assistant:" + channel.replace(":", "-"), payload);
+        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak((payload.say ? String(payload.say).slice(0, 160) + " " : "") + "Say yes or no, or tap approve."); } catch {} }
+      }
+    });
+  }
   voiceTaskRouter = createVoiceTaskRouter({
     preview: (task) => localAgent.preview(task),
     run: (task, options) => localAgent.run(task, options),
     chat: async (message) => {
       const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
       if (utility) return utility.message;
-      const result = await localAI.chat(message);
+      const result = await brainOrLocalChat(message);
       return String(result.answer || "");
     }
   });
@@ -678,5 +751,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); } catch {} });
 app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });

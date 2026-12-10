@@ -1,0 +1,122 @@
+"use strict";
+// Wires the brain to the desktop: key storage (on-device), online/offline switching, approvals,
+// small on-disk memory, and an offline model loader. Electron/OS pieces are injected for tests.
+const fs = require("node:fs");
+const path = require("node:path");
+const { createBrain } = require("./agent-brain.cjs");
+const { createLocalTools } = require("./brain-tools.cjs");
+const { PROVIDERS, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
+
+// API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
+function createKeyStore({ dir, safeStorage }) {
+  const file = path.join(dir, "brain-provider.enc");
+  const metaFile = path.join(dir, "brain-provider.json");
+  return {
+    save({ provider, apiKey, model }) {
+      if (!PROVIDERS[provider]) throw new Error("Choose a supported provider.");
+      const key = String(apiKey || "").trim();
+      if (key.length < 8 || key.length > 400 || /\s/.test(key)) throw new Error("That API key does not look valid.");
+      if (!safeStorage.isEncryptionAvailable()) throw new Error("Secure credential storage is unavailable on this device, so the key was not saved.");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, safeStorage.encryptString(key));
+      fs.writeFileSync(metaFile, JSON.stringify({ provider, model: String(model || "").slice(0, 80) }));
+    },
+    load() {
+      try {
+        if (!safeStorage.isEncryptionAvailable() || !fs.existsSync(file)) return null;
+        const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+        if (!PROVIDERS[meta.provider]) return null;
+        return { provider: meta.provider, model: meta.model || "", apiKey: safeStorage.decryptString(fs.readFileSync(file)).trim() };
+      } catch { return null; }
+    },
+    clear() { for (const f of [file, metaFile]) { try { fs.rmSync(f, { force: true }); } catch {} } }
+  };
+}
+
+function createFileMemory(file, maxFacts = 40) {
+  const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
+  return {
+    recall: () => read().slice(-12),
+    remember: (facts) => {
+      const merged = [...new Set([...read(), ...facts.map(f => String(f).slice(0, 200))])].slice(-maxFacts);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(merged));
+    },
+    clear: () => { try { fs.rmSync(file, { force: true }); } catch {} }
+  };
+}
+
+function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = null, memory = null, send = () => {}, userName = "" }) {
+  let mode = "idle";
+  let running = null; // { controller }
+  const pending = new Map();
+  let nextId = 1;
+
+  const localLLM = getLocalGenerate ? createLocalLLM({ generate: async (prompt, opts) => (await getLocalGenerate())(prompt, opts) }) : null;
+  const llm = createSwitchingLLM({ getConfig: () => keys.load(), isOnline, localLLM, onMode: m => { if (m !== mode) { mode = m; send("brain:mode", { mode }); } } });
+
+  const brain = createBrain({
+    llm,
+    tools: createLocalTools(localAgent),
+    memory,
+    onEvent: event => send("brain:event", event),
+    requestApproval: (request) => new Promise(resolve => {
+      const id = String(nextId++);
+      pending.set(id, resolve);
+      send("brain:approval", { id, tool: request.tool, say: request.say, description: request.description, args: request.args });
+    })
+  });
+
+  return {
+    status() {
+      const cfg = keys.load();
+      return { hasKey: Boolean(cfg), provider: cfg?.provider || null, localReady: Boolean(localLLM), mode, running: Boolean(running), recommendedLocal: chooseLocalTier() };
+    },
+    async ask(goal) {
+      if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
+      const controller = new AbortController();
+      running = { controller };
+      try { return await brain.run(String(goal || ""), { signal: controller.signal, userName }); }
+      finally { running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
+    },
+    approve(id, approved) {
+      const resolve = pending.get(String(id));
+      if (!resolve) return false;
+      pending.delete(String(id));
+      resolve(approved === true);
+      return true;
+    },
+    // Lets a spoken "yes"/"no" answer the oldest waiting approval.
+    answerLatest(approved) { const id = pending.keys().next().value; return id === undefined ? false : this.approve(id, approved); },
+    hasPendingApproval() { return pending.size > 0; },
+    cancel() { running?.controller.abort(); for (const resolve of pending.values()) resolve(false); pending.clear(); },
+    isReady() { return Boolean(keys.load()) || Boolean(localLLM); },
+    saveKey: cfg => keys.save(cfg),
+    clearKey: () => keys.clear()
+  };
+}
+
+// Offline generation with node-llama-cpp. JSON-schema grammar guarantees parseable tool calls.
+function createLocalGenerate({ loadModelPath }) {
+  let state = null;
+  return async function getGenerate() {
+    if (!state) {
+      const modelPath = await loadModelPath();
+      const { getLlama, LlamaChatSession } = await import("node-llama-cpp");
+      const llama = await getLlama();
+      const model = await llama.loadModel({ modelPath });
+      const context = await model.createContext({ contextSize: 4096, sequences: 2 });
+      state = { llama, model, context, LlamaChatSession };
+    }
+    return async (prompt, { grammarSchema, signal } = {}) => {
+      const sequence = state.context.getSequence();
+      try {
+        const session = new state.LlamaChatSession({ contextSequence: sequence });
+        const grammar = grammarSchema ? await state.llama.createGrammarForJsonSchema(grammarSchema) : undefined;
+        return await session.prompt(prompt, { grammar, maxTokens: 400, temperature: 0.2, signal });
+      } finally { sequence.dispose(); }
+    };
+  };
+}
+
+module.exports = { createKeyStore, createFileMemory, createBrainService, createLocalGenerate };
