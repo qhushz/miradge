@@ -1,0 +1,52 @@
+name: Build and publish MIRADGE installer (brain)
+on:
+  push:
+    branches: [feat/desktop-brain-online-offline]
+    paths: [".github/workflows/build-brain-installer.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+      - name: Install offline voice build dependencies
+        working-directory: desktop
+        run: python -m pip install --upgrade pip; python -m pip install -r voice/requirements.txt pyinstaller
+      - name: Build offline voice engine
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          ./voice/build.ps1
+          & ./resources/voice/miradge-voice.exe --model-dir "$env:RUNNER_TEMP/voice-models" --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Voice engine self-test failed." }
+      - name: Brain tests
+        working-directory: desktop
+        run: node --test agent-brain.test.cjs brain-service.test.cjs
+      - name: Build installer
+        working-directory: desktop
+        run: npm run dist
+      - name: Publish to public downloads repo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
+        working-directory: desktop
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw "Missing MIRADGE_RELEASES_TOKEN secret." }
+          $v = node -p "require('./package.json').version"
+          $f = "dist/MIRADGE-Setup-$v.exe"
+          if (-not (Test-Path $f)) { throw "Installer missing: $f" }
+          gh release create "desktop-v$v" $f --repo qhushz/miradge-downloads --title "MIRADGE Desktop $v" --notes "Windows installer with the new online/offline agent. Unsigned: choose More info, then Run anyway."
+          $url = "https://github.com/qhushz/miradge-downloads/releases/download/desktop-v$v/MIRADGE-Setup-$v.exe"
+          $code = (Invoke-WebRequest -Method Head -Uri $url -UseBasicParsing -MaximumRedirection 5).StatusCode
+          if ($code -ne 200) { throw "Public download check failed: HTTP $code" }
+          Write-Host "Published and verified: $url"
