@@ -284,3 +284,14 @@ test("workspace exact-match edit requires confirmation and supports backup undo"
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("browser-qualified and plain search commands are understood without the AI model", () => {
+  const { parseLocalCommand } = require("./local-agent.cjs");
+  assert.equal(parseLocalCommand("open youtube in chrome").url, "https://www.youtube.com/");
+  assert.equal(parseLocalCommand("open gmail on firefox").browser, "firefox");
+  assert.match(parseLocalCommand("search iron man on chrome").url, /google\.com\/search\?q=iron%20man$/);
+  assert.match(parseLocalCommand("search iron man").url, /google\.com\/search\?q=iron%20man$/);
+  assert.match(parseLocalCommand("search iron man on youtube").url, /youtube\.com\/results/);
+  assert.equal(parseLocalCommand("open chrome").app, "chrome");
+  assert.equal(parseLocalCommand("open vs code").app, "vscode");
+});
