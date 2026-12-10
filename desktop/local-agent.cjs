@@ -20,11 +20,15 @@ const APP_ALIASES = new Map([
 function parseLocalCommand(input) {
   const text = String(input || "").trim();
   if (!text || text.length > 2000) throw new Error("Enter a local task up to 2,000 characters.");
-  const appMatch = text.match(/^(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(.+?)\s*$/i);
+  const appMatch = text.match(/^(?:please\s+)?(?:open|launch|start|go to)\s+(?:the\s+)?(.+?)\s*$/i);
   if (appMatch) {
-    const app = APP_ALIASES.get(appMatch[1].toLowerCase().replace(/[.!?]+$/, "").trim());
+    // "open youtube in chrome" / "open gmail on firefox": the browser is a hint, not part of the name.
+    const viaBrowser = appMatch[1].match(/^(.+?)\s+(?:in|on|with|using)\s+(?:google\s+)?(chrome|firefox|edge|browser)\s*$/i);
+    const rawName = viaBrowser && !APP_ALIASES.has(appMatch[1].toLowerCase()) ? viaBrowser[1] : appMatch[1];
+    const viaFirefox = Boolean(viaBrowser) && viaBrowser[2].toLowerCase() === "firefox" && rawName !== appMatch[1];
+    const app = APP_ALIASES.get(rawName.toLowerCase().replace(/[.!?]+$/, "").trim());
     if (app) return { action: "open_app", app };
-    const candidate = appMatch[1].replace(/^website\s+/i, "").trim();
+    const candidate = rawName.replace(/^website\s+/i, "").trim();
     const commonSites = new Map([
       ["youtube", "https://www.youtube.com/"],
       ["google", "https://www.google.com/"],
@@ -33,7 +37,7 @@ function parseLocalCommand(input) {
       ["chatgpt", "https://chatgpt.com/"],
     ]);
     const knownSite = commonSites.get(candidate.toLowerCase());
-    if (knownSite) return { action: "open_url", url: knownSite };
+    if (knownSite) return { action: "open_url", url: knownSite, browser: viaFirefox ? "firefox" : null };
     if (/^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(candidate)) {
       const url = /^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate;
       const parsed = new URL(url);
@@ -44,12 +48,14 @@ function parseLocalCommand(input) {
       return { action: "open_app", app: APP_ALIASES.get(candidate.toLowerCase()) || candidate };
     }
   }
-  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox)$/i);
+  const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox|chrome|edge|browser|the web|the internet)$/i);
   const namedSearch = text.match(/^(?:please\s+)?(google|youtube|bing)\s+(?:search\s+for\s+)?([\s\S]{1,300})$/i);
-  const selectedSearch = search || namedSearch;
+  const plainSearch = text.match(/^(?:please\s+)?search(?:\s+for)?\s+([\s\S]{1,300})$/i);
+  const selectedSearch = search || namedSearch || (plainSearch ? [plainSearch[0], plainSearch[1], "google"] : null);
   if (selectedSearch) {
-    const query = (search ? selectedSearch[1] : selectedSearch[2]).trim();
-    const engine = (search ? selectedSearch[2] : selectedSearch[1]).toLowerCase();
+    const query = (search || plainSearch ? selectedSearch[1] : selectedSearch[2]).trim();
+    const engineRaw = (search || plainSearch ? selectedSearch[2] : selectedSearch[1]).toLowerCase();
+    const engine = ["youtube", "bing", "firefox"].includes(engineRaw) ? engineRaw : "google";
     const base = engine === "youtube" ? "https://www.youtube.com/results?search_query=" :
       engine === "bing" ? "https://www.bing.com/search?q=" : "https://www.google.com/search?q=";
     return { action: "open_url", url: base + encodeURIComponent(query), browser: engine === "firefox" ? "firefox" : null };

@@ -58,6 +58,8 @@ function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = nul
   const brain = createBrain({
     llm,
     tools: createLocalTools(localAgent),
+    // Local models on a CPU can take minutes for the first reply (model load + generation).
+    limits: { llmTimeoutMs: 240000 },
     memory,
     onEvent: event => send("brain:event", event),
     requestApproval: (request) => new Promise(resolve => {

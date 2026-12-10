@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRADGE Assistant</title>
 <style>
-:root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;--gold:#c5a85a;--line:rgba(255,255,255,.12);--text:#f4f2ed;--muted:#a5a39d}
+:root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;--accent-rgb:197,168,90;--gold:rgb(var(--accent-rgb));--eye-scale:1;--ui-scale:1;--line:rgba(255,255,255,.12);--text:#f4f2ed;--muted:#a5a39d}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:var(--text)}
-.shell{width:100%;height:100%;padding:5px;border-radius:25px;background:linear-gradient(145deg,rgba(197,168,90,.42),rgba(255,255,255,.08) 35%,rgba(197,168,90,.18));box-shadow:0 16px 48px rgba(0,0,0,.48)}
+.shell{width:100%;height:100%;padding:5px;border-radius:25px;background:linear-gradient(145deg,rgba(var(--accent-rgb),.42),rgba(255,255,255,.08) 35%,rgba(var(--accent-rgb),.18));box-shadow:0 16px 48px rgba(0,0,0,.48)}
 .surface{height:100%;overflow:hidden;border:1px solid rgba(255,255,255,.13);border-radius:21px;background:rgba(12,12,12,.95);backdrop-filter:blur(26px)}
 .top{height:64px;display:flex;align-items:center;gap:12px;padding:0 16px;user-select:none;-webkit-app-region:drag}
-.mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid rgba(197,168,90,.55);border-radius:12px;color:var(--gold);font-weight:800;font-size:17px}
+.mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid rgba(var(--accent-rgb),.55);border-radius:12px;color:var(--gold);font-weight:800;font-size:17px}
 .brand{font-size:12px;letter-spacing:.19em;font-weight:800}.sub{font-size:10px;color:var(--muted);margin-top:4px}
 .status{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:10px;color:#b9d7bd}.dot{width:7px;height:7px;border-radius:50%;background:#78d69a;box-shadow:0 0 10px #78d69a88}
 .actions{display:flex;gap:5px;-webkit-app-region:no-drag}.icon{width:30px;height:30px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);color:var(--muted);cursor:pointer}
@@ -14,53 +14,53 @@
 .conversation{flex:1;min-height:0;overflow:auto;padding:10px 3px 12px;display:flex;flex-direction:column;gap:10px}
 .message{max-width:91%;padding:10px 12px;border-radius:14px;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .message.user{align-self:flex-end;background:var(--gold);color:#111}.message.assistant{align-self:flex-start;background:rgba(255,255,255,.055);border:1px solid var(--line)}
-.message.pending{color:var(--muted);font-style:italic}.message.action{border-color:rgba(197,168,90,.45);background:rgba(197,168,90,.13)}
-.confirm{display:flex;gap:7px;margin-top:9px}.confirm button{border:1px solid rgba(197,168,90,.5);border-radius:9px;padding:7px 10px;background:var(--gold);color:#111;font-weight:700;font-size:11px;cursor:pointer}.confirm button.secondary{background:transparent;color:var(--text);border-color:var(--line)}
+.message.pending{color:var(--muted);font-style:italic}.message.action{border-color:rgba(var(--accent-rgb),.45);background:rgba(var(--accent-rgb),.13)}
+.confirm{display:flex;gap:7px;margin-top:9px}.confirm button{border:1px solid rgba(var(--accent-rgb),.5);border-radius:9px;padding:7px 10px;background:var(--gold);color:#111;font-weight:700;font-size:11px;cursor:pointer}.confirm button.secondary{background:transparent;color:var(--text);border-color:var(--line)}
 .composer{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:7px;background:rgba(255,255,255,.035)}
 #prompt{flex:1;min-width:0;resize:none;height:34px;max-height:90px;border:0;outline:0;background:transparent;color:var(--text);font:12px/1.5 "Segoe UI",sans-serif;padding:8px 5px}
 .send{height:34px;width:36px;border:0;border-radius:11px;background:var(--gold);color:#111;font-weight:800;cursor:pointer}.mic{height:34px;width:34px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--text);cursor:pointer}
 .foot{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 3px 0;color:var(--muted);font-size:9px}.foot label{display:flex;align-items:center;gap:5px}.foot input{accent-color:var(--gold)}
-.notice{font-size:9px;color:#b6a987;line-height:1.4;padding:6px 2px 0}.model-setup{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 2px;padding:10px;border:1px solid rgba(197,168,90,.35);border-radius:12px;background:rgba(197,168,90,.08)}.model-setup strong{display:block;font-size:11px}.model-setup span{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.4}.model-setup button{flex:none;border:0;border-radius:9px;padding:8px 10px;background:var(--gold);color:#111;font-weight:800;font-size:10px;cursor:pointer}.model-setup button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}.empty{margin:auto;text-align:center;color:var(--muted);font-size:12px;line-height:1.7;padding:20px}.empty strong{display:block;color:var(--text);font-size:14px;margin-bottom:5px}
+.notice{font-size:9px;color:#b6a987;line-height:1.4;padding:6px 2px 0}.model-setup{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 2px;padding:10px;border:1px solid rgba(var(--accent-rgb),.35);border-radius:12px;background:rgba(var(--accent-rgb),.08)}.model-setup strong{display:block;font-size:11px}.model-setup span{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.4}.model-setup button{flex:none;border:0;border-radius:9px;padding:8px 10px;background:var(--gold);color:#111;font-weight:800;font-size:10px;cursor:pointer}.model-setup button:disabled{opacity:.55;cursor:wait}[hidden]{display:none!important}.empty{margin:auto;text-align:center;color:var(--muted);font-size:12px;line-height:1.7;padding:20px}.empty strong{display:block;color:var(--text);font-size:14px;margin-bottom:5px}
 
 /* MIRADGE floating assistant — soft glass finish */
-.shell{padding:4px;border-radius:28px;background:linear-gradient(135deg,rgba(197,168,90,.56),rgba(255,255,255,.16) 38%,rgba(197,168,90,.24));box-shadow:0 24px 76px rgba(0,0,0,.56),0 0 42px rgba(197,168,90,.08)}
+.shell{padding:4px;border-radius:28px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.56),rgba(255,255,255,.16) 38%,rgba(var(--accent-rgb),.24));box-shadow:0 24px 76px rgba(0,0,0,.56),0 0 42px rgba(var(--accent-rgb),.08)}
 .surface{border-radius:24px;background:linear-gradient(145deg,rgba(22,23,29,.92),rgba(9,10,14,.88));border-color:rgba(255,255,255,.16);backdrop-filter:blur(38px) saturate(155%);-webkit-backdrop-filter:blur(38px) saturate(155%);box-shadow:inset 0 1px rgba(255,255,255,.09)}
 .top{height:66px;padding:0 17px;gap:13px;background:linear-gradient(90deg,rgba(255,255,255,.035),transparent)}
-.mark{width:36px;height:36px;border-radius:14px;background:linear-gradient(145deg,rgba(197,168,90,.22),rgba(255,255,255,.035));box-shadow:inset 0 1px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.25)}
+.mark{width:36px;height:36px;border-radius:14px;background:linear-gradient(145deg,rgba(var(--accent-rgb),.22),rgba(255,255,255,.035));box-shadow:inset 0 1px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.25)}
 .brand{letter-spacing:.23em;font-size:11px}.sub{font-size:10px;color:rgba(238,236,229,.52)}
 .status{font-size:9px;letter-spacing:.12em;color:#c7d8c9}
 .dot{box-shadow:0 0 14px rgba(120,214,154,.5)}
 .icon{border-radius:12px;background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.12);transition:background .18s,border-color .18s}
-.icon:hover{background:rgba(255,255,255,.11);border-color:rgba(197,168,90,.42)}
+.icon:hover{background:rgba(255,255,255,.11);border-color:rgba(var(--accent-rgb),.42)}
 .panel{padding:0 15px 14px}
 .conversation{gap:12px;padding:12px 4px 16px}
 .message{font-size:12px;line-height:1.65;padding:11px 14px;border-radius:17px}
-.message.user{background:linear-gradient(135deg,#d8bd77,#b79749);box-shadow:0 8px 22px rgba(197,168,90,.14);border-radius:17px 17px 5px 17px}
+.message.user{background:linear-gradient(135deg,#d8bd77,#b79749);box-shadow:0 8px 22px rgba(var(--accent-rgb),.14);border-radius:17px 17px 5px 17px}
 .message.assistant{background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.035));border-color:rgba(255,255,255,.105);box-shadow:inset 0 1px rgba(255,255,255,.045);border-radius:17px 17px 17px 5px}
-.message.action{background:rgba(197,168,90,.12);border-color:rgba(197,168,90,.34)}
+.message.action{background:rgba(var(--accent-rgb),.12);border-color:rgba(var(--accent-rgb),.34)}
 .composer{border-radius:19px;padding:8px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.14);box-shadow:inset 0 1px rgba(255,255,255,.045),0 12px 30px rgba(0,0,0,.18);backdrop-filter:blur(24px)}
 #prompt{font-size:12px;padding:8px 7px}
-.send{border-radius:13px;background:linear-gradient(145deg,#dbc17c,#b9994e);box-shadow:0 7px 20px rgba(197,168,90,.18)}
+.send{border-radius:13px;background:linear-gradient(145deg,#dbc17c,#b9994e);box-shadow:0 7px 20px rgba(var(--accent-rgb),.18)}
 .mic{border-radius:13px;background:rgba(255,255,255,.045);transition:background .18s,border-color .18s}
-.mic:hover{background:rgba(255,255,255,.10);border-color:rgba(197,168,90,.4)}
+.mic:hover{background:rgba(255,255,255,.10);border-color:rgba(var(--accent-rgb),.4)}
 .foot{padding:10px 4px 0;font-size:9px;color:rgba(236,233,224,.52)}
-.notice{color:rgba(197,168,90,.75);font-size:9px;line-height:1.55}
-.model-setup{border-radius:16px;padding:12px;background:linear-gradient(120deg,rgba(197,168,90,.13),rgba(255,255,255,.035));border-color:rgba(197,168,90,.32);box-shadow:inset 0 1px rgba(255,255,255,.05)}
+.notice{color:rgba(var(--accent-rgb),.75);font-size:9px;line-height:1.55}
+.model-setup{border-radius:16px;padding:12px;background:linear-gradient(120deg,rgba(var(--accent-rgb),.13),rgba(255,255,255,.035));border-color:rgba(var(--accent-rgb),.32);box-shadow:inset 0 1px rgba(255,255,255,.05)}
 .model-setup button{border-radius:12px;background:linear-gradient(145deg,#dbc17c,#b9994e)}
 .voice-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px}
 .voice-controls label{display:flex;align-items:center;gap:6px;margin:0;color:rgba(236,233,224,.66);font-size:9px}
 .voice-controls input{accent-color:var(--gold)}
-.voice-toggle{padding:7px 9px;border:1px solid rgba(197,168,90,.32);border-radius:10px;background:rgba(197,168,90,.12);color:#e8d7aa;font-size:9px;font-weight:700}
+.voice-toggle{padding:7px 9px;border:1px solid rgba(var(--accent-rgb),.32);border-radius:10px;background:rgba(var(--accent-rgb),.12);color:#e8d7aa;font-size:9px;font-weight:700}
 .voice-toggle:disabled{opacity:.45}
 .voice-install-detail{font-size:9px!important;line-height:1.45!important}
 .teleprompter-overlay{position:absolute;inset:8px;z-index:12;display:flex;align-items:center;justify-content:center;padding:10px;border:1px solid rgba(255,255,255,.13);border-radius:23px;background:rgba(7,8,11,.96);backdrop-filter:blur(36px);box-shadow:0 20px 80px rgba(0,0,0,.7)}
 .teleprompter-card{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:10px}
 .teleprompter-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .teleprompter-head strong{font-size:12px;letter-spacing:.12em}
-.teleprompter-head button,.teleprompter-controls button{border:1px solid rgba(197,168,90,.35);border-radius:10px;background:rgba(197,168,90,.12);color:#e9d8ad;padding:7px 10px;font-size:10px;font-weight:700}
+.teleprompter-head button,.teleprompter-controls button{border:1px solid rgba(var(--accent-rgb),.35);border-radius:10px;background:rgba(var(--accent-rgb),.12);color:#e9d8ad;padding:7px 10px;font-size:10px;font-weight:700}
 #teleprompterScript{width:100%;flex:1;min-height:100px;resize:none;padding:13px;border:1px solid rgba(255,255,255,.13);border-radius:13px;background:rgba(255,255,255,.045);color:#f4f2ed;font:12px/1.6 Inter,"Segoe UI",sans-serif;outline:none}
 .teleprompter-display{flex:1;min-height:0;overflow:auto;padding:20px 14px;border:1px solid rgba(255,255,255,.10);border-radius:13px;background:rgba(255,255,255,.025);font:22px/1.85 Inter,"Segoe UI",sans-serif;color:rgba(244,242,237,.72);scroll-behavior:smooth}
-.teleprompter-word.current{background:rgba(197,168,90,.88);color:#101010;border-radius:5px;box-shadow:0 0 20px rgba(197,168,90,.22)}
+.teleprompter-word.current{background:rgba(var(--accent-rgb),.88);color:#101010;border-radius:5px;box-shadow:0 0 20px rgba(var(--accent-rgb),.22)}
 .teleprompter-word.spoken{color:#f4f2ed}
 .teleprompter-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .teleprompter-controls span{color:rgba(236,233,224,.62);font-size:9px}
@@ -68,64 +68,78 @@
 .teleprompter-hint{font-size:9px;color:rgba(236,233,224,.48);line-height:1.5}
 .onboarding-overlay{position:absolute;inset:7px;z-index:14;display:flex;align-items:center;justify-content:center;padding:10px;border:1px solid rgba(255,255,255,.15);border-radius:24px;background:linear-gradient(145deg,rgba(12,13,18,.98),rgba(5,6,9,.985));backdrop-filter:blur(38px);box-shadow:0 24px 90px rgba(0,0,0,.76)}
 .onboarding-card{width:100%;display:flex;flex-direction:column;gap:15px}
-.onboarding-mark{display:flex;align-items:center;gap:8px;color:rgba(197,168,90,.92);font-size:9px;letter-spacing:.22em;font-weight:800}
+.onboarding-mark{display:flex;align-items:center;gap:8px;color:rgba(var(--accent-rgb),.92);font-size:9px;letter-spacing:.22em;font-weight:800}
 .onboarding-eyes{display:flex;align-items:center;gap:5px}
 .onboarding-eyes span{width:7px;height:9px;border-radius:50%;background:#f4f2ed;box-shadow:0 0 10px rgba(255,255,255,.24)}
 .onboarding-progress{font-size:9px;color:rgba(236,233,224,.42);letter-spacing:.16em}
 .onboarding-card h2{margin:0;font-size:25px;line-height:1.12;letter-spacing:-.04em;color:#f4f2ed}
 .onboarding-card p{margin:0;color:rgba(236,233,224,.67);font-size:12px;line-height:1.7}
 .onboarding-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.onboarding-foot button{border:1px solid rgba(197,168,90,.36);border-radius:11px;padding:9px 11px;background:rgba(197,168,90,.14);color:#ead9b0;font-size:10px;font-weight:750}
+.onboarding-foot button{border:1px solid rgba(var(--accent-rgb),.36);border-radius:11px;padding:9px 11px;background:rgba(var(--accent-rgb),.14);color:#ead9b0;font-size:10px;font-weight:750}
 .onboarding-foot button.secondary{background:transparent;border-color:rgba(255,255,255,.13);color:rgba(244,242,237,.62)}
 .onboarding-dots{display:flex;gap:5px}
 .onboarding-dots span{width:5px;height:5px;border-radius:9px;background:rgba(255,255,255,.15)}
 .onboarding-dots span.active{width:17px;background:#c5a85a}
-.onboarding-kicker{color:rgba(197,168,90,.75);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.onboarding-kicker{color:rgba(var(--accent-rgb),.75);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
 .empty{max-width:260px;margin:auto;color:rgba(237,235,227,.48)}
 .empty strong{font-size:14px;color:#f4f2ed;letter-spacing:-.02em}
-button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.82);outline-offset:3px}
+button:focus-visible,textarea:focus-visible{outline:2px solid rgba(var(--accent-rgb),.82);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 
 .mode-switch{display:flex;gap:5px;padding:4px;margin:0 0 8px;border:1px solid rgba(255,255,255,.09);border-radius:15px;background:rgba(0,0,0,.18)}
 .mode-button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 7px;border:1px solid transparent;border-radius:11px;background:transparent;color:rgba(235,233,226,.56);font:600 10px/1.2 Inter,"Segoe UI",sans-serif;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
 .mode-button span{font-size:7px;letter-spacing:.09em;opacity:.56}
-.mode-button.active{color:#f4f1e9;background:linear-gradient(145deg,rgba(197,168,90,.20),rgba(255,255,255,.055));border-color:rgba(197,168,90,.34);box-shadow:inset 0 1px rgba(255,255,255,.06)}
-.mode-button:focus-visible{outline:2px solid rgba(197,168,90,.8);outline-offset:2px}
+.mode-button.active{color:#f4f1e9;background:linear-gradient(145deg,rgba(var(--accent-rgb),.20),rgba(255,255,255,.055));border-color:rgba(var(--accent-rgb),.34);box-shadow:inset 0 1px rgba(255,255,255,.06)}
+.mode-button:focus-visible{outline:2px solid rgba(var(--accent-rgb),.8);outline-offset:2px}
 .draft-editor{display:block;width:100%;min-height:112px;max-height:210px;resize:vertical;margin-top:10px;padding:10px 11px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(0,0,0,.26);color:#f4f2ed;font:12px/1.55 Inter,"Segoe UI",sans-serif;outline:none}
-.draft-editor:focus{border-color:rgba(197,168,90,.56);box-shadow:0 0 0 3px rgba(197,168,90,.09)}
+.draft-editor:focus{border-color:rgba(var(--accent-rgb),.56);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.09)}
 .message.action .confirm button{min-height:32px}
 @media(prefers-reduced-motion:reduce){.mode-button{transition:none}}
 
 
 /* Compact Nixi-inspired floating pill when collapsed */
-.shell:not(.expanded){padding:3px;border-radius:999px;background:linear-gradient(120deg,rgba(255,255,255,.22),rgba(197,168,90,.42),rgba(255,255,255,.12));box-shadow:0 14px 42px rgba(0,0,0,.58),0 0 28px rgba(197,168,90,.13)}
+.shell:not(.expanded){padding:3px;border-radius:999px;background:linear-gradient(120deg,rgba(255,255,255,.22),rgba(var(--accent-rgb),.42),rgba(255,255,255,.12));box-shadow:0 14px 42px rgba(0,0,0,.58),0 0 28px rgba(var(--accent-rgb),.13)}
 .shell:not(.expanded) .surface{border-radius:999px;background:linear-gradient(145deg,rgba(7,8,11,.96),rgba(20,20,24,.91));border-color:rgba(255,255,255,.2);backdrop-filter:blur(34px) saturate(170%);-webkit-backdrop-filter:blur(34px) saturate(170%)}
 .shell:not(.expanded) .top{height:52px;padding:0;justify-content:center;gap:0;cursor:pointer}
 .shell:not(.expanded) .mark,.shell:not(.expanded) .top>div:not(.assistant-eyes){display:none}
 .assistant-eyes{display:none}
-.shell:not(.expanded) .assistant-eyes{display:flex;align-items:center;justify-content:center;gap:13px;width:100%;height:100%}
-.assistant-eye{position:relative;display:block;flex:none;width:9px;height:13px;border-radius:50%;background:#f4f2ed;box-shadow:0 0 12px rgba(255,255,255,.18);animation:eyeBlink 4.8s infinite}
+.shell:not(.expanded) .assistant-eyes{display:flex;align-items:center;justify-content:center;gap:calc(13px*var(--eye-scale));width:100%;height:100%}
+.assistant-eye{position:relative;display:block;flex:none;width:calc(9px*var(--eye-scale));height:calc(13px*var(--eye-scale));border-radius:50%;background:#f4f2ed;box-shadow:0 0 12px rgba(255,255,255,.18);animation:eyeBlink 4.8s infinite}
 .assistant-eye:nth-child(2){animation-delay:.08s}
-.assistant-pupil{position:absolute;left:50%;top:50%;width:4px;height:6px;border-radius:50%;background:#17181c;transform:translate(-50%,-50%);transition:transform 55ms linear;box-shadow:0 0 2px rgba(0,0,0,.35);pointer-events:none;will-change:transform}
+.assistant-pupil{position:absolute;left:50%;top:50%;width:calc(4px*var(--eye-scale));height:calc(6px*var(--eye-scale));border-radius:50%;background:#17181c;transform:translate(-50%,-50%);transition:transform 55ms linear;box-shadow:0 0 2px rgba(0,0,0,.35);pointer-events:none;will-change:transform}
 @keyframes eyeBlink{0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.12)}}
 @keyframes eyeGlow{from{filter:brightness(1);box-shadow:0 0 10px currentColor}to{filter:brightness(1.35);box-shadow:0 0 19px currentColor}}
 .shell[data-state="listening"] .assistant-eye{color:#65cfff;background:#65cfff;box-shadow:0 0 14px rgba(101,207,255,.55);animation:eyeBlink 4.8s infinite,eyeGlow .8s ease-in-out infinite alternate}
 .shell[data-state="thinking"] .assistant-eye{color:#f0c75e;background:#f0c75e;box-shadow:0 0 14px rgba(240,199,94,.48);animation:eyeBlink 4.8s infinite,eyeGlow 1.15s ease-in-out infinite alternate}
-.shell[data-state="working"] .assistant-eye{color:#c5a85a;background:#c5a85a;box-shadow:0 0 13px rgba(197,168,90,.45)}
+.shell[data-state="working"] .assistant-eye{color:var(--gold);background:var(--gold);box-shadow:0 0 13px rgba(var(--accent-rgb),.45)}
 .shell[data-state="speaking"] .assistant-eye{color:#8bcfff;background:#8bcfff;box-shadow:0 0 15px rgba(139,207,255,.55)}
 .shell:not(.expanded) .actions{position:absolute;inset:0;opacity:0}
 .shell:not(.expanded) .actions #collapse{display:none}
 .shell:not(.expanded) .actions #workspace{display:block;width:100%;height:100%;border:0;background:transparent;border-radius:999px;cursor:pointer}
 .shell:not(.expanded) .actions #workspace:hover{background:rgba(255,255,255,.035)}
-.shell.expanded .assistant-eyes{display:none}
+.shell.expanded .top>.assistant-eyes{display:none!important}
 .shell.expanded .top>div{display:flex}
 .shell.expanded .top>div:first-child{display:grid}
 @media(prefers-reduced-motion:reduce){.assistant-eye{animation:none}}
+.shell[data-eye="custom"] .assistant-eye{color:var(--eye-color)!important;background:var(--eye-color)!important;box-shadow:0 0 14px var(--eye-color)!important}
+.conversation,.composer{zoom:var(--ui-scale)}
+/* Animated MIRADGE star + orbit mark (same shapes as the website logo) */
+.mark{overflow:visible}.mark svg{width:26px;height:26px;overflow:visible;color:var(--gold)}
+.mark .orbit{transform-origin:256px 256px;animation:markOrbit 9s linear infinite}
+.mark .star{transform-origin:256px 256px;animation:markPulse 3.6s ease-in-out infinite}
+.mark .spark{transform-origin:393px 155px;animation:markSpark 2.4s ease-in-out infinite}
+.shell[data-state="listening"] .mark .orbit,.shell[data-state="thinking"] .mark .orbit,.shell[data-state="working"] .mark .orbit{animation-duration:2.2s}
+.shell[data-state="speaking"] .mark .star{animation-duration:.9s}
+@keyframes markOrbit{to{transform:rotate(360deg)}}
+@keyframes markPulse{0%,100%{transform:scale(1)}50%{transform:scale(.88)}}
+@keyframes markSpark{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.6)}}
+@media(prefers-reduced-motion:reduce){.mark .orbit,.mark .star,.mark .spark{animation:none}}
+
 
 </style></head>
 <body><div class="shell" id="shell" data-state="idle"><div class="surface">
-<div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"><i class="assistant-pupil"></i></span><span class="assistant-eye"><i class="assistant-pupil"></i></span></div><div class="mark">M</div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
+<div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"><i class="assistant-pupil"></i></span><span class="assistant-eye"><i class="assistant-pupil"></i></span></div><div class="mark" aria-label="MIRADGE"><svg viewBox="0 0 512 512" aria-hidden="true"><g class="orbit"><ellipse cx="256" cy="256" rx="198" ry="80" transform="rotate(-17 256 256)" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/></g><path class="star" fill="currentColor" d="M256 35 C265 135 266 196 313 235 C326 246 343 252 385 256 C343 260 326 266 313 277 C266 316 265 377 256 477 C247 377 246 316 199 277 C186 266 169 260 127 256 C169 252 186 246 199 235 C246 196 247 135 256 35Z"/><path class="spark" fill="currentColor" d="M393 118 C398 145 402 150 429 155 C402 160 398 165 393 192 C388 165 384 160 357 155 C384 150 388 145 393 118Z"/></svg></div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
 <section class="panel"><div class="model-setup" id="modelSetup" hidden><div><strong id="modelTitle">Offline brain not installed</strong><span id="modelDetail">Download once while online. Your conversations then run locally.</span></div><button id="downloadModel" type="button">Download · 491 MB</button></div><div class="conversation" id="conversation" aria-live="polite"><div class="empty"><strong>Good to see you.</strong>Speak or type. I can chat locally and run supported desktop actions with your approval.</div></div>
 <div class="model-setup" id="voiceSetup" hidden><div><strong id="voiceTitle">Install offline voice</strong><span id="voiceDetail" class="voice-install-detail">Install the private on-device speech and wake-word models once. Audio never leaves this PC.</span></div><button id="voiceInstall" type="button">Install voice · ~190 MB</button></div>
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
@@ -151,6 +165,15 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(197,168,90,.8
 </div></div></section>
 </div></div>
 <script>
+(()=>{const KEY="miradge-assistant-look",root=document.documentElement,shell=document.getElementById("shell");
+const DEF={accent:"#c5a85a",eye:"#f4f2ed",customEye:false,eyeSize:1,uiSize:1};
+let look={...DEF};try{look={...DEF,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{}
+const hex=h=>/^#[0-9a-f]{6}$/i.test(h)?h:"#c5a85a";
+function apply(){const a=hex(look.accent);root.style.setProperty("--accent-rgb",[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)).join(","));root.style.setProperty("--eye-color",hex(look.eye));root.style.setProperty("--eye-scale",String(Math.min(2,Math.max(.7,Number(look.eyeSize)||1))));root.style.setProperty("--ui-scale",String(Math.min(1.4,Math.max(.85,Number(look.uiSize)||1))));if(shell){if(look.customEye)shell.dataset.eye="custom";else delete shell.dataset.eye}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(look))}catch{}apply()}
+apply();window.__miradgeLook={get:()=>look,set:(p)=>{look={...look,...p};save()},reset:()=>{look={...DEF};save()}};
+})();
+
 (() => {
 const api=window.miradgeDesktop, shell=document.getElementById("shell"), conversation=document.getElementById("conversation"), form=document.getElementById("form"), prompt=document.getElementById("prompt"), mic=document.getElementById("mic"), send=document.getElementById("send"), status=document.getElementById("status"), autoSpeak=document.getElementById("autoSpeak"), voiceName=document.getElementById("voiceName"), modeSwitch=document.getElementById("modeSwitch");
 let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),voiceNotice=document.getElementById("voiceNotice"),teleprompterOpen=document.getElementById("teleprompterOpen"),teleprompterOverlay=document.getElementById("teleprompterOverlay"),teleprompterClose=document.getElementById("teleprompterClose"),teleprompterScript=document.getElementById("teleprompterScript"),teleprompterDisplay=document.getElementById("teleprompterDisplay"),teleprompterStart=document.getElementById("teleprompterStart"),teleprompterStop=document.getElementById("teleprompterStop"),teleprompterProgress=document.getElementById("teleprompterProgress");
@@ -363,8 +386,6 @@ function followDesktopCursor(point){
 }
 api.onAssistantCursor(followDesktopCursor);
 
-})();
-
 if(api.onBrainApproval){api.onBrainApproval(req=>{const card=addMessage("MIRADGE wants to: "+String(req.say||req.description||req.tool).slice(0,300)+"\nTool: "+String(req.tool)+"\nNothing happens until you approve.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Approve";const no=document.createElement("button");no.textContent="Deny";no.className="secondary";row.append(yes,no);card.appendChild(row);const done=ok=>{yes.disabled=true;no.disabled=true;api.brainApprove(req.id,ok).then(()=>{card.textContent=ok?"Approved. Working on it.":"Denied. Nothing was done."}).catch(()=>{card.textContent="That request already expired."})};yes.addEventListener("click",()=>done(true));no.addEventListener("click",()=>done(false))})}
 if(api.onBrainMode){api.onBrainMode(v=>{status.textContent=v.mode==="offline"?"OFFLINE":"ONLINE"})}
 
@@ -378,6 +399,15 @@ const key=mk("input");key.type="password";key.placeholder="Paste your API key (s
 const row1=mk("div");row1.className="confirm";const save=mk("button","Save key"),clear=mk("button","Remove key");clear.className="secondary";row1.append(save,clear);
 const dl=mk("button","Download best offline model"),prog=mk("span","");
 const ed=mk("button","Turn on VS Code (Continue) server"),edInfo=mk("span","");edInfo.style.cssText="user-select:all;word-break:break-all";
+const look=window.__miradgeLook,lt=mk("strong","Look & feel");
+const field=(label,input)=>{const w=mk("label",label+" ");w.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px";w.appendChild(input);return w};
+const accent=mk("input");accent.type="color";accent.value=look.get().accent;accent.addEventListener("input",()=>look.set({accent:accent.value}));
+const eye=mk("input");eye.type="color";eye.value=look.get().eye;eye.addEventListener("input",()=>look.set({eye:eye.value,customEye:true}));
+const stateEyes=mk("input");stateEyes.type="checkbox";stateEyes.checked=!look.get().customEye;stateEyes.addEventListener("change",()=>look.set({customEye:!stateEyes.checked}));eye.addEventListener("input",()=>{stateEyes.checked=false});
+const eyeSize=mk("input");eyeSize.type="range";eyeSize.min="0.7";eyeSize.max="2";eyeSize.step="0.05";eyeSize.value=look.get().eyeSize;eyeSize.addEventListener("input",()=>look.set({eyeSize:Number(eyeSize.value)}));
+const uiSize=mk("input");uiSize.type="range";uiSize.min="0.85";uiSize.max="1.4";uiSize.step="0.05";uiSize.value=look.get().uiSize;uiSize.addEventListener("input",()=>look.set({uiSize:Number(uiSize.value)}));
+const resetLook=mk("button","Reset look");resetLook.className="secondary";resetLook.addEventListener("click",()=>{look.reset();accent.value=look.get().accent;eye.value=look.get().eye;stateEyes.checked=true;eyeSize.value=1;uiSize.value=1});
+box.append(lt,field("Accent colour",accent),field("Eye colour",eye),field("Eyes change colour with state",stateEyes),field("Eye size",eyeSize),field("Chat & composer size",uiSize),resetLook);
 box.append(title,info,provider,key,row1,dl,prog,ed,edInfo);panel.prepend(box);
 let serverOn=false;
 async function refresh(){try{const st=await api.brainStatus(),m=await api.brainModels();info.textContent=(st.hasKey?"Online brain: "+st.provider+" key saved. ":"No online key yet. ")+(m.installedIds.length||m.builtIn?"Offline model ready.":"No offline model yet.")+" Recommended for this PC: "+m.recommended.label+" (~"+m.recommended.approxGb+" GB).";dl.textContent="Download "+m.recommended.label+" · ~"+m.recommended.approxGb+" GB";dl.disabled=m.installedIds.includes(m.recommended.id)}catch(e){info.textContent="Could not read settings: "+(e?.message||e)}}
@@ -387,5 +417,6 @@ clear.addEventListener("click",async()=>{await api.brainClearKey();refresh()});
 dl.addEventListener("click",async()=>{dl.disabled=true;try{const t=await api.brainDownloadModel();prog.textContent=t.label+" installed.";}catch(e){prog.textContent=String(e?.message||e)}refresh()});
 if(api.onBrainModel)api.onBrainModel(p=>{prog.textContent=(p.message||"")+" "+(p.progress!=null?p.progress+"%":"")});
 ed.addEventListener("click",async()=>{try{serverOn=!serverOn;const i=await api.brainEditorServer(serverOn);ed.textContent=serverOn?"Turn off VS Code server":"Turn on VS Code (Continue) server";edInfo.textContent=serverOn?"In Continue add an OpenAI-compatible model. apiBase: "+i.baseUrl+"  model: "+i.model+"  apiKey: "+i.apiKey:""}catch(e){serverOn=false;edInfo.textContent=String(e?.message||e)}});
+})();
 })();
 </script></body></html>

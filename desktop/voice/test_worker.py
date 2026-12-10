@@ -16,12 +16,17 @@ class VoiceTextTests(unittest.TestCase):
         self.assertTrue(is_wake_phrase("hey miradge"))
         self.assertTrue(is_wake_phrase("HEY MIRADGE please listen"))
         self.assertTrue(is_wake_phrase("hey mirage"))
+        self.assertTrue(is_wake_phrase("hay miradge"))
+        self.assertTrue(is_wake_phrase("hi my rage"))
+        self.assertFalse(is_wake_phrase("a mirage in the desert"))
         self.assertFalse(is_wake_phrase("hey nixi"))
         self.assertFalse(is_wake_phrase("hello there"))
         self.assertFalse(is_wake_phrase("miradge"))
 
     def test_wake_phrase_is_removed_before_command_parsing(self):
         self.assertEqual(strip_wake_prefix("hey miradge, open Chrome"), "open Chrome")
+        self.assertEqual(strip_wake_prefix("hay miradge open Chrome"), "open Chrome")
+        self.assertEqual(strip_wake_prefix("hey mirage"), "")
         self.assertEqual(strip_wake_prefix("HEY MIRADGE search for birds on YouTube"), "search for birds on YouTube")
         self.assertEqual(strip_wake_prefix("hey mirage, open Chrome"), "open Chrome")
         self.assertEqual(strip_wake_prefix("hey nixi, open Chrome"), "hey nixi, open Chrome")

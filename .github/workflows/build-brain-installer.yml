@@ -1,8 +1,8 @@
 name: Build and publish MIRADGE installer (brain)
 on:
   push:
-    branches: [feat/desktop-brain-online-offline]
-    paths: [".github/workflows/build-brain-installer.yml"]
+    branches: [main]
+    paths: ["desktop/**", "agent/**", ".github/workflows/build-brain-installer.yml"]
   workflow_dispatch:
 permissions:
   contents: read
