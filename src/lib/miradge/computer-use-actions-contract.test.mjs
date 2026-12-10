@@ -586,7 +586,7 @@ test("Windows installer is published to the public mirror only after a verified 
   assert.ok(workflow.includes("no Actions artifact storage") && !workflow.includes("actions/upload-artifact"), "publishing must not depend on exhausted Actions artifact storage");
   assert.ok(workflow.includes("MIRADGE-Setup-$VERSION.exe"), "the installer filename must match the package version");
   assert.ok(!workflow.includes('https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/'), "the public manifest must not point at the private source repository");
-  assert.ok(version === "1.0.5", "the current desktop package version must be the intended 1.0.5 release");
+  assert.ok(version === "1.0.6", "the current desktop package version must be the intended 1.0.6 release");
 });
 
 test("Desktop installer preserves the local agent ESM package boundary", async () => {
