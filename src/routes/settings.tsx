@@ -83,10 +83,21 @@ function SettingsPage() {
 
       const publicUrl = supabase.storage.from("avatars").getPublicUrl(objectPath).data.publicUrl;
       const versionedUrl = publicUrl + "?v=" + Date.now();
-      const { error: profileError } = await supabase.auth.updateUser({
-        data: { avatar_url: versionedUrl },
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) throw new Error("Your session expired. Please sign in again.");
+      const currentMeta = (user.user_metadata ?? {}) as Record<string, unknown>;
+      const profileResponse = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
+        body: JSON.stringify({
+          display_name: String(currentMeta.display_name ?? currentMeta.full_name ?? ""),
+          username: String(currentMeta.username ?? ""),
+          content_preferences: String(currentMeta.content_preferences ?? ""),
+          avatar_url: versionedUrl,
+        }),
       });
-      if (profileError) throw profileError;
+      const profileResult = await profileResponse.json().catch(() => ({}));
+      if (!profileResponse.ok) throw new Error(typeof profileResult.error === "string" ? profileResult.error : "Could not save profile photo.");
 
       setAvatarUrl(versionedUrl);
       setNotice({ kind: "success", text: "Profile photo uploaded and saved." });
@@ -144,7 +155,6 @@ function SettingsPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Could not save profile.");
-      await supabase.auth.refreshSession();
       window.localStorage.setItem("miradge-content-preferences", preferences);
       window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: preferences }));
       setNotice({ kind: "success", text: "Profile and personalization updated." });
