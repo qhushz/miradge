@@ -13,7 +13,7 @@ test("profile photos can be selected from the device gallery and uploaded safely
   assert.match(settings, /accept="image\/jpeg,image\/png,image\/webp"/);
   assert.match(settings, /sanitizeImageForChat\(file\)/);
   assert.match(settings, /supabase\.storage[\s\S]*?from\("avatars"\)[\s\S]*?\.upload\(/);
-  assert.match(settings, /supabase\.auth\.updateUser\([\s\S]*?avatar_url: versionedUrl/);
+  assert.match(settings, /fetch\("\/api\/account"[\s\S]*?avatar_url: versionedUrl/);
   assert.doesNotMatch(settings, /Profile photo URL/);
 
   assert.match(migration, /insert into storage\.buckets/);
