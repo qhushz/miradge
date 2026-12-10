@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   localSelectChat: (id) => ipcRenderer.invoke("local-ai:select-chat", id),
   localRenameChat: (id, title) => ipcRenderer.invoke("local-ai:rename-chat", { id, title }),
   localDeleteChat: (id) => ipcRenderer.invoke("local-ai:delete-chat", id),
+  assistantIsland: (on) => ipcRenderer.invoke("assistant:island", on === true),
   brainModels: () => ipcRenderer.invoke("brain:models"),
   brainDownloadModel: () => ipcRenderer.invoke("brain:download-model"),
   brainEditorServer: (enable) => ipcRenderer.invoke("brain:editor-server", enable),

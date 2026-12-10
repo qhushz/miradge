@@ -122,6 +122,31 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(var(--accent-
 .shell.expanded .top>div{display:flex}
 .shell.expanded .top>div:first-child{display:grid}
 @media(prefers-reduced-motion:reduce){.assistant-eye{animation:none}}
+/* Dynamic-island style listening card: grows out of the pill on "Hey MIRADGE", shrinks back when done */
+.island{position:fixed;left:50%;top:0;width:220px;height:58px;transform:translateX(-50%);border-radius:29px;overflow:hidden;opacity:0;pointer-events:none;z-index:50;
+ background:linear-gradient(165deg,rgba(26,32,44,.86),rgba(7,9,13,.94));border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
+ box-shadow:0 18px 60px rgba(0,0,0,.6),0 0 0 1px rgba(var(--accent-rgb),.18),0 0 38px rgba(var(--accent-rgb),.16);
+ transition:width .46s cubic-bezier(.2,.9,.2,1.04),height .46s cubic-bezier(.2,.9,.2,1.04),border-radius .46s cubic-bezier(.2,.9,.2,1),opacity .14s linear}
+.island.show{opacity:1}.island.on{width:380px;height:226px;border-radius:30px;pointer-events:auto}
+.island::before,.island::after{content:"";position:absolute;left:50%;pointer-events:none;border-radius:50%;filter:blur(9px);opacity:0;transition:opacity .4s .1s}
+.island::before{top:-10px;width:42px;height:130px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(214,234,255,.7),rgba(var(--accent-rgb),.12) 60%,transparent 75%)}
+.island::after{top:22px;width:300px;height:34px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(214,234,255,.45),transparent 70%)}
+.island.on::before,.island.on::after{opacity:1}
+.island .inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:20px 22px 0;opacity:0;transition:opacity .28s .14s}
+.island.on .inner{opacity:1}
+.island .orb{position:relative;width:76px;height:76px;display:grid;place-items:center;flex:none}
+.island .orb::before{content:"";position:absolute;inset:6px;border-radius:42% 58% 55% 45%/50% 45% 55% 50%;background:radial-gradient(circle at 35% 30%,rgba(190,225,255,.85),rgba(70,140,230,.5) 60%,rgba(40,90,200,.25));filter:blur(.3px);opacity:0;transform:scale(.6);transition:opacity .35s,transform .35s;animation:orbMorph 5s ease-in-out infinite}
+.island[data-phase="thinking"] .orb::before,.island[data-phase="speaking"] .orb::before{opacity:.9;transform:scale(1)}
+.island svg{position:relative;width:60px;height:60px;color:#f2f8ff;filter:drop-shadow(0 0 10px rgba(190,225,255,.75))}
+.island svg .orbit{transform-origin:256px 256px;animation:markOrbit 7s linear infinite}.island[data-phase="thinking"] svg .orbit{animation-duration:1.8s}
+.island svg .star{transform-origin:256px 256px;animation:markPulse 2.8s ease-in-out infinite}.island svg .spark{transform-origin:393px 155px;animation:markSpark 2.2s ease-in-out infinite}
+.island .t{margin-top:4px;font-size:17px;font-weight:650;color:#fff;letter-spacing:.1px;text-align:center}
+.island .s{margin-top:5px;max-width:330px;font-size:12px;line-height:1.35;color:rgba(226,232,244,.72);text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.island canvas{position:absolute;left:0;bottom:0;width:100%;height:50px;opacity:0;transition:opacity .3s .12s}.island.on canvas{opacity:1}
+@keyframes orbMorph{0%,100%{border-radius:42% 58% 55% 45%/50% 45% 55% 50%;transform:rotate(0)}50%{border-radius:58% 42% 45% 55%/45% 55% 45% 55%;transform:rotate(25deg)}}
+.shell.island-on>.surface{visibility:hidden}.shell.island-on{background:transparent!important;box-shadow:none!important}
+@media(prefers-reduced-motion:reduce){.island{transition:opacity .1s}.island svg .orbit,.island svg .star,.island svg .spark,.island .orb::before{animation:none}}
+
 .shell[data-eye="custom"] .assistant-eye{color:var(--eye-color)!important;background:var(--eye-color)!important;box-shadow:0 0 14px var(--eye-color)!important}
 .conversation,.composer{zoom:var(--ui-scale)}
 /* Animated MIRADGE star + orbit mark (same shapes as the website logo) */
@@ -138,14 +163,14 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(var(--accent-
 
 
 </style></head>
-<body><div class="shell" id="shell" data-state="idle"><div class="surface">
+<body><div class="island" id="island" data-phase="listening" aria-live="polite"><div class="inner"><div class="orb"><svg viewBox="0 0 512 512" aria-hidden="true"><g class="orbit"><ellipse cx="256" cy="256" rx="198" ry="80" transform="rotate(-17 256 256)" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"/></g><path class="star" fill="currentColor" d="M256 35 C265 135 266 196 313 235 C326 246 343 252 385 256 C343 260 326 266 313 277 C266 316 265 377 256 477 C247 377 246 316 199 277 C186 266 169 260 127 256 C169 252 186 246 199 235 C246 196 247 135 256 35Z"/><path class="spark" fill="currentColor" d="M393 118 C398 145 402 150 429 155 C402 160 398 165 393 192 C388 165 384 160 357 155 C384 150 388 145 393 118Z"/></svg></div><div class="t" id="islandTitle">Listening…</div><div class="s" id="islandSub"></div></div><canvas id="islandWave" width="760" height="100"></canvas></div><div class="shell" id="shell" data-state="idle"><div class="surface">
 <div class="top"><div class="assistant-eyes" aria-label="MIRADGE assistant"><span class="assistant-eye"><i class="assistant-pupil"></i></span><span class="assistant-eye"><i class="assistant-pupil"></i></span></div><div class="mark" aria-label="MIRADGE"><svg viewBox="0 0 512 512" aria-hidden="true"><g class="orbit"><ellipse cx="256" cy="256" rx="198" ry="80" transform="rotate(-17 256 256)" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/></g><path class="star" fill="currentColor" d="M256 35 C265 135 266 196 313 235 C326 246 343 252 385 256 C343 260 326 266 313 277 C266 316 265 377 256 477 C247 377 246 316 199 277 C186 266 169 260 127 256 C169 252 186 246 199 235 C246 196 247 135 256 35Z"/><path class="spark" fill="currentColor" d="M393 118 C398 145 402 150 429 155 C402 160 398 165 393 192 C388 165 384 160 357 155 C384 150 388 145 393 118Z"/></svg></div><div><div class="brand">MIRADGE</div><div class="sub" id="sub">Your desktop operator</div></div><div class="status"><span class="dot"></span><span id="status">READY</span></div><div class="actions"><button class="icon" id="workspace" title="Open desktop workspace">↗</button><button class="icon" id="collapse" title="Collapse assistant">—</button></div></div>
 <section class="panel"><div class="model-setup" id="modelSetup" hidden><div><strong id="modelTitle">Offline brain not installed</strong><span id="modelDetail">Download once while online. Your conversations then run locally.</span></div><button id="downloadModel" type="button">Download · 491 MB</button></div><div class="conversation" id="conversation" aria-live="polite"><div class="empty"><strong>Good to see you.</strong>Speak or type. I can chat locally and run supported desktop actions with your approval.</div></div>
 <div class="model-setup" id="voiceSetup" hidden><div><strong id="voiceTitle">Install offline voice</strong><span id="voiceDetail" class="voice-install-detail">Install the private on-device speech and wake-word models once. Audio never leaves this PC.</span></div><button id="voiceInstall" type="button">Install voice · ~190 MB</button></div>
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button></div>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button><button class="voice-toggle" id="brainSettingsOpen" type="button">⚙ API key &amp; look</button></div>
 <div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey MIRADGE. Microphone audio stays on this PC.</div>
 <div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
  <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · DESKTOP ASSISTANT</div>
@@ -335,26 +360,51 @@ teleprompterStart.addEventListener("click",async()=>{
  catch(error){teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterScript.hidden=false;teleprompterDisplay.hidden=true;teleprompterProgress.textContent=error?.message||"Teleprompter could not start.";}
 });
 teleprompterStop.addEventListener("click",()=>{void stopTeleprompter();});
+
+// ---- Island controller ----
+const islandEl=document.getElementById("island"),islandTitle=document.getElementById("islandTitle"),islandSub=document.getElementById("islandSub"),islandWave=document.getElementById("islandWave");
+let islandOpen=false,islandTimer=null,islandRaf=0,islandPhase="listening",islandAmp=.9,islandT=0;
+function drawWave(){const c=islandWave,g=c.getContext("2d"),W=c.width,H=c.height;g.clearRect(0,0,W,H);islandT+=.045;
+ const target=islandPhase==="listening"?.95:islandPhase==="speaking"?.6:.22;islandAmp+=(target-islandAmp)*.06;
+ for(let k=0;k<6;k++){g.beginPath();const a=(H*.36)*islandAmp*(1-k*.1)*(.75+.25*Math.sin(islandT*1.7+k)),ph=islandT*(1.1+k*.18)+k*1.3;
+  for(let x=0;x<=W;x+=6){const env=Math.sin(Math.PI*x/W),y=H/2+Math.sin(x/(52+k*9)+ph)*a*env*Math.sin(x/190+islandT*.6+k);x?g.lineTo(x,y):g.moveTo(x,y)}
+  g.strokeStyle=islandPhase==="thinking"?"rgba(var(--accent-rgb),.7)":"rgba(120,225,245,"+(.85-k*.11)+")";g.lineWidth=k===0?2.4:1.3;g.stroke()}
+ islandRaf=requestAnimationFrame(drawWave)}
+function islandSet(phase,title,sub){islandPhase=phase;islandEl.dataset.phase=phase;if(title!=null)islandTitle.textContent=title;if(sub!=null)islandSub.textContent=sub}
+function islandShow(phase,title,sub){
+ if(document.body.classList.contains("expanded"))return;
+ clearTimeout(islandTimer);islandSet(phase,title,sub);
+ if(islandOpen)return;islandOpen=true;
+ api.assistantIsland(true).catch(()=>{});
+ shell.classList.add("island-on");islandEl.classList.add("show");
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{islandEl.classList.add("on")}));
+ cancelAnimationFrame(islandRaf);islandRaf=requestAnimationFrame(drawWave)}
+function islandHide(delay=0){
+ clearTimeout(islandTimer);
+ islandTimer=setTimeout(()=>{if(!islandOpen)return;islandOpen=false;islandEl.classList.remove("on");
+  setTimeout(()=>{if(islandOpen)return;islandEl.classList.remove("show");shell.classList.remove("island-on");cancelAnimationFrame(islandRaf);api.assistantIsland(false).catch(()=>{});setAssistantState("idle");status.textContent=mode.toUpperCase()},470)},delay)}
+function islandReadMs(text){const words=String(text||"").trim().split(/\s+/).length;return Math.min(9000,Math.max(2600,1600+words*330))}
 api.onVoiceEvent(event=>{
  if(event.type==="status"){updateVoiceStatus(event.status,event.message);if(event.status?.teleprompterActive)teleprompterActive=true;}
- else if(event.type==="capture-started"){voiceCapturing=true;manualVoiceCapture=manualVoiceCapture||false;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");}
+ else if(event.type==="capture-started"){voiceCapturing=true;manualVoiceCapture=manualVoiceCapture||false;mic.textContent="■";status.textContent="LISTENING";setAssistantState("listening");islandShow("listening","Listening…","Go ahead, I'm all ears.");}
  else if(event.type==="teleprompter-started"){teleprompterProgress.textContent="Following your speech offline…";teleprompterActive=true;}
  else if(event.type==="teleprompter-progress"){const count=Math.min(teleprompterWords.length,event.wordIndex||0);for(let i=0;i<count;i++)teleprompterWords[i].classList.add("spoken");const current=teleprompterWords[count-1];if(current){current.classList.add("current");current.scrollIntoView({block:"center",behavior:"smooth"});}teleprompterProgress.textContent=(event.progress||0)+"% · "+count+" / "+(event.totalWords||teleprompterWords.length)+" words";}
- else if(event.type==="error"){voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";if(teleprompterActive){teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterProgress.textContent=event.message||"Teleprompter stopped.";}setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
- else if(event.type==="wakeword"){setExpanded(true);status.textContent="LISTENING";}
+ else if(event.type==="error"){islandHide(900);voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";if(teleprompterActive){teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterProgress.textContent=event.message||"Teleprompter stopped.";}setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
+ else if(event.type==="wakeword"){status.textContent="LISTENING";setAssistantState("listening");islandShow("listening","Hey, MIRADGE","Listening…");}
 });
 api.onVoiceTranscript(event=>{
  const text=String(event?.text||"").trim();
  if(!text)return;
- voiceCapturing=false;mic.textContent="🎙";setAssistantState("thinking");
- if(manualVoiceCapture){
-  manualVoiceCapture=false;
-  setExpanded(true);
-  setTimeout(()=>{if(mode==="dictate")confirmTyping(text,"Offline dictation ready");else void submitMessage(text);},120);
-  return;
- }
- setExpanded(true);
- setTimeout(()=>{mode="command";setMode("command");void submitMessage(text);},120);
+ voiceCapturing=false;mic.textContent="🎙";manualVoiceCapture=false;setAssistantState("thinking");status.textContent="THINKING";
+ // The desktop process already runs voice commands; here we only show them (running them twice would repeat actions).
+ addMessage(text,"user");
+ islandShow("thinking","“"+(text.length>60?text.slice(0,58)+"…":text)+"”","Working on it…");
+});
+if(api.onVoiceResponse)api.onVoiceResponse(r=>{
+ const text=String(r?.text||"").trim();if(!text)return;
+ addMessage(text);setAssistantState("speaking");
+ islandShow("speaking",r.kind==="error"?"Hmm, that didn't work":"Done",text);
+ islandHide(islandReadMs(text));
 });
 api.onVoiceDictated(event=>{
  voiceCapturing=false;mic.textContent="🎙";setAssistantState("idle");
@@ -386,7 +436,7 @@ function followDesktopCursor(point){
 }
 api.onAssistantCursor(followDesktopCursor);
 
-if(api.onBrainApproval){api.onBrainApproval(req=>{const card=addMessage("MIRADGE wants to: "+String(req.say||req.description||req.tool).slice(0,300)+"\nTool: "+String(req.tool)+"\nNothing happens until you approve.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Approve";const no=document.createElement("button");no.textContent="Deny";no.className="secondary";row.append(yes,no);card.appendChild(row);const done=ok=>{yes.disabled=true;no.disabled=true;api.brainApprove(req.id,ok).then(()=>{card.textContent=ok?"Approved. Working on it.":"Denied. Nothing was done."}).catch(()=>{card.textContent="That request already expired."})};yes.addEventListener("click",()=>done(true));no.addEventListener("click",()=>done(false))})}
+if(api.onBrainApproval){api.onBrainApproval(req=>{islandHide(0);setExpanded(true);const card=addMessage("MIRADGE wants to: "+String(req.say||req.description||req.tool).slice(0,300)+"\nTool: "+String(req.tool)+"\nNothing happens until you approve.","assistant action");const row=document.createElement("div");row.className="confirm";const yes=document.createElement("button");yes.textContent="Approve";const no=document.createElement("button");no.textContent="Deny";no.className="secondary";row.append(yes,no);card.appendChild(row);const done=ok=>{yes.disabled=true;no.disabled=true;api.brainApprove(req.id,ok).then(()=>{card.textContent=ok?"Approved. Working on it.":"Denied. Nothing was done."}).catch(()=>{card.textContent="That request already expired."})};yes.addEventListener("click",()=>done(true));no.addEventListener("click",()=>done(false))})}
 if(api.onBrainMode){api.onBrainMode(v=>{status.textContent=v.mode==="offline"?"OFFLINE":"ONLINE"})}
 
 (()=>{if(!api.brainStatus)return;const actions=document.querySelector(".actions"),panel=document.querySelector(".panel");if(!actions||!panel)return;
@@ -411,6 +461,7 @@ box.append(lt,field("Accent colour",accent),field("Eye colour",eye),field("Eyes 
 box.append(title,info,provider,key,row1,dl,prog,ed,edInfo);panel.prepend(box);
 let serverOn=false;
 async function refresh(){try{const st=await api.brainStatus(),m=await api.brainModels();info.textContent=(st.hasKey?"Online brain: "+st.provider+" key saved. ":"No online key yet. ")+(m.installedIds.length||m.builtIn?"Offline model ready.":"No offline model yet.")+" Recommended for this PC: "+m.recommended.label+" (~"+m.recommended.approxGb+" GB).";dl.textContent="Download "+m.recommended.label+" · ~"+m.recommended.approxGb+" GB";dl.disabled=m.installedIds.includes(m.recommended.id)}catch(e){info.textContent="Could not read settings: "+(e?.message||e)}}
+document.getElementById("brainSettingsOpen")?.addEventListener("click",()=>gear.click());
 gear.addEventListener("click",()=>{const open=box.style.display==="none";box.style.display=open?"flex":"none";box.hidden=!open;if(open)refresh()});
 save.addEventListener("click",async()=>{try{await api.brainSaveKey(provider.value,key.value);key.value="";info.textContent="Key saved securely on this PC.";refresh()}catch(e){info.textContent=String(e?.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,"")}});
 clear.addEventListener("click",async()=>{await api.brainClearKey();refresh()});

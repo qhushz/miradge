@@ -572,6 +572,11 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
+ipcMain.handle("assistant:island", async (_event, on) => {
+  if (assistantExpanded) return false;
+  placeNotch(on === true ? 400 : 220, on === true ? 244 : 58);
+  return true;
+});
 ipcMain.handle("brain:models", async () => ({ recommended: modelManager.recommended(), installedIds: modelManager.installed().map(t => t.id), builtIn: fs.existsSync(localAI.modelPath) }));
 ipcMain.handle("brain:download-model", async () => { const t = await modelManager.download(); return { id: t.id, label: t.label }; });
 ipcMain.handle("brain:editor-server", async (_event, enable) => {
