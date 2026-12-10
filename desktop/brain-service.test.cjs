@@ -214,3 +214,81 @@ test("spoken yes/no can answer the oldest pending approval", async () => {
   assert.deepEqual(ran, ["press enter"]);
   assert.equal(service.answerLatest(true), false);
 });
+
+test("project tools: sandboxed read/write/edit/search with backups and protected files", async () => {
+  const { createProjectTools } = require("./brain-pro-tools.cjs");
+  const root = tmp();
+  const t = createProjectTools({ root });
+  assert.match(await t.project_tree.execute({}), /empty/);
+  await t.project_write.execute({ path: "app/main.py", content: "print('a')\nprint('b')\n" });
+  await t.project_write.execute({ path: "app/main.py", content: "print('a')\nprint('c')\n" });
+  assert.equal(fs.readdirSync(path.join(root, ".miradge-backup")).length, 1);
+  assert.match(await t.project_read.execute({ path: "app/main.py", start_line: 2, end_line: 2 }), /^2: print\('c'\)/);
+  assert.match(await t.project_search.execute({ query: "PRINT('C" }), /app\/main\.py:2/);
+  await t.project_edit.execute({ path: "app/main.py", find: "print('c')", replace: "print('z')" });
+  assert.match(fs.readFileSync(path.join(root, "app/main.py"), "utf8"), /print\('z'\)/);
+  await assert.rejects(t.project_edit.execute({ path: "app/main.py", find: "print(", replace: "x(" }), /more than once/);
+  await assert.rejects(t.project_edit.execute({ path: "app/main.py", find: "nope", replace: "x" }), /not found/);
+  assert.match(await t.project_tree.execute({}), /app\/main\.py/);
+  for (const bad of ["../escape.txt", "..\\escape.txt", "/etc/passwd", ".env", "keys/server.pem", ".git/config", "a<b.txt"]) {
+    assert.throws(() => t.project_write.validate({ path: bad, content: "x" }), undefined, bad);
+  }
+  assert.throws(() => t.project_write.validate({ path: "big.txt", content: "x".repeat(60001) }), /60000/);
+  assert.ok(!fs.existsSync(path.join(path.dirname(root), "escape.txt")));
+});
+
+test("project_run: allow-list, no inline code, no shell, output and failures reported", async () => {
+  const { createProjectTools } = require("./brain-pro-tools.cjs");
+  const root = tmp(); fs.writeFileSync(path.join(root, "hello.py"), "print(1)");
+  const calls = [];
+  const { EventEmitter } = require("node:events");
+  const spawnImpl = (exe, args, opts) => { calls.push([exe, args, opts.shell, opts.cwd]); const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); setImmediate(() => { c.stdout.emit("data", "hi\n"); c.emit("close", exe === "pytest" ? 1 : 0); }); return c; };
+  const t = createProjectTools({ root, spawnImpl, platform: "linux" });
+  assert.match(await t.project_run.execute({ program: "python", args: ["hello.py"] }), /exit 0\nhi/);
+  assert.deepEqual(calls[0].slice(0, 3), ["python", ["hello.py"], false]);
+  await assert.rejects(t.project_run.execute({ program: "pytest" }), /exit 1/);
+  for (const bad of [{ program: "bash", args: ["-c", "x"] }, { program: "python", args: ["-c", "print(1)"] }, { program: "python", args: ["../x.py"] }, { program: "python", args: ["missing.py"] }, { program: "git", args: ["push"] }, { program: "npm", args: ["exec", "x"] }, { program: "git", args: ["status", "; rm -rf /"] }, { program: "pip", args: ["download", "x"] }]) {
+    assert.throws(() => t.project_run.validate(bad), undefined, JSON.stringify(bad));
+  }
+  assert.doesNotThrow(() => t.project_run.validate({ program: "git", args: ["commit", "-m", "add feature: hello world"] }));
+  const win = createProjectTools({ root, spawnImpl, platform: "win32" });
+  await win.project_run.execute({ program: "npm", args: ["test"] });
+  assert.deepEqual(calls.at(-1).slice(0, 3), ["npm.cmd", ["test"], true]);
+});
+
+test("describe_screen needs a key, internet and a vision provider; builds the right request", async () => {
+  const { createVisionTool } = require("./brain-pro-tools.cjs");
+  const shot = "data:image/png;base64,QUJD";
+  const seen = [];
+  const mk = (cfg, over = {}) => createVisionTool({ captureScreen: async () => shot, getConfig: () => cfg, isOnline: () => true, fetchImpl: async (url, init) => { seen.push([url, JSON.parse(init.body), init.headers]); return { ok: true, json: async () => url.includes("anthropic") ? { content: [{ text: "A code editor." }] } : { choices: [{ message: { content: "A browser." } }] } }; }, ...over }).describe_screen;
+  await assert.rejects(mk(null).execute({ question: "what is this?" }), /API key/);
+  await assert.rejects(mk({ provider: "openai", apiKey: "sk-x1234567" }, { isOnline: () => false }).execute({ question: "q" }), /internet/);
+  await assert.rejects(mk({ provider: "groq", apiKey: "gsk_x1234567" }).execute({ question: "q" }), /cannot see images/);
+  assert.equal(await mk({ provider: "openai", apiKey: "sk-x1234567" }).execute({ question: "what is open?" }), "A browser.");
+  assert.equal(seen[0][1].messages[0].content[1].image_url.url, shot);
+  assert.equal(await mk({ provider: "anthropic", apiKey: "sk-ant-12345678" }).execute({ question: "what is open?" }), "A code editor.");
+  assert.equal(seen[1][1].messages[0].content[0].source.data, "QUJD");
+  assert.equal(seen[1][2]["x-api-key"], "sk-ant-12345678");
+  assert.equal(mk(null).risk, "write");
+  assert.throws(() => mk(null).validate({ question: "  " }), /required/);
+});
+
+test("click_element scales vision coordinates to the screen; dev tools stay inside the workspace", async () => {
+  const { createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
+  const png = Buffer.alloc(32); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1000, 16); png.writeUInt32BE(500, 20);
+  const shot = "data:image/png;base64," + png.toString("base64");
+  const clicks = [];
+  const mk = (reply) => createVisionTool({ captureScreen: async () => shot, getConfig: () => ({ provider: "openai", apiKey: "sk-test-12345678" }), isOnline: () => true, getScreenSize: () => ({ w: 2000, h: 1000 }), click: async (x, y, d) => clicks.push([x, y, d]), fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: reply } }] }) }) }).click_element;
+  assert.match(await mk('Sure: {"found":true,"x":100,"y":50}').execute({ description: "Save button", double: false }), /200,100/);
+  assert.deepEqual(clicks, [[200, 100, false]]);
+  await assert.rejects(mk('{"found":false}').execute({ description: "x" }), /couldn't find/);
+  await assert.rejects(mk("no idea").execute({ description: "x" }), /couldn't find/);
+  const launched = [];
+  const dev = createDevTools({ root: tmp(), platform: "win32", spawnImpl: (exe, args, o) => { launched.push([exe, args, o.shell]); return { on() {}, unref() {} }; } });
+  await dev.open_in_vscode.execute({});
+  await dev.open_terminal.execute({ folder: "site" });
+  assert.equal(launched[0][0], "code.cmd"); assert.equal(launched[0][2], true);
+  assert.equal(launched[1][0], "cmd.exe"); assert.match(launched[1][1].at(-1), /site'$/);
+  assert.throws(() => dev.open_terminal.validate({ folder: "../x" }), /inside/);
+  assert.throws(() => dev.open_terminal.validate({ folder: "a&calc" }), /unsupported/);
+});

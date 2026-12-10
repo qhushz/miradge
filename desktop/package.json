@@ -1,6 +1,6 @@
 {
   "name": "miradge-desktop",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "MIRADGE for Windows — secure local desktop agent",
   "productName": "MIRADGE",
   "private": true,
@@ -62,6 +62,10 @@
       "agent-process-output.cjs",
       "agent-brain.cjs",
       "brain-tools.cjs",
+      "studio.html",
+      "studio-preview.cjs",
+      "github-publisher.cjs",
+      "brain-pro-tools.cjs",
       "brain-llm.cjs",
       "brain-service.cjs",
       "model-manager.cjs",

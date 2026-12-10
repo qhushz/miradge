@@ -5,6 +5,9 @@ const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const { LocalAI } = require("./local-ai.cjs");
 const { LocalAgent } = require("./local-agent.cjs");
+const { createProjectTools, createDevTools } = require("./brain-pro-tools.cjs");
+const { createPreviewServer } = require("./studio-preview.cjs");
+const { createGithubPublisher } = require("./github-publisher.cjs");
 const { createModelManager } = require("./model-manager.cjs");
 const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
@@ -24,6 +27,8 @@ let logBuffer = "";
 let localAI;
 let localAgent;
 let brainService;
+let studioWindow = null;
+let studioPreview = null;
 let modelManager;
 let localApiServer;
 let localGenerateGetter;
@@ -453,7 +458,7 @@ function sendVoiceCommand(payload) {
 }
 
 function sendAssistantEvent(channel, payload) {
-  for (const target of [windowRef, notchWindow]) {
+  for (const target of [windowRef, notchWindow, studioWindow]) {
     if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
   }
 }
@@ -520,6 +525,7 @@ function createTray() {
   tray.setToolTip("MIRADGE Assistant");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
+    { label: "Open Studio (build & preview)", click: () => { void createStudioWindow(); } },
     { label: "Open Desktop Workspace", click: () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } } },
     { type: "separator" }, { label: "Quit MIRADGE", click: () => app.quit() }
   ]));
@@ -572,6 +578,66 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
+const STUDIO_PROMPT = "You are inside MIRADGE Studio, a Lovable-style builder. The user describes a website or small app. Build it as plain static files (index.html, style.css, script.js; no build step, no installers) using project_write in the project workspace, then reply in one or two friendly sentences saying what you built. Make designs modern, responsive and good-looking. For changes use project_read then project_edit or project_write. Keep each file under 60,000 characters. The live preview refreshes automatically.";
+function studioRoot() { return localAgent.projectWorkspace; }
+function githubTokenFile() { return path.join(app.getPath("userData"), "brain", "github-token.enc"); }
+function loadGithubToken() { try { return safeStorage.isEncryptionAvailable() && fs.existsSync(githubTokenFile()) ? safeStorage.decryptString(fs.readFileSync(githubTokenFile())).trim() : null; } catch { return null; } }
+async function createStudioWindow() {
+  if (studioWindow && !studioWindow.isDestroyed()) { studioWindow.show(); studioWindow.focus(); return; }
+  studioPreview = studioPreview || createPreviewServer({ root: studioRoot() });
+  await studioPreview.start();
+  studioWindow = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 900, minHeight: 600, backgroundColor: "#09090b", title: "MIRADGE Studio",
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false, webviewTag: false, webSecurity: true, sandbox: true }
+  });
+  studioWindow.setMenuBarVisibility(false);
+  studioWindow.loadFile(path.join(__dirname, "studio.html"));
+  studioWindow.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/(github\.com|[a-z0-9-]+\.github\.io)\//i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  studioWindow.webContents.on("will-navigate", (event, url) => { if (!isLocalDocumentNavigation(url, studioWindow.webContents.getURL())) event.preventDefault(); });
+  studioWindow.on("closed", () => { studioWindow = null; });
+}
+ipcMain.handle("studio:open", async () => { await createStudioWindow(); return true; });
+ipcMain.handle("studio:info", async () => ({ root: studioRoot(), previewUrl: studioPreview ? studioPreview.url() : null, hasKey: brainService.status().hasKey }));
+ipcMain.handle("studio:tree", async () => { const { listFiles } = require("./github-publisher.cjs"); fs.mkdirSync(studioRoot(), { recursive: true }); return listFiles(studioRoot()).slice(0, 300); });
+ipcMain.handle("studio:read", async (_event, rel) => createProjectTools({ root: studioRoot() }).project_read.execute({ path: String(rel || "") }));
+ipcMain.handle("studio:ask", async (_event, message) => brainService.ask(String(message || ""), { extraSystem: STUDIO_PROMPT }));
+ipcMain.handle("studio:action", async (_event, kind) => {
+  if (kind === "folder") { fs.mkdirSync(studioRoot(), { recursive: true }); await shell.openPath(studioRoot()); return true; }
+  const dev = createDevTools({ root: studioRoot() });
+  if (kind === "vscode") { await dev.open_in_vscode.execute({}); return true; }
+  if (kind === "terminal") { await dev.open_terminal.execute({}); return true; }
+  throw new Error("Unknown action.");
+});
+ipcMain.handle("studio:github-status", async () => {
+  const token = loadGithubToken();
+  if (!token) return { hasToken: false };
+  try { return { hasToken: true, login: await createGithubPublisher({ root: studioRoot() }).whoami(token) }; } catch { return { hasToken: false }; }
+});
+ipcMain.handle("studio:github-forget", async () => { try { fs.rmSync(githubTokenFile(), { force: true }); } catch {} return true; });
+ipcMain.handle("studio:publish", async (_event, payload) => {
+  const publisher = createGithubPublisher({ root: studioRoot() });
+  let token = typeof payload?.token === "string" && payload.token.trim() ? payload.token.trim() : loadGithubToken();
+  if (!token) throw new Error("Paste a GitHub token first.");
+  const login = await publisher.whoami(token); // rejects bad tokens before anything is stored
+  if (payload?.token && safeStorage.isEncryptionAvailable()) { fs.mkdirSync(path.dirname(githubTokenFile()), { recursive: true }); fs.writeFileSync(githubTokenFile(), safeStorage.encryptString(token)); }
+  void login;
+  return publisher.publish({ token, repo: String(payload?.repo || "") });
+});
+ipcMain.handle("assistant:pill-menu", () => {
+  if (!notchWindow || notchWindow.isDestroyed()) return false;
+  Menu.buildFromTemplate([
+    { label: "Open MIRADGE window", click: () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); } },
+    { label: "Open Studio (build & preview)", click: () => { void createStudioWindow(); } },
+    { label: "Open composer", click: () => setAssistantExpanded(true) },
+    { type: "separator" },
+    { label: "Quit MIRADGE", click: () => app.quit() }
+  ]).popup({ window: notchWindow });
+  return true;
+});
+ipcMain.handle("assistant:island", async (_event, on) => {
+  if (!assistantExpanded) placeNotch(on === true ? 400 : 220, on === true ? 244 : 58);
+  return !assistantExpanded;
+});
 ipcMain.handle("brain:models", async () => ({ recommended: modelManager.recommended(), installedIds: modelManager.installed().map(t => t.id), builtIn: fs.existsSync(localAI.modelPath) }));
 ipcMain.handle("brain:download-model", async () => { const t = await modelManager.download(); return { id: t.id, label: t.label }; });
 ipcMain.handle("brain:editor-server", async (_event, enable) => {
@@ -679,6 +745,7 @@ app.whenReady().then(() => {
     const brainDir = path.join(app.getPath("userData"), "brain");
     brainService = createBrainService({
       localAgent,
+      getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       isOnline: () => require("electron").net.isOnline(),
       memory: createFileMemory(path.join(brainDir, "memory.json")),
@@ -751,5 +818,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); } catch {} });
+app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); studioPreview?.stop(); } catch {} });
 app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });
