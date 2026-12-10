@@ -18,6 +18,33 @@ async function currentUser(request: Request) {
 export const Route = createFileRoute("/api/account")({
   server: {
     handlers: {
+      PATCH: async ({ request }) => {
+        const session = await currentUser(request);
+        if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });
+        let body: Record<string, unknown>;
+        try { body = await request.json() as Record<string, unknown>; }
+        catch { return Response.json({ error: "Invalid request body." }, { status: 400 }); }
+        const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
+        const username = typeof body.username === "string" ? body.username.trim().replace(/^@/, "") : "";
+        const preferences = typeof body.content_preferences === "string" ? body.content_preferences.trim() : "";
+        const avatar = typeof body.avatar_url === "string" ? body.avatar_url.trim() : "";
+        if (displayName.length > 60) return Response.json({ error: "Display name must be 60 characters or fewer." }, { status: 400 });
+        if (username && !/^[a-zA-Z0-9_]{3,24}$/.test(username)) return Response.json({ error: "Username must be 3–24 characters using letters, numbers, or underscores." }, { status: 400 });
+        if (preferences.length > 1200) return Response.json({ error: "Personalization preferences must be 1,200 characters or fewer." }, { status: 400 });
+        if (avatar) {
+          try { if (new URL(avatar).protocol !== "https:") throw new Error(); }
+          catch { return Response.json({ error: "Profile photo URL must be valid HTTPS." }, { status: 400 }); }
+        }
+        const { data, error } = await session.admin.auth.admin.updateUserById(session.user.id, {
+          user_metadata: { display_name: displayName || null, full_name: displayName || null, username: username || null, avatar_url: avatar || null, content_preferences: preferences || null },
+        });
+        if (error || !data.user) {
+          console.error("Profile metadata update failed", { userId: session.user.id, error });
+          return Response.json({ error: "Could not save profile. Please try again." }, { status: 502 });
+        }
+        return Response.json({ ok: true, user: { id: data.user.id, user_metadata: data.user.user_metadata } }, { headers: { "Cache-Control": "private, no-store" } });
+      },
+
       GET: async ({ request }) => {
         const session = await currentUser(request);
         if (!session) return Response.json({ error: "Sign in required." }, { status: 401 });

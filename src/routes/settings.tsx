@@ -135,10 +135,16 @@ function SettingsPage() {
     }
     setSaving(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        data: { display_name: name || null, full_name: name || null, username: handle || null, avatar_url: avatar || null, content_preferences: preferences || null },
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) throw new Error("Your session expired. Please sign in again.");
+      const response = await fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
+        body: JSON.stringify({ display_name: name, username: handle, avatar_url: avatar, content_preferences: preferences }),
       });
-      if (error) throw error;
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Could not save profile.");
+      await supabase.auth.refreshSession();
       window.localStorage.setItem("miradge-content-preferences", preferences);
       window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: preferences }));
       setNotice({ kind: "success", text: "Profile and personalization updated." });
