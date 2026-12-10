@@ -573,9 +573,8 @@ ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payl
 
 
 ipcMain.handle("assistant:island", async (_event, on) => {
-  if (assistantExpanded) return false;
-  placeNotch(on === true ? 400 : 220, on === true ? 244 : 58);
-  return true;
+  if (!assistantExpanded) placeNotch(on === true ? 400 : 220, on === true ? 244 : 58);
+  return !assistantExpanded;
 });
 ipcMain.handle("brain:models", async () => ({ recommended: modelManager.recommended(), installedIds: modelManager.installed().map(t => t.id), builtIn: fs.existsSync(localAI.modelPath) }));
 ipcMain.handle("brain:download-model", async () => { const t = await modelManager.download(); return { id: t.id, label: t.label }; });

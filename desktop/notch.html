@@ -395,7 +395,9 @@ api.onVoiceEvent(event=>{
 api.onVoiceTranscript(event=>{
  const text=String(event?.text||"").trim();
  if(!text)return;
- voiceCapturing=false;mic.textContent="🎙";manualVoiceCapture=false;setAssistantState("thinking");status.textContent="THINKING";
+ voiceCapturing=false;mic.textContent="🎙";
+ if(manualVoiceCapture&&mode==="dictate"){manualVoiceCapture=false;setExpanded(true);setTimeout(()=>confirmTyping(text,"Offline dictation ready"),120);return;}
+ manualVoiceCapture=false;setAssistantState("thinking");status.textContent="THINKING";
  // The desktop process already runs voice commands; here we only show them (running them twice would repeat actions).
  addMessage(text,"user");
  islandShow("thinking","“"+(text.length>60?text.slice(0,58)+"…":text)+"”","Working on it…");
