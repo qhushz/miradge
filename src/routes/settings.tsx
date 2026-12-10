@@ -83,21 +83,18 @@ function SettingsPage() {
 
       const publicUrl = supabase.storage.from("avatars").getPublicUrl(objectPath).data.publicUrl;
       const versionedUrl = publicUrl + "?v=" + Date.now();
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !sessionData.session?.access_token) throw new Error("Your session expired. Please sign in again.");
       const currentMeta = (user.user_metadata ?? {}) as Record<string, unknown>;
-      const profileResponse = await fetch("/api/account", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
-        body: JSON.stringify({
+      const { data: profileData, error: profileError } = await supabase.auth.updateUser({
+        data: {
+          ...currentMeta,
           display_name: String(currentMeta.display_name ?? currentMeta.full_name ?? ""),
+          full_name: String(currentMeta.display_name ?? currentMeta.full_name ?? ""),
           username: String(currentMeta.username ?? ""),
           content_preferences: String(currentMeta.content_preferences ?? ""),
           avatar_url: versionedUrl,
-        }),
+        },
       });
-      const profileResult = await profileResponse.json().catch(() => ({}));
-      if (!profileResponse.ok) throw new Error(typeof profileResult.error === "string" ? profileResult.error : "Could not save profile photo.");
+      if (profileError || !profileData.user) throw profileError ?? new Error("Could not save profile photo.");
 
       setAvatarUrl(versionedUrl);
       setNotice({ kind: "success", text: "Profile photo uploaded and saved." });
@@ -146,15 +143,16 @@ function SettingsPage() {
     }
     setSaving(true);
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !sessionData.session?.access_token) throw new Error("Your session expired. Please sign in again.");
-      const response = await fetch("/api/account", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
-        body: JSON.stringify({ display_name: name, username: handle, avatar_url: avatar, content_preferences: preferences }),
+      const { data: profileData, error: profileError } = await supabase.auth.updateUser({
+        data: {
+          display_name: name || null,
+          full_name: name || null,
+          username: handle || null,
+          avatar_url: avatar || null,
+          content_preferences: preferences || null,
+        },
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Could not save profile.");
+      if (profileError || !profileData.user) throw profileError ?? new Error("Could not save profile.");
       window.localStorage.setItem("miradge-content-preferences", preferences);
       window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: preferences }));
       setNotice({ kind: "success", text: "Profile and personalization updated." });
