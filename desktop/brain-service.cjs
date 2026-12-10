@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
+const { createProjectTools, createVisionTool } = require("./brain-pro-tools.cjs");
 const { PROVIDERS, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
 // API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
@@ -57,7 +58,11 @@ function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = nul
 
   const brain = createBrain({
     llm,
-    tools: createLocalTools(localAgent),
+    tools: {
+      ...createLocalTools(localAgent),
+      ...(localAgent.projectWorkspace ? createProjectTools({ root: localAgent.projectWorkspace }) : {}),
+      ...(localAgent.captureScreen ? createVisionTool({ captureScreen: () => localAgent.captureScreen(), getConfig: () => keys.load(), isOnline }) : {})
+    },
     // Local models on a CPU can take minutes for the first reply (model load + generation).
     limits: { llmTimeoutMs: 240000 },
     memory,
