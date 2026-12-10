@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
-const { createProjectTools, createVisionTool } = require("./brain-pro-tools.cjs");
+const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { PROVIDERS, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
 // API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
@@ -47,7 +47,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = null, memory = null, send = () => {}, userName = "" }) {
+function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "" }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -61,10 +61,15 @@ function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = nul
     tools: {
       ...createLocalTools(localAgent),
       ...(localAgent.projectWorkspace ? createProjectTools({ root: localAgent.projectWorkspace }) : {}),
-      ...(localAgent.captureScreen ? createVisionTool({ captureScreen: () => localAgent.captureScreen(), getConfig: () => keys.load(), isOnline }) : {})
+      ...(localAgent.projectWorkspace ? createDevTools({ root: localAgent.projectWorkspace }) : {}),
+      ...(localAgent.captureScreen ? createVisionTool({
+        captureScreen: () => localAgent.captureScreen(), getConfig: () => keys.load(), isOnline,
+        getScreenSize: getScreenSize || undefined,
+        click: (x, y, double) => localAgent.run((double ? "double click " : "click ") + x + "," + y, { confirmed: true })
+      }) : {})
     },
     // Local models on a CPU can take minutes for the first reply (model load + generation).
-    limits: { llmTimeoutMs: 240000 },
+    limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000 },
     memory,
     onEvent: event => send("brain:event", event),
     requestApproval: (request) => new Promise(resolve => {
@@ -79,11 +84,11 @@ function createBrainService({ localAgent, keys, isOnline, getLocalGenerate = nul
       const cfg = keys.load();
       return { hasKey: Boolean(cfg), provider: cfg?.provider || null, localReady: Boolean(localLLM), mode, running: Boolean(running), recommendedLocal: chooseLocalTier() };
     },
-    async ask(goal) {
+    async ask(goal, options = {}) {
       if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
       const controller = new AbortController();
       running = { controller };
-      try { return await brain.run(String(goal || ""), { signal: controller.signal, userName }); }
+      try { return await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: options.extraSystem || "" }); }
       finally { running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
     approve(id, approved) {

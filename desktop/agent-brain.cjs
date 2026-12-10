@@ -5,7 +5,7 @@
 const { clipOutput, withTimeout } = require("./agent-runtime.cjs");
 
 const RISK = Object.freeze({ READ: "read", WRITE: "write", BLOCKED: "blocked" });
-const LIMITS = Object.freeze({ maxSteps: 12, llmTimeoutMs: 45000, toolTimeoutMs: 30000, approvalTimeoutMs: 120000, maxObservationChars: 8000, maxRepeat: 2 });
+const LIMITS = Object.freeze({ maxSteps: 20, llmTimeoutMs: 45000, toolTimeoutMs: 30000, approvalTimeoutMs: 120000, maxObservationChars: 8000, maxRepeat: 2 });
 const SAFE_TOOL = /^[a-z][a-z0-9_]{1,48}$/;
 // Text that must never be typed, stored or sent by the assistant on its own.
 const SENSITIVE_TEXT = /\b(password|passcode|passwd|otp|one[- ]time (?:code|password)|cvv|cvc|card number|credit card|debit card|upi pin|atm pin|pin (?:code|number)|pin\s*(?:is|:|=|was)|net ?banking|seed phrase|private key|secret key|api[_ -]?key)\b/i;
@@ -75,11 +75,11 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
     registry.set(name, tool);
   }
 
-  async function run(goal, { signal, userName = "", context = {} } = {}) {
+  async function run(goal, { signal, userName = "", context = {}, extraSystem = "" } = {}) {
     if (typeof goal !== "string" || !goal.trim() || goal.length > 4000) throw new Error("Tell me what you want in under 4,000 characters.");
     const steps = [];
     const facts = memory?.recall ? safeFacts(await Promise.resolve(memory.recall(goal)).catch(() => [])) : [];
-    const system = [persona, userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
+    const system = [persona, extraSystem ? String(extraSystem).slice(0, 2000) : "", userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
     const messages = [{ role: "user", content: goal.trim() }];
     const seen = new Map();
     const finish = (result) => { onEvent({ state: "finished", ...result }); return result; };

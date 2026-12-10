@@ -361,6 +361,9 @@ teleprompterStart.addEventListener("click",async()=>{
 });
 teleprompterStop.addEventListener("click",()=>{void stopTeleprompter();});
 
+// Right-click or double-click the collapsed pill to get back to the big MIRADGE window.
+document.addEventListener("contextmenu",e=>{e.preventDefault();api.assistantPillMenu&&api.assistantPillMenu()});
+document.addEventListener("dblclick",e=>{if(!document.body.classList.contains("expanded")&&!e.target.closest("input,textarea,button"))api.assistantWorkspace()});
 // ---- Island controller ----
 const islandEl=document.getElementById("island"),islandTitle=document.getElementById("islandTitle"),islandSub=document.getElementById("islandSub"),islandWave=document.getElementById("islandWave");
 let islandOpen=false,islandTimer=null,islandRaf=0,islandPhase="listening",islandAmp=.9,islandT=0;
@@ -442,7 +445,7 @@ if(api.onBrainApproval){api.onBrainApproval(req=>{islandHide(0);setExpanded(true
 if(api.onBrainMode){api.onBrainMode(v=>{status.textContent=v.mode==="offline"?"OFFLINE":"ONLINE"})}
 
 (()=>{if(!api.brainStatus)return;const actions=document.querySelector(".actions"),panel=document.querySelector(".panel");if(!actions||!panel)return;
-const gear=document.createElement("button");gear.className="icon";gear.id="brainGear";gear.title="Brain settings";gear.textContent="⚙";actions.prepend(gear);
+const gear=document.createElement("button");gear.className="icon";gear.id="brainGear";gear.title="Brain settings";gear.textContent="⚙";actions.prepend(gear);const studioBtn=document.createElement("button");studioBtn.className="icon";studioBtn.title="Open Studio: build and preview projects";studioBtn.textContent="⌘";studioBtn.addEventListener("click",()=>api.studioOpen&&api.studioOpen());actions.prepend(studioBtn);
 const box=document.createElement("div");box.className="model-setup";box.id="brainSettings";box.hidden=true;box.style.cssText="display:none;flex-direction:column;gap:8px;align-items:stretch";
 const mk=(t,txt)=>{const e=document.createElement(t);if(txt)e.textContent=txt;return e};
 const title=mk("strong","Brain settings"),info=mk("span","");

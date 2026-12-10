@@ -102,31 +102,78 @@ function createProjectTools({ root, spawnImpl = spawn, platform = process.platfo
   };
 }
 
-function createVisionTool({ captureScreen, getConfig, isOnline, fetchImpl = globalThis.fetch }) {
-  return { describe_screen: {
+async function visionAsk({ cfg, shot, prompt, fetchImpl }) {
+  const p = PROVIDERS[cfg.provider];
+  if (cfg.provider === "groq") throw new Error("Groq's default model cannot see images; use OpenAI, OpenRouter or Anthropic for screen vision.");
+  const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/s.exec(String(shot || ""));
+  if (!m) throw new Error("the screenshot could not be captured.");
+  let res;
+  if (p.kind === "anthropic") res = await fetchImpl(p.baseUrl + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: cfg.model || p.model, max_tokens: 500, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: prompt }] }] }) });
+  else res = await fetchImpl(p.baseUrl + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + cfg.apiKey }, body: JSON.stringify({ model: cfg.model || p.model, max_tokens: 500, messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: shot } }] }] }) });
+  if (!res.ok) throw new Error("the vision request failed (HTTP " + res.status + ").");
+  const data = await res.json();
+  return String(p.kind === "anthropic" ? (data.content || []).map(b => b.text || "").join("") : data.choices?.[0]?.message?.content || "");
+}
+
+function imageSize(dataUrl) { // PNG header: width/height at bytes 16..24
+  const buf = Buffer.from(String(dataUrl).split(",")[1] || "", "base64");
+  if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  return null;
+}
+
+function createVisionTool({ captureScreen, getConfig, isOnline, fetchImpl = globalThis.fetch, getScreenSize, click }) {
+  const need = async () => {
+    const cfg = await Promise.resolve(getConfig());
+    if (!cfg?.apiKey) throw new Error("Seeing the screen needs an online API key (add one in settings).");
+    if (isOnline && !(await Promise.resolve(isOnline()))) throw new Error("Seeing the screen needs internet.");
+    return cfg;
+  };
+  const tools = { describe_screen: {
     risk: RISK.WRITE,
     description: "Look at the user's screen and answer a question about it. Sends one screenshot to the user's own online AI provider (needs their approval and an API key).",
     parameters: { type: "object", properties: { question: str(300) }, required: ["question"], additionalProperties: false },
     validate: (a) => { if (typeof a.question !== "string" || !a.question.trim()) throw new Error("question is required."); return { question: a.question.trim().slice(0, 300) }; },
     async execute(a) {
-      const cfg = await Promise.resolve(getConfig());
-      if (!cfg?.apiKey) throw new Error("Seeing the screen needs an online API key (add one in settings).");
-      if (isOnline && !(await Promise.resolve(isOnline()))) throw new Error("Seeing the screen needs internet.");
-      const p = PROVIDERS[cfg.provider];
-      if (cfg.provider === "groq") throw new Error("Groq's default model cannot see images; use OpenAI, OpenRouter or Anthropic for screen vision.");
-      const shot = await captureScreen();
-      const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/s.exec(String(shot || ""));
-      if (!m) throw new Error("the screenshot could not be captured.");
-      const prompt = "Describe what is relevant on this screen to answer: " + a.question + " Do not read out passwords, codes or card numbers.";
-      let res;
-      if (p.kind === "anthropic") res = await fetchImpl(p.baseUrl + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: cfg.model || p.model, max_tokens: 500, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: prompt }] }] }) });
-      else res = await fetchImpl(p.baseUrl + "/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + cfg.apiKey }, body: JSON.stringify({ model: cfg.model || p.model, max_tokens: 500, messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: shot } }] }] }) });
-      if (!res.ok) throw new Error("the vision request failed (HTTP " + res.status + ").");
-      const data = await res.json();
-      const text = p.kind === "anthropic" ? (data.content || []).map(b => b.text || "").join("") : data.choices?.[0]?.message?.content;
-      return String(text || "I couldn't make out anything useful on the screen.").slice(0, 3000);
+      const cfg = await need();
+      const text = await visionAsk({ cfg, shot: await captureScreen(), fetchImpl, prompt: "Describe what is relevant on this screen to answer: " + a.question + " Do not read out passwords, codes or card numbers." });
+      return (text || "I couldn't make out anything useful on the screen.").slice(0, 3000);
     }
   } };
+  if (click) tools.click_element = {
+    risk: RISK.WRITE,
+    description: "Find a visible button, link, field or icon on the screen by description and click it with the mouse (uses the user's vision-capable AI key).",
+    parameters: { type: "object", properties: { description: str(200), double: { type: "boolean" } }, required: ["description"], additionalProperties: false },
+    validate: (a) => { if (typeof a.description !== "string" || !a.description.trim()) throw new Error("description is required."); return { description: a.description.trim().slice(0, 200), double: a.double === true }; },
+    async execute(a) {
+      const cfg = await need();
+      const shot = await captureScreen(), size = imageSize(shot);
+      const raw = await visionAsk({ cfg, shot, fetchImpl, prompt: 'Find this on the screenshot: "' + a.description + '". Reply with ONLY JSON like {"found":true,"x":123,"y":456} using pixel coordinates of the CENTER of the target in this image' + (size ? " (image is " + size.w + "x" + size.h + ")" : "") + ', or {"found":false}.' });
+      const m = raw.match(/\{[^{}]*\}/); let r; try { r = m ? JSON.parse(m[0]) : null; } catch { r = null; }
+      if (!r || r.found !== true || !Number.isFinite(r.x) || !Number.isFinite(r.y)) throw new Error("I couldn't find \"" + a.description + "\" on the screen.");
+      const screen = (getScreenSize && getScreenSize()) || size;
+      const sx = size && screen ? screen.w / size.w : 1, sy = size && screen ? screen.h / size.h : 1;
+      const x = Math.round(Math.min(Math.max(r.x, 0), (size?.w ?? 20000)) * sx), y = Math.round(Math.min(Math.max(r.y, 0), (size?.h ?? 20000)) * sy);
+      await click(x, y, a.double);
+      return "Clicked " + a.description + " at " + x + "," + y + ".";
+    }
+  };
+  return tools;
 }
 
-module.exports = { createProjectTools, createVisionTool };
+function createDevTools({ root, spawnImpl = spawn, platform = process.platform }) {
+  const dir = path.resolve(root);
+  const launch = (exe, args, opts) => new Promise((ok, fail) => { const c = spawnImpl(exe, args, { detached: true, stdio: "ignore", windowsHide: false, ...opts }); c.on?.("error", e => fail(new Error("could not start " + exe + ": " + e.message))); c.unref?.(); setImmediate(ok); });
+  const sub = (rel) => { const t = path.resolve(dir, String(rel || ".").replace(/\\/g, "/")); if (!inside(dir, t) || PROTECTED.test(path.relative(dir, t))) throw new Error("folder must stay inside the project workspace."); if (/[\0"'`$&|<>;^%]/.test(t)) throw new Error("folder name has unsupported characters."); return t; };
+  const tool = (description, properties, run) => ({ risk: RISK.WRITE, description, parameters: { type: "object", properties, required: [], additionalProperties: false }, validate: (a) => { sub(a.folder); return a; }, execute: async (a) => run(sub(a.folder)) });
+  return {
+    open_in_vscode: tool("Open the project workspace (or a folder inside it) in Visual Studio Code.", { folder: str(200) }, async (t) => { fs.mkdirSync(t, { recursive: true }); await launch(platform === "win32" ? "code.cmd" : "code", [t], { shell: platform === "win32" }); return "Opened " + t + " in VS Code."; }),
+    open_terminal: tool("Open a visible terminal window in the project workspace (or a folder inside it).", { folder: str(200) }, async (t) => {
+      fs.mkdirSync(t, { recursive: true });
+      if (platform !== "win32") throw new Error("the terminal shortcut is available on Windows.");
+      await launch("cmd.exe", ["/c", "start", "", "powershell.exe", "-NoExit", "-Command", "Set-Location -LiteralPath '" + t + "'"], {});
+      return "Opened a terminal in " + t + ".";
+    })
+  };
+}
+
+module.exports = { createProjectTools, createVisionTool, createDevTools, imageSize };

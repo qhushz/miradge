@@ -272,3 +272,23 @@ test("describe_screen needs a key, internet and a vision provider; builds the ri
   assert.equal(mk(null).risk, "write");
   assert.throws(() => mk(null).validate({ question: "  " }), /required/);
 });
+
+test("click_element scales vision coordinates to the screen; dev tools stay inside the workspace", async () => {
+  const { createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
+  const png = Buffer.alloc(32); png.writeUInt32BE(0x89504e47, 0); png.writeUInt32BE(1000, 16); png.writeUInt32BE(500, 20);
+  const shot = "data:image/png;base64," + png.toString("base64");
+  const clicks = [];
+  const mk = (reply) => createVisionTool({ captureScreen: async () => shot, getConfig: () => ({ provider: "openai", apiKey: "sk-test-12345678" }), isOnline: () => true, getScreenSize: () => ({ w: 2000, h: 1000 }), click: async (x, y, d) => clicks.push([x, y, d]), fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: reply } }] }) }) }).click_element;
+  assert.match(await mk('Sure: {"found":true,"x":100,"y":50}').execute({ description: "Save button", double: false }), /200,100/);
+  assert.deepEqual(clicks, [[200, 100, false]]);
+  await assert.rejects(mk('{"found":false}').execute({ description: "x" }), /couldn't find/);
+  await assert.rejects(mk("no idea").execute({ description: "x" }), /couldn't find/);
+  const launched = [];
+  const dev = createDevTools({ root: tmp(), platform: "win32", spawnImpl: (exe, args, o) => { launched.push([exe, args, o.shell]); return { on() {}, unref() {} }; } });
+  await dev.open_in_vscode.execute({});
+  await dev.open_terminal.execute({ folder: "site" });
+  assert.equal(launched[0][0], "code.cmd"); assert.equal(launched[0][2], true);
+  assert.equal(launched[1][0], "cmd.exe"); assert.match(launched[1][1].at(-1), /site'$/);
+  assert.throws(() => dev.open_terminal.validate({ folder: "../x" }), /inside/);
+  assert.throws(() => dev.open_terminal.validate({ folder: "a&calc" }), /unsupported/);
+});
