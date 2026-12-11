@@ -68,11 +68,12 @@ pre{margin:0;overflow:auto;padding:14px;font:12px/1.55 Consolas,"Cascadia Mono",
    <div class="mode"><span><span class="dot" id="dot"></span><span id="modeText">Ready</span></span><span id="keyHint"></span></div></div>
  </section>
  <section class="stage">
-  <div class="bar"><span class="url" id="url">Starting preview…</span><button class="btn" id="downloadZip">Download ZIP</button><button class="btn" id="openFolder">Open folder</button></div>
+  <div class="bar"><span class="url" id="url">Starting preview…</span><button class="btn" id="historyBtn">History</button><button class="btn" id="downloadZip">Download ZIP</button><button class="btn" id="openFolder">Open folder</button></div>
   <div class="view" id="previewView"><div class="frame" id="frame"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin" title="Live preview"></iframe></div></div>
   <div class="code" id="codeView"><div class="tree" id="tree"></div><pre id="file">Pick a file to read it.</pre></div>
  </section>
 </main></div>
+<div class="modal" id="histModal"><div class="card"><h3>Version history</h3><p>Every change MIRADGE makes is saved. Restore any earlier version (you can undo a restore too).</p><div id="histList" style="max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px"></div><div class="row"><button class="btn" id="histClose">Close</button></div></div></div>
 <div class="modal" id="ghModal"><div class="card">
  <h3>Publish to GitHub</h3>
  <p id="ghIntro">Paste a GitHub personal access token with the <b>repo</b> scope. It is stored encrypted on this PC. Create one at github.com/settings/tokens/new?scopes=repo</p>
@@ -106,6 +107,9 @@ $("device").onclick=()=>{device=device==="desktop"?"mobile":"desktop";$("frame")
 $("reload").onclick=reload;$("openFolder").onclick=()=>api.studioAction("folder");
 $("downloadZip").onclick=async()=>{try{await api.studioAction("zip")}catch(e){alert(String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,""))}};
 $("vscode").onclick=()=>api.studioAction("vscode").catch(e=>add(String(e.message||e),"a"));$("terminal").onclick=()=>api.studioAction("terminal").catch(e=>add(String(e.message||e),"a"));
+const hm=$("histModal");
+$("histClose").onclick=()=>hm.classList.remove("show");
+$("historyBtn").onclick=async()=>{hm.classList.add("show");const box=$("histList");box.textContent="Loading…";try{const v=await api.studioHistory();box.textContent="";if(!v.length)box.textContent="No versions yet. They appear after your first change.";v.forEach(x=>{const r=document.createElement("div");r.style.cssText="display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px";const t=document.createElement("span");t.textContent=new Date(x.at).toLocaleString()+" · "+(x.label||"change").slice(0,60);const b=document.createElement("button");b.className="btn";b.textContent="Restore";b.onclick=async()=>{b.disabled=true;try{await api.studioRestore(x.id);hm.classList.remove("show");add("Restored the version from "+new Date(x.at).toLocaleTimeString()+".","a");reload();tree()}catch(e){t.textContent=String(e.message||e)}};r.append(t,b);box.appendChild(r)})}catch(e){box.textContent=String(e.message||e)}};
 const gh=$("ghModal"),out=$("ghOut");
 $("github").onclick=async()=>{gh.classList.add("show");out.textContent="";try{const s=await api.studioGithubStatus();$("ghToken").style.display=s.hasToken?"none":"";$("ghIntro").style.display=s.hasToken?"none":"";$("ghForget").style.display=s.hasToken?"":"none";if(s.hasToken){out.className="ok";out.textContent="Connected as "+s.login}}catch{}};
 $("ghClose").onclick=()=>gh.classList.remove("show");
