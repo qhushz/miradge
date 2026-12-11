@@ -53,7 +53,7 @@ export default {
       const headers = new Headers(normalized.headers);
       headers.set("X-Content-Type-Options", "nosniff");
       headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-      headers.set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(), payment=()");
+      headers.set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self), payment=()");
       headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
       // TanStack Start emits inline hydration/stream scripts, so keep unsafe-inline
       // for compatibility, but never allow eval/Function-based script execution.
