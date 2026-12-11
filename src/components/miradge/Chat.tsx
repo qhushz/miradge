@@ -30,7 +30,8 @@ import {
   Brain,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { downloadContentAsPdf, Markdown } from "@/lib/miradge/markdown";
+import { Markdown } from "@/lib/miradge/markdown";
+import { exportDocx, exportPdf } from "@/lib/miradge/file-export";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { sanitizeImageForChat } from "@/lib/miradge/image-safety";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
@@ -1790,21 +1791,24 @@ export function Chat({
                           <button
                             type="button"
                             onClick={() => {
-                              const plain = m.content
-                                .replace(/!\[([^\]]*)\]\([^)]*\)/g, "[Image omitted from PDF export]")
-                                .replace(/\n{3,}/g, "\n\n")
-                                .slice(0, 100_000);
-                              const heading = plain.split("\n")
-                                .map((line) => line.replace(/^#+\s*/, "").trim())
-                                .find(Boolean) ?? "MIRADGE response";
-                              const filename = heading.replace(/[^a-z0-9-_]+/gi, "-")
-                                .replace(/^-+|-+$/g, "").slice(0, 64) || "miradge-response";
-                              downloadContentAsPdf(plain, filename + ".pdf");
+                              const plain = m.content.replace(/\n{3,}/g, "\n\n").slice(0, 100_000);
+                              void exportPdf(plain).catch(() => setQuotaNotice("Couldn't create the PDF."));
                               setMoreMenuId(null);
                             }}
                             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary"
                           >
                             <Download className="h-3.5 w-3.5" /> Export as PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const plain = m.content.replace(/\n{3,}/g, "\n\n").slice(0, 100_000);
+                              void exportDocx(plain).catch(() => setQuotaNotice("Couldn't create the Word file."));
+                              setMoreMenuId(null);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary"
+                          >
+                            <Download className="h-3.5 w-3.5" /> Export as Word
                           </button>
                           <button type="button" onClick={() => void saveArtifact(m)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary">
                             <Wand2 className="h-3.5 w-3.5" /> Save to Artifacts
@@ -1957,39 +1961,36 @@ export function Chat({
             </div>
           )}
           {!streaming && (
-            <div className="mb-2 flex items-center rounded-xl border border-border bg-background/60 p-1 shadow-sm backdrop-blur">
-              <button
-                type="button"
-                onClick={() => setChatMode("chat")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "chat" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                aria-pressed={chatMode === "chat"}
-              >
-                Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => setChatMode("cowork")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${chatMode === "cowork" ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                aria-pressed={chatMode === "cowork"}
-              >
-                Cowork
-              </button>
-            </div>
-          )}
-          {messages.length === 0 && !streaming && (
-            <div className="relative z-40 mb-2 hidden items-center gap-2 pb-0.5 md:flex">
-              {QUICK_STARTERS.map(({ label, icon: Icon, prompts }) => (
-                <QuickStarter
-                  key={label}
-                  label={label}
-                  icon={Icon}
-                  prompts={prompts}
-                  onSelect={(prompt) => {
-                    setInput(prompt);
-                    requestAnimationFrame(() => textareaRef.current?.focus());
-                  }}
-                />
-              ))}
+            <div className="relative z-40 mb-2 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+              <div className="flex shrink-0 items-center rounded-full bg-secondary/60 p-0.5 text-xs">
+                {(["chat", "cowork"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setChatMode(m)}
+                    className={`rounded-full px-3 py-1 font-medium capitalize transition ${chatMode === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                    aria-pressed={chatMode === m}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              {messages.length === 0 && (
+                <div className="hidden items-center gap-2 md:flex">
+                  {QUICK_STARTERS.map(({ label, icon: Icon, prompts }) => (
+                    <QuickStarter
+                      key={label}
+                      label={label}
+                      icon={Icon}
+                      prompts={prompts}
+                      onSelect={(prompt) => {
+                        setInput(prompt);
+                        requestAnimationFrame(() => textareaRef.current?.focus());
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <div className="miradge-composer-glass miradge-composer flex items-end gap-2 rounded-3xl border px-2 py-1.5 pl-2 transition-colors focus-within:border-primary/60">

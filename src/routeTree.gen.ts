@@ -9,51 +9,62 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SecurityRouteImport } from './routes/security'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as PricingRouteImport } from './routes/pricing'
-import { Route as AuthRouteImport } from './routes/auth'
-import { Route as ThreadIdRouteImport } from './routes/$threadId'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ApiUsageRouteImport } from './routes/api/usage'
-import { Route as ApiTtsRouteImport } from './routes/api/tts'
-import { Route as ApiRunCodeRouteImport } from './routes/api/run-code'
-import { Route as ApiGenerateVideoRouteImport } from './routes/api/generate-video'
-import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
-import { Route as ApiChatRouteImport } from './routes/api/chat'
-import { Route as ApiAuthGuardRouteImport } from './routes/api/auth-guard'
+import { Route as ThreadIdRouteImport } from './routes/$threadId'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as AgentRouteImport } from './routes/agent'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CodeRouteImport } from './routes/code'
+import { Route as MapsRouteImport } from './routes/maps'
+import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RefundRouteImport } from './routes/refund'
+import { Route as ResearchRouteImport } from './routes/research'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SecurityRouteImport } from './routes/security'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as VaultRouteImport } from './routes/vault'
+import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
+import { Route as ApiAuthGuardRouteImport } from './routes/api/auth-guard'
+import { Route as ApiAutonomousTasksRouteImport } from './routes/api/autonomous-tasks'
+import { Route as ApiBillingRouteImport } from './routes/api/billing'
+import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiCodeRouteImport } from './routes/api/code'
+import { Route as ApiCronRouteImport } from './routes/api/cron'
+import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
+import { Route as ApiGenerateVideoRouteImport } from './routes/api/generate-video'
+import { Route as ApiGmailRouteImport } from './routes/api/gmail'
+import { Route as ApiImageProxyRouteImport } from './routes/api/image-proxy'
+import { Route as ApiNotificationsRouteImport } from './routes/api/notifications'
+import { Route as ApiRealtimeRouteImport } from './routes/api/realtime'
+import { Route as ApiResearchRouteImport } from './routes/api/research'
+import { Route as ApiRunCodeRouteImport } from './routes/api/run-code'
+import { Route as ApiTtsRouteImport } from './routes/api/tts'
+import { Route as ApiUsageRouteImport } from './routes/api/usage'
+import { Route as ApiWorkspaceRouteImport } from './routes/api/workspace'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as AuthDesktopRouteImport } from './routes/auth/desktop'
+import { Route as ApiAgentCommandRouteImport } from './routes/api/agent/command'
+import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/desktop-activate'
+import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
+import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
+import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
+import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
+import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
+import { Route as ApiAgentTasksRouteImport } from './routes/api/agent/tasks'
+import { Route as ApiByoCheckoutRouteImport } from './routes/api/byo.checkout'
+import { Route as ApiIntegrationsGoogleRouteImport } from './routes/api/integrations/google'
+import { Route as ApiPlanCheckoutRouteImport } from './routes/api/plan.checkout'
+import { Route as ApiVaultHealthRouteImport } from './routes/api/vault.health'
+import { Route as ApiVaultKeysRouteImport } from './routes/api/vault.keys'
+import { Route as ApiVaultVerifyRouteImport } from './routes/api/vault.verify'
+import { Route as ApiWebhooksRazorpayRouteImport } from './routes/api/webhooks.razorpay'
 
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SecurityRoute = SecurityRouteImport.update({
-  id: '/security',
-  path: '/security',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyRoute = PrivacyRouteImport.update({
-  id: '/privacy',
-  path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PricingRoute = PricingRouteImport.update({
-  id: '/pricing',
-  path: '/pricing',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThreadIdRoute = ThreadIdRouteImport.update({
@@ -61,44 +72,79 @@ const ThreadIdRoute = ThreadIdRouteImport.update({
   path: '/$threadId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiUsageRoute = ApiUsageRouteImport.update({
-  id: '/api/usage',
-  path: '/api/usage',
+const AgentRoute = AgentRouteImport.update({
+  id: '/agent',
+  path: '/agent',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTtsRoute = ApiTtsRouteImport.update({
-  id: '/api/tts',
-  path: '/api/tts',
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiRunCodeRoute = ApiRunCodeRouteImport.update({
-  id: '/api/run-code',
-  path: '/api/run-code',
+const CodeRoute = CodeRouteImport.update({
+  id: '/code',
+  path: '/code',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiGenerateVideoRoute = ApiGenerateVideoRouteImport.update({
-  id: '/api/generate-video',
-  path: '/api/generate-video',
+const MapsRoute = MapsRouteImport.update({
+  id: '/maps',
+  path: '/maps',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiGenerateImageRoute = ApiGenerateImageRouteImport.update({
-  id: '/api/generate-image',
-  path: '/api/generate-image',
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiChatRoute = ApiChatRouteImport.update({
-  id: '/api/chat',
-  path: '/api/chat',
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAuthGuardRoute = ApiAuthGuardRouteImport.update({
-  id: '/api/auth-guard',
-  path: '/api/auth-guard',
+const RefundRoute = RefundRouteImport.update({
+  id: '/refund',
+  path: '/refund',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResearchRoute = ResearchRouteImport.update({
+  id: '/research',
+  path: '/research',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SecurityRoute = SecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VaultRoute = VaultRouteImport.update({
+  id: '/vault',
+  path: '/vault',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspaceRoute = WorkspaceRouteImport.update({
+  id: '/workspace',
+  path: '/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAccountRoute = ApiAccountRouteImport.update({
@@ -106,180 +152,565 @@ const ApiAccountRoute = ApiAccountRouteImport.update({
   path: '/api/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthGuardRoute = ApiAuthGuardRouteImport.update({
+  id: '/api/auth-guard',
+  path: '/api/auth-guard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAutonomousTasksRoute = ApiAutonomousTasksRouteImport.update({
+  id: '/api/autonomous-tasks',
+  path: '/api/autonomous-tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingRoute = ApiBillingRouteImport.update({
+  id: '/api/billing',
+  path: '/api/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatRoute = ApiChatRouteImport.update({
+  id: '/api/chat',
+  path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCodeRoute = ApiCodeRouteImport.update({
+  id: '/api/code',
+  path: '/api/code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronRoute = ApiCronRouteImport.update({
+  id: '/api/cron',
+  path: '/api/cron',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGenerateImageRoute = ApiGenerateImageRouteImport.update({
+  id: '/api/generate-image',
+  path: '/api/generate-image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGenerateVideoRoute = ApiGenerateVideoRouteImport.update({
+  id: '/api/generate-video',
+  path: '/api/generate-video',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGmailRoute = ApiGmailRouteImport.update({
+  id: '/api/gmail',
+  path: '/api/gmail',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiImageProxyRoute = ApiImageProxyRouteImport.update({
+  id: '/api/image-proxy',
+  path: '/api/image-proxy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNotificationsRoute = ApiNotificationsRouteImport.update({
+  id: '/api/notifications',
+  path: '/api/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRealtimeRoute = ApiRealtimeRouteImport.update({
+  id: '/api/realtime',
+  path: '/api/realtime',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiResearchRoute = ApiResearchRouteImport.update({
+  id: '/api/research',
+  path: '/api/research',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRunCodeRoute = ApiRunCodeRouteImport.update({
+  id: '/api/run-code',
+  path: '/api/run-code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTtsRoute = ApiTtsRouteImport.update({
+  id: '/api/tts',
+  path: '/api/tts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUsageRoute = ApiUsageRouteImport.update({
+  id: '/api/usage',
+  path: '/api/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
+  id: '/api/workspace',
+  path: '/api/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/callback',
+  path: '/callback',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthDesktopRoute = AuthDesktopRouteImport.update({
+  id: '/desktop',
+  path: '/desktop',
+  getParentRoute: () => AuthRoute,
+} as any)
+const ApiAgentCommandRoute = ApiAgentCommandRouteImport.update({
+  id: '/api/agent/command',
+  path: '/api/agent/command',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentDesktopActivateRoute = ApiAgentDesktopActivateRouteImport.update({
+  id: '/api/agent/desktop-activate',
+  path: '/api/agent/desktop-activate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentDesktopHandoffRoute = ApiAgentDesktopHandoffRouteImport.update({
+  id: '/api/agent/desktop-handoff',
+  path: '/api/agent/desktop-handoff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentDesktopRevokeRoute = ApiAgentDesktopRevokeRouteImport.update({
+  id: '/api/agent/desktop-revoke',
+  path: '/api/agent/desktop-revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentPairRoute = ApiAgentPairRouteImport.update({
+  id: '/api/agent/pair',
+  path: '/api/agent/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentPlanRoute = ApiAgentPlanRouteImport.update({
+  id: '/api/agent/plan',
+  path: '/api/agent/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
+  id: '/api/agent/step',
+  path: '/api/agent/step',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentTasksRoute = ApiAgentTasksRouteImport.update({
+  id: '/api/agent/tasks',
+  path: '/api/agent/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiByoCheckoutRoute = ApiByoCheckoutRouteImport.update({
+  id: '/api/byo/checkout',
+  path: '/api/byo/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIntegrationsGoogleRoute = ApiIntegrationsGoogleRouteImport.update({
+  id: '/api/integrations/google',
+  path: '/api/integrations/google',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlanCheckoutRoute = ApiPlanCheckoutRouteImport.update({
+  id: '/api/plan/checkout',
+  path: '/api/plan/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVaultHealthRoute = ApiVaultHealthRouteImport.update({
+  id: '/api/vault/health',
+  path: '/api/vault/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVaultKeysRoute = ApiVaultKeysRouteImport.update({
+  id: '/api/vault/keys',
+  path: '/api/vault/keys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVaultVerifyRoute = ApiVaultVerifyRouteImport.update({
+  id: '/api/vault/verify',
+  path: '/api/vault/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksRazorpayRoute = ApiWebhooksRazorpayRouteImport.update({
+  id: '/api/webhooks/razorpay',
+  path: '/api/webhooks/razorpay',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$threadId': typeof ThreadIdRoute
-  '/auth': typeof AuthRoute
+  '/about': typeof AboutRoute
+  '/agent': typeof AgentRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/code': typeof CodeRoute
+  '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
+  '/vault': typeof VaultRoute
+  '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
+  '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/code': typeof ApiCodeRoute
+  '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
+  '/api/gmail': typeof ApiGmailRoute
+  '/api/image-proxy': typeof ApiImageProxyRoute
+  '/api/notifications': typeof ApiNotificationsRoute
+  '/api/realtime': typeof ApiRealtimeRoute
+  '/api/research': typeof ApiResearchRoute
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/command': typeof ApiAgentCommandRoute
+  '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
+  '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
+  '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/byo/checkout': typeof ApiByoCheckoutRoute
+  '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
+  '/api/plan/checkout': typeof ApiPlanCheckoutRoute
+  '/api/vault/health': typeof ApiVaultHealthRoute
+  '/api/vault/keys': typeof ApiVaultKeysRoute
+  '/api/vault/verify': typeof ApiVaultVerifyRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$threadId': typeof ThreadIdRoute
-  '/auth': typeof AuthRoute
+  '/about': typeof AboutRoute
+  '/agent': typeof AgentRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/code': typeof CodeRoute
+  '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
+  '/vault': typeof VaultRoute
+  '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
+  '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/code': typeof ApiCodeRoute
+  '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
+  '/api/gmail': typeof ApiGmailRoute
+  '/api/image-proxy': typeof ApiImageProxyRoute
+  '/api/notifications': typeof ApiNotificationsRoute
+  '/api/realtime': typeof ApiRealtimeRoute
+  '/api/research': typeof ApiResearchRoute
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/command': typeof ApiAgentCommandRoute
+  '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
+  '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
+  '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/byo/checkout': typeof ApiByoCheckoutRoute
+  '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
+  '/api/plan/checkout': typeof ApiPlanCheckoutRoute
+  '/api/vault/health': typeof ApiVaultHealthRoute
+  '/api/vault/keys': typeof ApiVaultKeysRoute
+  '/api/vault/verify': typeof ApiVaultVerifyRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$threadId': typeof ThreadIdRoute
-  '/auth': typeof AuthRoute
+  '/about': typeof AboutRoute
+  '/agent': typeof AgentRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/code': typeof CodeRoute
+  '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
+  '/vault': typeof VaultRoute
+  '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
+  '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
+  '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/code': typeof ApiCodeRoute
+  '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
+  '/api/gmail': typeof ApiGmailRoute
+  '/api/image-proxy': typeof ApiImageProxyRoute
+  '/api/notifications': typeof ApiNotificationsRoute
+  '/api/realtime': typeof ApiRealtimeRoute
+  '/api/research': typeof ApiResearchRoute
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/command': typeof ApiAgentCommandRoute
+  '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
+  '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
+  '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/byo/checkout': typeof ApiByoCheckoutRoute
+  '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
+  '/api/plan/checkout': typeof ApiPlanCheckoutRoute
+  '/api/vault/health': typeof ApiVaultHealthRoute
+  '/api/vault/keys': typeof ApiVaultKeysRoute
+  '/api/vault/verify': typeof ApiVaultVerifyRoute
+  '/api/webhooks/razorpay': typeof ApiWebhooksRazorpayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/$threadId'
+    | '/about'
+    | '/agent'
     | '/auth'
+    | '/code'
+    | '/maps'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/research'
     | '/reset-password'
     | '/security'
+    | '/settings'
     | '/terms'
+    | '/vault'
+    | '/workspace'
     | '/api/account'
     | '/api/auth-guard'
+    | '/api/autonomous-tasks'
+    | '/api/billing'
     | '/api/chat'
+    | '/api/code'
+    | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
+    | '/api/gmail'
+    | '/api/image-proxy'
+    | '/api/notifications'
+    | '/api/realtime'
+    | '/api/research'
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/workspace'
+    | '/auth/callback'
+    | '/auth/desktop'
+    | '/api/agent/command'
+    | '/api/agent/desktop-activate'
+    | '/api/agent/desktop-handoff'
+    | '/api/agent/desktop-revoke'
+    | '/api/agent/pair'
+    | '/api/agent/plan'
+    | '/api/agent/step'
+    | '/api/agent/tasks'
+    | '/api/byo/checkout'
+    | '/api/integrations/google'
+    | '/api/plan/checkout'
+    | '/api/vault/health'
+    | '/api/vault/keys'
+    | '/api/vault/verify'
+    | '/api/webhooks/razorpay'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$threadId'
+    | '/about'
+    | '/agent'
     | '/auth'
+    | '/code'
+    | '/maps'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/research'
     | '/reset-password'
     | '/security'
+    | '/settings'
     | '/terms'
+    | '/vault'
+    | '/workspace'
     | '/api/account'
     | '/api/auth-guard'
+    | '/api/autonomous-tasks'
+    | '/api/billing'
     | '/api/chat'
+    | '/api/code'
+    | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
+    | '/api/gmail'
+    | '/api/image-proxy'
+    | '/api/notifications'
+    | '/api/realtime'
+    | '/api/research'
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/workspace'
+    | '/auth/callback'
+    | '/auth/desktop'
+    | '/api/agent/command'
+    | '/api/agent/desktop-activate'
+    | '/api/agent/desktop-handoff'
+    | '/api/agent/desktop-revoke'
+    | '/api/agent/pair'
+    | '/api/agent/plan'
+    | '/api/agent/step'
+    | '/api/agent/tasks'
+    | '/api/byo/checkout'
+    | '/api/integrations/google'
+    | '/api/plan/checkout'
+    | '/api/vault/health'
+    | '/api/vault/keys'
+    | '/api/vault/verify'
+    | '/api/webhooks/razorpay'
   id:
     | '__root__'
     | '/'
     | '/$threadId'
+    | '/about'
+    | '/agent'
     | '/auth'
+    | '/code'
+    | '/maps'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/research'
     | '/reset-password'
     | '/security'
+    | '/settings'
     | '/terms'
+    | '/vault'
+    | '/workspace'
     | '/api/account'
     | '/api/auth-guard'
+    | '/api/autonomous-tasks'
+    | '/api/billing'
     | '/api/chat'
+    | '/api/code'
+    | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
+    | '/api/gmail'
+    | '/api/image-proxy'
+    | '/api/notifications'
+    | '/api/realtime'
+    | '/api/research'
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/workspace'
+    | '/auth/callback'
+    | '/auth/desktop'
+    | '/api/agent/command'
+    | '/api/agent/desktop-activate'
+    | '/api/agent/desktop-handoff'
+    | '/api/agent/desktop-revoke'
+    | '/api/agent/pair'
+    | '/api/agent/plan'
+    | '/api/agent/step'
+    | '/api/agent/tasks'
+    | '/api/byo/checkout'
+    | '/api/integrations/google'
+    | '/api/plan/checkout'
+    | '/api/vault/health'
+    | '/api/vault/keys'
+    | '/api/vault/verify'
+    | '/api/webhooks/razorpay'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ThreadIdRoute: typeof ThreadIdRoute
-  AuthRoute: typeof AuthRoute
+  AboutRoute: typeof AboutRoute
+  AgentRoute: typeof AgentRoute
+  AuthRoute: typeof AuthRouteWithChildren
+  CodeRoute: typeof CodeRoute
+  MapsRoute: typeof MapsRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
+  RefundRoute: typeof RefundRoute
+  ResearchRoute: typeof ResearchRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecurityRoute: typeof SecurityRoute
+  SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
+  VaultRoute: typeof VaultRoute
+  WorkspaceRoute: typeof WorkspaceRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAuthGuardRoute: typeof ApiAuthGuardRoute
+  ApiAutonomousTasksRoute: typeof ApiAutonomousTasksRoute
+  ApiBillingRoute: typeof ApiBillingRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiCodeRoute: typeof ApiCodeRoute
+  ApiCronRoute: typeof ApiCronRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
   ApiGenerateVideoRoute: typeof ApiGenerateVideoRoute
+  ApiGmailRoute: typeof ApiGmailRoute
+  ApiImageProxyRoute: typeof ApiImageProxyRoute
+  ApiNotificationsRoute: typeof ApiNotificationsRoute
+  ApiRealtimeRoute: typeof ApiRealtimeRoute
+  ApiResearchRoute: typeof ApiResearchRoute
   ApiRunCodeRoute: typeof ApiRunCodeRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiUsageRoute: typeof ApiUsageRoute
+  ApiWorkspaceRoute: typeof ApiWorkspaceRoute
+  ApiAgentCommandRoute: typeof ApiAgentCommandRoute
+  ApiAgentDesktopActivateRoute: typeof ApiAgentDesktopActivateRoute
+  ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
+  ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
+  ApiAgentPairRoute: typeof ApiAgentPairRoute
+  ApiAgentPlanRoute: typeof ApiAgentPlanRoute
+  ApiAgentStepRoute: typeof ApiAgentStepRoute
+  ApiAgentTasksRoute: typeof ApiAgentTasksRoute
+  ApiByoCheckoutRoute: typeof ApiByoCheckoutRoute
+  ApiIntegrationsGoogleRoute: typeof ApiIntegrationsGoogleRoute
+  ApiPlanCheckoutRoute: typeof ApiPlanCheckoutRoute
+  ApiVaultHealthRoute: typeof ApiVaultHealthRoute
+  ApiVaultKeysRoute: typeof ApiVaultKeysRoute
+  ApiVaultVerifyRoute: typeof ApiVaultVerifyRoute
+  ApiWebhooksRazorpayRoute: typeof ApiWebhooksRazorpayRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/security': {
-      id: '/security'
-      path: '/security'
-      fullPath: '/security'
-      preLoaderRoute: typeof SecurityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy': {
-      id: '/privacy'
-      path: '/privacy'
-      fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pricing': {
-      id: '/pricing'
-      path: '/pricing'
-      fullPath: '/pricing'
-      preLoaderRoute: typeof PricingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$threadId': {
@@ -289,60 +720,109 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThreadIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/usage': {
-      id: '/api/usage'
-      path: '/api/usage'
-      fullPath: '/api/usage'
-      preLoaderRoute: typeof ApiUsageRouteImport
+    '/agent': {
+      id: '/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AgentRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/tts': {
-      id: '/api/tts'
-      path: '/api/tts'
-      fullPath: '/api/tts'
-      preLoaderRoute: typeof ApiTtsRouteImport
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/run-code': {
-      id: '/api/run-code'
-      path: '/api/run-code'
-      fullPath: '/api/run-code'
-      preLoaderRoute: typeof ApiRunCodeRouteImport
+    '/code': {
+      id: '/code'
+      path: '/code'
+      fullPath: '/code'
+      preLoaderRoute: typeof CodeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/generate-video': {
-      id: '/api/generate-video'
-      path: '/api/generate-video'
-      fullPath: '/api/generate-video'
-      preLoaderRoute: typeof ApiGenerateVideoRouteImport
+    '/maps': {
+      id: '/maps'
+      path: '/maps'
+      fullPath: '/maps'
+      preLoaderRoute: typeof MapsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/generate-image': {
-      id: '/api/generate-image'
-      path: '/api/generate-image'
-      fullPath: '/api/generate-image'
-      preLoaderRoute: typeof ApiGenerateImageRouteImport
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/chat': {
-      id: '/api/chat'
-      path: '/api/chat'
-      fullPath: '/api/chat'
-      preLoaderRoute: typeof ApiChatRouteImport
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth-guard': {
-      id: '/api/auth-guard'
-      path: '/api/auth-guard'
-      fullPath: '/api/auth-guard'
-      preLoaderRoute: typeof ApiAuthGuardRouteImport
+    '/refund': {
+      id: '/refund'
+      path: '/refund'
+      fullPath: '/refund'
+      preLoaderRoute: typeof RefundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/research': {
+      id: '/research'
+      path: '/research'
+      fullPath: '/research'
+      preLoaderRoute: typeof ResearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/security': {
+      id: '/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SecurityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vault': {
+      id: '/vault'
+      path: '/vault'
+      fullPath: '/vault'
+      preLoaderRoute: typeof VaultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspace': {
+      id: '/workspace'
+      path: '/workspace'
+      fullPath: '/workspace'
+      preLoaderRoute: typeof WorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/account': {
@@ -352,26 +832,310 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth-guard': {
+      id: '/api/auth-guard'
+      path: '/api/auth-guard'
+      fullPath: '/api/auth-guard'
+      preLoaderRoute: typeof ApiAuthGuardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/autonomous-tasks': {
+      id: '/api/autonomous-tasks'
+      path: '/api/autonomous-tasks'
+      fullPath: '/api/autonomous-tasks'
+      preLoaderRoute: typeof ApiAutonomousTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing': {
+      id: '/api/billing'
+      path: '/api/billing'
+      fullPath: '/api/billing'
+      preLoaderRoute: typeof ApiBillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat': {
+      id: '/api/chat'
+      path: '/api/chat'
+      fullPath: '/api/chat'
+      preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/code': {
+      id: '/api/code'
+      path: '/api/code'
+      fullPath: '/api/code'
+      preLoaderRoute: typeof ApiCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron': {
+      id: '/api/cron'
+      path: '/api/cron'
+      fullPath: '/api/cron'
+      preLoaderRoute: typeof ApiCronRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/generate-image': {
+      id: '/api/generate-image'
+      path: '/api/generate-image'
+      fullPath: '/api/generate-image'
+      preLoaderRoute: typeof ApiGenerateImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/generate-video': {
+      id: '/api/generate-video'
+      path: '/api/generate-video'
+      fullPath: '/api/generate-video'
+      preLoaderRoute: typeof ApiGenerateVideoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gmail': {
+      id: '/api/gmail'
+      path: '/api/gmail'
+      fullPath: '/api/gmail'
+      preLoaderRoute: typeof ApiGmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/image-proxy': {
+      id: '/api/image-proxy'
+      path: '/api/image-proxy'
+      fullPath: '/api/image-proxy'
+      preLoaderRoute: typeof ApiImageProxyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notifications': {
+      id: '/api/notifications'
+      path: '/api/notifications'
+      fullPath: '/api/notifications'
+      preLoaderRoute: typeof ApiNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/realtime': {
+      id: '/api/realtime'
+      path: '/api/realtime'
+      fullPath: '/api/realtime'
+      preLoaderRoute: typeof ApiRealtimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/research': {
+      id: '/api/research'
+      path: '/api/research'
+      fullPath: '/api/research'
+      preLoaderRoute: typeof ApiResearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/run-code': {
+      id: '/api/run-code'
+      path: '/api/run-code'
+      fullPath: '/api/run-code'
+      preLoaderRoute: typeof ApiRunCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tts': {
+      id: '/api/tts'
+      path: '/api/tts'
+      fullPath: '/api/tts'
+      preLoaderRoute: typeof ApiTtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/usage': {
+      id: '/api/usage'
+      path: '/api/usage'
+      fullPath: '/api/usage'
+      preLoaderRoute: typeof ApiUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace': {
+      id: '/api/workspace'
+      path: '/api/workspace'
+      fullPath: '/api/workspace'
+      preLoaderRoute: typeof ApiWorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/auth/desktop': {
+      id: '/auth/desktop'
+      path: '/desktop'
+      fullPath: '/auth/desktop'
+      preLoaderRoute: typeof AuthDesktopRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/api/agent/command': {
+      id: '/api/agent/command'
+      path: '/api/agent/command'
+      fullPath: '/api/agent/command'
+      preLoaderRoute: typeof ApiAgentCommandRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/desktop-activate': {
+      id: '/api/agent/desktop-activate'
+      path: '/api/agent/desktop-activate'
+      fullPath: '/api/agent/desktop-activate'
+      preLoaderRoute: typeof ApiAgentDesktopActivateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/desktop-handoff': {
+      id: '/api/agent/desktop-handoff'
+      path: '/api/agent/desktop-handoff'
+      fullPath: '/api/agent/desktop-handoff'
+      preLoaderRoute: typeof ApiAgentDesktopHandoffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/desktop-revoke': {
+      id: '/api/agent/desktop-revoke'
+      path: '/api/agent/desktop-revoke'
+      fullPath: '/api/agent/desktop-revoke'
+      preLoaderRoute: typeof ApiAgentDesktopRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/pair': {
+      id: '/api/agent/pair'
+      path: '/api/agent/pair'
+      fullPath: '/api/agent/pair'
+      preLoaderRoute: typeof ApiAgentPairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/plan': {
+      id: '/api/agent/plan'
+      path: '/api/agent/plan'
+      fullPath: '/api/agent/plan'
+      preLoaderRoute: typeof ApiAgentPlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/step': {
+      id: '/api/agent/step'
+      path: '/api/agent/step'
+      fullPath: '/api/agent/step'
+      preLoaderRoute: typeof ApiAgentStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/tasks': {
+      id: '/api/agent/tasks'
+      path: '/api/agent/tasks'
+      fullPath: '/api/agent/tasks'
+      preLoaderRoute: typeof ApiAgentTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/byo/checkout': {
+      id: '/api/byo/checkout'
+      path: '/api/byo/checkout'
+      fullPath: '/api/byo/checkout'
+      preLoaderRoute: typeof ApiByoCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/integrations/google': {
+      id: '/api/integrations/google'
+      path: '/api/integrations/google'
+      fullPath: '/api/integrations/google'
+      preLoaderRoute: typeof ApiIntegrationsGoogleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plan/checkout': {
+      id: '/api/plan/checkout'
+      path: '/api/plan/checkout'
+      fullPath: '/api/plan/checkout'
+      preLoaderRoute: typeof ApiPlanCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vault/health': {
+      id: '/api/vault/health'
+      path: '/api/vault/health'
+      fullPath: '/api/vault/health'
+      preLoaderRoute: typeof ApiVaultHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vault/keys': {
+      id: '/api/vault/keys'
+      path: '/api/vault/keys'
+      fullPath: '/api/vault/keys'
+      preLoaderRoute: typeof ApiVaultKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vault/verify': {
+      id: '/api/vault/verify'
+      path: '/api/vault/verify'
+      fullPath: '/api/vault/verify'
+      preLoaderRoute: typeof ApiVaultVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/razorpay': {
+      id: '/api/webhooks/razorpay'
+      path: '/api/webhooks/razorpay'
+      fullPath: '/api/webhooks/razorpay'
+      preLoaderRoute: typeof ApiWebhooksRazorpayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
+
+interface AuthRouteChildren {
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  AuthDesktopRoute: typeof AuthDesktopRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthCallbackRoute: AuthCallbackRoute,
+  AuthDesktopRoute: AuthDesktopRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ThreadIdRoute: ThreadIdRoute,
-  AuthRoute: AuthRoute,
+  AboutRoute: AboutRoute,
+  AgentRoute: AgentRoute,
+  AuthRoute: AuthRouteWithChildren,
+  CodeRoute: CodeRoute,
+  MapsRoute: MapsRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
+  RefundRoute: RefundRoute,
+  ResearchRoute: ResearchRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SecurityRoute: SecurityRoute,
+  SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
+  VaultRoute: VaultRoute,
+  WorkspaceRoute: WorkspaceRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAuthGuardRoute: ApiAuthGuardRoute,
+  ApiAutonomousTasksRoute: ApiAutonomousTasksRoute,
+  ApiBillingRoute: ApiBillingRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiCodeRoute: ApiCodeRoute,
+  ApiCronRoute: ApiCronRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
   ApiGenerateVideoRoute: ApiGenerateVideoRoute,
+  ApiGmailRoute: ApiGmailRoute,
+  ApiImageProxyRoute: ApiImageProxyRoute,
+  ApiNotificationsRoute: ApiNotificationsRoute,
+  ApiRealtimeRoute: ApiRealtimeRoute,
+  ApiResearchRoute: ApiResearchRoute,
   ApiRunCodeRoute: ApiRunCodeRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiUsageRoute: ApiUsageRoute,
+  ApiWorkspaceRoute: ApiWorkspaceRoute,
+  ApiAgentCommandRoute: ApiAgentCommandRoute,
+  ApiAgentDesktopActivateRoute: ApiAgentDesktopActivateRoute,
+  ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
+  ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
+  ApiAgentPairRoute: ApiAgentPairRoute,
+  ApiAgentPlanRoute: ApiAgentPlanRoute,
+  ApiAgentStepRoute: ApiAgentStepRoute,
+  ApiAgentTasksRoute: ApiAgentTasksRoute,
+  ApiByoCheckoutRoute: ApiByoCheckoutRoute,
+  ApiIntegrationsGoogleRoute: ApiIntegrationsGoogleRoute,
+  ApiPlanCheckoutRoute: ApiPlanCheckoutRoute,
+  ApiVaultHealthRoute: ApiVaultHealthRoute,
+  ApiVaultKeysRoute: ApiVaultKeysRoute,
+  ApiVaultVerifyRoute: ApiVaultVerifyRoute,
+  ApiWebhooksRazorpayRoute: ApiWebhooksRazorpayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

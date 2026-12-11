@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Play, Copy, Check, Loader2 } from "lucide-react";
+import { Play, Copy, Check, Loader2, Download } from "lucide-react";
+import { downloadText, exportCsv, exportDocx, exportPdf, exportXlsx, fileTypeFor, parseDelimited, safeFilename, titleOf } from "@/lib/miradge/file-export";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
 
 const RUNNABLE = new Set([
@@ -30,6 +31,8 @@ const RUNNABLE = new Set([
 ]);
 
 const PREVIEWABLE = new Set(["html", "htm", "svg"]);
+const SHEET = new Set(["csv", "tsv"]);
+const DOC = new Set(["markdown", "md"]);
 
 type RunState = { output: string; error: string } | null;
 
@@ -42,6 +45,24 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
 
   const canRun = RUNNABLE.has(language);
   const canPreview = PREVIEWABLE.has(language);
+
+  const fileType = fileTypeFor(language);
+  const isSheet = SHEET.has(language);
+  const isDoc = DOC.has(language);
+  const [note, setNote] = useState("");
+
+  async function save(kind: "file" | "pdf" | "docx" | "xlsx" | "csv") {
+    setNote("");
+    try {
+      if (kind === "pdf") { const r = await exportPdf(code); if (r === "print-dialog") setNote("Choose “Save as PDF” in the print dialog."); }
+      else if (kind === "docx") await exportDocx(code);
+      else if (kind === "xlsx") await exportXlsx(parseDelimited(code, language === "tsv" ? "\t" : undefined));
+      else if (kind === "csv") exportCsv(parseDelimited(code, language === "tsv" ? "\t" : undefined));
+      else if (fileType) downloadText(code, safeFilename(language === "html" || language === "htm" ? titleOf(code.replace(/<[^>]+>/g, " ")) : "miradge-" + language, fileType.ext), fileType.mime);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Couldn't create the file.");
+    }
+  }
 
   async function copy() {
     await navigator.clipboard.writeText(code);
@@ -97,6 +118,18 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
               {canPreview ? (preview ? "Hide" : "Preview") : "Run"}
             </button>
           )}
+          {isDoc && (
+            <>
+              <button type="button" onClick={() => void save("pdf")} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-secondary hover:text-foreground"><Download className="h-3 w-3" /> PDF</button>
+              <button type="button" onClick={() => void save("docx")} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-secondary hover:text-foreground"><Download className="h-3 w-3" /> Word</button>
+            </>
+          )}
+          {isSheet && (
+            <button type="button" onClick={() => void save("xlsx")} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-secondary hover:text-foreground"><Download className="h-3 w-3" /> Excel</button>
+          )}
+          {fileType && (
+            <button type="button" onClick={() => void save(isSheet ? "csv" : "file")} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-secondary hover:text-foreground"><Download className="h-3 w-3" /> .{fileType.ext}</button>
+          )}
           <button
             type="button"
             onClick={copy}
@@ -110,6 +143,7 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
       <pre className="!my-0 !rounded-none !border-0 !bg-transparent">
         <code>{code}</code>
       </pre>
+      {note && <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">{note}</div>}
       {preview && canPreview && (
         <iframe
           title="Preview"
