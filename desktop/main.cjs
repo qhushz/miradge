@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification, dialog } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
@@ -602,6 +602,15 @@ ipcMain.handle("studio:tree", async () => { const { listFiles } = require("./git
 ipcMain.handle("studio:read", async (_event, rel) => createProjectTools({ root: studioRoot() }).project_read.execute({ path: String(rel || "") }));
 ipcMain.handle("studio:ask", async (_event, message) => brainService.ask(String(message || ""), { extraSystem: STUDIO_PROMPT }));
 ipcMain.handle("studio:action", async (_event, kind) => {
+  if (kind === "zip") {
+    const { zipProject } = require("./studio-zip.cjs");
+    const buffer = zipProject(studioRoot());
+    const target = await dialog.showSaveDialog(studioWindow || undefined, { title: "Save your project", defaultPath: path.join(app.getPath("downloads"), "my-miradge-site.zip"), filters: [{ name: "ZIP", extensions: ["zip"] }] });
+    if (target.canceled || !target.filePath) return false;
+    fs.writeFileSync(target.filePath, buffer);
+    shell.showItemInFolder(target.filePath);
+    return true;
+  }
   if (kind === "folder") { fs.mkdirSync(studioRoot(), { recursive: true }); await shell.openPath(studioRoot()); return true; }
   const dev = createDevTools({ root: studioRoot() });
   if (kind === "vscode") { await dev.open_in_vscode.execute({}); return true; }

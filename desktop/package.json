@@ -65,6 +65,7 @@
       "studio.html",
       "studio-preview.cjs",
       "github-publisher.cjs",
+      "studio-zip.cjs",
       "brain-pro-tools.cjs",
       "brain-llm.cjs",
       "brain-service.cjs",

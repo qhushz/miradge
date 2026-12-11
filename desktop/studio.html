@@ -68,7 +68,7 @@ pre{margin:0;overflow:auto;padding:14px;font:12px/1.55 Consolas,"Cascadia Mono",
    <div class="mode"><span><span class="dot" id="dot"></span><span id="modeText">Ready</span></span><span id="keyHint"></span></div></div>
  </section>
  <section class="stage">
-  <div class="bar"><span class="url" id="url">Starting preview…</span><button class="btn" id="openFolder">Open folder</button></div>
+  <div class="bar"><span class="url" id="url">Starting preview…</span><button class="btn" id="downloadZip">Download ZIP</button><button class="btn" id="openFolder">Open folder</button></div>
   <div class="view" id="previewView"><div class="frame" id="frame"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin" title="Live preview"></iframe></div></div>
   <div class="code" id="codeView"><div class="tree" id="tree"></div><pre id="file">Pick a file to read it.</pre></div>
  </section>
@@ -104,6 +104,7 @@ function tab(code){$("tabPreview").classList.toggle("on",!code);$("tabCode").cla
 $("tabPreview").onclick=()=>tab(false);$("tabCode").onclick=()=>tab(true);
 $("device").onclick=()=>{device=device==="desktop"?"mobile":"desktop";$("frame").classList.toggle("mobile",device==="mobile");$("device").textContent=device==="mobile"?"🖥":"📱"};
 $("reload").onclick=reload;$("openFolder").onclick=()=>api.studioAction("folder");
+$("downloadZip").onclick=async()=>{try{await api.studioAction("zip")}catch(e){alert(String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,""))}};
 $("vscode").onclick=()=>api.studioAction("vscode").catch(e=>add(String(e.message||e),"a"));$("terminal").onclick=()=>api.studioAction("terminal").catch(e=>add(String(e.message||e),"a"));
 const gh=$("ghModal"),out=$("ghOut");
 $("github").onclick=async()=>{gh.classList.add("show");out.textContent="";try{const s=await api.studioGithubStatus();$("ghToken").style.display=s.hasToken?"none":"";$("ghIntro").style.display=s.hasToken?"none":"";$("ghForget").style.display=s.hasToken?"":"none";if(s.hasToken){out.className="ok";out.textContent="Connected as "+s.login}}catch{}};
