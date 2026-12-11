@@ -292,3 +292,25 @@ test("click_element scales vision coordinates to the screen; dev tools stay insi
   assert.throws(() => dev.open_terminal.validate({ folder: "../x" }), /inside/);
   assert.throws(() => dev.open_terminal.validate({ folder: "a&calc" }), /unsupported/);
 });
+
+test("providers: Anthropic uses the /v1 messages endpoint and keys are auto-detected by prefix", async () => {
+  const { PROVIDERS, detectProvider, createCloudLLM } = require("./brain-llm.cjs");
+  assert.equal(detectProvider("sk-ant-abc12345", "openai"), "anthropic");
+  assert.equal(detectProvider("sk-or-v1-abc12345", "openai"), "openrouter");
+  assert.equal(detectProvider("gsk_abc12345", "openai"), "groq");
+  assert.equal(detectProvider("AIzaSyAbc12345", "openai"), "gemini");
+  assert.equal(detectProvider("sk-abc12345", "deepseek"), "deepseek");
+  assert.ok(PROVIDERS.gemini && PROVIDERS.deepseek);
+  const urls = [];
+  const fetchImpl = async (url) => { urls.push(url); return { ok: true, json: async () => ({ content: [{ type: "text", text: "ok" }] }) }; };
+  const llm = createCloudLLM({ provider: "anthropic", apiKey: "sk-ant-abc12345" }, fetchImpl);
+  await llm({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] });
+  assert.equal(urls[0], "https://api.anthropic.com/v1/messages");
+});
+
+test("provider errors explain what went wrong", async () => {
+  const { createCloudLLM } = require("./brain-llm.cjs");
+  const fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: "bad key" } }) });
+  const llm = createCloudLLM({ provider: "openai", apiKey: "sk-abc12345" }, fetchImpl);
+  await assert.rejects(() => llm({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] }), /401.*rejected.*bad key/);
+});

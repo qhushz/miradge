@@ -582,6 +582,7 @@ class VoiceWorker:
             self.wake_stream = stream
             stream.start()
             recent_chunks: deque[bytes] = deque(maxlen=8)
+            last_heard, last_heard_at = "", 0.0
             self.send_status("Hey MIRADGE is listening locally for the wake phrase.")
             while self.wake_enabled and not self.wake_stop.is_set():
                 try: chunk = self.wake_queue.get(timeout=0.25)
@@ -594,6 +595,10 @@ class VoiceWorker:
                 else:
                     try: recognized = json.loads(recognizer.PartialResult()).get("partial", "")
                     except Exception: recognized = ""
+                heard = re.sub(r"\s*\[unk\]\s*", " ", recognized).strip()
+                if heard and heard != last_heard and time.monotonic() - last_heard_at > 1.0:
+                    last_heard, last_heard_at = heard, time.monotonic()
+                    self.send_status("Hey MIRADGE is listening. Last heard: “" + heard[:60] + "”")
                 if is_wake_phrase(recognized):
                     emit({"type": "wakeword", "text": recognized})
                     self.send_status("Wake phrase heard. Listening for your command…")

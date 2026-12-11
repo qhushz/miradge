@@ -649,7 +649,7 @@ ipcMain.handle("brain:status", async () => brainService.status());
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
-ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); return brainService.status(); });
+ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); const test = await brainService.testKey(); return { ...brainService.status(), test }; });
 ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));

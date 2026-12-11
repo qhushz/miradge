@@ -6,7 +6,7 @@ const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
-const { PROVIDERS, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
+const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
 // API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
 function createKeyStore({ dir, safeStorage }) {
@@ -103,7 +103,17 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
     hasPendingApproval() { return pending.size > 0; },
     cancel() { running?.controller.abort(); for (const resolve of pending.values()) resolve(false); pending.clear(); },
     isReady() { return Boolean(keys.load()) || Boolean(localLLM); },
-    saveKey: cfg => keys.save(cfg),
+    saveKey: cfg => { const provider = detectProvider(cfg.apiKey, cfg.provider); keys.save({ ...cfg, provider }); return provider; },
+    // One tiny request so the user learns immediately whether the key works.
+    async testKey() {
+      const cfg = keys.load();
+      if (!cfg) return { ok: false, message: "No key saved." };
+      try {
+        const llm = createCloudLLM(cfg);
+        await llm({ system: "Reply with the single word ok.", messages: [{ role: "user", content: "ping" }], tools: [], signal: AbortSignal.timeout(20000) });
+        return { ok: true, message: "Key works." };
+      } catch (e) { return { ok: false, message: String(e?.message || e) }; }
+    },
     clearKey: () => keys.clear()
   };
 }

@@ -10,7 +10,9 @@ const PROVIDERS = Object.freeze({
   openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", kind: "openai" },
   groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", kind: "openai" },
   openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini", kind: "openai" },
-  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com", model: "claude-haiku-4-5", kind: "anthropic" }
+  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", model: "claude-haiku-4-5", kind: "anthropic" },
+  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", kind: "openai" },
+  deepseek: { label: "DeepSeek", baseUrl: "https://api.deepseek.com", model: "deepseek-chat", kind: "openai" }
 });
 
 // Pick the strongest local model the PC can run comfortably. Sizes are approximate Q4 GGUF files.
@@ -23,6 +25,16 @@ const LOCAL_TIERS = Object.freeze([
 function chooseLocalTier(totalRamBytes = os.totalmem()) {
   const gb = Number(totalRamBytes) / 1024 ** 3;
   return LOCAL_TIERS.find(t => gb >= t.minRamGb) || LOCAL_TIERS[LOCAL_TIERS.length - 1];
+}
+
+// Key prefixes that unambiguously identify a provider (plain "sk-" keys are OpenAI or DeepSeek, so the user's choice wins).
+function detectProvider(key, chosen) {
+  const k = String(key || "").trim();
+  if (/^sk-ant-/.test(k)) return "anthropic";
+  if (/^sk-or-/.test(k)) return "openrouter";
+  if (/^gsk_/.test(k)) return "groq";
+  if (/^AIza/.test(k)) return "gemini";
+  return PROVIDERS[chosen] ? chosen : "openai";
 }
 
 function createCloudLLM(config, fetchImpl = globalThis.fetch) {
@@ -100,4 +112,4 @@ function createSwitchingLLM({ getConfig, isOnline, cloudFactory = createCloudLLM
   };
 }
 
-module.exports = { PROVIDERS, LOCAL_TIERS, chooseLocalTier, createCloudLLM, createLocalLLM, createSwitchingLLM, parseDecision, decisionSchema };
+module.exports = { detectProvider, PROVIDERS, LOCAL_TIERS, chooseLocalTier, createCloudLLM, createLocalLLM, createSwitchingLLM, parseDecision, decisionSchema };
