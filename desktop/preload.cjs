@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   studioTree: () => ipcRenderer.invoke("studio:tree"),
   studioRead: (path) => ipcRenderer.invoke("studio:read", path),
   studioAsk: (message) => ipcRenderer.invoke("studio:ask", message),
+  studioHistory: () => ipcRenderer.invoke("studio:history"),
+  studioRestore: (id) => ipcRenderer.invoke("studio:restore", id),
   studioAction: (kind) => ipcRenderer.invoke("studio:action", kind),
   studioGithubStatus: () => ipcRenderer.invoke("studio:github-status"),
   studioGithubForget: () => ipcRenderer.invoke("studio:github-forget"),

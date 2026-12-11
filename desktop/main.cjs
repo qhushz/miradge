@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, safeStorage, desktopCapturer, screen: desktopScreen, Tray, Menu, nativeImage, globalShortcut, session, Notification, dialog } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
@@ -578,7 +578,13 @@ ipcMain.handle("local-agent:preview", async (_event, task) => localAgent.preview
 ipcMain.handle("local-agent:run", async (_event, payload) => localAgent.run(payload?.task, { confirmed: payload?.confirmed === true }));
 
 
-const STUDIO_PROMPT = "You are inside MIRADGE Studio, a Lovable-style builder. The user describes a website or small app. Build it as plain static files (index.html, style.css, script.js; no build step, no installers) using project_write in the project workspace, then reply in one or two friendly sentences saying what you built. Make designs modern, responsive and good-looking. For changes use project_read then project_edit or project_write. Keep each file under 60,000 characters. The live preview refreshes automatically.";
+const STUDIO_PROMPT = [
+  "You are inside MIRADGE Studio, a Lovable-style builder. The user builds a website or small app by chatting with you.",
+  "FIRST call project_tree to see what already exists. If files exist, this is a CHANGE request: use project_read on the relevant file(s), then project_edit for small targeted edits. NEVER rewrite or recreate files that already work, and keep the user's existing design, content and features unless they ask otherwise.",
+  "Only when the project is empty, build it from scratch as plain static files (index.html, style.css, script.js; no build step, no installers) with project_write. Make designs modern, responsive and good-looking, with real copy instead of lorem ipsum.",
+  "Keep each file under 60,000 characters. The live preview refreshes automatically and every change is saved as a version the user can restore.",
+  "Finish with one or two friendly sentences: what changed, and one suggestion for the next improvement."
+].join(" ");
 function studioRoot() { return localAgent.projectWorkspace; }
 function githubTokenFile() { return path.join(app.getPath("userData"), "brain", "github-token.enc"); }
 function loadGithubToken() { try { return safeStorage.isEncryptionAvailable() && fs.existsSync(githubTokenFile()) ? safeStorage.decryptString(fs.readFileSync(githubTokenFile())).trim() : null; } catch { return null; } }
@@ -600,8 +606,24 @@ ipcMain.handle("studio:open", async () => { await createStudioWindow(); return t
 ipcMain.handle("studio:info", async () => ({ root: studioRoot(), previewUrl: studioPreview ? studioPreview.url() : null, hasKey: brainService.status().hasKey }));
 ipcMain.handle("studio:tree", async () => { const { listFiles } = require("./github-publisher.cjs"); fs.mkdirSync(studioRoot(), { recursive: true }); return listFiles(studioRoot()).slice(0, 300); });
 ipcMain.handle("studio:read", async (_event, rel) => createProjectTools({ root: studioRoot() }).project_read.execute({ path: String(rel || "") }));
-ipcMain.handle("studio:ask", async (_event, message) => brainService.ask(String(message || ""), { extraSystem: STUDIO_PROMPT }));
+function studioHistory() { return require("./studio-history.cjs").createHistory({ projectRoot: studioRoot(), historyDir: path.join(app.getPath("userData"), "studio-history") }); }
+ipcMain.handle("studio:ask", async (_event, message) => {
+  const text = String(message || "");
+  try { studioHistory().snapshot(text); } catch {}
+  return brainService.ask(text, { extraSystem: STUDIO_PROMPT });
+});
+ipcMain.handle("studio:history", async () => studioHistory().list());
+ipcMain.handle("studio:restore", async (_event, id) => { studioHistory().restore(String(id || "")); return true; });
 ipcMain.handle("studio:action", async (_event, kind) => {
+  if (kind === "zip") {
+    const { zipProject } = require("./studio-zip.cjs");
+    const buffer = zipProject(studioRoot());
+    const target = await dialog.showSaveDialog(studioWindow || undefined, { title: "Save your project", defaultPath: path.join(app.getPath("downloads"), "my-miradge-site.zip"), filters: [{ name: "ZIP", extensions: ["zip"] }] });
+    if (target.canceled || !target.filePath) return false;
+    fs.writeFileSync(target.filePath, buffer);
+    shell.showItemInFolder(target.filePath);
+    return true;
+  }
   if (kind === "folder") { fs.mkdirSync(studioRoot(), { recursive: true }); await shell.openPath(studioRoot()); return true; }
   const dev = createDevTools({ root: studioRoot() });
   if (kind === "vscode") { await dev.open_in_vscode.execute({}); return true; }
@@ -649,7 +671,7 @@ ipcMain.handle("brain:status", async () => brainService.status());
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
-ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); return brainService.status(); });
+ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); const test = await brainService.testKey(); return { ...brainService.status(), test }; });
 ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));

@@ -14,7 +14,7 @@ const DEFAULT_PERSONA = [
   "You are MIRADGE, a warm, quick-witted personal assistant who talks like a trusted friend (think JARVIS and Tony Stark).",
   "Address the user by name when you know it. Be concise, confident and a little playful; never robotic.",
   "Before doing something, say in one short sentence what you are about to do. After it is done, say the result in at most two sentences.",
-  "Ask a question only when you truly cannot continue. If you cannot do something, say so honestly and offer the closest thing you can do.",
+  "Talk like a friend, not a form: if the request is vague or has an important missing detail, ask ONE short question before acting; otherwise just do it. When a task finishes, you may suggest one natural next step. If you cannot do something, say so honestly and offer the closest thing you can do.",
   "Never claim you did something unless a tool result proves it."
 ].join(" ");
 
@@ -170,6 +170,15 @@ function toOpenAIMessages(system, messages) {
   return out;
 }
 
+async function providerError(response) {
+  let detail = "";
+  try { const j = await response.json(); detail = String(j?.error?.message || j?.error || j?.message || "").slice(0, 160); } catch {}
+  const hint = response.status === 401 || response.status === 403 ? " The key was rejected: check it and the provider you chose."
+    : response.status === 404 ? " Model or address not found for this provider."
+    : response.status === 429 ? " Rate limit or no credit left on this key." : "";
+  return new Error("The AI provider returned " + response.status + "." + hint + (detail ? " (" + detail + ")" : ""));
+}
+
 function createOpenAICompatibleLLM({ fetchImpl = globalThis.fetch, baseUrl = "https://api.openai.com/v1", apiKey, model }) {
   if (!apiKey || !model) throw new Error("apiKey and model are required.");
   return async function llm({ system, messages, tools, signal }) {
@@ -182,7 +191,7 @@ function createOpenAICompatibleLLM({ fetchImpl = globalThis.fetch, baseUrl = "ht
         tool_choice: "auto"
       })
     });
-    if (!response.ok) throw new Error("The AI provider returned " + response.status + ".");
+    if (!response.ok) throw await providerError(response);
     const data = await response.json();
     const message = data?.choices?.[0]?.message;
     const call = message?.tool_calls?.[0];
@@ -216,7 +225,7 @@ function createAnthropicLLM({ fetchImpl = globalThis.fetch, apiKey, model, baseU
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({ model, max_tokens: 1024, system, messages: out, tools: tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })) })
     });
-    if (!response.ok) throw new Error("The AI provider returned " + response.status + ".");
+    if (!response.ok) throw await providerError(response);
     const data = await response.json();
     const blocks = Array.isArray(data?.content) ? data.content : [];
     const text = blocks.filter(block => block.type === "text").map(block => block.text).join(" ").trim();
