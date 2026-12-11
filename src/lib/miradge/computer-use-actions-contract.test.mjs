@@ -738,7 +738,7 @@ test("MIRADGE Local Chat initializes its on-device runtime before the renderer l
   const window = main.indexOf("createWindow();", ready);
   assert.ok(ready >= 0 && initialize > ready && window > initialize, "LocalAI must be initialized after Electron is ready and before the renderer can invoke IPC");
   assert.ok(main.includes('sendAssistantEvent("local-ai:event", event)'), "local model download/status events must reach both desktop renderers");
-  assert.ok(main.includes("for (const target of [windowRef, notchWindow])"), "local model events must also reach the floating assistant renderer");
+  assert.ok(main.includes("for (const target of [windowRef, notchWindow, studioWindow])"), "local model events must also reach the floating assistant renderer");
   assert.ok(preload.includes('ipcRenderer.invoke("local-ai:chat", message)'), "renderer chat must call the local IPC handler");
   assert.ok(preload.includes('ipcRenderer.on("local-ai:event", handler)'), "renderer must receive local model progress events");
   assert.ok(main.includes('ipcMain.handle("local-ai:chat"'), "local chat must be handled inside the Electron main process");

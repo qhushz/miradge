@@ -451,45 +451,24 @@ export function Sidebar({
             <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               MIRADGE modes
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (requireAuth("MIRADGE CODE")) navigate({ to: "/code" });
-                }}
-                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
-              >
-                <Code2 className="h-4 w-4 text-primary" />
-                <div className="mt-2 text-sm font-semibold text-foreground">Code</div>
-                <div className="mt-0.5 text-[10px] text-muted-foreground">Build & debug</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate({ to: "/research" })}
-                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
-              >
-                <Search className="h-4 w-4 text-primary" />
-                <div className="mt-2 text-sm font-semibold text-foreground">Research</div>
-                <div className="mt-0.5 text-[10px] text-muted-foreground">Investigate & synthesize</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => { if (requireAuth("MIRADGE Workspace")) openWorkspace("overview"); }}
-                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
-              >
-                <FolderKanban className="h-4 w-4 text-primary" />
-                <div className="mt-2 text-sm font-semibold text-foreground">Workspace</div>
-                <div className="mt-0.5 text-[10px] text-muted-foreground">Projects & tools</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate({ to: "/maps" })}
-                className="rounded-xl border border-border bg-background/40 p-3 text-left transition hover:border-primary/50 hover:bg-secondary/60"
-              >
-                <MapPinned className="h-4 w-4 text-primary" />
-                <div className="mt-2 text-sm font-semibold text-foreground">Maps</div>
-                <div className="mt-0.5 text-[10px] text-muted-foreground">Places & routes</div>
-              </button>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { label: "Code", Icon: Code2, run: () => { if (requireAuth("MIRADGE CODE")) navigate({ to: "/code" }); } },
+                { label: "Research", Icon: Search, run: () => navigate({ to: "/research" }) },
+                { label: "Workspace", Icon: FolderKanban, run: () => { if (requireAuth("MIRADGE Workspace")) openWorkspace("overview"); } },
+                { label: "Maps", Icon: MapPinned, run: () => navigate({ to: "/maps" }) },
+              ].map(({ label, Icon, run }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={run}
+                  title={label}
+                  className="flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-muted-foreground transition hover:bg-secondary/70 hover:text-foreground"
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="text-[10px] leading-none">{label}</span>
+                </button>
+              ))}
             </div>
           </section>
 
