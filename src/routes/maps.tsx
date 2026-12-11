@@ -1,329 +1,289 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, LocateFixed, Map, Navigation, Search, Star } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Navigation, Search, MapPin, LocateFixed, X } from "lucide-react";
+import type * as LeafletNS from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { BrandMark } from "@/components/miradge/BrandMark";
 
-type GoogleLocation = { lat(): number; lng(): number };
-type GoogleMap = {
-  panTo(position: { lat: number; lng: number }): void;
-  setZoom(zoom: number): void;
-};
-type GoogleMarker = { setMap(map: GoogleMap | null): void };
-type GooglePlace = {
-  id?: string;
-  displayName?: string;
-  formattedAddress?: string;
-  location?: GoogleLocation;
-};
-type GooglePlacesLibrary = {
-  Place: {
-    searchByText(request: {
-      textQuery: string;
-      fields: string[];
-      maxResultCount?: number;
-    }): Promise<{ places?: GooglePlace[] }>;
-  };
-};
-type GoogleMapsApi = {
-  maps: {
-    Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMap;
-    Marker: new (options: { map: GoogleMap; position: { lat: number; lng: number }; title?: string }) => GoogleMarker;
-    importLibrary(library: "places"): Promise<GooglePlacesLibrary>;
-  };
-};
+// Keyless stack: OpenStreetMap tiles + Nominatim (search) + OSRM (routing).
+// Both services are free public endpoints with fair-use limits, so requests
+// are only sent on explicit user action (never on every keystroke).
 
-declare global {
-  interface Window {
-    google?: GoogleMapsApi;
-  }
-}
-
-type Place = {
-  name: string;
-  address: string;
-  lat: number;
-  lng: number;
-  placeId?: string;
-};
-
-let googleMapsLoader: Promise<GoogleMapsApi> | null = null;
-
-function loadGoogleMaps(): Promise<GoogleMapsApi> {
-  if (typeof window === "undefined") return Promise.reject(new Error("Maps only runs in a browser."));
-  if (window.google?.maps) return Promise.resolve(window.google);
-  if (googleMapsLoader) return googleMapsLoader;
-
-  const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-  if (!key) {
-    return Promise.reject(new Error("Google Maps API key is not configured."));
-  }
-
-  googleMapsLoader = new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>("script[data-miradge-google-maps]");
-    if (existing) {
-      existing.addEventListener("load", () => window.google?.maps ? resolve(window.google) : reject(new Error("Google Maps failed to initialize.")));
-      existing.addEventListener("error", () => reject(new Error("Google Maps failed to load.")));
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.dataset.miradgeGoogleMaps = "true";
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => window.google?.maps ? resolve(window.google) : reject(new Error("Google Maps failed to initialize."));
-    script.onerror = () => reject(new Error("Google Maps failed to load."));
-    document.head.appendChild(script);
-  });
-
-  return googleMapsLoader;
-}
+type Place = { name: string; address: string; lat: number; lng: number; id: string };
+type RouteInfo = { km: number; minutes: number; steps: { text: string; meters: number }[] };
+type Mode = "driving" | "walking" | "cycling";
 
 export const Route = createFileRoute("/maps")({
   ssr: false,
   component: MapsWorkspace,
 });
 
-function googleSearch(query: string) {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+const MODE_PROFILE: Record<Mode, string> = { driving: "driving", walking: "foot", cycling: "bike" };
+
+async function geocode(query: string, signal?: AbortSignal): Promise<Place[]> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=0&q=${encodeURIComponent(query)}`;
+  const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`Search failed (${res.status})`);
+  const rows = (await res.json()) as Array<{ place_id: number; display_name: string; name?: string; lat: string; lon: string }>;
+  return rows.map((r) => {
+    const [first, ...rest] = r.display_name.split(", ");
+    return { id: String(r.place_id), name: r.name || first, address: rest.join(", "), lat: Number(r.lat), lng: Number(r.lon) };
+  });
 }
 
-function googleDirections(origin: string, destination: string) {
-  const params = new URLSearchParams({ api: "1", origin, destination });
-  return `https://www.google.com/maps/dir/?${params.toString()}`;
+function describeStep(step: { maneuver?: { type?: string; modifier?: string }; name?: string; distance: number }) {
+  const m = step.maneuver ?? {};
+  const road = step.name ? ` on ${step.name}` : "";
+  const dir = m.modifier ? m.modifier.replace("sharp ", "sharp ").replace("slight ", "slight ") : "";
+  switch (m.type) {
+    case "depart": return `Head${dir ? " " + dir : ""}${road}`;
+    case "arrive": return "Arrive at destination";
+    case "roundabout": case "rotary": return `Take the roundabout${road}`;
+    case "turn": return `Turn ${dir}${road}`;
+    case "merge": return `Merge${road}`;
+    case "fork": return `Keep ${dir || "straight"}${road}`;
+    default: return `Continue${road}`;
+  }
+}
+
+async function fetchRoute(from: Place, to: Place, mode: Mode, signal?: AbortSignal) {
+  const profile = MODE_PROFILE[mode];
+  const url = `https://router.project-osrm.org/route/v1/${profile}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Routing failed (${res.status})`);
+  const data = await res.json();
+  const r = data?.routes?.[0];
+  if (data?.code !== "Ok" || !r) throw new Error("No route found between these places.");
+  const steps = (r.legs?.[0]?.steps ?? []).map((s: { maneuver?: { type?: string; modifier?: string }; name?: string; distance: number }) => ({
+    text: describeStep(s),
+    meters: s.distance,
+  }));
+  return {
+    line: (r.geometry.coordinates as [number, number][]).map(([lng, lat]) => [lat, lng] as [number, number]),
+    route: { km: r.distance / 1000, minutes: r.duration / 60, steps } satisfies RouteInfo,
+  };
+}
+
+function fmtDuration(min: number) {
+  if (min < 60) return `${Math.max(1, Math.round(min))} min`;
+  const h = Math.floor(min / 60);
+  return `${h} h ${Math.round(min % 60)} min`;
 }
 
 function MapsWorkspace() {
-  const mapElement = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<GoogleMap | null>(null);
-  const markerRef = useRef<GoogleMarker | null>(null);
-  const placesSearchRef = useRef<GooglePlacesLibrary["Place"] | null>(null);
+  const mapEl = useRef<HTMLDivElement | null>(null);
+  const L = useRef<typeof LeafletNS | null>(null);
+  const map = useRef<LeafletNS.Map | null>(null);
+  const markers = useRef<LeafletNS.LayerGroup | null>(null);
+  const routeLayer = useRef<LeafletNS.Polyline | null>(null);
+
+  const [ready, setReady] = useState(false);
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
   const [selected, setSelected] = useState<Place | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [loadingMap, setLoadingMap] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const [origin, setOrigin] = useState("");
-  const [destination, setDestination] = useState("");
+  const [mode, setMode] = useState<Mode>("driving");
+  const [fromText, setFromText] = useState("");
+  const [toText, setToText] = useState("");
+  const [route, setRoute] = useState<RouteInfo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void loadGoogleMaps()
-      .then(async (g) => {
-        if (cancelled || !mapElement.current) return;
-        const map = new g.maps.Map(mapElement.current, {
-          center: { lat: 26.9124, lng: 75.7873 },
-          zoom: 12,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: true,
-          clickableIcons: true,
-        });
-        mapRef.current = map;
-        const placesLibrary = await g.maps.importLibrary("places");
-        if (cancelled) return;
-        placesSearchRef.current = placesLibrary.Place;
-        setLoadingMap(false);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError((err as Error).message || "Google Maps is unavailable.");
-          setLoadingMap(false);
-        }
-      });
-
+    void import("leaflet").then((mod) => {
+      if (cancelled || !mapEl.current) return;
+      const leaflet = (mod as unknown as { default?: typeof LeafletNS }).default ?? mod;
+      L.current = leaflet as typeof LeafletNS;
+      const m = leaflet.map(mapEl.current, { zoomControl: true }).setView([26.9124, 75.7873], 12);
+      leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+      }).addTo(m);
+      markers.current = leaflet.layerGroup().addTo(m);
+      map.current = m;
+      setReady(true);
+    });
     return () => {
       cancelled = true;
-      if (markerRef.current) {
-        markerRef.current.setMap(null);
-      }
-      markerRef.current = null;
+      map.current?.remove();
+      map.current = null;
     };
   }, []);
 
-  function selectPlace(place: Place) {
-    setSelected(place);
-    const map = mapRef.current;
-    if (!map) return;
-    const position = { lat: place.lat, lng: place.lng };
-    map.panTo(position);
-    map.setZoom(16);
-
-    if (markerRef.current) {
-      markerRef.current.setMap(null);
-    }
-
-    const g = window.google;
-    if (!g) return;
-    markerRef.current = new g.maps.Marker({
-      map,
-      position,
-      title: place.name,
-    });
+  function pin(place: Place) {
+    const leaflet = L.current;
+    const m = map.current;
+    if (!leaflet || !m || !markers.current) return;
+    markers.current.clearLayers();
+    leaflet.circleMarker([place.lat, place.lng], { radius: 9, weight: 3, color: "#ffffff", fillColor: "#e11d48", fillOpacity: 1 })
+      .bindTooltip(place.name, { direction: "top", offset: [0, -8] })
+      .addTo(markers.current);
+    m.setView([place.lat, place.lng], 16);
   }
 
-  async function searchPlaces() {
-    const value = query.trim();
-    const search = placesSearchRef.current;
-    if (!value || !search || searching) return;
+  function choose(place: Place) {
+    setSelected(place);
+    pin(place);
+  }
 
-    setSearching(true);
+  async function search() {
+    const q = query.trim();
+    if (!q || busy) return;
+    setBusy(true);
     setError("");
-
     try {
-      const response = await search.searchByText({
-        textQuery: value,
-        fields: ["displayName", "formattedAddress", "location", "id"],
-        maxResultCount: 8,
-      });
-
-      const next: Place[] = (response.places ?? []).flatMap((result) => {
-        const location = result.location;
-        if (!location) return [];
-        return [{
-          name: result.displayName ?? "Unnamed place",
-          address: result.formattedAddress ?? "",
-          lat: location.lat(),
-          lng: location.lng(),
-          placeId: result.id,
-        }];
-      });
-
-      if (!next.length) {
+      const found = await geocode(q);
+      if (!found.length) {
         setPlaces([]);
         setSelected(null);
         setError("No places found. Try a more specific search.");
         return;
       }
-
-      setPlaces(next);
-      selectPlace(next[0]);
-    } catch (err) {
-      console.error("MIRADGE MAPS place search failed:", err);
-      setPlaces([]);
-      setSelected(null);
-      const message = err instanceof Error ? err.message : String(err ?? "Unknown Google Places error");
-      setError(
-        message.includes("REQUEST_DENIED") || message.includes("PERMISSION_DENIED")
-          ? "Google rejected this API key for Places. Enable Places API (New), keep Maps JavaScript API enabled, and make sure the key allows both APIs."
-          : "Google Places search failed: " + message,
-      );
+      setPlaces(found);
+      choose(found[0]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Search failed. Check your connection.");
     } finally {
-      setSearching(false);
+      setBusy(false);
     }
   }
 
-  const directionsUrl = origin.trim() && destination.trim()
-    ? googleDirections(origin.trim(), destination.trim())
-    : "";
+  async function getRoute() {
+    const a = fromText.trim();
+    const b = toText.trim();
+    if (!a || !b || busy || !map.current || !L.current) return;
+    setBusy(true);
+    setError("");
+    setRoute(null);
+    try {
+      const [fromHits, toHits] = await Promise.all([geocode(a), geocode(b)]);
+      if (!fromHits[0] || !toHits[0]) throw new Error("Couldn't find one of the two places.");
+      const { line, route: r } = await fetchRoute(fromHits[0], toHits[0], mode);
+      routeLayer.current?.remove();
+      markers.current?.clearLayers();
+      const leaflet = L.current;
+      for (const p of [fromHits[0], toHits[0]]) {
+        leaflet.circleMarker([p.lat, p.lng], { radius: 8, weight: 3, color: "#ffffff", fillColor: "#e11d48", fillOpacity: 1 })
+          .bindTooltip(p.name).addTo(markers.current!);
+      }
+      routeLayer.current = leaflet.polyline(line, { color: "#e11d48", weight: 5, opacity: 0.85 }).addTo(map.current);
+      map.current.fitBounds(routeLayer.current.getBounds(), { padding: [40, 40] });
+      setRoute(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Routing failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function clearRoute() {
+    routeLayer.current?.remove();
+    routeLayer.current = null;
+    setRoute(null);
+  }
+
+  function locateMe() {
+    if (!navigator.geolocation) return setError("Location isn't available in this browser.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const p: Place = { id: "me", name: "My location", address: "", lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setFromText(`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
+        choose(p);
+      },
+      () => setError("Couldn't get your location. Allow location access and try again."),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
+  const inputCls = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary/60";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="flex items-center justify-between border-b border-border px-5 py-4">
-        <Link to="/" className="flex items-center gap-3">
-          <BrandMark size={34} tile />
-          <div>
-            <div className="text-sm font-bold tracking-[0.22em]">MIRADGE MAPS</div>
-            <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Google Maps · places · routes</div>
-          </div>
+    <div className="flex h-screen flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between border-b border-border px-4 py-2.5">
+        <Link to="/" className="flex items-center gap-2.5">
+          <BrandMark size={26} tile />
+          <span className="text-sm font-semibold">Maps</span>
         </Link>
-        <Link to="/" className="text-xs text-muted-foreground hover:text-foreground">Back to Chat</Link>
+        <Link to="/" className="text-xs text-muted-foreground hover:text-foreground">Back to chat</Link>
       </header>
 
-      <main className="mx-auto max-w-7xl px-5 py-6">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="grid min-h-[680px] lg:grid-cols-[390px_1fr]">
-            <aside className="border-b border-border p-4 lg:border-b-0 lg:border-r">
-              <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Search places</div>
-              <div className="mt-3 flex gap-2">
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") searchPlaces(); }}
-                  placeholder="cafes in Jaipur"
-                  className="min-w-0 flex-1 rounded-xl border border-border bg-background/60 px-4 py-3 text-sm outline-none focus:border-primary/60"
-                />
-                <button
-                  type="button"
-                  onClick={searchPlaces}
-                  disabled={!query.trim() || searching || loadingMap}
-                  className="rounded-xl bg-primary px-4 text-primary-foreground disabled:opacity-40"
-                  aria-label="Search places"
-                >
-                  <Search className="h-4 w-4" />
-                </button>
-              </div>
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[340px_1fr]">
+        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-b border-border p-4 lg:border-b-0 lg:border-r">
+          <div className="flex gap-2">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void search(); }}
+              placeholder="Search a place or address"
+              aria-label="Search places"
+              className={inputCls}
+            />
+            <button type="button" onClick={() => void search()} disabled={!query.trim() || busy || !ready} aria-label="Search" className="rounded-lg bg-primary px-3 text-primary-foreground disabled:opacity-40">
+              <Search className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={locateMe} aria-label="Use my location" title="Use my location" className="rounded-lg border border-border px-3 text-muted-foreground hover:text-foreground">
+              <LocateFixed className="h-4 w-4" />
+            </button>
+          </div>
 
-              {error && <div className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{error}</div>}
+          {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</div>}
 
-              <div className="mt-4 space-y-2">
-                {places.map((place, index) => (
-                  <button
-                    key={`${place.placeId ?? place.lat}-${place.lng}-${index}`}
-                    type="button"
-                    onClick={() => selectPlace(place)}
-                    className={`w-full rounded-xl border p-3 text-left transition ${selected === place ? "border-primary/60 bg-primary/5" : "border-border hover:bg-secondary/50"}`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                        <Map className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="line-clamp-2 text-sm font-medium">{place.name}</div>
-                        <div className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{place.address}</div>
-                      </div>
-                    </div>
+          {places.length > 0 && (
+            <ul className="space-y-1">
+              {places.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => choose(p)} className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${selected?.id === p.id ? "bg-primary/10" : "hover:bg-secondary/60"}`}>
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span className="min-w-0">
+                      <span className="line-clamp-1 text-sm font-medium">{p.name}</span>
+                      <span className="line-clamp-2 text-[11px] text-muted-foreground">{p.address}</span>
+                    </span>
                   </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="border-t border-border pt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-sm font-medium"><Navigation className="h-4 w-4 text-primary" /> Directions</span>
+              {route && <button type="button" onClick={clearRoute} aria-label="Clear route" className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
+            </div>
+            <div className="space-y-2">
+              <input value={fromText} onChange={(e) => setFromText(e.target.value)} placeholder="From" aria-label="From" className={inputCls} />
+              <input value={toText} onChange={(e) => setToText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void getRoute(); }} placeholder="To" aria-label="To" className={inputCls} />
+              <div className="flex items-center gap-1 rounded-lg bg-secondary/50 p-0.5 text-xs">
+                {(["driving", "walking", "cycling"] as Mode[]).map((m) => (
+                  <button key={m} type="button" onClick={() => setMode(m)} className={`flex-1 rounded-md py-1.5 capitalize ${mode === m ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}>{m}</button>
                 ))}
               </div>
+              <button type="button" onClick={() => void getRoute()} disabled={!fromText.trim() || !toText.trim() || busy || !ready} className="w-full rounded-lg bg-primary py-2 text-sm font-medium text-primary-foreground disabled:opacity-40">
+                {busy ? "Working…" : "Get route"}
+              </button>
+            </div>
 
-              <div className="mt-6 border-t border-border pt-5">
-                <div className="flex items-center gap-2 text-sm font-semibold"><Navigation className="h-4 w-4 text-primary" /> Directions</div>
-                <div className="mt-3 space-y-2">
-                  <input value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="From" className="w-full rounded-xl border border-border bg-background/60 px-3 py-2.5 text-sm outline-none focus:border-primary/60" />
-                  <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="To" className="w-full rounded-xl border border-border bg-background/60 px-3 py-2.5 text-sm outline-none focus:border-primary/60" />
-                </div>
-                <a
-                  href={directionsUrl || "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`mt-2 flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-xs font-semibold ${directionsUrl ? "" : "pointer-events-none opacity-40"}`}
-                >
-                  Open route in Google Maps <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+            {route && (
+              <div className="mt-3">
+                <div className="text-sm font-semibold">{fmtDuration(route.minutes)} <span className="font-normal text-muted-foreground">· {route.km.toFixed(1)} km</span></div>
+                <ol className="mt-2 space-y-1.5 text-xs text-muted-foreground">
+                  {route.steps.map((s, i) => (
+                    <li key={i} className="flex justify-between gap-3">
+                      <span>{s.text}</span>
+                      <span className="shrink-0">{s.meters >= 1000 ? `${(s.meters / 1000).toFixed(1)} km` : `${Math.round(s.meters)} m`}</span>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            </aside>
-
-            <section className="relative min-h-[680px] bg-secondary/20">
-              <div ref={mapElement} className="absolute inset-0 h-full w-full" />
-              {loadingMap && (
-                <div className="absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-sm">
-                  <div className="text-center">
-                    <LocateFixed className="mx-auto h-10 w-10 text-primary/60" />
-                    <div className="mt-3 text-sm font-semibold">Loading Google Maps…</div>
-                  </div>
-                </div>
-              )}
-
-              {!loadingMap && selected && (
-                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/90 p-3 shadow-xl backdrop-blur">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs font-semibold"><Star className="h-3.5 w-3.5 text-primary" /> Selected place</div>
-                    <div className="mt-1 truncate text-sm">{selected.name}</div>
-                    <div className="truncate text-[11px] text-muted-foreground">{selected.address}</div>
-                  </div>
-                  <a href={googleSearch(selected.name)} target="_blank" rel="noreferrer" className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground">
-                    Open Google Maps
-                  </a>
-                </div>
-              )}
-            </section>
+            )}
           </div>
-        </div>
-      </main>
+        </aside>
+
+        <section className="relative min-h-[360px]">
+          <div ref={mapEl} className="absolute inset-0 z-0" />
+          {!ready && <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/70 text-sm text-muted-foreground">Loading map…</div>}
+        </section>
+      </div>
     </div>
   );
 }
