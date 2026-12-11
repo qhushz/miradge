@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Markdown } from "@/lib/miradge/markdown";
+import { extractVideoFrames } from "@/lib/miradge/video-frames";
 import { exportDocx, exportPdf } from "@/lib/miradge/file-export";
 import { extractDocumentText, isSupportedDocumentFile } from "@/lib/miradge/file-intelligence";
 import { sanitizeImageForChat } from "@/lib/miradge/image-safety";
@@ -1479,6 +1480,15 @@ export function Chat({
     try {
       for (const file of filesToProcess) {
         try {
+          if (file.type.startsWith("video/")) {
+            const room = Math.min(4, 5 - attachments.length - next.length);
+            if (room < 1) { setQuotaNotice("No attachment slots left for video frames."); continue; }
+            for (const frame of await extractVideoFrames(file, room)) {
+              next.push({ id: crypto.randomUUID(), dataUrl: await sanitizeImageForChat(frame), name: frame.name, kind: "image" });
+            }
+            setQuotaNotice(`${file.name}: MIRADGE reads ${room} frames from the video (it can't hear the audio).`);
+            continue;
+          }
           if (file.type.startsWith("image/")) {
             const dataUrl = await sanitizeImageForChat(file);
             const comma = dataUrl.indexOf(",");
@@ -1997,7 +2007,7 @@ export function Chat({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh,.pdf,.docx,.xlsx,.xls,.xlsm,.ods"
+              accept="image/*,video/*,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.go,.rs,.c,.cpp,.h,.hpp,.sql,.yaml,.yml,.toml,.sh,.pdf,.docx,.xlsx,.xls,.xlsm,.ods"
               multiple
               disabled={processingAttachments}
               className="hidden"
