@@ -1,5 +1,5 @@
 import { waitForPageChange } from "./page-observer.js";
-import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
+import { normalizeAgentBase, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
@@ -1101,6 +1101,38 @@ async function runIterativeBrowser(base, token, task) {
         verified: false,
       },
     });
+  }
+
+  // Plain "open <site>" requests need no AI planner or page inspection.
+  // Navigate immediately, then verify the actual Chrome tab URL before marking done.
+  const simpleNavigationUrl = startingStep === 0 && observations.length === 0
+    ? resolveSimpleNavigationGoal(goal)
+    : null;
+  if (simpleNavigationUrl) {
+    const opened = await runAction({ action: "open", url: simpleNavigationUrl }, activeTabId);
+    activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
+    const actualTab = await chrome.tabs.get(activeTabId).catch(() => null);
+    const expectedUrl = new URL(simpleNavigationUrl);
+    let actualHostname = "";
+    try { actualHostname = new URL(String(actualTab?.url || "")).hostname; } catch {}
+    const verified = Boolean(actualTab?.id && actualHostname === expectedUrl.hostname);
+    if (!verified) throw new Error("Chrome navigation was issued, but the destination tab URL could not be verified.");
+    await patchTask(base, token, task.id, "completed", {
+      result: {
+        executor: "chrome-extension",
+        summary: "Opened and verified " + expectedUrl.hostname,
+        actions: [opened],
+        observations: ["Destination hostname confirmed from Chrome tab state: " + actualHostname],
+        stepCount: 1,
+        tabId: activeTabId,
+        verified: true,
+        verification: "Exact simple navigation intent; destination hostname confirmed in Chrome tab state."
+      },
+      completed_at: new Date().toISOString()
+    });
+    await badge("OK", "#4ade80");
+    await saveStatus("Opened: " + expectedUrl.hostname, task.id);
+    return;
   }
 
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
