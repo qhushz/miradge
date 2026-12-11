@@ -901,3 +901,32 @@ function parseSSE(
     },
   });
 }
+
+
+/**
+ * Aggregate provider health for diagnostics. Sends a 1-token request to every
+ * configured provider and returns only counts and HTTP status classes: never
+ * vendor names, env var names, keys or model IDs.
+ */
+export async function probeProviders(): Promise<{ configured: number; ok: number; failures: Record<string, number> }> {
+  const configured = PROVIDERS.filter((p) => Boolean(process.env[p.keyEnv]?.trim()));
+  const failures: Record<string, number> = {};
+  let ok = 0;
+  await Promise.all(
+    configured.map(async (p) => {
+      try {
+        const res = await fetch(p.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env[p.keyEnv]}`, ...(p.extraHeaders?.(process.env[p.keyEnv] ?? "") ?? {}) },
+          body: JSON.stringify({ model: p.model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) ok++;
+        else failures[String(res.status)] = (failures[String(res.status)] ?? 0) + 1;
+      } catch {
+        failures.network = (failures.network ?? 0) + 1;
+      }
+    }),
+  );
+  return { configured: configured.length, ok, failures };
+}

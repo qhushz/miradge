@@ -27,6 +27,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VaultRouteImport } from './routes/vault'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
+import { Route as ApiAiStatusRouteImport } from './routes/api/ai-status'
 import { Route as ApiAuthGuardRouteImport } from './routes/api/auth-guard'
 import { Route as ApiAutonomousTasksRouteImport } from './routes/api/autonomous-tasks'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
@@ -150,6 +151,11 @@ const WorkspaceRoute = WorkspaceRouteImport.update({
 const ApiAccountRoute = ApiAccountRouteImport.update({
   id: '/api/account',
   path: '/api/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAiStatusRoute = ApiAiStatusRouteImport.update({
+  id: '/api/ai-status',
+  path: '/api/ai-status',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthGuardRoute = ApiAuthGuardRouteImport.update({
@@ -342,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/ai-status': typeof ApiAiStatusRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -396,6 +403,7 @@ export interface FileRoutesByTo {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/ai-status': typeof ApiAiStatusRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -451,6 +459,7 @@ export interface FileRoutesById {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/ai-status': typeof ApiAiStatusRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/ai-status'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -561,6 +571,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/ai-status'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -615,6 +626,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/ai-status'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -670,6 +682,7 @@ export interface RootRouteChildren {
   VaultRoute: typeof VaultRoute
   WorkspaceRoute: typeof WorkspaceRoute
   ApiAccountRoute: typeof ApiAccountRoute
+  ApiAiStatusRoute: typeof ApiAiStatusRoute
   ApiAuthGuardRoute: typeof ApiAuthGuardRoute
   ApiAutonomousTasksRoute: typeof ApiAutonomousTasksRoute
   ApiBillingRoute: typeof ApiBillingRoute
@@ -830,6 +843,13 @@ declare module '@tanstack/react-router' {
       path: '/api/account'
       fullPath: '/api/account'
       preLoaderRoute: typeof ApiAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai-status': {
+      id: '/api/ai-status'
+      path: '/api/ai-status'
+      fullPath: '/api/ai-status'
+      preLoaderRoute: typeof ApiAiStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth-guard': {
@@ -1104,6 +1124,7 @@ const rootRouteChildren: RootRouteChildren = {
   VaultRoute: VaultRoute,
   WorkspaceRoute: WorkspaceRoute,
   ApiAccountRoute: ApiAccountRoute,
+  ApiAiStatusRoute: ApiAiStatusRoute,
   ApiAuthGuardRoute: ApiAuthGuardRoute,
   ApiAutonomousTasksRoute: ApiAutonomousTasksRoute,
   ApiBillingRoute: ApiBillingRoute,
