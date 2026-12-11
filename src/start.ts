@@ -41,7 +41,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "permissions-policy": "geolocation=(), payment=(), usb=(), interest-cohort=()",
+  "permissions-policy": "geolocation=(self), payment=(), usb=(), interest-cohort=()",
   "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
   "cross-origin-opener-policy": "same-origin",
 };
