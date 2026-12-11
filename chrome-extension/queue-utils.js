@@ -75,3 +75,28 @@ export function youtubeShortcutCompletion({
     .trim();
   return firstResultVerified && !afterFirstResult ? "first-result" : null;
 }
+
+
+// Resolve a plain one-step navigation request locally without AI planning.
+export function resolveSimpleNavigationGoal(value) {
+  const goal = String(value || "").trim().replace(/[.!?]+$/, "").trim();
+  const match = /^(?:please\s+)?(?:open|go to|visit|navigate to)\s+([a-z0-9.-]+)(?:\s+(?:website|site))?$/i.exec(goal);
+  if (!match) return null;
+  const target = match[1].toLowerCase().replace(/^www\./, "");
+  const aliases = {
+    youtube: "https://www.youtube.com/",
+    google: "https://www.google.com/",
+    gmail: "https://mail.google.com/",
+    facebook: "https://www.facebook.com/",
+    instagram: "https://www.instagram.com/",
+    reddit: "https://www.reddit.com/",
+    x: "https://x.com/",
+    twitter: "https://x.com/",
+    linkedin: "https://www.linkedin.com/",
+    github: "https://github.com/",
+    chatgpt: "https://chatgpt.com/"
+  };
+  if (aliases[target]) return aliases[target];
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(target)) return null;
+  return "https://" + target + "/";
+}
