@@ -40,6 +40,7 @@ import {
   CalendarClock,
   Monitor,
   Shield,
+  Wand2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -451,9 +452,10 @@ export function Sidebar({
             <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               MIRADGE modes
             </div>
-            <div className="grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-5 gap-1">
               {[
                 { label: "Code", Icon: Code2, run: () => { if (requireAuth("MIRADGE CODE")) navigate({ to: "/code" }); } },
+                { label: "Studio", Icon: Wand2, run: () => { if (requireAuth("MIRADGE Studio")) navigate({ to: "/studio" }); } },
                 { label: "Research", Icon: Search, run: () => navigate({ to: "/research" }) },
                 { label: "Workspace", Icon: FolderKanban, run: () => { if (requireAuth("MIRADGE Workspace")) openWorkspace("overview"); } },
                 { label: "Maps", Icon: MapPinned, run: () => navigate({ to: "/maps" }) },

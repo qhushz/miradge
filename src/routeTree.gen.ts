@@ -23,6 +23,7 @@ import { Route as ResearchRouteImport } from './routes/research'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VaultRouteImport } from './routes/vault'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
@@ -130,6 +131,11 @@ const SecurityRoute = SecurityRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioRoute = StudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
@@ -392,6 +399,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
@@ -503,6 +512,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/settings'
+    | '/studio'
     | '/terms'
     | '/vault'
     | '/workspace'
@@ -557,6 +567,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/settings'
+    | '/studio'
     | '/terms'
     | '/vault'
     | '/workspace'
@@ -611,6 +622,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/security'
     | '/settings'
+    | '/studio'
     | '/terms'
     | '/vault'
     | '/workspace'
@@ -666,6 +678,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecurityRoute: typeof SecurityRoute
   SettingsRoute: typeof SettingsRoute
+  StudioRoute: typeof StudioRoute
   TermsRoute: typeof TermsRoute
   VaultRoute: typeof VaultRoute
   WorkspaceRoute: typeof WorkspaceRoute
@@ -802,6 +815,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio': {
+      id: '/studio'
+      path: '/studio'
+      fullPath: '/studio'
+      preLoaderRoute: typeof StudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -1100,6 +1120,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SecurityRoute: SecurityRoute,
   SettingsRoute: SettingsRoute,
+  StudioRoute: StudioRoute,
   TermsRoute: TermsRoute,
   VaultRoute: VaultRoute,
   WorkspaceRoute: WorkspaceRoute,
