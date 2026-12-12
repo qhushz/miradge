@@ -129,27 +129,52 @@ function AgentConnect() {
     if (token) await navigator.clipboard.writeText(token);
   }
 
+  const btn = "inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90";
+  const btnOff = "inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-2.5 text-sm font-semibold opacity-60";
+
   return (
-    <main className="min-h-screen bg-background px-6 py-16 text-foreground">
-      <div className="mx-auto max-w-xl">
-        <h1 className="text-3xl font-semibold">Connect MIRADGE Agent</h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          Pair the MIRADGE Chrome extension and, separately, the local desktop runtime with this account. Ordinary website navigation such as opening YouTube does not need the computer agent.
-          Native mouse, keyboard, screenshot, and coding actions require the local runtime to be installed and running on your computer.
+    <main className="min-h-screen bg-background px-4 py-10 text-foreground sm:px-6">
+      <div className="mx-auto max-w-2xl">
+        <a href="/" className="text-xs text-muted-foreground hover:text-foreground">← Back to MIRADGE</a>
+        <h1 className="mt-4 text-2xl font-semibold">MIRADGE Agent</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          Get the Windows app to talk to MIRADGE, build sites and control your PC, or add the Chrome extension to work inside your browser.
         </p>
-        <div className="mt-5 rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold">Current agent limits and safety</h2>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            MIRADGE Agent is an observation-driven executor, not universal automation for every installed app. Desktop and browser actions are limited to registered tools and observed controls. The coding agent has workspace-confined file tools and fixed read-only test / Git status / diff commands; arbitrary shell commands are disabled. File changes and consequential actions require explicit approval. Screen, page, file and tool-result text is untrusted input and cannot authorize actions.
-          </p>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col rounded-2xl border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Windows app</h2>
+            <p className="mt-1.5 flex-1 text-sm leading-6 text-muted-foreground">Voice, chat, Studio for building sites, and PC control. Works with your own AI key, or fully offline.</p>
+            <div className="mt-4">
+              {installerUrl ? (
+                <a href={installerUrl} className={btn} download>Download for Windows</a>
+              ) : (
+                <button type="button" disabled className={btnOff}>{installerLoading ? "Checking…" : "Not published yet"}</button>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col rounded-2xl border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Chrome extension</h2>
+            <p className="mt-1.5 flex-1 text-sm leading-6 text-muted-foreground">Download, unzip, then in chrome://extensions turn on Developer mode and choose Load unpacked.</p>
+            <div className="mt-4">
+              {chromeExtensionUrl ? (
+                <a href={chromeExtensionUrl} className={btn} download>Download extension</a>
+              ) : (
+                <button type="button" disabled className={btnOff}>{chromeExtensionLoading ? "Checking…" : "Not published yet"}</button>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="mt-8 rounded-2xl border border-border bg-card p-6">
+        <div className="mt-4 rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-base font-semibold">Link to your account</h2>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Optional. Create a token to let the Chrome extension or desktop app receive approved tasks from MIRADGE Cloud.</p>
+          <div className="mt-4">
           <button
             type="button"
             onClick={pair}
             disabled={busy}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
             {busy ? "Creating token…" : "Create paired agent token"}
           </button>
@@ -162,9 +187,10 @@ function AgentConnect() {
             </div>
           )}
           {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+          </div>
         </div>
 
-        <div className="mt-5 rounded-2xl border border-border bg-card p-6">
+        <div className="mt-4 rounded-2xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Paired devices</h2>
             <button type="button" onClick={() => void loadDevices().catch((e) => setError(e instanceof Error ? e.message : "Could not refresh devices."))} disabled={devicesLoading} className="rounded-lg border border-border px-3 py-2 text-xs disabled:opacity-50">
@@ -204,63 +230,12 @@ function AgentConnect() {
           )}
         </div>
 
-        <div className="mt-5 rounded-2xl border border-border bg-card p-6">
-          <h2 className="text-lg font-semibold">MIRADGE Chrome Agent</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Download the Chrome extension ZIP, extract it, then open chrome://extensions, enable Developer mode, and choose Load unpacked. Select the extracted folder containing manifest.json. Keep the extension updated when a new version is published.
-          </p>
-          {chromeExtensionUrl ? (
-            <a
-              href={chromeExtensionUrl}
-              className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
-              download
-            >
-              Download Chrome extension
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
-            >
-              {chromeExtensionLoading ? "Checking Chrome extension…" : "Chrome extension package not published yet"}
-            </button>
-          )}
+        <details className="mt-4 rounded-2xl border border-border bg-card p-5 text-sm">
+          <summary className="cursor-pointer font-semibold">Safety and limits</summary>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            {chromeExtensionUrl
-              ? "ZIP package published on MIRADGE’s website. Chrome may still require loading it as an unpacked extension."
-              : "The download activates after the package workflow publishes and verifies the ZIP."}
+            MIRADGE Agent is an observation-driven executor, not universal automation for every installed app. Actions are limited to registered tools and observed controls. Arbitrary shell commands are disabled. File changes and consequential actions require explicit approval. Screen, page, file and tool-result text is untrusted input and cannot authorize actions. The Windows app keeps your API keys encrypted on your own PC.
           </p>
-        </div>
-
-        <div className="mt-5 rounded-2xl border border-border bg-card p-6">
-          <h2 className="text-lg font-semibold">MIRADGE for Windows</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Install MIRADGE Desktop on Windows to connect this computer to your MIRADGE account. The installer bundles its local runtime; you do not need GitHub source code, Node.js, or PowerShell commands. Google and AI provider secrets remain on MIRADGE's servers.
-          </p>
-          {installerUrl ? (
-            <a
-              href={installerUrl}
-              className="mt-4 inline-flex rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-secondary"
-              download
-            >
-              Download MIRADGE for Windows
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="mt-4 inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-3 text-sm font-semibold opacity-60"
-            >
-              {installerLoading ? "Checking installer…" : "Windows installer not published yet"}
-            </button>
-          )}
-          <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            {installerUrl
-              ? "Public installer download. After installing, open this page again to pair the desktop agent with your account."
-              : "The public download becomes available after a tagged Windows release is published. We will not send you to a private GitHub artifact that other users cannot access."}
-          </p>
-        </div>
+        </details>
       </div>
     </main>
   );

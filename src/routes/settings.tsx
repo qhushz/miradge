@@ -101,7 +101,9 @@ function SettingsPage() {
     } catch (error) {
       setNotice({
         kind: "error",
-        text: error instanceof Error ? error.message : "Could not upload your profile photo.",
+        text: error instanceof Error && !/failed to fetch|networkerror|load failed/i.test(error.message)
+          ? error.message
+          : "Couldn't upload the photo. Check your connection and try again in a moment.",
       });
     } finally {
       setUploadingAvatar(false);
@@ -157,7 +159,13 @@ function SettingsPage() {
       window.dispatchEvent(new CustomEvent("miradge-content-preferences-change", { detail: preferences }));
       setNotice({ kind: "success", text: "Profile and personalization updated." });
     } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "Could not save your profile." });
+      const msg = error instanceof Error ? error.message : "";
+      setNotice({
+        kind: "error",
+        text: /failed to fetch|networkerror|load failed/i.test(msg)
+          ? "Couldn't reach the MIRADGE server. Check your connection and try again in a moment."
+          : msg || "Could not save your profile.",
+      });
     } finally {
       setSaving(false);
     }
