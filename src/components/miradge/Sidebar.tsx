@@ -41,6 +41,7 @@ import {
   Monitor,
   Shield,
   Wand2,
+  TerminalSquare,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/miradge/auth";
@@ -492,6 +493,11 @@ export function Sidebar({
                 <CalendarClock className="h-4 w-4 text-primary" />
                 <span className="flex-1">Scheduled tasks</span>
               </button>
+              <Link to="/sandbox" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
+                <TerminalSquare className="h-4 w-4 text-primary" />
+                <span className="flex-1">Sandbox terminal</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Free</span>
+              </Link>
               <Link to="/agent" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground transition hover:bg-secondary/70">
                 <Monitor className="h-4 w-4 text-primary" />
                 <span className="flex-1">Browser & desktop agents</span>

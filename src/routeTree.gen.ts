@@ -21,6 +21,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RefundRouteImport } from './routes/refund'
 import { Route as ResearchRouteImport } from './routes/research'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SandboxRouteImport } from './routes/sandbox'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StudioRouteImport } from './routes/studio'
@@ -121,6 +122,11 @@ const ResearchRoute = ResearchRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SandboxRoute = SandboxRouteImport.update({
+  id: '/sandbox',
+  path: '/sandbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SecurityRoute = SecurityRouteImport.update({
@@ -342,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/refund': typeof RefundRoute
   '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sandbox': typeof SandboxRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
   '/studio': typeof StudioRoute
@@ -397,6 +404,7 @@ export interface FileRoutesByTo {
   '/refund': typeof RefundRoute
   '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sandbox': typeof SandboxRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
   '/studio': typeof StudioRoute
@@ -453,6 +461,7 @@ export interface FileRoutesById {
   '/refund': typeof RefundRoute
   '/research': typeof ResearchRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sandbox': typeof SandboxRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
   '/studio': typeof StudioRoute
@@ -510,6 +519,7 @@ export interface FileRouteTypes {
     | '/refund'
     | '/research'
     | '/reset-password'
+    | '/sandbox'
     | '/security'
     | '/settings'
     | '/studio'
@@ -565,6 +575,7 @@ export interface FileRouteTypes {
     | '/refund'
     | '/research'
     | '/reset-password'
+    | '/sandbox'
     | '/security'
     | '/settings'
     | '/studio'
@@ -620,6 +631,7 @@ export interface FileRouteTypes {
     | '/refund'
     | '/research'
     | '/reset-password'
+    | '/sandbox'
     | '/security'
     | '/settings'
     | '/studio'
@@ -676,6 +688,7 @@ export interface RootRouteChildren {
   RefundRoute: typeof RefundRoute
   ResearchRoute: typeof ResearchRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SandboxRoute: typeof SandboxRoute
   SecurityRoute: typeof SecurityRoute
   SettingsRoute: typeof SettingsRoute
   StudioRoute: typeof StudioRoute
@@ -801,6 +814,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sandbox': {
+      id: '/sandbox'
+      path: '/sandbox'
+      fullPath: '/sandbox'
+      preLoaderRoute: typeof SandboxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/security': {
@@ -1118,6 +1138,7 @@ const rootRouteChildren: RootRouteChildren = {
   RefundRoute: RefundRoute,
   ResearchRoute: ResearchRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SandboxRoute: SandboxRoute,
   SecurityRoute: SecurityRoute,
   SettingsRoute: SettingsRoute,
   StudioRoute: StudioRoute,
