@@ -97,7 +97,7 @@ async function claim(base, token, taskId) {
   return true;
 }
 
-async function waitForTabReady(tabId, timeoutMs = 45000) {
+async function waitForTabReady(tabId, timeoutMs = 15000) {
   const startedAt = Date.now();
   let firstUsableAt = 0;
   let lastState = "loading";
@@ -131,7 +131,7 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
         if (!firstUsableAt) firstUsableAt = Date.now();
         // Allow the first paint / framework hydration to begin, but cap this
         // grace period. A long-lived loading event must not block inspection.
-        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 700) return tab;
+        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 350) return tab;
       } else {
         firstUsableAt = 0;
       }
@@ -141,11 +141,11 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
       lastState = tab.status || "loading";
       // Navigation can invalidate the execution context briefly; observe again.
     }
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise(resolve => setTimeout(resolve, 120));
   }
   const latest = await chrome.tabs.get(tabId).catch(() => null);
   throw new Error(
-    "The page did not expose an inspectable document within 45 seconds " +
+    "The page did not expose an inspectable document within " + timeoutMs + " ms " +
     "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
     ", url=" + redactObservedUrl(latest?.url || "unavailable") + "). " +
     (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
