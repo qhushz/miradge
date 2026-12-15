@@ -10,6 +10,7 @@ const { createPreviewServer } = require("./studio-preview.cjs");
 const { createGithubPublisher } = require("./github-publisher.cjs");
 const { createModelManager } = require("./model-manager.cjs");
 const { createLocalApiServer } = require("./local-api-server.cjs");
+const { createBrowserBridge } = require("./browser-bridge.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -31,6 +32,7 @@ let studioWindow = null;
 let studioPreview = null;
 let modelManager;
 let localApiServer;
+let browserBridge = null;
 let localGenerateGetter;
 let assistantUtilities;
 let voiceOutput;
@@ -441,6 +443,16 @@ async function ipcAssistantSubmit(rawMessage) {
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
   const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
   if (utility) return { kind: "utility", answer: utility.message };
+  // With the user's own AI key the brain plans every request (typos, several steps, follow-ups).
+  // The phrase matcher below is only the offline fallback.
+  if (brainService && brainService.hasOnlineBrain()) {
+    try {
+      const result = await brainOrLocalChat(message);
+      return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
+    } catch (error) {
+      if (!/still working/i.test(String(error?.message))) { /* fall through to the offline matcher */ } else throw error;
+    }
+  }
   try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
   catch {
     const result = await brainOrLocalChat(message);
@@ -667,7 +679,7 @@ ipcMain.handle("brain:editor-server", async (_event, enable) => {
   else if (enable === false) await localApiServer.stop();
   return localApiServer.info();
 });
-ipcMain.handle("brain:status", async () => brainService.status());
+ipcMain.handle("brain:status", async () => ({ ...brainService.status(), browser: browserBridge ? browserBridge.status() : { running: false, connected: false } }));
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
@@ -765,8 +777,11 @@ app.whenReady().then(() => {
   }
   {
     const brainDir = path.join(app.getPath("userData"), "brain");
+    browserBridge = createBrowserBridge();
+    browserBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
     brainService = createBrainService({
       localAgent,
+      browserBridge,
       getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       isOnline: () => require("electron").net.isOnline(),
@@ -780,6 +795,7 @@ app.whenReady().then(() => {
     });
   }
   voiceTaskRouter = createVoiceTaskRouter({
+    useBrain: () => Boolean(brainService && brainService.hasOnlineBrain()),
     preview: (task) => localAgent.preview(task),
     run: (task, options) => localAgent.run(task, options),
     chat: async (message) => {
@@ -840,5 +856,5 @@ app.on("before-quit", (event) => {
     .catch((error) => console.error("[MIRADGE local AI] Native resource cleanup failed.", error))
     .finally(() => app.quit());
 });
-app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); studioPreview?.stop(); } catch {} });
+app.on("will-quit", () => { globalShortcut.unregisterAll(); try { localApiServer?.stop(); studioPreview?.stop(); browserBridge?.stop(); } catch {} });
 app.on("window-all-closed", () => { /* Keep the tray and floating assistant available. */ });

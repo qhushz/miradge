@@ -261,7 +261,7 @@ test("Chrome side panel supports microphone voice commands with an explicit Run 
   assert.ok(script.includes('el("mic").addEventListener("click",toggleVoice)'), "microphone control must start and stop voice capture");
   assert.ok(script.includes('note("Voice captured. Review the command, then press Run task.")'), "voice capture must be reviewable before execution");
   assert.ok(script.includes('el("send").addEventListener("click",submit)'), "voice commands must use the same real task submission path as typed commands");
-  assert.equal(manifest.version, "0.6.1", "expanded browser and side-panel release must increment extension version");
+  assert.equal(manifest.version, "0.7.0", "expanded browser and side-panel release must increment extension version");
 });
 
 
@@ -586,7 +586,7 @@ test("Windows installer is published to the public mirror only after a verified 
   assert.ok(workflow.includes("no Actions artifact storage") && !workflow.includes("actions/upload-artifact"), "publishing must not depend on exhausted Actions artifact storage");
   assert.ok(workflow.includes("MIRADGE-Setup-$VERSION.exe"), "the installer filename must match the package version");
   assert.ok(!workflow.includes('https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/'), "the public manifest must not point at the private source repository");
-  assert.ok(version === "1.0.8", "the current desktop package version must be the intended 1.0.8 release");
+  assert.ok(version === "1.0.9", "the current desktop package version must be the intended 1.0.9 release");
 });
 
 test("Desktop installer preserves the local agent ESM package boundary", async () => {
