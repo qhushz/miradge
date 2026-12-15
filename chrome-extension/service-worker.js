@@ -1,5 +1,5 @@
 import { waitForPageChange } from "./page-observer.js";
-import { normalizeAgentBase, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
+import { normalizeAgentBase, resolveFastBrowserSearchGoal, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
@@ -1132,6 +1132,43 @@ async function runIterativeBrowser(base, token, task) {
     });
     await badge("OK", "#4ade80");
     await saveStatus("Opened: " + expectedUrl.hostname, task.id);
+    return;
+  }
+
+  // Exact one-shot web/YouTube searches can go straight to the search URL.
+  // Verify the browser's resulting URL/query before claiming task completion.
+  const fastSearch = startingStep === 0 && observations.length === 0
+    ? resolveFastBrowserSearchGoal(goal)
+    : null;
+  if (fastSearch) {
+    const opened = await runAction({ action: "open", url: fastSearch.url }, activeTabId);
+    activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
+    const actualTab = await chrome.tabs.get(activeTabId).catch(() => null);
+    let actualUrl = null;
+    try { actualUrl = new URL(String(actualTab?.url || "")); } catch {}
+    const verified = Boolean(
+      actualTab?.id && actualUrl &&
+      (fastSearch.provider === "youtube"
+        ? actualUrl.hostname.endsWith("youtube.com") && actualUrl.pathname === "/results" && actualUrl.searchParams.get("search_query") === fastSearch.query
+        : actualUrl.hostname === "www.google.com" && actualUrl.pathname === "/search" && actualUrl.searchParams.get("q") === fastSearch.query)
+    );
+    if (!verified) throw new Error("Search navigation was issued, but the actual Chrome URL did not verify the requested provider and query.");
+    const providerLabel = fastSearch.provider === "youtube" ? "YouTube" : "Google";
+    await patchTask(base, token, task.id, "completed", {
+      result: {
+        executor: "chrome-extension",
+        summary: providerLabel + " search opened and verified for: " + fastSearch.query,
+        actions: [opened],
+        observations: ["Verified " + providerLabel + " search URL and exact query in Chrome tab state."],
+        stepCount: 1,
+        tabId: activeTabId,
+        verified: true,
+        verification: "Exact single-search intent; destination hostname, path, and query verified from Chrome tab state."
+      },
+      completed_at: new Date().toISOString()
+    });
+    await badge("OK", "#4ade80");
+    await saveStatus(providerLabel + " search: " + fastSearch.query, task.id);
     return;
   }
 

@@ -100,3 +100,19 @@ export function resolveSimpleNavigationGoal(value) {
   if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(target)) return null;
   return "https://" + target + "/";
 }
+
+
+// Resolve exact, single-search browser commands without an AI planning round-trip.
+// Compound requests intentionally fall through to the full planner.
+export function resolveFastBrowserSearchGoal(value) {
+  const goal = String(value || "").trim().replace(/[.!?]+$/, "").trim();
+  const match = /^(?:please\s+)?(?:search\s+(?:the\s+)?(web|google|youtube)\s+for|find\s+(?:on\s+)?(google|youtube)\s+)(.+)$/i.exec(goal);
+  if (!match) return null;
+  const provider = String(match[1] || match[2] || "google").toLowerCase();
+  const query = String(match[3] || "").trim();
+  if (!query || query.length > 300 || /\bthen\b|\band\s+(?:open|click|watch|play|send|buy|delete)\b/i.test(query)) return null;
+  const url = provider === "youtube"
+    ? "https://www.youtube.com/results?search_query=" + encodeURIComponent(query)
+    : "https://www.google.com/search?q=" + encodeURIComponent(query);
+  return { provider: provider === "web" ? "google" : provider, query, url };
+}
