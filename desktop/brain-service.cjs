@@ -6,6 +6,7 @@ const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
+const { createBrowserTools, BROWSER_GUIDANCE } = require("./brain-browser-tools.cjs");
 const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
 // API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
@@ -47,7 +48,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "" }) {
+function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -60,6 +61,7 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
     llm,
     tools: {
       ...createLocalTools(localAgent),
+      ...(browserBridge ? createBrowserTools({ bridge: browserBridge }) : {}),
       ...(localAgent.projectWorkspace ? createProjectTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.projectWorkspace ? createDevTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.captureScreen ? createVisionTool({
@@ -69,9 +71,9 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
       }) : {})
     },
     // Local models on a CPU can take minutes for the first reply (model load + generation).
-    limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000 },
+    limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
     memory,
-    onEvent: event => send("brain:event", event),
+    onEvent: event => { try { actionLog?.event(event); } catch {} send("brain:event", event); },
     requestApproval: (request) => new Promise(resolve => {
       const id = String(nextId++);
       pending.set(id, resolve);
@@ -88,9 +90,15 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
       if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
       const controller = new AbortController();
       running = { controller };
-      try { return await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: options.extraSystem || "" }); }
-      finally { running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
+      actionLog?.startRun(goal, options.source || "text");
+      let outcome = { ok: false, reply: "Stopped before finishing." };
+      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
+      catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
+      finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
+    toolNames() { return Object.keys(tools); },
+    recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
+    clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
       const resolve = pending.get(String(id));
       if (!resolve) return false;
@@ -102,6 +110,8 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
     answerLatest(approved) { const id = pending.keys().next().value; return id === undefined ? false : this.approve(id, approved); },
     hasPendingApproval() { return pending.size > 0; },
     cancel() { running?.controller.abort(); for (const resolve of pending.values()) resolve(false); pending.clear(); },
+    // True when the user's own AI key is saved and the PC is online: the brain should plan every request.
+    hasOnlineBrain() { try { return Boolean(keys.load()) && Boolean(isOnline()); } catch { return false; } },
     isReady() { return Boolean(keys.load()) || Boolean(localLLM); },
     saveKey: cfg => { const provider = detectProvider(cfg.apiKey, cfg.provider); keys.save({ ...cfg, provider }); return provider; },
     // One tiny request so the user learns immediately whether the key works.

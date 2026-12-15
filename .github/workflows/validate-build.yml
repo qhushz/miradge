@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/package/MIRADGE-Chrome-Agent"
           mkdir -p "$OUT"
-          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/queue-utils.js chrome-extension/page-observer.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
+          cp chrome-extension/manifest.json chrome-extension/service-worker.js chrome-extension/queue-utils.js chrome-extension/desktop-bridge.js chrome-extension/page-observer.js chrome-extension/content-bridge.js chrome-extension/popup.html chrome-extension/popup.js chrome-extension/sidepanel.html chrome-extension/sidepanel.css chrome-extension/sidepanel.js chrome-extension/miradge-logo.svg chrome-extension/miradge-icon.png.base64 "$OUT/"
           cat > "$OUT/INSTALL.txt" <<'EOF'
           MIRADGE CHROME AGENT — INSTALLATION
 
@@ -90,6 +90,7 @@ jobs:
           manifest.json
           service-worker.js
           queue-utils.js
+          desktop-bridge.js
           page-observer.js
           content-bridge.js
           popup.html
@@ -108,7 +109,7 @@ jobs:
           const dir = process.env.RUNNER_TEMP + '/package/MIRADGE-Chrome-Agent';
           const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
           if (!manifest.permissions?.includes('sidePanel')) throw new Error('Chrome sidePanel permission is missing.');
-          if (manifest.version !== '0.6.1') throw new Error('Expected Chrome extension package version 0.6.1, found ' + manifest.version);
+          if (manifest.version !== '0.7.0') throw new Error('Expected Chrome extension package version 0.7.0, found ' + manifest.version);
           if (!manifest.side_panel?.default_path) throw new Error('Chrome side panel default path is missing.');
           const refs = [
             manifest.background?.service_worker,
@@ -121,7 +122,7 @@ jobs:
           for (const file of refs) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Manifest references missing file: ' + file);
           }
-          for (const file of ['manifest.json', 'service-worker.js', 'queue-utils.js', 'page-observer.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
+          for (const file of ['manifest.json', 'service-worker.js', 'queue-utils.js', 'desktop-bridge.js', 'page-observer.js', 'content-bridge.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'miradge-logo.svg', 'miradge-icon.png.base64', 'INSTALL.txt']) {
             if (!fs.existsSync(path.join(dir, file))) throw new Error('Package missing required file: ' + file);
           }
           const worker = fs.readFileSync(path.join(dir, manifest.background.service_worker), 'utf8');
@@ -136,6 +137,7 @@ jobs:
           NODE
           node --check "$OUT/service-worker.js"
           node --check "$OUT/queue-utils.js"
+          node --check "$OUT/desktop-bridge.js"
           node --check "$OUT/page-observer.js"
           node --check "$OUT/content-bridge.js"
           node --check "$OUT/popup.js"
@@ -144,7 +146,7 @@ jobs:
       - name: Upload ready-to-load extension folder
         uses: actions/upload-artifact@v4
         with:
-          name: MIRADGE-Chrome-Agent-0.6.1
+          name: MIRADGE-Chrome-Agent-0.7.0
           path: ${{ runner.temp }}/package/MIRADGE-Chrome-Agent/*
           if-no-files-found: error
           retention-days: 30

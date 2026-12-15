@@ -52,3 +52,20 @@ document.getElementById("check").onclick = async () => {
     await renderStatus();
   });
 };
+
+
+// Desktop control needs access to the pages the desktop app works on. It is optional and asked only from this button.
+const desktopButton = document.getElementById("desktop");
+const desktopStatus = document.getElementById("desktopStatus");
+async function refreshDesktopAccess() {
+  const granted = await chrome.permissions.contains({ origins: ["<all_urls>"] }).catch(() => false);
+  desktopStatus.textContent = granted ? "Desktop control is on. Keep the MIRADGE desktop app open." : "Desktop control is off.";
+  desktopButton.textContent = granted ? "Turn off desktop control" : "Allow desktop control";
+}
+desktopButton.onclick = async () => {
+  const granted = await chrome.permissions.contains({ origins: ["<all_urls>"] }).catch(() => false);
+  if (granted) await chrome.permissions.remove({ origins: ["<all_urls>"] }).catch(() => {});
+  else await chrome.permissions.request({ origins: ["<all_urls>"] }).catch(() => false);
+  await refreshDesktopAccess();
+};
+void refreshDesktopAccess();

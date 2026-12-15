@@ -63,7 +63,8 @@ test("workspace_write is persisted for approval and cannot execute before the us
 
 test("Chrome extension avoids blanket website host permissions", () => {
   assert.equal(manifest.host_permissions, undefined);
-  assert.deepEqual(manifest.optional_host_permissions, ["https://miradge.in/*", "https://www.miradge.in/*"]);
+  // <all_urls> is optional and only requested from the popup button (see PERMISSIONS.md, "Desktop control").
+  assert.deepEqual(manifest.optional_host_permissions, ["https://miradge.in/*", "https://www.miradge.in/*", "<all_urls>"]);
   assert.ok(manifest.permissions.includes("activeTab"));
   assert.match(permissionDocs, /does not request wildcard access to arbitrary sites/i);
 });

@@ -79,7 +79,7 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
     if (typeof goal !== "string" || !goal.trim() || goal.length > 4000) throw new Error("Tell me what you want in under 4,000 characters.");
     const steps = [];
     const facts = memory?.recall ? safeFacts(await Promise.resolve(memory.recall(goal)).catch(() => [])) : [];
-    const system = [persona, extraSystem ? String(extraSystem).slice(0, 2000) : "", userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
+    const system = [persona, extraSystem ? String(extraSystem).slice(0, 4000) : "", userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
     const messages = [{ role: "user", content: goal.trim() }];
     const seen = new Map();
     const finish = (result) => { onEvent({ state: "finished", ...result }); return result; };
@@ -111,7 +111,7 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
       const respond = (status, text) => {
         steps.push({ turn: turn + 1, tool: decision.tool, status, say });
         messages.push({ role: "tool", tool: decision.tool, content: text });
-        onEvent({ state: status, tool: decision.tool, say });
+        onEvent({ state: status, tool: decision.tool, say, detail: String(text).replace(/\s+/g, " ").slice(0, 200) });
       };
 
       if (!tool) { respond("rejected", wrapUntrusted("system", "That tool does not exist. Use only the listed tools.", 500)); continue; }
@@ -143,6 +143,8 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
 
       try {
         const result = await withTimeout(() => tool.execute(validated, { goal, context, signal }), lim.toolTimeoutMs, "Tool " + decision.tool, signal);
+        // A call that changes the world (navigating, clicking) makes an identical later call meaningful again.
+        if (tool.changesState === true) seen.clear();
         respond("done", wrapUntrusted(decision.tool, result, lim.maxObservationChars));
       } catch (error) {
         if (signal?.aborted) return finish({ ok: false, cancelled: true, reply: "Okay, stopped.", steps });

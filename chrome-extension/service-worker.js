@@ -1,6 +1,10 @@
 import { waitForPageChange } from "./page-observer.js";
+import { startDesktopBridge } from "./desktop-bridge.js";
 import { normalizeAgentBase, resolveFastBrowserSearchGoal, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
+
+// Lets the MIRADGE desktop app drive this Chrome (tabs, open, read, click, type) while the app is open.
+startDesktopBridge();
 
 // Keep the toolbar action attached to the persistent MIRADGE chat panel.
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
