@@ -11,6 +11,7 @@ const { createGithubPublisher } = require("./github-publisher.cjs");
 const { createModelManager } = require("./model-manager.cjs");
 const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrowserBridge } = require("./browser-bridge.cjs");
+const { createInAppBrowser, createBrowserRouter } = require("./browser-engine.cjs");
 const { createActionLog } = require("./action-log.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
@@ -788,8 +789,10 @@ app.whenReady().then(() => {
   }
   {
     const brainDir = path.join(app.getPath("userData"), "brain");
-    browserBridge = createBrowserBridge();
-    browserBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
+    const extensionBridge = createBrowserBridge();
+    extensionBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
+    // The agent has its own built-in browser; the Chrome extension is optional and used only when connected.
+    browserBridge = createBrowserRouter({ extension: extensionBridge, inApp: createInAppBrowser({ BrowserWindow, session }) });
     brainService = createBrainService({
       localAgent,
       browserBridge,
