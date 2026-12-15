@@ -111,7 +111,7 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
       const respond = (status, text) => {
         steps.push({ turn: turn + 1, tool: decision.tool, status, say });
         messages.push({ role: "tool", tool: decision.tool, content: text });
-        onEvent({ state: status, tool: decision.tool, say });
+        onEvent({ state: status, tool: decision.tool, say, detail: String(text).replace(/\s+/g, " ").slice(0, 200) });
       };
 
       if (!tool) { respond("rejected", wrapUntrusted("system", "That tool does not exist. Use only the listed tools.", 500)); continue; }

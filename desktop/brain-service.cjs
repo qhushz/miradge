@@ -48,7 +48,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null }) {
+function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -73,7 +73,7 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
     // Local models on a CPU can take minutes for the first reply (model load + generation).
     limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
     memory,
-    onEvent: event => send("brain:event", event),
+    onEvent: event => { try { actionLog?.event(event); } catch {} send("brain:event", event); },
     requestApproval: (request) => new Promise(resolve => {
       const id = String(nextId++);
       pending.set(id, resolve);
@@ -90,9 +90,15 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
       if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
       const controller = new AbortController();
       running = { controller };
-      try { return await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : ""].filter(Boolean).join("\n") }); }
-      finally { running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
+      actionLog?.startRun(goal, options.source || "text");
+      let outcome = { ok: false, reply: "Stopped before finishing." };
+      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
+      catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
+      finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
+    toolNames() { return Object.keys(tools); },
+    recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
+    clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
       const resolve = pending.get(String(id));
       if (!resolve) return false;

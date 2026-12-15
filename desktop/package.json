@@ -72,6 +72,8 @@
       "brain-service.cjs",
       "brain-browser-tools.cjs",
       "browser-bridge.cjs",
+      "action-log.cjs",
+      "health-check.cjs",
       "model-manager.cjs",
       "local-api-server.cjs"
     ],

@@ -11,6 +11,8 @@ const { createGithubPublisher } = require("./github-publisher.cjs");
 const { createModelManager } = require("./model-manager.cjs");
 const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrowserBridge } = require("./browser-bridge.cjs");
+const { createActionLog } = require("./action-log.cjs");
+const { runHealthCheck } = require("./health-check.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -681,6 +683,15 @@ ipcMain.handle("brain:editor-server", async (_event, enable) => {
 });
 ipcMain.handle("brain:status", async () => ({ ...brainService.status(), browser: browserBridge ? browserBridge.status() : { running: false, connected: false } }));
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
+ipcMain.handle("brain:health", async () => runHealthCheck({
+  brainService, browserBridge, isOnline: () => require("electron").net.isOnline(),
+  voiceStatus: () => {
+    const heard = /Last heard: [“"]([^”"]*)/.exec(String(voiceWorkerStatus.message || ""));
+    return { ready: voiceWorkerStatus.modelReady === true || voiceWorkerStatus.installed === true, wakeEnabled: voiceWorkerStatus.wakeWordEnabled === true, lastHeard: heard ? heard[1] : "" };
+  }
+}));
+ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentActions(Number(payload?.limit) || 20));
+ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
 ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); const test = await brainService.testKey(); return { ...brainService.status(), test }; });
@@ -782,6 +793,7 @@ app.whenReady().then(() => {
     brainService = createBrainService({
       localAgent,
       browserBridge,
+      actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),
       getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       isOnline: () => require("electron").net.isOnline(),
