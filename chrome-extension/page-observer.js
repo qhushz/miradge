@@ -21,8 +21,8 @@ function pageSignature(page) {
  */
 export async function waitForPageChange(inspect, before, actionName = "") {
   const startedAt = Date.now();
-  const minimumMs = ["type","fill_form","press"].includes(actionName) ? 1100 : 450;
-  const timeoutMs = ["type","fill_form","press"].includes(actionName) ? 5500 : 4500;
+  const minimumMs = ["type","fill_form","press"].includes(actionName) ? 650 : 250;
+  const timeoutMs = ["type","fill_form","press"].includes(actionName) ? 3500 : 2500;
   const beforeSignature = pageSignature(before);
   let latest = before;
   let latestSignature = beforeSignature;
@@ -31,7 +31,7 @@ export async function waitForPageChange(inspect, before, actionName = "") {
   let lastError = null;
 
   while (Date.now() - startedAt < timeoutMs) {
-    await sleep(250);
+    await sleep(120);
     try {
       const candidate = await inspect();
       if (!candidate || typeof candidate !== "object") continue;
@@ -45,7 +45,7 @@ export async function waitForPageChange(inspect, before, actionName = "") {
 
       const elapsed = Date.now() - startedAt;
       const noLongerBusy = !Array.isArray(candidate.loadingIndicators) || candidate.loadingIndicators.length === 0;
-      if (elapsed >= minimumMs && stableSamples >= 2 && (changed || noLongerBusy)) return latest;
+      if (elapsed >= minimumMs && stableSamples >= 1 && (changed || noLongerBusy)) return latest;
     } catch (error) {
       lastError = error;
       // Navigation can temporarily invalidate the document execution context.
