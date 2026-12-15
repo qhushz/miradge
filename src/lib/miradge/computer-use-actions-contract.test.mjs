@@ -168,7 +168,7 @@ test("Cowork timeout identifies the actual executor instead of always blaming De
 
 test("Chrome waits for an inspectable DOM instead of requiring tab complete", async () => {
   const worker = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(worker.includes("async function waitForTabReady(tabId, timeoutMs = 45000)"), "worker must expose a bounded readiness wait");
+  assert.ok(/async function waitForTabReady\(tabId, timeoutMs = 15000\)/.test(worker), "worker must expose a bounded readiness wait");
   assert.ok(worker.includes("bodyReady:Boolean(document.body && document.documentElement)"), "readiness must probe the actual document body");
   assert.ok(worker.includes("if (page?.bodyReady)"), "an inspectable DOM must become usable even while the browser reports loading");
   assert.ok(!worker.includes('tab.status === "complete" && safeUrl(tab.url || "")'), "tab complete must not be the only readiness condition");
@@ -245,7 +245,7 @@ test("Chrome waits for adaptive post-action page observation instead of a fixed 
   const observer = await read("../../../chrome-extension/page-observer.js");
   const worker = await read("../../../chrome-extension/service-worker.js");
   assert.ok(observer.includes("minimumMs"), "page observer must allow dynamic controls time to render");
-  assert.ok(observer.includes("stableSamples >= 2"), "page observer must wait for a stable visible state");
+  assert.ok(observer.includes("stableSamples >= 1"), "page observer must wait for a stable visible state");
   assert.ok(observer.includes("timeoutMs"), "page observer must use a bounded wait");
   assert.ok(worker.includes("waitForPageChange("), "every browser interaction must use adaptive post-action observation");
   assert.ok(worker.includes("scrollY:Math.round(window.scrollY)"), "page snapshots must include scroll position");

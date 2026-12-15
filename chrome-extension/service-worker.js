@@ -1,6 +1,6 @@
 import { waitForPageChange } from "./page-observer.js";
 import { startDesktopBridge } from "./desktop-bridge.js";
-import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
+import { normalizeAgentBase, resolveFastBrowserSearchGoal, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
 
 // Lets the MIRADGE desktop app drive this Chrome (tabs, open, read, click, type) while the app is open.
@@ -101,7 +101,7 @@ async function claim(base, token, taskId) {
   return true;
 }
 
-async function waitForTabReady(tabId, timeoutMs = 45000) {
+async function waitForTabReady(tabId, timeoutMs = 15000) {
   const startedAt = Date.now();
   let firstUsableAt = 0;
   let lastState = "loading";
@@ -135,7 +135,7 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
         if (!firstUsableAt) firstUsableAt = Date.now();
         // Allow the first paint / framework hydration to begin, but cap this
         // grace period. A long-lived loading event must not block inspection.
-        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 700) return tab;
+        if (page.readyState !== "loading" || Date.now() - firstUsableAt >= 350) return tab;
       } else {
         firstUsableAt = 0;
       }
@@ -145,11 +145,11 @@ async function waitForTabReady(tabId, timeoutMs = 45000) {
       lastState = tab.status || "loading";
       // Navigation can invalidate the execution context briefly; observe again.
     }
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise(resolve => setTimeout(resolve, 120));
   }
   const latest = await chrome.tabs.get(tabId).catch(() => null);
   throw new Error(
-    "The page did not expose an inspectable document within 45 seconds " +
+    "The page did not expose an inspectable document within " + timeoutMs + " ms " +
     "(document=" + lastState + ", tab=" + String(latest?.status || "missing") +
     ", url=" + redactObservedUrl(latest?.url || "unavailable") + "). " +
     (lastTransientError ? "Last page-access error: " + lastTransientError : "The page may be stalled or blocking extension access.")
@@ -1105,6 +1105,75 @@ async function runIterativeBrowser(base, token, task) {
         verified: false,
       },
     });
+  }
+
+  // Plain "open <site>" requests need no AI planner or page inspection.
+  // Navigate immediately, then verify the actual Chrome tab URL before marking done.
+  const simpleNavigationUrl = startingStep === 0 && observations.length === 0
+    ? resolveSimpleNavigationGoal(goal)
+    : null;
+  if (simpleNavigationUrl) {
+    const opened = await runAction({ action: "open", url: simpleNavigationUrl }, activeTabId);
+    activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
+    const actualTab = await chrome.tabs.get(activeTabId).catch(() => null);
+    const expectedUrl = new URL(simpleNavigationUrl);
+    let actualHostname = "";
+    try { actualHostname = new URL(String(actualTab?.url || "")).hostname; } catch {}
+    const verified = Boolean(actualTab?.id && actualHostname === expectedUrl.hostname);
+    if (!verified) throw new Error("Chrome navigation was issued, but the destination tab URL could not be verified.");
+    await patchTask(base, token, task.id, "completed", {
+      result: {
+        executor: "chrome-extension",
+        summary: "Opened and verified " + expectedUrl.hostname,
+        actions: [opened],
+        observations: ["Destination hostname confirmed from Chrome tab state: " + actualHostname],
+        stepCount: 1,
+        tabId: activeTabId,
+        verified: true,
+        verification: "Exact simple navigation intent; destination hostname confirmed in Chrome tab state."
+      },
+      completed_at: new Date().toISOString()
+    });
+    await badge("OK", "#4ade80");
+    await saveStatus("Opened: " + expectedUrl.hostname, task.id);
+    return;
+  }
+
+  // Exact one-shot web/YouTube searches can go straight to the search URL.
+  // Verify the browser's resulting URL/query before claiming task completion.
+  const fastSearch = startingStep === 0 && observations.length === 0
+    ? resolveFastBrowserSearchGoal(goal)
+    : null;
+  if (fastSearch) {
+    const opened = await runAction({ action: "open", url: fastSearch.url }, activeTabId);
+    activeTabId = Number.isInteger(opened?.tabId) ? opened.tabId : activeTabId;
+    const actualTab = await chrome.tabs.get(activeTabId).catch(() => null);
+    let actualUrl = null;
+    try { actualUrl = new URL(String(actualTab?.url || "")); } catch {}
+    const verified = Boolean(
+      actualTab?.id && actualUrl &&
+      (fastSearch.provider === "youtube"
+        ? actualUrl.hostname.endsWith("youtube.com") && actualUrl.pathname === "/results" && actualUrl.searchParams.get("search_query") === fastSearch.query
+        : actualUrl.hostname === "www.google.com" && actualUrl.pathname === "/search" && actualUrl.searchParams.get("q") === fastSearch.query)
+    );
+    if (!verified) throw new Error("Search navigation was issued, but the actual Chrome URL did not verify the requested provider and query.");
+    const providerLabel = fastSearch.provider === "youtube" ? "YouTube" : "Google";
+    await patchTask(base, token, task.id, "completed", {
+      result: {
+        executor: "chrome-extension",
+        summary: providerLabel + " search opened and verified for: " + fastSearch.query,
+        actions: [opened],
+        observations: ["Verified " + providerLabel + " search URL and exact query in Chrome tab state."],
+        stepCount: 1,
+        tabId: activeTabId,
+        verified: true,
+        verification: "Exact single-search intent; destination hostname, path, and query verified from Chrome tab state."
+      },
+      completed_at: new Date().toISOString()
+    });
+    await badge("OK", "#4ade80");
+    await saveStatus(providerLabel + " search: " + fastSearch.query, task.id);
+    return;
   }
 
   // Fast deterministic entry for explicit YouTube searches: skip the homepage
