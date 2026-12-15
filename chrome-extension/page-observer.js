@@ -1,6 +1,6 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function pageSignature(page) {
+export function pageSignature(page) {
   if (!page || typeof page !== "object") return "";
   const controls = Array.isArray(page.controls) ? page.controls.slice(0, 100).map((item) => [
     item.tag,item.id,item.name,item.type,item.placeholder,item.ariaLabel,item.label,

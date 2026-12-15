@@ -101,3 +101,12 @@ test("resolves exact single-step web and YouTube searches locally", () => {
   assert.equal(resolveFastBrowserSearchGoal("search Google for "), null);
   assert.equal(resolveFastBrowserSearchGoal("search Google for " + "x".repeat(301)), null);
 });
+
+test("agent distinguishes an unchanged browser page from a verified action outcome", async () => {
+  const worker = await readFile(new URL("./service-worker.js", import.meta.url), "utf8");
+  const observer = await readFile(new URL("./page-observer.js", import.meta.url), "utf8");
+  assert.match(observer, /export function pageSignature/);
+  assert.match(worker, /pageSignature\(beforeObservation\) !== pageSignature\(postObservation\)/);
+  assert.match(worker, /OUTCOME WARNING: Action returned but no detectable page-state change/);
+  assert.match(worker, /this alone does not prove the user's goal was achieved/);
+});
