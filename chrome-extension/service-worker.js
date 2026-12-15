@@ -1,4 +1,4 @@
-import { waitForPageChange } from "./page-observer.js";
+import { pageSignature, waitForPageChange } from "./page-observer.js";
 import { normalizeAgentBase, resolveFastBrowserSearchGoal, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 const DEFAULT_URL = "https://www.miradge.in";
 
@@ -1378,11 +1378,20 @@ async function runIterativeBrowser(base, token, task) {
           ? candidate
           : undefined;
     }
+    const observableChange = beforeObservation && postObservation
+      ? pageSignature(beforeObservation) !== pageSignature(postObservation)
+      : null;
+    const actionOutcomeNote = observableChange === false && ["click","click_at","click_accessibility","press","submit"].includes(action.action)
+      ? "\nOUTCOME WARNING: Action returned but no detectable page-state change. Do not assume the requested effect happened; inspect, recover safely, or explain the blocker."
+      : observableChange === true
+        ? "\nOUTCOME: Detectable page-state change occurred; this alone does not prove the user's goal was achieved."
+        : "\nOUTCOME: No comparable before/after observation; effect remains unknown.";
     observations.push(
       "STEP " + (stepNumber + 1) + ": " + String(step.summary || "") +
       "\nACTION: " + String(action.action) +
       "\nRESULT: " + JSON.stringify(safeResult) +
-      "\nPOST-ACTION OBSERVATION: " + JSON.stringify(postObservation),
+      "\nPOST-ACTION OBSERVATION: " + JSON.stringify(postObservation) +
+      actionOutcomeNote,
     );
     await patchTask(base, token, task.id, "executing", {
       result: {
