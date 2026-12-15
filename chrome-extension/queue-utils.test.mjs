@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { normalizeAgentBase, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
+import { normalizeAgentBase, resolveSimpleNavigationGoal, selectFreshBrowserTasks, youtubeShortcutCompletion } from "./queue-utils.js";
 
 test("canonicalizes the MIRADGE apex host to the authentication-safe www host", () => {
   assert.equal(normalizeAgentBase("https://miradge.in"), "https://www.miradge.in");
@@ -74,4 +74,14 @@ test("popup and side panel share the trusted pairing URL validator", async () =>
   assert.match(popupHtml, /script type="module" src="popup\.js"/);
   assert.match(sidepanelHtml, /script type="module" src="sidepanel\.js"/);
   assert.doesNotMatch(sidepanel, /function normalizeAgentBase/);
+});
+
+  
+test("resolves exact simple navigation requests without planner interpretation", () => {
+  assert.equal(resolveSimpleNavigationGoal("open youtube"), "https://www.youtube.com/");
+  assert.equal(resolveSimpleNavigationGoal("Please go to Gmail"), "https://mail.google.com/");
+  assert.equal(resolveSimpleNavigationGoal("visit example.com"), "https://example.com/");
+  assert.equal(resolveSimpleNavigationGoal("open youtube and search cats"), null);
+  assert.equal(resolveSimpleNavigationGoal("open my bank account"), null);
+  assert.equal(resolveSimpleNavigationGoal("open javascript:alert(1)"), null);
 });
