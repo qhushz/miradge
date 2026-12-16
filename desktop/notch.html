@@ -170,7 +170,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(var(--accent-
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button><button class="voice-toggle" id="brainSettingsOpen" type="button">⚙ API key &amp; look</button></div>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><label title="MIRADGE listens all the time and answers when you talk to it. Ctrl+Alt+M pauses it."><input type="checkbox" id="alwaysToggle"> Always listening (no wake word)</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button><button class="voice-toggle" id="brainSettingsOpen" type="button">⚙ API key &amp; look</button></div>
 <div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey MIRADGE. Microphone audio stays on this PC.</div>
 <div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
  <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · DESKTOP ASSISTANT</div>
@@ -201,7 +201,7 @@ apply();window.__miradgeLook={get:()=>look,set:(p)=>{look={...look,...p};save()}
 
 (() => {
 const api=window.miradgeDesktop, shell=document.getElementById("shell"), conversation=document.getElementById("conversation"), form=document.getElementById("form"), prompt=document.getElementById("prompt"), mic=document.getElementById("mic"), send=document.getElementById("send"), status=document.getElementById("status"), autoSpeak=document.getElementById("autoSpeak"), voiceName=document.getElementById("voiceName"), modeSwitch=document.getElementById("modeSwitch");
-let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),voiceNotice=document.getElementById("voiceNotice"),teleprompterOpen=document.getElementById("teleprompterOpen"),teleprompterOverlay=document.getElementById("teleprompterOverlay"),teleprompterClose=document.getElementById("teleprompterClose"),teleprompterScript=document.getElementById("teleprompterScript"),teleprompterDisplay=document.getElementById("teleprompterDisplay"),teleprompterStart=document.getElementById("teleprompterStart"),teleprompterStop=document.getElementById("teleprompterStop"),teleprompterProgress=document.getElementById("teleprompterProgress");
+let busy=false,voices=[],mode="command",voiceCapturing=false,manualVoiceCapture=false,voiceState={available:false,installed:false,wakeWordInstalled:false,hotkeysEnabled:false,wakeWordEnabled:false};const modelSetup=document.getElementById("modelSetup"),modelTitle=document.getElementById("modelTitle"),modelDetail=document.getElementById("modelDetail"),downloadModel=document.getElementById("downloadModel"),voiceSetup=document.getElementById("voiceSetup"),voiceTitle=document.getElementById("voiceTitle"),voiceDetail=document.getElementById("voiceDetail"),voiceInstall=document.getElementById("voiceInstall"),hotkeyToggle=document.getElementById("hotkeyToggle"),wakeToggle=document.getElementById("wakeToggle"),alwaysToggle=document.getElementById("alwaysToggle"),voiceNotice=document.getElementById("voiceNotice"),teleprompterOpen=document.getElementById("teleprompterOpen"),teleprompterOverlay=document.getElementById("teleprompterOverlay"),teleprompterClose=document.getElementById("teleprompterClose"),teleprompterScript=document.getElementById("teleprompterScript"),teleprompterDisplay=document.getElementById("teleprompterDisplay"),teleprompterStart=document.getElementById("teleprompterStart"),teleprompterStop=document.getElementById("teleprompterStop"),teleprompterProgress=document.getElementById("teleprompterProgress");
 try{autoSpeak.checked=localStorage.getItem("miradge-assistant-speak")!=="off"}catch{}
 function setAssistantState(next){shell.dataset.state=next||"idle"}
 function setExpanded(value){document.body.classList.toggle("expanded",!!value);shell.classList.toggle("expanded",!!value);api.assistantExpand(!!value).catch(()=>{});if(value)setTimeout(()=>prompt.focus(),100)}
@@ -266,6 +266,8 @@ function updateVoiceStatus(value,message){
  hotkeyToggle.textContent=voiceState.hotkeysEnabled?"Disable global shortcuts":"Enable global shortcuts";
  hotkeyToggle.disabled=!voiceState.available;
  wakeToggle.checked=Boolean(voiceState.wakeWordEnabled);
+ alwaysToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available;
+ if(voiceState.alwaysListen&&!voiceCapturing){status.textContent="ALWAYS LISTENING";}
  wakeToggle.disabled=!voiceState.wakeWordInstalled||!voiceState.available||Boolean(voiceState.teleprompterActive);
  if(message)voiceNotice.textContent=message;
  else if(voiceState.available)voiceNotice.textContent="Offline voice ready. Hold Right Ctrl to command, Right Alt to dictate, or enable Hey MIRADGE. Audio stays on this PC.";
@@ -287,6 +289,16 @@ hotkeyToggle.addEventListener("click",async()=>{
  catch(error){addMessage("Global shortcuts could not be changed: "+(error?.message||error));}
  finally{hotkeyToggle.disabled=false;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
 });
+if(api.voiceGetAlways)api.voiceGetAlways().then(r=>{alwaysToggle.checked=Boolean(r&&r.alwaysListen)}).catch(()=>{});
+alwaysToggle.addEventListener("change",async()=>{
+ alwaysToggle.disabled=true;
+ try{
+  if(alwaysToggle.checked&&!confirm("Turn on always listening?\n\nMIRADGE will keep the microphone open and turn what it hears into text on this PC to decide if you are talking to it. Nothing is sent anywhere unless you ask for something that needs the internet. Ctrl+Alt+M pauses it."))alwaysToggle.checked=false;
+  await api.voiceSetAlways(alwaysToggle.checked);
+ }catch(error){alwaysToggle.checked=false;addMessage("Always listening could not be turned on: "+(error?.message||error));}
+ finally{alwaysToggle.disabled=!voiceState.wakeWordInstalled;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
+});
+if(api.onVoiceIgnored)api.onVoiceIgnored(()=>{voiceCapturing=false;mic.textContent="🎙";setAssistantState("idle");status.textContent=voiceState.alwaysListen?"ALWAYS LISTENING":"READY";islandHide(0)});
 wakeToggle.addEventListener("change",async()=>{
  wakeToggle.disabled=true;
  try{if(wakeToggle.checked)await api.voiceStartWakeword();else await api.voiceStopWakeword();}

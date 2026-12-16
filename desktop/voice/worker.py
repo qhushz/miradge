@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import deque
 import json
+from array import array
 import os
 import queue
 import re
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 SAMPLE_RATE = 16000
+ALWAYS_LISTEN_LEVEL = 650  # int16 RMS; about 2% of full scale
 WHISPER_REPO = "Systran/faster-whisper-base.en"
 VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
 MAX_CAPTURE_SECONDS = 90
@@ -122,6 +124,7 @@ class VoiceWorker:
         self.vosk_model = None
         self.hotkeys_enabled = False
         self.wake_enabled = False
+        self.always_listen = False
         self.keyboard_hook = None
         self.pressed: set[str] = set()
         self.active_key: str | None = None
@@ -156,6 +159,7 @@ class VoiceWorker:
             "wakeWordInstalled": (self.vosk_dir / "am" / "final.mdl").is_file(),
             "hotkeysEnabled": self.hotkeys_enabled,
             "wakeWordEnabled": self.wake_enabled,
+            "alwaysListen": self.always_listen and self.wake_enabled,
             "recording": self.capture_mode is not None or self.teleprompter_active,
             "teleprompterActive": self.teleprompter_active,
             "modelReady": self.whisper is not None,
@@ -646,6 +650,7 @@ class VoiceWorker:
             stream.start()
             recent_chunks: deque[bytes] = deque(maxlen=8)
             last_heard, last_heard_at = "", 0.0
+            loud_chunks = 0
             self.send_status("Hey MIRADGE is listening locally for the wake phrase.")
             while self.wake_enabled and not self.wake_stop.is_set():
                 try: chunk = self.wake_queue.get(timeout=0.25)
@@ -662,8 +667,18 @@ class VoiceWorker:
                 if heard and heard != last_heard and time.monotonic() - last_heard_at > 1.0:
                     last_heard, last_heard_at = heard, time.monotonic()
                     self.send_status("Hey MIRADGE is listening. Last heard: “" + heard[:60] + "”")
-                if is_wake_phrase(recognized):
-                    emit({"type": "wakeword", "text": recognized})
+                # Always-listening: speech itself starts a capture (needs two loud chunks in a row, so clicks and
+                # knocks do not trigger it). Whether MIRADGE answers is decided later from what was said.
+                loud = False
+                if self.always_listen:
+                    samples = array("h", chunk)
+                    if len(samples):
+                        loud = (sum(x * x for x in samples) / len(samples)) ** 0.5 >= ALWAYS_LISTEN_LEVEL
+                loud_chunks = loud_chunks + 1 if loud else 0
+                started_by_speech = self.always_listen and loud_chunks >= 2 and not is_wake_phrase(recognized)
+                if is_wake_phrase(recognized) or started_by_speech:
+                    loud_chunks = 0
+                    emit({"type": "wakeword", "text": recognized, "always": bool(started_by_speech)})
                     self.send_status("Wake phrase heard. Listening for your command…")
                     try:
                         stream.stop()
@@ -720,6 +735,9 @@ class VoiceWorker:
         elif kind == "start-teleprompter": self.start_teleprompter(str(payload.get("script", "")))
         elif kind == "stop-teleprompter": self.stop_teleprompter()
         elif kind == "stop-wakeword": self.stop_wakeword()
+        elif kind == "set-always":
+            self.always_listen = bool(payload.get("enabled"))
+            self.send_status("Always-listening is " + ("on." if self.always_listen else "off."))
         elif kind == "start-capture": self.start_capture(str(payload.get("mode", "command")))
         elif kind == "stop-capture": self.stop_capture()
         elif kind == "cancel-capture": self.cancel_capture()

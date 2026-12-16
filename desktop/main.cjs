@@ -19,6 +19,7 @@ const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
 const { createEarlyIntent } = require("./early-intent.cjs");
+const { createFriendMode } = require("./friend-mode.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -43,6 +44,19 @@ let voiceOutput;
 let voiceTaskRouter;
 let wakeResumePending = false;
 let wakeConversationPending = false;
+let voiceAlwaysApplied = false;
+let alwaysPending = false;
+let friendMode = createFriendMode({ fast: (t) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(t) : null) });
+let alwaysListenPref = false;
+const voicePrefsFile = () => path.join(app.getPath("userData"), "voice-prefs.json");
+function loadVoicePrefs() { try { alwaysListenPref = JSON.parse(fs.readFileSync(voicePrefsFile(), "utf8")).alwaysListen === true; } catch { alwaysListenPref = false; } }
+function setAlwaysListen(enabled, persist = true) {
+  alwaysListenPref = Boolean(enabled);
+  if (persist) { try { fs.writeFileSync(voicePrefsFile(), JSON.stringify({ alwaysListen: alwaysListenPref })); } catch {} }
+  sendVoiceCommand({ type: "set-always", enabled: alwaysListenPref });
+  if (alwaysListenPref) sendVoiceCommand({ type: "start-wakeword" });
+  return alwaysListenPref;
+}
 let notchWindow;
 let tray;
 let assistantExpanded = false;
@@ -358,10 +372,15 @@ function startVoiceWorker() {
           }
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
-          if (event.type === "wakeword") wakeConversationPending = true;
+          if (event.type === "wakeword") { wakeConversationPending = true; alwaysPending = event.always === true; }
+          if (event.type === "status" && event.status?.wakeWordInstalled && !voiceAlwaysApplied && alwaysListenPref) { voiceAlwaysApplied = true; setTimeout(() => { try { setAlwaysListen(true, false); } catch {} }, 300); }
           if (event.type === "capture-started") earlyIntent.start();
           if (event.type === "partial") earlyIntent.partial(String(event.text || ""));
           if (event.type === "transcript") {
+            if (event.mode === "command" && alwaysPending) {
+              alwaysPending = false;
+              if (!friendMode.shouldRespond(String(event.text || ""))) { wakeConversationPending = false; sendAssistantEvent("assistant:voice-ignored", {}); continue; }
+            }
             if (event.mode === "command" && earlyIntent.handledByEarly(String(event.text || ""))) { wakeConversationPending = false; continue; }
             sendAssistantEvent("assistant:voice-transcript", event);
             if (event.mode === "command") {
@@ -758,6 +777,8 @@ ipcMain.handle("voice:stop-speaking", () => voiceOutput.stop());
 ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
 ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));
 ipcMain.handle("voice:disable-hotkeys", () => sendVoiceCommand({ type: "disable-hotkeys" }));
+ipcMain.handle("voice:set-always", (_event, enabled) => ({ alwaysListen: setAlwaysListen(enabled === true) }));
+ipcMain.handle("voice:get-always", () => ({ alwaysListen: alwaysListenPref }));
 ipcMain.handle("voice:start-wakeword", () => sendVoiceCommand({ type: "start-wakeword" }));
 ipcMain.handle("voice:stop-wakeword", () => sendVoiceCommand({ type: "stop-wakeword" }));
 ipcMain.handle("voice:start-capture", (_event, mode) => sendVoiceCommand({ type: "start-capture", mode }));
@@ -857,6 +878,7 @@ app.whenReady().then(() => {
       }
     });
   }
+  loadVoicePrefs();
   voiceTaskRouter = createVoiceTaskRouter({
     useBrain: () => Boolean(brainService && brainService.hasOnlineBrain()),
     fast: (text) => localAgent.fastCommand(text),
@@ -880,6 +902,8 @@ app.whenReady().then(() => {
   createTray();
   startAssistantCursorTracking();
   globalShortcut.register("Alt+Space", toggleAssistant);
+  // Quick mute for always-listening: Ctrl+Alt+M pauses or resumes it without changing the saved setting.
+  globalShortcut.register("CommandOrControl+Alt+M", () => { try { const on = !(voiceWorkerStatus.alwaysListen === true); sendVoiceCommand({ type: "set-always", enabled: on }); sendAssistantEvent("assistant:voice-event", { type: "status", status: { ...voiceWorkerStatus, alwaysListen: on }, message: on ? "Always listening resumed." : "Always listening paused." }); } catch {} });
   globalShortcut.register("CommandOrControl+Shift+Space", toggleAssistant);
   // Warm an already-downloaded model in the background so the first substantive
   // offline prompt does not also pay the model-loading cost. Greeting replies

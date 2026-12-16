@@ -76,6 +76,7 @@
       "browser-engine.cjs",
       "brain-keys.cjs",
       "early-intent.cjs",
+      "friend-mode.cjs",
       "page-scripts.cjs",
       "action-log.cjs",
       "health-check.cjs",
