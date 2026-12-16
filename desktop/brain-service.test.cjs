@@ -83,7 +83,8 @@ test("key store keeps the key encrypted on disk and never in the metadata", () =
   store.save({ provider: "groq", apiKey: "gsk_supersecretvalue", model: "m1" });
   const disk = fs.readdirSync(dir).map(f => fs.readFileSync(path.join(dir, f), "utf8")).join("|");
   assert.ok(!disk.includes("gsk_supersecretvalue"));
-  assert.deepEqual(store.load(), { provider: "groq", model: "m1", apiKey: "gsk_supersecretvalue" });
+  const loaded = store.load();
+  assert.deepEqual({ provider: loaded.provider, model: loaded.model, apiKey: loaded.apiKey }, { provider: "groq", model: "m1", apiKey: "gsk_supersecretvalue" });
   assert.throws(() => store.save({ provider: "bad", apiKey: "gsk_supersecretvalue" }), /provider/);
   assert.throws(() => store.save({ provider: "groq", apiKey: "short" }), /valid/);
   assert.throws(() => createKeyStore({ dir: tmp(), safeStorage: { ...fakeSafe, isEncryptionAvailable: () => false } }).save({ provider: "groq", apiKey: "gsk_supersecretvalue" }), /unavailable/);

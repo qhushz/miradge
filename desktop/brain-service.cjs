@@ -7,33 +7,11 @@ const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createBrowserTools, BROWSER_GUIDANCE } = require("./brain-browser-tools.cjs");
+const { createKeyStore: createVaultStore } = require("./brain-keys.cjs");
 const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
-// API keys live only in OS-encrypted storage on this PC; the renderer never receives them back.
-function createKeyStore({ dir, safeStorage }) {
-  const file = path.join(dir, "brain-provider.enc");
-  const metaFile = path.join(dir, "brain-provider.json");
-  return {
-    save({ provider, apiKey, model }) {
-      if (!PROVIDERS[provider]) throw new Error("Choose a supported provider.");
-      const key = String(apiKey || "").trim();
-      if (key.length < 8 || key.length > 400 || /\s/.test(key)) throw new Error("That API key does not look valid.");
-      if (!safeStorage.isEncryptionAvailable()) throw new Error("Secure credential storage is unavailable on this device, so the key was not saved.");
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, safeStorage.encryptString(key));
-      fs.writeFileSync(metaFile, JSON.stringify({ provider, model: String(model || "").slice(0, 80) }));
-    },
-    load() {
-      try {
-        if (!safeStorage.isEncryptionAvailable() || !fs.existsSync(file)) return null;
-        const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
-        if (!PROVIDERS[meta.provider]) return null;
-        return { provider: meta.provider, model: meta.model || "", apiKey: safeStorage.decryptString(fs.readFileSync(file)).trim() };
-      } catch { return null; }
-    },
-    clear() { for (const f of [file, metaFile]) { try { fs.rmSync(f, { force: true }); } catch {} } }
-  };
-}
+// API keys live only in OS-encrypted storage on this PC (see brain-keys.cjs); the renderer never receives them back.
+function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
 
 function createFileMemory(file, maxFacts = 40) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
@@ -55,7 +33,7 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
   let nextId = 1;
 
   const localLLM = getLocalGenerate ? createLocalLLM({ generate: async (prompt, opts) => (await getLocalGenerate())(prompt, opts) }) : null;
-  const llm = createSwitchingLLM({ getConfig: () => keys.load(), isOnline, localLLM, onMode: m => { if (m !== mode) { mode = m; send("brain:mode", { mode }); } } });
+  const llm = createSwitchingLLM({ getConfig: () => keys.load(), getConfigs: () => (keys.loadAll ? keys.loadAll() : [keys.load()].filter(Boolean)), onKeyResult: (id, ok, msg, cd) => keys.markResult?.(id, ok, msg, cd), isOnline, localLLM, onMode: m => { if (m !== mode) { mode = m; send("brain:mode", { mode }); } } });
 
   const brain = createBrain({
     llm,
@@ -84,7 +62,7 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
   return {
     status() {
       const cfg = keys.load();
-      return { hasKey: Boolean(cfg), provider: cfg?.provider || null, localReady: Boolean(localLLM), mode, running: Boolean(running), recommendedLocal: chooseLocalTier() };
+      return { hasKey: Boolean(cfg), provider: cfg?.provider || null, keyCount: keys.count ? keys.count() : (cfg ? 1 : 0), localReady: Boolean(localLLM), mode, running: Boolean(running), recommendedLocal: chooseLocalTier() };
     },
     async ask(goal, options = {}) {
       if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
@@ -96,7 +74,6 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
       finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
-    toolNames() { return Object.keys(tools); },
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
     clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
@@ -113,17 +90,24 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
     // True when the user's own AI key is saved and the PC is online: the brain should plan every request.
     hasOnlineBrain() { try { return Boolean(keys.load()) && Boolean(isOnline()); } catch { return false; } },
     isReady() { return Boolean(keys.load()) || Boolean(localLLM); },
-    saveKey: cfg => { const provider = detectProvider(cfg.apiKey, cfg.provider); keys.save({ ...cfg, provider }); return provider; },
+    saveKey: cfg => { const provider = detectProvider(cfg.apiKey, cfg.provider); return { provider, id: keys.save({ ...cfg, provider }) }; },
+    listKeys() { return { keys: keys.list ? keys.list() : [], providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, model: p.model, needsBaseUrl: Boolean(p.needsBaseUrl) })) }; },
+    removeKey: (id) => keys.remove(String(id || "")),
+    moveKey: (id, direction) => keys.move(String(id || ""), direction === "up" ? "up" : "down"),
     // One tiny request so the user learns immediately whether the key works.
-    async testKey() {
-      const cfg = keys.load();
-      if (!cfg) return { ok: false, message: "No key saved." };
+    async testKey(id = null) {
+      const targets = id ? [keys.get(String(id))].filter(Boolean) : keys.loadAll ? keys.loadAll().slice(0, 1) : [keys.load()].filter(Boolean);
+      if (!targets.length) return { ok: false, message: "No key saved." };
+      const cfg = targets[0];
       try {
         const llm = createCloudLLM(cfg);
         await llm({ system: "Reply with the single word ok.", messages: [{ role: "user", content: "ping" }], tools: [], signal: AbortSignal.timeout(20000) });
+        keys.markResult?.(cfg.id, true, "");
         return { ok: true, message: "Key works." };
-      } catch (e) { return { ok: false, message: String(e?.message || e) }; }
+      } catch (e) { const m = String(e?.message || e); keys.markResult?.(cfg.id, false, m, 0); return { ok: false, message: m }; }
     },
+    // Tests every saved key once so the list shows which are alive.
+    async testAllKeys() { const out = []; for (const k of keys.list ? keys.list() : []) out.push({ id: k.id, ...(await this.testKey(k.id)) }); return out; },
     clearKey: () => keys.clear()
   };
 }

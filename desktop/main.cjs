@@ -55,6 +55,21 @@ let voiceWorkerStatus = {
 };
 let isQuitting = false;
 let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
+// Shipped builds: no menu bar, no DevTools (F12, Ctrl+Shift+I/J/C), so the UI code and traffic are not trivially inspectable.
+function lockDownInspection() {
+  if (!app.isPackaged) return;
+  const { Menu } = require("electron");
+  Menu.setApplicationMenu(null);
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("before-input-event", (event, input) => {
+      const key = String(input.key || "").toLowerCase();
+      if (input.type === "keyDown" && (key === "f12" || ((input.control || input.meta) && input.shift && ["i", "j", "c"].includes(key)))) event.preventDefault();
+    });
+    contents.on("devtools-opened", () => contents.closeDevTools());
+  });
+}
+lockDownInspection();
+
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
@@ -695,7 +710,18 @@ ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentAc
 ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
-ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); const test = await brainService.testKey(); return { ...brainService.status(), test }; });
+const keyText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+async function addBrainKey(payload) {
+  const saved = brainService.saveKey({ provider: keyText(payload?.provider, 40), apiKey: keyText(payload?.apiKey, 400), model: keyText(payload?.model, 80), label: keyText(payload?.label, 40), baseUrl: keyText(payload?.baseUrl, 300) });
+  const test = await brainService.testKey(saved.id);
+  return { ...brainService.status(), ...brainService.listKeys(), added: saved.id, test };
+}
+ipcMain.handle("brain:save-key", async (_event, payload) => addBrainKey(payload));
+ipcMain.handle("brain:key-add", async (_event, payload) => addBrainKey(payload));
+ipcMain.handle("brain:keys", async () => ({ ...brainService.status(), ...brainService.listKeys() }));
+ipcMain.handle("brain:key-remove", async (_event, id) => { brainService.removeKey(keyText(id, 80)); return { ...brainService.status(), ...brainService.listKeys() }; });
+ipcMain.handle("brain:key-move", async (_event, id, direction) => { brainService.moveKey(keyText(id, 80), direction); return { ...brainService.status(), ...brainService.listKeys() }; });
+ipcMain.handle("brain:key-test", async (_event, id) => { if (id) await brainService.testKey(keyText(id, 80)); else await brainService.testAllKeys(); return { ...brainService.status(), ...brainService.listKeys() }; });
 ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
