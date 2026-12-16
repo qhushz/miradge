@@ -45,7 +45,7 @@ test("self-check passes when everything works and explains each failure otherwis
   const good = await runHealthCheck({ brainService: svc(), browserBridge: bridge(), isOnline: () => true, voiceStatus: () => ({ ready: true, wakeEnabled: true, lastHeard: "hey miradge" }) });
   assert.equal(good.ok, true);
   assert.equal(good.failed, 0);
-  assert.match(good.results.find((r) => r.id === "chrome").message, /2 open tab/);
+  assert.match(good.results.find((r) => r.id === "chrome").message, /own browser is ready/);
   assert.equal(good.results.find((r) => r.id === "wake").status, "pass");
 
   const bad = await runHealthCheck({
@@ -55,7 +55,7 @@ test("self-check passes when everything works and explains each failure otherwis
   });
   assert.equal(bad.ok, false);
   assert.match(bad.results.find((r) => r.id === "keytest").message, /404/);
-  assert.match(bad.results.find((r) => r.id === "chrome").message, /extension is not connected/);
+  assert.match(bad.results.find((r) => r.id === "chrome").message, /extension is optional/);
   assert.equal(bad.results.find((r) => r.id === "wake").status, "warn");
 
   const noKey = await runHealthCheck({ brainService: svc({ status: () => ({ hasKey: false, provider: null, localReady: true }) }), browserBridge: null, isOnline: () => false });
@@ -64,9 +64,7 @@ test("self-check passes when everything works and explains each failure otherwis
   assert.equal(noKey.results.find((r) => r.id === "chrome").status, "fail");
 });
 
-test("self-check flags the missing Chrome permission and a hung check cannot block it", async () => {
-  const perm = await runHealthCheck({ brainService: svc(), browserBridge: bridge({ call: async (cmd) => { if (cmd === "read_page") throw new Error("Desktop control is not allowed in Chrome yet. Click the MIRADGE extension icon and choose 'Allow desktop control'."); return { tabs: [] }; } }), isOnline: () => true });
-  assert.equal(perm.results.find((r) => r.id === "chromeperm").status, "fail");
+test("a hung check cannot block the self-check", async () => {
   const hung = await runHealthCheck({ brainService: svc({ testKey: () => new Promise(() => {}) }), browserBridge: bridge(), isOnline: () => true, timeoutMs: 50 });
   assert.equal(hung.results.find((r) => r.id === "keytest").status, "fail");
   assert.match(hung.results.find((r) => r.id === "keytest").message, /Timed out/);

@@ -1,6 +1,6 @@
 {
   "name": "miradge-desktop",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "MIRADGE for Windows — secure local desktop agent",
   "productName": "MIRADGE",
   "private": true,
@@ -26,13 +26,14 @@
     "test:agent-runtime": "node --test agent-runtime.test.cjs"
   },
   "dependencies": {
-    "node": "^24.10.0",
-    "tsx": "^4.20.5",
-    "zod": "^4.6.6",
     "@computer-use/nut-js": "^4.2.0",
-    "node-llama-cpp": "^3.22.2"
+    "node": "^24.10.0",
+    "node-llama-cpp": "^3.22.2",
+    "tsx": "^4.20.5",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@electron/fuses": "^2.1.3",
     "electron": "^41.10.6",
     "electron-builder": "^26.0.12"
   },
@@ -72,6 +73,10 @@
       "brain-service.cjs",
       "brain-browser-tools.cjs",
       "browser-bridge.cjs",
+      "browser-engine.cjs",
+      "brain-keys.cjs",
+      "early-intent.cjs",
+      "page-scripts.cjs",
       "action-log.cjs",
       "health-check.cjs",
       "model-manager.cjs",
@@ -113,6 +118,7 @@
       "agent-build/**/*",
       "node_modules/**/*",
       "node_modules/node-llama-cpp/**/*"
-    ]
+    ],
+    "afterPack": "harden.cjs"
   }
 }

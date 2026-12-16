@@ -1,7 +1,7 @@
 const CONFIRM = /^(?:yes|yeah|confirm|confirmed|do it|go ahead|run it|execute|proceed)$/i;
 const CANCEL = /^(?:no|cancel|stop|don't|do not)$/i;
 
-function createVoiceTaskRouter({ preview, run, chat, useBrain = () => false }) {
+function createVoiceTaskRouter({ preview, run, chat, useBrain = () => false, fast = () => null }) {
   let pendingTask = null;
 
   async function handle(input) {
@@ -27,6 +27,12 @@ function createVoiceTaskRouter({ preview, run, chat, useBrain = () => false }) {
       return { kind: "awaiting-confirmation", reply: "I still need your confirmation. Say confirm to run it, or cancel to stop." };
     }
 
+    // Instant lane: simple commands run immediately, no AI round trip.
+    const quick = fast(text);
+    if (quick) {
+      try { const result = await run(quick, { confirmed: false }); return { kind: "executed", task: quick, result, reply: result.message || "Done." }; }
+      catch (error) { return { kind: "error", task: quick, reply: String(error?.message || error).slice(0, 500) }; }
+    }
     // With the user's own AI key, the brain plans everything; the phrase matcher is only the offline fallback.
     if (useBrain()) {
       try { const answer = await chat(text); return { kind: "chat", answer, reply: answer }; }

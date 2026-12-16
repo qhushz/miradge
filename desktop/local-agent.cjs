@@ -99,6 +99,51 @@ function safeName(value) {
   return name.slice(0, 80);
 }
 
+
+// ---- Instant lane -------------------------------------------------------------------------------------
+// Simple, unambiguous commands ("open youtube", "search lofi on youtube", "youtube kholo") run at once on the PC,
+// with no AI round trip. Anything else (several steps, vague wording) is left to the brain.
+const FAST_SITES = ["youtube", "google", "gmail", "google drive", "chatgpt"];
+const FAST_ENGINES = ["youtube", "google", "bing"];
+
+function editDistance(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) for (let j = 1; j <= b.length; j += 1) dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+
+// Exact match, or a single close spelling ("youtuybe" -> "youtube"). Short names must match exactly.
+function fuzzyName(name, candidates) {
+  if (candidates.includes(name)) return name;
+  if (name.length < 5) return null;
+  const limit = name.length > 7 ? 2 : 1;
+  const close = candidates.filter((c) => c.length >= 5 && Math.abs(c.length - name.length) <= limit && editDistance(name, c) <= limit);
+  return close.length === 1 ? close[0] : null;
+}
+
+function parseFastIntent(input) {
+  let t = String(input || "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!t || t.length > 200 || /\n/.test(input)) return null;
+  t = t.replace(/^(?:(?:hey|hi|ok|okay)\s+)?(?:miradge\s*,?\s*)?/, "").replace(/^(?:please|pls|bro|yaar|can you|could you|just)\s+/g, "").replace(/^(?:please|pls|bro|yaar|can you|could you|just)\s+/g, "");
+  t = t.replace(/\s+(?:please|pls|now|for me|bro|yaar|na|jaldi)$/g, "").replace(/[.!?]+$/g, "").trim();
+  if (!t || /\b(?:and then|then|after that|aur phir|phir|and also)\b/.test(t)) return null;
+  const hinglish = t.match(/^(.+?)\s+(?:kholo|khol do|khol de|khol|chalao|chalu karo|open karo|start karo)$/);
+  if (hinglish) t = "open " + hinglish[1];
+  const open = t.match(/^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+(?:in|on)\s+(?:google\s+)?(?:chrome|edge|firefox|browser))?$/);
+  if (open) {
+    const name = open[1].trim();
+    if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?$/.test(name)) return "open " + name;
+    const known = fuzzyName(name, [...APP_ALIASES.keys(), ...FAST_SITES]);
+    return known ? "open " + known : null;
+  }
+  const search = t.match(/^(?:search(?:\s+for)?|look\s+up|play|find)\s+(.{1,150}?)\s+(?:on|in)\s+([a-z]{4,10})$/);
+  if (search) { const engine = fuzzyName(search[2], FAST_ENGINES); return engine ? "search " + search[1] + " on " + engine : null; }
+  const named = t.match(/^(youtube|google|bing)\s+(?:search\s+(?:for\s+)?)?(.{1,150})$/);
+  if (named) return "search " + named[2] + " on " + named[1];
+  return null;
+}
+
 class LocalAgent {
   constructor({ app, shell, computer = null, captureScreen = null }) {
     this.app = app;
@@ -108,6 +153,8 @@ class LocalAgent {
     this.workspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Local Notes");
     this.projectWorkspace = path.join(app.getPath("documents"), "MIRADGE Workspace", "Projects");
   }
+
+  fastCommand(input) { return parseFastIntent(input); }
 
   preview(input) {
     const sequence = parseLocalSequence(input);
@@ -408,4 +455,4 @@ class LocalAgent {
   }
 }
 
-module.exports = { LocalAgent, parseLocalCommand, safeName };
+module.exports = { LocalAgent, parseLocalCommand, parseFastIntent, safeName };

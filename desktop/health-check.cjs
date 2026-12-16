@@ -24,25 +24,10 @@ async function runHealthCheck({ brainService, browserBridge, isOnline = () => tr
 
   add("offline", "Offline brain", status.localReady ? "pass" : "warn", status.localReady ? "Ready." : "Not installed. Only needed without internet.");
 
-  if (!browserBridge) add("chrome", "Chrome link", "fail", "The browser bridge did not start.");
+  if (!browserBridge) add("chrome", "Browser", "fail", "The built-in browser did not start.");
   else {
     const b = browserBridge.status();
-    if (!b.running) add("chrome", "Chrome link", "fail", "The browser bridge is not running (its port may be taken).");
-    else if (!b.connected) add("chrome", "Chrome link", "fail", "The Chrome extension is not connected. Install or update the MIRADGE extension from miradge.in/agent, keep Chrome open, and wait a few seconds.");
-    else {
-      await check("chrome", "Chrome link", async () => {
-        const tabs = await browserBridge.call("tabs", {}, { timeoutMs: 8000 });
-        return { status: "pass", message: "Connected. I can see " + (tabs?.tabs?.length ?? 0) + " open tab(s)." };
-      });
-      await check("chromeperm", "Chrome control allowed", async () => {
-        try { await browserBridge.call("read_page", {}, { timeoutMs: 8000 }); return { status: "pass", message: "I can read and click on pages." }; }
-        catch (error) {
-          const m = String(error?.message || error);
-          if (/not allowed/i.test(m)) return { status: "fail", message: m };
-          return { status: "warn", message: "Connected, but the current tab can't be read (" + m.slice(0, 80) + "). Try again on a normal website tab." };
-        }
-      });
-    }
+    add("chrome", "Browser", "pass", "MIRADGE's own browser is ready" + (b.extensionConnected ? " (Chrome extension also connected)." : ". The Chrome extension is optional."));
   }
 
   if (typeof voiceStatus === "function") {

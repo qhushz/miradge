@@ -11,12 +11,14 @@ const { createGithubPublisher } = require("./github-publisher.cjs");
 const { createModelManager } = require("./model-manager.cjs");
 const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrowserBridge } = require("./browser-bridge.cjs");
+const { createInAppBrowser, createBrowserRouter } = require("./browser-engine.cjs");
 const { createActionLog } = require("./action-log.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
+const { createEarlyIntent } = require("./early-intent.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -54,6 +56,21 @@ let voiceWorkerStatus = {
 };
 let isQuitting = false;
 let pendingProtocolUrl = process.argv.find(value => String(value).toLowerCase().startsWith("miradge://")) || null;
+// Shipped builds: no menu bar, no DevTools (F12, Ctrl+Shift+I/J/C), so the UI code and traffic are not trivially inspectable.
+function lockDownInspection() {
+  if (!app.isPackaged) return;
+  const { Menu } = require("electron");
+  Menu.setApplicationMenu(null);
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("before-input-event", (event, input) => {
+      const key = String(input.key || "").toLowerCase();
+      if (input.type === "keyDown" && (key === "f12" || ((input.control || input.meta) && input.shift && ["i", "j", "c"].includes(key)))) event.preventDefault();
+    });
+    contents.on("devtools-opened", () => contents.closeDevTools());
+  });
+}
+lockDownInspection();
+
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
@@ -342,7 +359,10 @@ function startVoiceWorker() {
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
           if (event.type === "wakeword") wakeConversationPending = true;
+          if (event.type === "capture-started") earlyIntent.start();
+          if (event.type === "partial") earlyIntent.partial(String(event.text || ""));
           if (event.type === "transcript") {
+            if (event.mode === "command" && earlyIntent.handledByEarly(String(event.text || ""))) { wakeConversationPending = false; continue; }
             sendAssistantEvent("assistant:voice-transcript", event);
             if (event.mode === "command") {
               const fromWakeword = wakeConversationPending;
@@ -380,6 +400,17 @@ function startVoiceWorker() {
     return null;
   }
 }
+
+// Live-speech shortcut: "open youtube" starts while the user is still finishing the sentence.
+const earlyIntent = createEarlyIntent({
+  parse: (text) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(text) : null),
+  fire: (cmd) => {
+    try { sendVoiceCommand({ type: "cancel-capture" }); } catch {}
+    localAgent.run(cmd, { confirmed: false })
+      .then((result) => sendAssistantEvent("assistant:voice-early", { command: cmd, reply: result.message || "Done." }))
+      .catch(() => {});
+  }
+});
 
 async function handleVoiceConversation(transcript, fromWakeword = false) {
   const text = String(transcript || "").trim().slice(0, 4000);
@@ -445,6 +476,13 @@ async function ipcAssistantSubmit(rawMessage) {
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
   const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
   if (utility) return { kind: "utility", answer: utility.message };
+  // Instant lane: simple "open X" / "search X on YouTube" commands run right away, with no AI round trip.
+  const quick = localAgent.fastCommand ? localAgent.fastCommand(message) : null;
+  if (quick) {
+    const started = Date.now();
+    try { const result = await localAgent.run(quick, { confirmed: false }); return { kind: "chat", answer: result.message || "Done.", durationMs: Date.now() - started, instant: true }; }
+    catch { /* fall through to the brain */ }
+  }
   // With the user's own AI key the brain plans every request (typos, several steps, follow-ups).
   // The phrase matcher below is only the offline fallback.
   if (brainService && brainService.hasOnlineBrain()) {
@@ -694,7 +732,18 @@ ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentAc
 ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
-ipcMain.handle("brain:save-key", async (_event, payload) => { brainService.saveKey({ provider: payload?.provider, apiKey: payload?.apiKey, model: payload?.model }); const test = await brainService.testKey(); return { ...brainService.status(), test }; });
+const keyText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+async function addBrainKey(payload) {
+  const saved = brainService.saveKey({ provider: keyText(payload?.provider, 40), apiKey: keyText(payload?.apiKey, 400), model: keyText(payload?.model, 80), label: keyText(payload?.label, 40), baseUrl: keyText(payload?.baseUrl, 300) });
+  const test = await brainService.testKey(saved.id);
+  return { ...brainService.status(), ...brainService.listKeys(), added: saved.id, test };
+}
+ipcMain.handle("brain:save-key", async (_event, payload) => addBrainKey(payload));
+ipcMain.handle("brain:key-add", async (_event, payload) => addBrainKey(payload));
+ipcMain.handle("brain:keys", async () => ({ ...brainService.status(), ...brainService.listKeys() }));
+ipcMain.handle("brain:key-remove", async (_event, id) => { brainService.removeKey(keyText(id, 80)); return { ...brainService.status(), ...brainService.listKeys() }; });
+ipcMain.handle("brain:key-move", async (_event, id, direction) => { brainService.moveKey(keyText(id, 80), direction); return { ...brainService.status(), ...brainService.listKeys() }; });
+ipcMain.handle("brain:key-test", async (_event, id) => { if (id) await brainService.testKey(keyText(id, 80)); else await brainService.testAllKeys(); return { ...brainService.status(), ...brainService.listKeys() }; });
 ipcMain.handle("brain:clear-key", async () => { brainService.clearKey(); return brainService.status(); });
 ipcMain.handle("assistant:submit", async (_event, rawMessage) => ipcAssistantSubmit(rawMessage));
 ipcMain.handle("assistant:confirm", async (_event, task) => localAgent.run(String(task || ""), { confirmed: true }));
@@ -788,8 +837,10 @@ app.whenReady().then(() => {
   }
   {
     const brainDir = path.join(app.getPath("userData"), "brain");
-    browserBridge = createBrowserBridge();
-    browserBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
+    const extensionBridge = createBrowserBridge();
+    extensionBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
+    // The agent has its own built-in browser; the Chrome extension is optional and used only when connected.
+    browserBridge = createBrowserRouter({ extension: extensionBridge, inApp: createInAppBrowser({ BrowserWindow, session }) });
     brainService = createBrainService({
       localAgent,
       browserBridge,
@@ -808,6 +859,7 @@ app.whenReady().then(() => {
   }
   voiceTaskRouter = createVoiceTaskRouter({
     useBrain: () => Boolean(brainService && brainService.hasOnlineBrain()),
+    fast: (text) => localAgent.fastCommand(text),
     preview: (task) => localAgent.preview(task),
     run: (task, options) => localAgent.run(task, options),
     chat: async (message) => {
