@@ -461,6 +461,13 @@ async function ipcAssistantSubmit(rawMessage) {
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
   const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
   if (utility) return { kind: "utility", answer: utility.message };
+  // Instant lane: simple "open X" / "search X on YouTube" commands run right away, with no AI round trip.
+  const quick = localAgent.fastCommand ? localAgent.fastCommand(message) : null;
+  if (quick) {
+    const started = Date.now();
+    try { const result = await localAgent.run(quick, { confirmed: false }); return { kind: "chat", answer: result.message || "Done.", durationMs: Date.now() - started, instant: true }; }
+    catch { /* fall through to the brain */ }
+  }
   // With the user's own AI key the brain plans every request (typos, several steps, follow-ups).
   // The phrase matcher below is only the offline fallback.
   if (brainService && brainService.hasOnlineBrain()) {
@@ -837,6 +844,7 @@ app.whenReady().then(() => {
   }
   voiceTaskRouter = createVoiceTaskRouter({
     useBrain: () => Boolean(brainService && brainService.hasOnlineBrain()),
+    fast: (text) => localAgent.fastCommand(text),
     preview: (task) => localAgent.preview(task),
     run: (task, options) => localAgent.run(task, options),
     chat: async (message) => {
