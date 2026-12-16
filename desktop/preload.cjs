@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   onBrainMode: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:brain-mode", handler); return () => ipcRenderer.removeListener("assistant:brain-mode", handler); },
   onBrainApproval: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:brain-approval", handler); return () => ipcRenderer.removeListener("assistant:brain-approval", handler); },
   onVoiceEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-event", handler); return () => ipcRenderer.removeListener("assistant:voice-event", handler); },
+  onVoiceEarly: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-early", handler); return () => ipcRenderer.removeListener("assistant:voice-early", handler); },
   onVoiceTranscript: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-transcript", handler); return () => ipcRenderer.removeListener("assistant:voice-transcript", handler); },
   onVoiceResponse: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-response", handler); return () => ipcRenderer.removeListener("assistant:voice-response", handler); },
   onVoiceDictated: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-dictated", handler); return () => ipcRenderer.removeListener("assistant:voice-dictated", handler); },

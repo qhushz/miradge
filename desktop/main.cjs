@@ -18,6 +18,7 @@ const { createBrainService, createKeyStore, createFileMemory, createLocalGenerat
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
+const { createEarlyIntent } = require("./early-intent.cjs");
 const { isTrustedExternalUrl, isLocalDocumentNavigation } = require("./security.cjs");
 const { createCurrentProcessOutputHandler } = require("./agent-process-output.cjs");
 const { createAuthState, createPkceVerifier, createPkceChallenge, buildDesktopSignInUrl, parseDesktopAuthCallback, matchesAuthState } = require("./auth-handoff.cjs");
@@ -358,7 +359,10 @@ function startVoiceWorker() {
           if (event.type === "error") voiceWorkerStatus = { ...voiceWorkerStatus, available: true, error: event.message };
           sendAssistantEvent("assistant:voice-event", event);
           if (event.type === "wakeword") wakeConversationPending = true;
+          if (event.type === "capture-started") earlyIntent.start();
+          if (event.type === "partial") earlyIntent.partial(String(event.text || ""));
           if (event.type === "transcript") {
+            if (event.mode === "command" && earlyIntent.handledByEarly(String(event.text || ""))) { wakeConversationPending = false; continue; }
             sendAssistantEvent("assistant:voice-transcript", event);
             if (event.mode === "command") {
               const fromWakeword = wakeConversationPending;
@@ -396,6 +400,17 @@ function startVoiceWorker() {
     return null;
   }
 }
+
+// Live-speech shortcut: "open youtube" starts while the user is still finishing the sentence.
+const earlyIntent = createEarlyIntent({
+  parse: (text) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(text) : null),
+  fire: (cmd) => {
+    try { sendVoiceCommand({ type: "cancel-capture" }); } catch {}
+    localAgent.run(cmd, { confirmed: false })
+      .then((result) => sendAssistantEvent("assistant:voice-early", { command: cmd, reply: result.message || "Done." }))
+      .catch(() => {});
+  }
+});
 
 async function handleVoiceConversation(transcript, fromWakeword = false) {
   const text = String(transcript || "").trim().slice(0, 4000);

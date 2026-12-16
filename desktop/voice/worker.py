@@ -27,6 +27,11 @@ WHISPER_REPO = "Systran/faster-whisper-base.en"
 VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
 MAX_CAPTURE_SECONDS = 90
 
+def vosk_recognizer(model):
+    import vosk
+    return vosk.KaldiRecognizer(model, SAMPLE_RATE)
+
+
 def emit(event: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(event, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -130,6 +135,7 @@ class VoiceWorker:
         self.capture_voice_seen = False
         self.capture_last_voice_at = 0.0
         self.capture_strip_wake_prefix = False
+        self.partial_queue: queue.Queue[bytes] | None = None
         self.wake_stop = threading.Event()
         self.wake_thread: threading.Thread | None = None
         self.wake_queue: queue.Queue[bytes] = queue.Queue(maxsize=40)
@@ -276,7 +282,18 @@ class VoiceWorker:
                 self.capture_auto_stop = bool(auto_stop)
                 self.capture_voice_seen = False
                 self.capture_last_voice_at = self.capture_started
+                self.partial_queue = None
+                if mode == "command":
+                    try:
+                        recognizer = vosk_recognizer(self.ensure_vosk())
+                        self.partial_queue = queue.Queue(maxsize=200)
+                        threading.Thread(target=self.partial_loop, args=(recognizer, self.partial_queue, mode), daemon=True).start()
+                    except Exception:
+                        self.partial_queue = None  # no streaming preview; the full transcript still works
                 for audio_chunk in (pre_roll or []):
+                    if self.partial_queue is not None:
+                        try: self.partial_queue.put_nowait(audio_chunk)
+                        except queue.Full: pass
                     samples = np.frombuffer(audio_chunk, dtype=np.int16).astype(np.float32) / 32768.0
                     if samples.size:
                         self.capture_frames.append(samples.reshape(-1, 1))
@@ -290,6 +307,9 @@ class VoiceWorker:
                     with self.capture_lock:
                         if self.capture_mode and time.monotonic() - self.capture_started < MAX_CAPTURE_SECONDS:
                             self.capture_frames.append(indata.copy())
+                            if self.partial_queue is not None:
+                                try: self.partial_queue.put_nowait((np.clip(indata, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
+                                except queue.Full: pass
                             level = float((indata * indata).mean()) ** 0.5
                             if level >= 0.010:
                                 self.capture_voice_seen = True
@@ -313,6 +333,49 @@ class VoiceWorker:
                 self.send_status()
                 self.resume_wakeword()
 
+    def partial_loop(self, recognizer, audio_queue, mode: str) -> None:
+        # Live words while the user is still talking, so simple commands can start before they finish.
+        last = ""
+        while not self.closing:
+            with self.capture_lock:
+                if self.capture_mode != mode or self.partial_queue is not audio_queue:
+                    return
+            try:
+                data = audio_queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                if recognizer.AcceptWaveform(data):
+                    text = str(json.loads(recognizer.Result()).get("text", "")).strip()
+                else:
+                    text = str(json.loads(recognizer.PartialResult()).get("partial", "")).strip()
+            except Exception:
+                return
+            if text and text != last:
+                last = text
+                emit({"type": "partial", "text": text})
+
+    def cancel_capture(self) -> None:
+        # The command was already handled from the live words: drop the recording instead of transcribing it.
+        with self.capture_lock:
+            if not self.capture_mode:
+                return
+            self.capture_mode = None
+            self.capture_auto_stop = False
+            self.capture_strip_wake_prefix = False
+            stream = self.capture_stream
+            self.capture_stream = None
+            self.capture_frames = []
+            self.partial_queue = None
+        try:
+            if stream:
+                stream.stop()
+                stream.close()
+        except Exception:
+            pass
+        self.send_status()
+        self.resume_wakeword()
+
     def auto_stop_capture(self, mode: str) -> None:
         while not self.closing:
             time.sleep(0.15)
@@ -321,7 +384,7 @@ class VoiceWorker:
                     return
                 elapsed = time.monotonic() - self.capture_started
                 speech_idle = time.monotonic() - self.capture_last_voice_at
-                should_stop = elapsed >= MAX_CAPTURE_SECONDS or (self.capture_voice_seen and speech_idle >= 1.35) or (not self.capture_voice_seen and elapsed >= 7.0)
+                should_stop = elapsed >= MAX_CAPTURE_SECONDS or (self.capture_voice_seen and speech_idle >= 0.9) or (not self.capture_voice_seen and elapsed >= 7.0)
             if should_stop:
                 self.stop_capture()
                 return
@@ -659,6 +722,7 @@ class VoiceWorker:
         elif kind == "stop-wakeword": self.stop_wakeword()
         elif kind == "start-capture": self.start_capture(str(payload.get("mode", "command")))
         elif kind == "stop-capture": self.stop_capture()
+        elif kind == "cancel-capture": self.cancel_capture()
         elif kind == "status": self.send_status()
         elif kind == "shutdown":
             self.closing = True

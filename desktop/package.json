@@ -75,6 +75,7 @@
       "browser-bridge.cjs",
       "browser-engine.cjs",
       "brain-keys.cjs",
+      "early-intent.cjs",
       "page-scripts.cjs",
       "action-log.cjs",
       "health-check.cjs",

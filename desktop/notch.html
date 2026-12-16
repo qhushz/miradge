@@ -395,6 +395,11 @@ api.onVoiceEvent(event=>{
  else if(event.type==="error"){islandHide(900);voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";if(teleprompterActive){teleprompterActive=false;teleprompterStart.disabled=false;teleprompterStop.disabled=true;teleprompterProgress.textContent=event.message||"Teleprompter stopped.";}setAssistantState("idle");addMessage(event.message||"Offline voice encountered an error.");}
  else if(event.type==="wakeword"){status.textContent="LISTENING";setAssistantState("listening");islandShow("listening","Hey, MIRADGE","Listening…");}
 });
+if(api.onVoiceEarly)api.onVoiceEarly(r=>{
+ const text=String(r?.reply||"Done.").trim();
+ voiceCapturing=false;manualVoiceCapture=false;mic.textContent="🎙";setAssistantState("idle");status.textContent="READY";
+ addMessage(text);islandShow("speaking","Done",text);islandHide(islandReadMs(text));
+});
 api.onVoiceTranscript(event=>{
  const text=String(event?.text||"").trim();
  if(!text)return;
