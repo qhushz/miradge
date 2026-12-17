@@ -7,6 +7,7 @@ const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createBrowserTools, BROWSER_GUIDANCE } = require("./brain-browser-tools.cjs");
+const { createDesktopTools, DESKTOP_GUIDANCE } = require("./brain-desktop-tools.cjs");
 const { createKeyStore: createVaultStore } = require("./brain-keys.cjs");
 const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLocalLLM, chooseLocalTier } = require("./brain-llm.cjs");
 
@@ -26,7 +27,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
+function createBrainService({ desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -41,6 +42,7 @@ function createBrainService({ getPersonaText = null, localAgent, keys, isOnline,
     tools: {
       ...createLocalTools(localAgent),
       ...(browserBridge ? createBrowserTools({ bridge: browserBridge }) : {}),
+      ...(desktopTools || {}),
       ...(localAgent.projectWorkspace ? createProjectTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.projectWorkspace ? createDevTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.captureScreen ? createVisionTool({
@@ -71,7 +73,7 @@ function createBrainService({ getPersonaText = null, localAgent, keys, isOnline,
       running = { controller };
       actionLog?.startRun(goal, options.source || "text");
       let outcome = { ok: false, reply: "Stopped before finishing." };
-      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
+      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
       finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },

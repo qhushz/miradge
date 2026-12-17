@@ -78,6 +78,7 @@
       "early-intent.cjs",
       "friend-mode.cjs",
       "personas.cjs",
+      "brain-desktop-tools.cjs",
       "pc-scan.cjs",
       "page-scripts.cjs",
       "action-log.cjs",
