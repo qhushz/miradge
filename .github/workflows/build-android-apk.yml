@@ -1,7 +1,7 @@
 name: Build and publish MIRADGE Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, feat/android-app]
     paths: ["android/**", ".github/workflows/build-android-apk.yml"]
   workflow_dispatch:
 permissions:
