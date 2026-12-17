@@ -1,0 +1,209 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+
+export const Route = createFileRoute("/remote")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "MIRADGE Remote — control your PC by voice" }] }),
+  component: Remote,
+});
+
+type Task = { id: string; title: string; status: string; result?: any; error?: string | null; created_at: string };
+type Device = { id: string; name: string | null; last_seen_at: string | null; revoked_at: string | null };
+
+const STATUS_TEXT: Record<string, string> = {
+  pending: "Waiting for your PC…",
+  planning: "Thinking…",
+  executing: "Working on your PC…",
+  awaiting_user_approval: "Needs your OK",
+  completed: "Done",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+const ACTIVE = new Set(["pending", "planning", "executing", "awaiting_user_approval"]);
+
+function summary(task: Task): string {
+  if (task.error) return task.error;
+  const r = task.result;
+  if (!r) return "";
+  if (typeof r === "string") return r;
+  if (typeof r.summary === "string") return r.summary;
+  if (typeof r.message === "string") return r.message;
+  return task.status === "completed" ? "Finished." : "";
+}
+
+function Remote() {
+  const [goal, setGoal] = useState("");
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [listening, setListening] = useState(false);
+  const [lang, setLang] = useState<"hi-IN" | "en-IN">("hi-IN");
+  const [speakBack, setSpeakBack] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const recRef = useRef<any>(null);
+  const spoken = useRef<Set<string>>(new Set());
+
+  const access = useCallback(async () => (await supabase.auth.getSession()).data.session?.access_token ?? null, []);
+
+  const refresh = useCallback(async () => {
+    const t = await access();
+    setSignedIn(!!t);
+    if (!t) return;
+    const headers = { Authorization: "Bearer " + t };
+    try {
+      const [tr, dr] = await Promise.all([
+        fetch("/api/agent/tasks?kind=desktop", { headers, cache: "no-store" }),
+        fetch("/api/agent/pair", { headers, cache: "no-store" }),
+      ]);
+      if (tr.ok) setTasks(((await tr.json()).tasks ?? []).slice(0, 8));
+      if (dr.ok) setDevices(((await dr.json()).devices ?? []).filter((d: Device) => !d.revoked_at));
+    } catch {
+      /* offline: keep what we have */
+    }
+  }, [access]);
+
+  useEffect(() => {
+    void refresh();
+    const id = window.setInterval(() => void refresh(), 2500);
+    return () => window.clearInterval(id);
+  }, [refresh]);
+
+  // Read finished results aloud once.
+  useEffect(() => {
+    if (!speakBack || typeof speechSynthesis === "undefined") return;
+    for (const t of tasks) {
+      if ((t.status === "completed" || t.status === "failed") && !spoken.current.has(t.id)) {
+        spoken.current.add(t.id);
+        if (Date.now() - new Date(t.created_at).getTime() < 10 * 60 * 1000) {
+          const u = new SpeechSynthesisUtterance((t.status === "failed" ? "That didn't work. " : "Done. ") + summary(t).slice(0, 200));
+          u.lang = lang;
+          speechSynthesis.speak(u);
+        }
+      }
+    }
+  }, [tasks, speakBack, lang]);
+
+  async function send(text: string) {
+    const clean = text.trim();
+    if (!clean || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await access();
+      if (!t) throw new Error("Sign in first.");
+      const res = await fetch("/api/agent/tasks", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "desktop", title: clean.slice(0, 120), instructions: { actions: [], goal: clean.slice(0, 4000), source: "phone" } }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Could not send that to your PC.");
+      setGoal("");
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send that.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function patch(taskId: string, status: "pending" | "cancelled") {
+    const t = await access();
+    if (!t) return;
+    await fetch("/api/agent/tasks", { method: "PATCH", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ taskId, status }) });
+    await refresh();
+  }
+
+  function toggleMic() {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { setError("Voice input is not supported in this browser. Type instead."); return; }
+    if (listening) { recRef.current?.stop(); return; }
+    const rec = new SR();
+    rec.lang = lang;
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      let text = "";
+      for (const r of e.results) text += r[0].transcript;
+      setGoal(text);
+      if (e.results[e.results.length - 1].isFinal) void send(text);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
+
+  const online = devices.some((d) => d.last_seen_at && Date.now() - new Date(d.last_seen_at).getTime() < 2 * 60 * 1000);
+
+  if (signedIn === false) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-2xl font-semibold">MIRADGE Remote</h1>
+        <p className="text-sm text-muted-foreground">Sign in with the same account as your PC agent to control your computer from this phone.</p>
+        <a href="/auth" className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground">Sign in</a>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold">MIRADGE Remote</h1>
+        <span className={"rounded-full px-3 py-1 text-xs " + (online ? "bg-emerald-500/15 text-emerald-500" : "bg-secondary text-muted-foreground")}>
+          {online ? "PC online" : devices.length ? "PC offline" : "No PC paired"}
+        </span>
+      </header>
+
+      <button
+        onClick={toggleMic}
+        aria-label={listening ? "Stop listening" : "Speak a command"}
+        className={"mx-auto flex h-36 w-36 items-center justify-center rounded-full text-sm font-semibold transition " + (listening ? "animate-pulse bg-primary text-primary-foreground" : "border border-border bg-card")}
+      >
+        {listening ? "Listening…" : "Tap & speak"}
+      </button>
+
+      <form onSubmit={(e) => { e.preventDefault(); void send(goal); }} className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2">
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. open YouTube and play lofi on my PC" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
+        <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
+      </form>
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <label className="flex items-center gap-2">Language
+          <select value={lang} onChange={(e) => setLang(e.target.value as "hi-IN" | "en-IN")} className="rounded-lg border border-border bg-background px-2 py-1">
+            <option value="hi-IN">Hindi / Hinglish</option>
+            <option value="en-IN">English</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={speakBack} onChange={(e) => setSpeakBack(e.target.checked)} /> Speak results</label>
+      </div>
+
+      {error && <p role="alert" className="rounded-2xl border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
+      {!online && devices.length === 0 && <p className="text-sm text-muted-foreground">Install MIRADGE on your PC and sign in there first. It pairs itself to your account.</p>}
+
+      <ul className="space-y-2">
+        {tasks.map((t) => (
+          <li key={t.id} className="rounded-2xl border border-border bg-card/55 p-3 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <span className="min-w-0 break-words font-medium">{t.title}</span>
+              <span className={"shrink-0 text-xs " + (t.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{STATUS_TEXT[t.status] ?? t.status}</span>
+            </div>
+            {summary(t) && <p className="mt-1 break-words text-xs text-muted-foreground">{summary(t).slice(0, 300)}</p>}
+            {t.status === "awaiting_user_approval" && (
+              <div className="mt-2 flex gap-2">
+                <button onClick={() => void patch(t.id, "pending")} className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Approve</button>
+                <button onClick={() => void patch(t.id, "cancelled")} className="rounded-full border border-border px-3 py-1.5 text-xs">Cancel</button>
+              </div>
+            )}
+            {ACTIVE.has(t.status) && t.status !== "awaiting_user_approval" && (
+              <button onClick={() => void patch(t.id, "cancelled")} className="mt-2 text-xs text-muted-foreground underline">Stop</button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
