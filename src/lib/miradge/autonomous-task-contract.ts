@@ -23,3 +23,22 @@ export function shouldRetryAutonomousTask(input: {
   if (!Number.isSafeInteger(input.maxRetries) || input.maxRetries < 0 || input.maxRetries > 10) return false;
   return !input.permanentFailure && input.attemptCount <= input.maxRetries;
 }
+
+/** When a user's credits run out, unfinished tasks resume daily at 5:30 PM IST (12:00 UTC). */
+export const CREDIT_RESUME_UTC_HOUR = 12;
+export const CREDIT_RESUME_UTC_MINUTE = 0;
+export const CREDIT_RESUME_LABEL = "5:30 PM IST";
+/** A task that still has no credits after this many resume attempts is failed instead of waiting forever. */
+export const MAX_CREDIT_DEFERRALS = 7;
+
+/** Next 5:30 PM IST strictly after `from`. */
+export function nextCreditResumeAt(from: Date = new Date()): Date {
+  const t = from.getTime();
+  if (!Number.isFinite(t)) throw new Error("A valid date is required.");
+  const next = new Date(Date.UTC(
+    from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(),
+    CREDIT_RESUME_UTC_HOUR, CREDIT_RESUME_UTC_MINUTE, 0, 0,
+  ));
+  if (next.getTime() <= t) next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}
