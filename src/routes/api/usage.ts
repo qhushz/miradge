@@ -16,6 +16,7 @@ export const Route = createFileRoute("/api/usage")({
           {
             plan: credits.plan,
             periodStart: credits.periodStart,
+            periodEnd: credits.periodEnd ?? null,
             credits: {
               requests: credits.requests,
               images: credits.images,

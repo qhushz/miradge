@@ -26,7 +26,8 @@ export type QuotaInfo = {
   lockedUntil: string | null;
   unlimited: boolean;
   periodStart?: string;
-  plan?: "free" | "daily" | "weekly" | "pro" | "max";
+  periodEnd?: string | null;
+  plan?: "free" | "daily" | "weekly" | "pro" | "max" | "byo";
   credits?: {
     requests: CreditBucket;
     images: CreditBucket;

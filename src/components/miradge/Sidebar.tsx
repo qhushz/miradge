@@ -719,7 +719,7 @@ export function Sidebar({
                   <div className="border-b border-border px-3 py-2">
                     <div className="text-xs font-semibold text-foreground">Your MIRADGE</div>
                     <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{user.email}</div>
-                    <div className="mt-1 text-[10px] text-muted-foreground">Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}</div>
+                    <div className="mt-1 text-[10px] text-muted-foreground">Task {usage?.credits?.requests.remaining ?? "—"}/{usage?.credits?.requests.limit ?? "—"} · Image {usage?.credits?.images.remaining ?? "—"}/{usage?.credits?.images.limit ?? "—"}{usage?.periodEnd ? (usage.plan === "free" ? " · resets " : " · pass ends ") + new Date(usage.periodEnd).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}</div>
                   </div>
                   <Link to="/settings" onClick={() => { setProfileMenuOpen(false); setBackgroundPickerOpen(false); setPersonaPickerOpen(false); }} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-foreground hover:bg-secondary">
                     <Settings2 className="h-4 w-4 text-primary" /> Profile & settings
