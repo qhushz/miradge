@@ -1,0 +1,4 @@
+# Handoff (written 2026-12-17 evening)
+Branches (repo qhushz/miradge): feat/friend-mode (#291 open: friend mode, voices, PC scan, UI Automation desktop control incl. tabs/keys/wait/desktop_do), feat/credit-resume-1730 (#293 open), feat/phone-remote (pushed, no PR yet: /remote page), feat/android-app (this branch: android/ + workflow).
+TODO next: (1) add window.miradgeSend to src/routes/remote.tsx (branch feat/phone-remote) so the APK can forward goals; (2) push feat/android-app, run the workflow_dispatch build on the branch, read the CI log and fix compile errors (Android SDK/Gradle can't run in the sandbox); (3) open PRs for phone-remote + android-app; (4) after merge, download button + public/downloads/android-apk.json; (5) cloud-synced single memory; (6) merge #291/#293 + installer 1.0.11 only after the user says yes.
+Rules: user said NOT to merge yet ("keep building first"). Attribution lines on commits/PRs. Don't commit desktop/package-lock.json or .pyc.

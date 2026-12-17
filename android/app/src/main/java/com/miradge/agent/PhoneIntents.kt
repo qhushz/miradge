@@ -1,0 +1,78 @@
+package com.miradge.agent
+
+/** What the user asked the phone to do. Parsed from speech, Hindi/Hinglish or English. No Android types, so it is unit-testable. */
+sealed class PhoneAction {
+    data class OpenApp(val name: String) : PhoneAction()
+    data class ClickText(val text: String, val confirmed: Boolean) : PhoneAction()
+    data class TypeText(val text: String) : PhoneAction()
+    data class Scroll(val down: Boolean) : PhoneAction()
+    object Back : PhoneAction()
+    object Home : PhoneAction()
+    object Recents : PhoneAction()
+    object Notifications : PhoneAction()
+    object LockScreen : PhoneAction()
+    object ReadScreen : PhoneAction()
+    /** Anything the phone cannot do alone is sent to the user's PC agent. */
+    data class SendToPc(val goal: String) : PhoneAction()
+}
+
+object PhoneIntents {
+    private val risky = Regex("\\b(send|submit|buy|pay|purchase|order|checkout|delete|remove|post|publish|confirm|transfer|subscribe|log ?out|sign out|uninstall|install|share)\\b")
+    private val sensitive = Regex("\\b(password|passcode|otp|one[- ]time|cvv|card number|upi pin|atm pin|seed phrase|private key)\\b")
+    private val openWords = listOf("open", "launch", "start", "kholo", "khol do", "khol", "chalu karo", "chalao")
+    private val pcWords = listOf("on my pc", "on my computer", "on my laptop", "pc pe", "pc par", "laptop pe", "laptop par", "computer pe", "computer par")
+
+    fun isSensitive(text: String) = sensitive.containsMatchIn(text.lowercase())
+    fun isRisky(label: String) = risky.containsMatchIn(label.lowercase())
+
+    /** "open youtube and play lofi" is a task, not an app name. */
+    private fun isAppName(name: String) = name.split(" ").size <= 3 && !Regex("\\b(and|then|aur|phir)\\b").containsMatchIn(name)
+
+    fun parse(raw: String): PhoneAction {
+        val t = raw.trim().lowercase().replace(Regex("[.!?,]+$"), "").replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return PhoneAction.SendToPc(raw.trim())
+        if (pcWords.any { t.contains(it) } || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
+            var goal = t
+            for (w in pcWords) goal = goal.replace(w, " ")
+            goal = goal.replace(Regex("^(pc|computer|laptop)\\s+"), "").replace(Regex("\\s+"), " ").trim()
+            return PhoneAction.SendToPc(if (goal.isEmpty()) raw.trim() else goal)
+        }
+        when (t) {
+            "back", "go back", "wapas", "peeche", "piche", "wapas jao" -> return PhoneAction.Back
+            "home", "go home", "home screen", "ghar", "home jao" -> return PhoneAction.Home
+            "recents", "recent apps", "show recents", "recent" -> return PhoneAction.Recents
+            "notifications", "show notifications", "notification dikhao", "notification kholo" -> return PhoneAction.Notifications
+            "lock", "lock phone", "lock screen", "phone lock karo", "screen lock karo" -> return PhoneAction.LockScreen
+            "read screen", "read the screen", "screen padho", "screen par kya hai", "what is on the screen" -> return PhoneAction.ReadScreen
+            "scroll down", "neeche", "niche", "neeche scroll karo", "niche scroll karo", "down" -> return PhoneAction.Scroll(true)
+            "scroll up", "upar", "oopar", "upar scroll karo", "up" -> return PhoneAction.Scroll(false)
+        }
+        // "open whatsapp" / "whatsapp kholo"
+        for (w in openWords) {
+            if (t.startsWith("$w ")) {
+                val name = t.removePrefix("$w ").removePrefix("the ").removeSuffix(" app").trim()
+                if (name.isNotEmpty() && isAppName(name)) return PhoneAction.OpenApp(name)
+            }
+            if (t.endsWith(" $w")) {
+                val name = t.removeSuffix(" $w").removeSuffix(" app").trim()
+                if (name.isNotEmpty() && isAppName(name)) return PhoneAction.OpenApp(name)
+            }
+        }
+        // "click send" / "tap on search" / "confirm click send"
+        val confirmed = t.startsWith("confirm ")
+        val body = t.removePrefix("confirm ").trim()
+        for (w in listOf("click on", "tap on", "press on", "click", "tap", "press", "dabao", "daba do")) {
+            if (body.startsWith("$w ")) {
+                val label = body.removePrefix("$w ").trim()
+                if (label.isNotEmpty()) return PhoneAction.ClickText(label, confirmed)
+            }
+        }
+        for (w in listOf("type", "write", "likho", "likh do")) {
+            if (body.startsWith("$w ")) {
+                val text = raw.trim().substring(raw.trim().indexOf(' ') + 1).trim()
+                if (text.isNotEmpty()) return PhoneAction.TypeText(text)
+            }
+        }
+        return PhoneAction.SendToPc(raw.trim())
+    }
+}
