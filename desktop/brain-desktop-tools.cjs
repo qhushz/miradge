@@ -10,6 +10,26 @@ const { RISK } = require("./agent-brain.cjs");
 const str = (max, min = 1) => ({ type: "string", minLength: min, maxLength: max });
 const RISKY_LABEL = /\b(send|submit|buy|pay|purchase|order|place order|checkout|delete|remove|post|publish|confirm|transfer|subscribe|sign out|log ?out|uninstall|format|erase|reset|empty recycle|install|donate|apply|share|upload|shut ?down|restart)\b/i;
 const SENSITIVE_TEXT = /\b(password|passcode|passwd|otp|one[- ]time|cvv|cvc|card number|debit card|credit card|upi pin|atm pin|seed phrase|private key|secret key|api[_ -]?key)\b/i;
+const NAMED_KEYS = { enter: "{ENTER}", tab: "{TAB}", esc: "{ESC}", escape: "{ESC}", up: "{UP}", down: "{DOWN}", left: "{LEFT}", right: "{RIGHT}", pagedown: "{PGDN}", pageup: "{PGUP}", home: "{HOME}", end: "{END}", space: " ", backspace: "{BACKSPACE}" };
+const CTRL_LETTERS = new Set("acvxzyflntsrpd".split(""));
+// Only safe shortcuts; no close/quit/delete/Windows-key combos.
+function keyToSendKeys(raw) {
+  const k = String(raw || "").toLowerCase().replace(/\s+/g, "");
+  if (NAMED_KEYS[k]) return NAMED_KEYS[k];
+  const m = /^(ctrl|alt|shift)\+(.+)$/.exec(k);
+  if (m) {
+    const [, mod, rest] = m;
+    if (mod === "ctrl" && CTRL_LETTERS.has(rest)) return "^" + rest;
+    if (mod === "ctrl" && rest === "tab") return "^{TAB}";
+    if (mod === "ctrl" && /^[1-8]$/.test(rest)) return "^" + rest;
+    if (mod === "alt" && (rest === "left" || rest === "right")) return "%{" + rest.toUpperCase() + "}";
+    if (mod === "alt" && rest === "tab") return "%{TAB}";
+    if (mod === "shift" && NAMED_KEYS[rest] && rest !== "space") return "+" + NAMED_KEYS[rest];
+  }
+  if (k === "ctrl+shift+tab") return "^+{TAB}";
+  throw new Error('Key "' + String(raw).slice(0, 30) + '" is not allowed. Use enter, tab, esc, arrows, or ctrl+t/l/f/a/c/v/z/s/n/p.');
+}
+
 const SYSTEM_ACTIONS = ["volume_up", "volume_down", "mute", "play_pause", "next_track", "previous_track", "show_desktop", "lock_screen"];
 
 const PS_HEAD = [
@@ -30,6 +50,10 @@ const SCRIPTS = {
   probe: "$w=Win; $m=Pick $w; $m.name",
   click: "$w=Win; $m=Pick $w; $e=$m.el; $done=$false; foreach($p in @(@('Invoke',[System.Windows.Automation.InvokePattern]::Pattern),@('Select',[System.Windows.Automation.SelectionItemPattern]::Pattern),@('Toggle',[System.Windows.Automation.TogglePattern]::Pattern),@('Expand',[System.Windows.Automation.ExpandCollapsePattern]::Pattern))){ $o=$null; if($e.TryGetCurrentPattern($p[1],[ref]$o)){ switch($p[0]){'Invoke'{$o.Invoke()}'Select'{$o.Select()}'Toggle'{$o.Toggle()}'Expand'{$o.Expand()}}; $done=$true; break } }; if(-not $done){ $r=$e.Current.BoundingRectangle; [M.U]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2))|Out-Null; [M.U]::mouse_event(2,0,0,0,0); [M.U]::mouse_event(4,0,0,0,0) }; 'Clicked: ' + $m.name",
   settext: "$w=Win; $m=Pick $w; $o=$null; if(-not $m.el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$o)){throw 'That control cannot take text.'}; if($o.Current.IsReadOnly){throw 'That control is read-only.'}; $m.el.SetFocus(); $o.SetValue([string]$a.value); 'Typed into: ' + $m.name",
+  tabs: "$w=Win; $c=New-Object System.Windows.Automation.PropertyCondition($UIA::ControlTypeProperty,[System.Windows.Automation.ControlType]::TabItem); $n=0; foreach($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants,$c)){ $o=$null; $sel=''; if($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$o) -and $o.Current.IsSelected){$sel='*'}; if($e.Current.Name){ [string]$n + $sel + '. ' + $e.Current.Name; $n++ } }; if($n -eq 0){'No tabs found in the active window.'}",
+  selecttab: "$w=Win; $c=New-Object System.Windows.Automation.PropertyCondition($UIA::ControlTypeProperty,[System.Windows.Automation.ControlType]::TabItem); $q=[string]$a.name; $hit=$null; $n=0; foreach($e in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants,$c)){ if(($a.index -ne $null -and $n -eq [int]$a.index) -or ($a.index -eq $null -and $e.Current.Name -like ('*'+$q+'*'))){$hit=$e;break}; if($e.Current.Name){$n++} }; if(-not $hit){throw 'No tab matches.'}; $o=$null; if($hit.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$o)){$o.Select()} else {$hit.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$o)|Out-Null; $o.Invoke()}; 'Switched to: ' + $hit.Current.Name",
+  keys: "[System.Windows.Forms.SendKeys]::SendWait([string]$a.keys); 'Pressed: ' + [string]$a.label",
+  waitfor: "$end=(Get-Date).AddSeconds([Math]::Min(30,[Math]::Max(1,[int]$a.seconds))); $w=Win; $t0=$w.Current.Name; $sig0=(Items $w | % {$_.name}) -join '|'; while((Get-Date) -lt $end){ Start-Sleep -Milliseconds 400; $w=Win; $l=Items $w; if($a.name){ $m=$l|?{$_.name -like ('*'+[string]$a.name+'*')}|select -First 1; if($m){ 'Appeared: ' + $m.name; exit 0 } } else { if($w.Current.Name -ne $t0 -or (($l | % {$_.name}) -join '|') -ne $sig0){ 'Changed: ' + $w.Current.Name; exit 0 } } }; 'Timed out waiting.'",
   system: "$k=@{volume_up=0xAF;volume_down=0xAE;mute=0xAD;play_pause=0xB3;next_track=0xB0;previous_track=0xB1}; $x=[string]$a.action; if($x -eq 'show_desktop'){(New-Object -ComObject Shell.Application).MinimizeAll()} elseif($x -eq 'lock_screen'){[M.U]::LockWorkStation()|Out-Null} else {$n=1; if($x -like 'volume*'){$n=5}; for($i=0;$i -lt $n;$i++){[M.U]::keybd_event([byte]$k[$x],0,0,0);[M.U]::keybd_event([byte]$k[$x],0,2,0)}}; 'Done: ' + $x"
 };
 
@@ -84,7 +108,7 @@ function createDesktopTools({ run = createPowerShellRunner() } = {}) {
       }
       return run("click", t, ctx);
     }, true);
-  return {
+  const tools = {
     desktop_windows: tool(RISK.READ, "List the open Windows apps and their window titles.", {}, [], (a) => a || {}, (a, ctx) => run("windows", {}, ctx)),
     desktop_focus: tool(RISK.READ, "Bring an open app window to the front by words in its title or app name.",
       { match: str(120) }, ["match"], (a) => { if (typeof a?.match !== "string" || !a.match.trim()) throw new Error("match is required."); return a; },
@@ -96,14 +120,45 @@ function createDesktopTools({ run = createPowerShellRunner() } = {}) {
       { value: { type: "string", maxLength: 2000 }, ...targetProps }, ["value"],
       (a) => { if (typeof a?.value !== "string") throw new Error("value is required."); if (SENSITIVE_TEXT.test(a.value)) throw new Error("MIRADGE does not type passwords, OTPs, card details or keys."); target(a); return a; },
       (a, ctx) => run("settext", { ...target(a), value: a.value }, ctx), true),
+    desktop_tabs: tool(RISK.READ, "List the tabs of the active browser window (Chrome, Edge, Firefox, Brave...) or any tabbed app. The selected tab has *.", {}, [], (a) => a || {}, (a, ctx) => run("tabs", {}, ctx)),
+    desktop_switch_tab: tool(RISK.READ, "Switch to a tab of the active browser or app by its number (from desktop_tabs) or words in its title.",
+      { index: { type: "integer" }, name: str(120) }, [], (a) => { target(a || {}); return a; },
+      (a, ctx) => run("selecttab", target(a), ctx), true),
+    desktop_keys: tool(RISK.READ, "Press a safe key or shortcut in the active app: enter, tab, esc, arrows, pageup/pagedown, ctrl+t (new tab), ctrl+l (address bar), ctrl+f, ctrl+a/c/v/z/s/n/p, ctrl+tab, alt+left/right. Never closes windows.",
+      { key: str(30) }, ["key"], (a) => { keyToSendKeys(a?.key); return a; },
+      (a, ctx) => run("keys", { keys: keyToSendKeys(a.key), label: String(a.key).slice(0, 30) }, ctx), true),
+    desktop_wait: tool(RISK.READ, "Wait up to 30 s, live, until a control containing 'name' appears in the active window, or (with no name) until the window or its controls change. Use after a click that loads something.",
+      { name: str(120), seconds: { type: "integer", minimum: 1, maximum: 30 } }, [], (a) => a || {},
+      (a, ctx) => run("waitfor", { name: a?.name ? String(a.name).slice(0, 120) : "", seconds: Number.isInteger(a?.seconds) ? a.seconds : 10 }, ctx)),
     desktop_system: tool(RISK.READ, "Volume up/down, mute, play/pause, next/previous track, or show the desktop. lock_screen asks the user first via desktop_lock.",
       { action: { type: "string", enum: SYSTEM_ACTIONS.filter((x) => x !== "lock_screen") } }, ["action"],
       (a) => { if (!SYSTEM_ACTIONS.includes(a?.action) || a.action === "lock_screen") throw new Error("Unsupported action."); return a; },
       (a, ctx) => run("system", { action: a.action }, ctx), true),
     desktop_lock: tool(RISK.WRITE, "Lock the Windows screen. Always asks the user first.", {}, [], (a) => a || {}, (a, ctx) => run("system", { action: "lock_screen" }, ctx))
   };
+  // One call, several live steps with no model round-trip in between: this is what makes it feel instant.
+  const STEP_TOOLS = { focus: "desktop_focus", click: "desktop_click", type: "desktop_type", keys: "desktop_keys", tab: "desktop_switch_tab", wait: "desktop_wait" };
+  const stepArgs = (step) => { const { action, ...rest } = step || {}; if (action === "keys" && rest.key === undefined && rest.value !== undefined) rest.key = rest.value; return rest; };
+  tools.desktop_do = tool(RISK.READ,
+    "Run up to 8 desktop steps in a row, live, without stopping to think between them. Each step is {action: focus|click|type|keys|tab|wait, ...that tool's arguments}. Stops at the first problem. Risky clicks and passwords are still refused.",
+    { steps: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { action: { type: "string", enum: Object.keys(STEP_TOOLS) } }, required: ["action"] } } }, ["steps"],
+    (a) => {
+      if (!Array.isArray(a?.steps) || a.steps.length < 1 || a.steps.length > 8) throw new Error("Give 1 to 8 steps.");
+      for (const st of a.steps) { const t = tools[STEP_TOOLS[st?.action]]; if (!t) throw new Error("Unknown step action."); t.validate(stepArgs(st)); }
+      return a;
+    },
+    async (a, ctx) => {
+      const out = [];
+      for (const [i, st] of a.steps.entries()) {
+        const t = tools[STEP_TOOLS[st.action]];
+        try { out.push((i + 1) + ". " + await t.execute(stepArgs(st), ctx)); }
+        catch (e) { out.push((i + 1) + ". STOPPED: " + String(e.message || e).slice(0, 160)); break; }
+      }
+      return out.join("\n");
+    }, true);
+  return tools;
 }
 
-const DESKTOP_GUIDANCE = "You can control any Windows app: desktop_windows / desktop_focus to pick an app, desktop_controls to see its numbered controls, then desktop_click or desktop_type. Look again after each change. If an app hides its controls, use take_screenshot and the vision tool, or click_screen.";
+const DESKTOP_GUIDANCE = "Work live: use desktop_do to chain known steps in one go, desktop_wait instead of guessing delays, desktop_tabs / desktop_switch_tab for any browser (Chrome, Edge, Firefox). You can control any Windows app: desktop_windows / desktop_focus to pick an app, desktop_controls to see its numbered controls, then desktop_click or desktop_type. Look again after each change. If an app hides its controls, use take_screenshot and the vision tool, or click_screen.";
 
-module.exports = { createDesktopTools, createPowerShellRunner, buildScript, DESKTOP_GUIDANCE, RISKY_LABEL };
+module.exports = { keyToSendKeys, createDesktopTools, createPowerShellRunner, buildScript, DESKTOP_GUIDANCE, RISKY_LABEL };

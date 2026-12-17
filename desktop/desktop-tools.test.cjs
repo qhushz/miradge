@@ -41,3 +41,32 @@ test("the PowerShell does not reuse a variable name case-insensitively", () => {
   assert.match(s, /\$UIA=/); assert.doesNotMatch(s, /\$A=\[/);
   assert.match(s, /IsPassword/);
 });
+
+const { keyToSendKeys } = require("./brain-desktop-tools.cjs");
+
+test("keys: safe shortcuts map to SendKeys; closing/quitting is refused", () => {
+  assert.equal(keyToSendKeys("Enter"), "{ENTER}");
+  assert.equal(keyToSendKeys("ctrl+t"), "^t");
+  assert.equal(keyToSendKeys("alt+left"), "%{LEFT}");
+  assert.equal(keyToSendKeys("ctrl+tab"), "^{TAB}");
+  for (const bad of ["ctrl+w", "alt+f4", "delete", "win+r", "ctrl+alt+delete", "ctrl+shift+esc"]) assert.throws(() => keyToSendKeys(bad), /not allowed/);
+});
+
+test("desktop_do chains steps live and stops at the first problem; risky clicks stay refused", async () => {
+  const calls = [];
+  const run = async (kind, args) => { calls.push(kind); if (kind === "probe") return args.name === "Send" ? "Send" : "Open"; return "ok:" + kind; };
+  const t = createDesktopTools({ run });
+  assert.doesNotThrow(() => t.desktop_do.validate({ steps: [{ action: "focus", match: "edge" }, { action: "keys", key: "ctrl+t" }, { action: "type", name: "Search", value: "hi" }] }));
+  assert.throws(() => t.desktop_do.validate({ steps: [{ action: "keys", key: "alt+f4" }] }), /not allowed/);
+  assert.throws(() => t.desktop_do.validate({ steps: [] }), /1 to 8/);
+  assert.throws(() => t.desktop_do.validate({ steps: [{ action: "type", name: "x", value: "my password 1" }] }), /passwords/);
+  const out = await t.desktop_do.execute({ steps: [{ action: "tab", name: "YouTube" }, { action: "click", name: "Send" }, { action: "keys", key: "enter" }] }, {});
+  assert.match(out, /1\. ok:selecttab/); assert.match(out, /2\. STOPPED: .*desktop_click_confirmed/); assert.doesNotMatch(out, /3\./);
+  assert.equal(calls.includes("keys"), false);
+});
+
+test("tab and wait scripts exist and tools are read-risk (they only act when asked)", () => {
+  const t = createDesktopTools({ run: fake().run });
+  for (const n of ["desktop_tabs", "desktop_switch_tab", "desktop_keys", "desktop_wait", "desktop_do"]) assert.equal(t[n].risk, "read");
+  for (const k of ["tabs", "selecttab", "keys", "waitfor"]) assert.ok(buildScript(k).length > 200);
+});
