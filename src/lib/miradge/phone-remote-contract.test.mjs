@@ -10,5 +10,6 @@ test("phone remote sends goal-only desktop tasks and can approve or cancel them"
   assert.match(src, /status: "pending"|"pending" \| "cancelled"/);
   assert.match(src, /awaiting_user_approval/);
   assert.match(src, /SpeechRecognition/);
+  assert.match(src, /window as any\)\.miradgeSend/);
   assert.doesNotMatch(src, /service[_-]?role|supabaseAdmin/i);
 });

@@ -137,6 +137,14 @@ function Remote() {
     rec.start();
   }
 
+  // The Android app hands spoken goals to the page through this hook.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    (window as any).miradgeSend = (text: string) => void sendRef.current(String(text ?? ""));
+    return () => { delete (window as any).miradgeSend; };
+  }, []);
+
   const online = devices.some((d) => d.last_seen_at && Date.now() - new Date(d.last_seen_at).getTime() < 2 * 60 * 1000);
 
   if (signedIn === false) {
