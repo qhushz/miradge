@@ -26,7 +26,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
+function createBrainService({ getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -37,6 +37,7 @@ function createBrainService({ localAgent, keys, isOnline, getScreenSize = null, 
 
   const brain = createBrain({
     llm,
+    ...(getPersonaText ? { persona: () => getPersonaText() } : {}),
     tools: {
       ...createLocalTools(localAgent),
       ...(browserBridge ? createBrowserTools({ bridge: browserBridge }) : {}),

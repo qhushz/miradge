@@ -170,7 +170,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid rgba(var(--accent-
 <div class="mode-switch" id="modeSwitch" role="group" aria-label="Assistant mode"><button type="button" class="mode-button active" data-mode="command" aria-pressed="true">Command</button><button type="button" class="mode-button" data-mode="dictate" aria-pressed="false">Dictate <span>OFFLINE</span></button><button type="button" class="mode-button" data-mode="write" aria-pressed="false">Write <span>LOCAL</span></button></div>
 <form class="composer" id="form"><textarea id="prompt" rows="1" maxlength="4000" placeholder="Tell MIRADGE what to do on this PC…"></textarea><button class="mic" type="button" id="mic" title="Voice input">🎙</button><button class="send" type="submit" id="send">↑</button></form>
 <div class="foot"><label><input type="checkbox" id="autoSpeak" checked> Speak replies</label><span id="voiceName">Mature male · system voice</span></div>
-<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><label title="MIRADGE listens all the time and answers when you talk to it. Ctrl+Alt+M pauses it."><input type="checkbox" id="alwaysToggle"> Always listening (no wake word)</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button><button class="voice-toggle" id="brainSettingsOpen" type="button">⚙ API key &amp; look</button></div>
+<div class="voice-controls"><button class="voice-toggle" id="hotkeyToggle" type="button">Enable global shortcuts</button><label><input type="checkbox" id="wakeToggle"> Hey MIRADGE wake word</label><label>Voice <select id="personaSelect"></select></label><label title="MIRADGE listens all the time and answers when you talk to it. Ctrl+Alt+M pauses it."><input type="checkbox" id="alwaysToggle"> Always listening (no wake word)</label><button class="voice-toggle" id="teleprompterOpen" type="button">Teleprompter</button><button class="voice-toggle" id="brainSettingsOpen" type="button">⚙ API key &amp; look</button></div>
 <div class="notice" id="voiceNotice">Offline voice: hold Right Ctrl to speak a command, Right Alt to dictate into any focused app, or enable Hey MIRADGE. Microphone audio stays on this PC.</div>
 <div class="onboarding-overlay" id="onboardingOverlay" hidden><div class="onboarding-card">
  <div class="onboarding-mark"><span class="onboarding-eyes"><span></span><span></span></span> MIRADGE · DESKTOP ASSISTANT</div>
@@ -289,6 +289,8 @@ hotkeyToggle.addEventListener("click",async()=>{
  catch(error){addMessage("Global shortcuts could not be changed: "+(error?.message||error));}
  finally{hotkeyToggle.disabled=false;api.voiceStatus().then(updateVoiceStatus).catch(()=>{});}
 });
+if(api.voiceGetPersona){const ps=document.getElementById("personaSelect");api.voiceGetPersona().then(r=>{ps.innerHTML=r.options.map(o=>'<option value="'+o.id+'">'+o.label+'</option>').join("");ps.value=r.persona}).catch(()=>{});ps.addEventListener("change",()=>api.voiceSetPersona(ps.value).then(()=>api.voiceSpeak&&api.voiceSpeak("Voice changed. How do I sound?")).catch(()=>{}))}
+if(api.onGreeting)api.onGreeting(d=>addMessage(d.text));
 if(api.voiceGetAlways)api.voiceGetAlways().then(r=>{alwaysToggle.checked=Boolean(r&&r.alwaysListen)}).catch(()=>{});
 alwaysToggle.addEventListener("change",async()=>{
  alwaysToggle.disabled=true;

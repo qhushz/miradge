@@ -77,6 +77,8 @@
       "brain-keys.cjs",
       "early-intent.cjs",
       "friend-mode.cjs",
+      "personas.cjs",
+      "pc-scan.cjs",
       "page-scripts.cjs",
       "action-log.cjs",
       "health-check.cjs",

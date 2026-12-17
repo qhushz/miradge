@@ -17,6 +17,8 @@ const { runHealthCheck } = require("./health-check.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
+const { getPersona, listPersonas, normalizePersonaId } = require("./personas.cjs");
+const { scanPc, buildGreeting } = require("./pc-scan.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
 const { createEarlyIntent } = require("./early-intent.cjs");
 const { createFriendMode } = require("./friend-mode.cjs");
@@ -49,10 +51,14 @@ let alwaysPending = false;
 let friendMode = createFriendMode({ fast: (t) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(t) : null) });
 let alwaysListenPref = false;
 const voicePrefsFile = () => path.join(app.getPath("userData"), "voice-prefs.json");
-function loadVoicePrefs() { try { alwaysListenPref = JSON.parse(fs.readFileSync(voicePrefsFile(), "utf8")).alwaysListen === true; } catch { alwaysListenPref = false; } }
+let personaPref = "aarav";
+let greetedPref = false;
+function loadVoicePrefs() { try { const p = JSON.parse(fs.readFileSync(voicePrefsFile(), "utf8")); alwaysListenPref = p.alwaysListen === true; personaPref = normalizePersonaId(p.persona); greetedPref = p.greeted === true; } catch { alwaysListenPref = false; } }
+function saveVoicePrefs() { try { fs.writeFileSync(voicePrefsFile(), JSON.stringify({ alwaysListen: alwaysListenPref, persona: personaPref, greeted: greetedPref })); } catch {} }
+const speakOpts = () => { const p = getPersona(personaPref); return { gender: p.gender, rate: p.rate }; };
 function setAlwaysListen(enabled, persist = true) {
   alwaysListenPref = Boolean(enabled);
-  if (persist) { try { fs.writeFileSync(voicePrefsFile(), JSON.stringify({ alwaysListen: alwaysListenPref })); } catch {} }
+  if (persist) saveVoicePrefs();
   sendVoiceCommand({ type: "set-always", enabled: alwaysListenPref });
   if (alwaysListenPref) sendVoiceCommand({ type: "start-wakeword" });
   return alwaysListenPref;
@@ -444,7 +450,7 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
     const no = /^(?:no|nope|cancel|stop|deny|don'?t|never mind)\b/i.test(text);
     if (yes || no) {
       brainService.answerLatest(yes);
-      if (voiceOutput) { wakeResumePending = wakeEnabled; voiceOutput.speak(yes ? "On it." : "Okay, cancelled."); }
+      if (voiceOutput) { wakeResumePending = wakeEnabled; voiceOutput.speak(yes ? "On it." : "Okay, cancelled.", speakOpts()); }
       else if (wakeEnabled) setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 400);
       return;
     }
@@ -459,7 +465,7 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
     });
     if (voiceOutput && response) {
       wakeResumePending = wakeEnabled;
-      voiceOutput.speak(response);
+      voiceOutput.speak(response, speakOpts());
       speechStarted = true;
     }
   } catch (error) {
@@ -468,7 +474,7 @@ async function handleVoiceConversation(transcript, fromWakeword = false) {
     if (voiceOutput) {
       try {
         wakeResumePending = wakeEnabled;
-        voiceOutput.speak(message);
+        voiceOutput.speak(message, speakOpts());
         speechStarted = true;
       } catch {}
     }
@@ -772,7 +778,9 @@ ipcMain.handle("assistant:expand", (_event, expanded) => { setAssistantExpanded(
 ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDestroyed()) createWindow(); windowRef.show(); windowRef.focus(); return { opened: true }; });
 
 ipcMain.handle("voice:status", () => ({ ...voiceWorkerStatus, output: voiceOutput ? voiceOutput.status() : { speaking: false } }));
-ipcMain.handle("voice:speak", (_event, text) => voiceOutput.speak(String(text || "")));
+ipcMain.handle("voice:speak", (_event, text) => voiceOutput.speak(String(text || ""), speakOpts()));
+ipcMain.handle("voice:get-persona", () => ({ persona: personaPref, options: listPersonas() }));
+ipcMain.handle("voice:set-persona", (_event, id) => { personaPref = normalizePersonaId(id); saveVoicePrefs(); return { persona: personaPref }; });
 ipcMain.handle("voice:stop-speaking", () => voiceOutput.stop());
 ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
 ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));
@@ -868,13 +876,14 @@ app.whenReady().then(() => {
       actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),
       getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
+      getPersonaText: () => getPersona(personaPref).text,
       isOnline: () => require("electron").net.isOnline(),
       memory: createFileMemory(path.join(brainDir, "memory.json")),
       // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
       getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {
         sendAssistantEvent("assistant:" + channel.replace(":", "-"), payload);
-        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak((payload.say ? String(payload.say).slice(0, 160) + " " : "") + "Say yes or no, or tap approve."); } catch {} }
+        if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak((payload.say ? String(payload.say).slice(0, 160) + " " : "") + "Say yes or no, or tap approve.", speakOpts()); } catch {} }
       }
     });
   }
@@ -900,6 +909,15 @@ app.whenReady().then(() => {
   createWindow();
   createNotchWindow();
   createTray();
+  // First run only: look at the PC (names and counts only) and greet in the chosen persona's voice.
+  if (!greetedPref) setTimeout(() => {
+    try {
+      const text = buildGreeting(scanPc(), { persona: personaPref });
+      greetedPref = true; saveVoicePrefs();
+      sendAssistantEvent("assistant:greeting", { text });
+      if (voiceOutput) voiceOutput.speak(text, speakOpts());
+    } catch {}
+  }, 6000);
   startAssistantCursorTracking();
   globalShortcut.register("Alt+Space", toggleAssistant);
   // Quick mute for always-listening: Ctrl+Alt+M pauses or resumes it without changing the saved setting.
