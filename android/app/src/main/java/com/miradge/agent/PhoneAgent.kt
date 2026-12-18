@@ -50,6 +50,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
             val step = reply.json.optJSONObject("step") ?: run { finish(taskId, false, "The brain sent nothing back."); return }
             val summary = step.optString("summary")
             emit("step", summary)
+            service.showStep(summary)
             if (step.optBoolean("done")) { finish(taskId, true, summary); return }
 
             val action = step.optJSONArray("actions")?.optJSONObject(0)
@@ -128,6 +129,17 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
 
 object Prefs {
     private const val FILE = "miradge"
+    fun always(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("always", true)
+    fun setAlways(c: Context, on: Boolean) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("always", on).apply() }
+
+    /** Tiny lifecycle log so "it says on but does nothing" can be diagnosed from the app itself. */
+    fun log(c: Context, line: String) {
+        val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val all = (sp.getString("diag", "") ?: "").lines().filter { it.isNotBlank() }.takeLast(7) + "$stamp $line"
+        sp.edit().putString("diag", all.joinToString("\n")).apply()
+    }
+    fun diag(c: Context): String = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("diag", "") ?: ""
     fun token(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("token", null)
     fun setToken(c: Context, t: String?) {
         c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()

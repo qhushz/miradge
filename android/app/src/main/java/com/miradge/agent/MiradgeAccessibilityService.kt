@@ -56,10 +56,11 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     class Observation(val json: String, val nodes: List<AccessibilityNodeInfo>)
 
-    override fun onCreate() { super.onCreate(); instance = this }
+    override fun onCreate() { super.onCreate(); instance = this; Prefs.log(this, "service created") }
 
     override fun onServiceConnected() {
         instance = this
+        Prefs.log(this, "service connected")
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -67,13 +68,19 @@ class MiradgeAccessibilityService : AccessibilityService() {
             }
         }
         showPill()
+        always = Prefs.always(this)
+        if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
+    override fun onUnbind(intent: Intent?): Boolean { Prefs.log(this, "service unbound"); return super.onUnbind(intent) }
+
     override fun onDestroy() {
-        instance = null
+        Prefs.log(this, "service destroyed")
+        if (instance === this) instance = null
+        main.removeCallbacks(restartTask)
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
         tts?.shutdown()
         super.onDestroy()
@@ -113,16 +120,17 @@ class MiradgeAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = resources.displayMetrics.widthPixels - dp(76); y = dp(120) }
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false; var longFired = false
+        val longPress = Runnable { longFired = true; setAlwaysListening(!always) }
         box.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false; true }
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false; longFired = false; main.postDelayed(longPress, 700); true }
                 MotionEvent.ACTION_MOVE -> {
-                    if (Math.abs(e.rawX - downX) > dp(8) || Math.abs(e.rawY - downY) > dp(8)) dragging = true
+                    if (Math.abs(e.rawX - downX) > dp(8) || Math.abs(e.rawY - downY) > dp(8)) { dragging = true; main.removeCallbacks(longPress) }
                     if (dragging) { params.x = startX + (e.rawX - downX).toInt(); params.y = startY + (e.rawY - downY).toInt(); try { wm.updateViewLayout(box, params) } catch (_: Exception) {} }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!dragging) { if (agent.isRunning()) agent.stop() else toggleListening() }; true }
+                MotionEvent.ACTION_UP -> { main.removeCallbacks(longPress); if (!dragging && !longFired) { if (agent.isRunning()) agent.stop() else toggleListening() }; true }
                 else -> false
             }
         }
@@ -145,36 +153,96 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     // ---- voice --------------------------------------------------------------------------------
 
+    // Always-listening: the recognizer is restarted after every phrase. Say "Miradge ..." (or "Jarvis ...") and the
+    // command runs; after a reply there is a short window where you can keep talking without the wake word.
+    @Volatile private var always = false
+    @Volatile private var manualSession = false
+    @Volatile private var windowUntil = 0L
+    private val wakeWord = Regex("\\b(miradge|mirage|miraj|meeraj|meerage|mira|meera|jarvis|maya)\\b[,.!]?\\s*", RegexOption.IGNORE_CASE)
+
+    fun isAlwaysListening() = always
+    fun setAlwaysListening(on: Boolean) {
+        always = on
+        Prefs.setAlways(this, on)
+        main.post {
+            if (on) { say("Always listening. Say Miradge, then what you want."); scheduleRestart(1500) }
+            else { main.removeCallbacks(restartTask); recognizer?.cancel(); listening = false; say("Always listening is off") }
+        }
+    }
+
+    private val restartTask = Runnable { startRecognizer(false) }
+    private fun scheduleRestart(ms: Long) { main.removeCallbacks(restartTask); if (always) main.postDelayed(restartTask, ms) }
+    private fun openWindow() { windowUntil = System.currentTimeMillis() + 9000 }
+    private fun inWindow() = System.currentTimeMillis() < windowUntil
+
+    /** Taps on the orb: listen once without needing the wake word. */
     fun toggleListening() {
-        if (listening) { recognizer?.stopListening(); return }
+        if (listening && manualSession) { recognizer?.stopListening(); return }
+        main.removeCallbacks(restartTask)
+        recognizer?.cancel()
+        startRecognizer(true)
+    }
+
+    private fun muteBeeps(mute: Boolean) {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            val dir = if (mute) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE
+            @Suppress("DEPRECATION") am.adjustStreamVolume(android.media.AudioManager.STREAM_NOTIFICATION, dir, 0)
+            @Suppress("DEPRECATION") am.adjustStreamVolume(android.media.AudioManager.STREAM_SYSTEM, dir, 0)
+        } catch (_: Exception) {}
+    }
+
+    private fun startRecognizer(manual: Boolean) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            always = false
             say("Open the MIRADGE app once and allow the microphone.")
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { say("Speech recognition is not available on this phone."); return }
+        // Do not listen to ourselves, and do not listen while the agent is working (the orb tap stops it).
+        if (!manual && (tts?.isSpeaking == true || agent.isRunning() && pendingConfirm == null)) { scheduleRestart(1200); return }
+        manualSession = manual
         recognizer?.destroy()
         val r = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = r
+        if (always && !manual) muteBeeps(true)
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true; setPill("Listening…") }
+            override fun onReadyForSpeech(p: Bundle?) { listening = true; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() { setPill("Thinking…") }
-            override fun onError(error: Int) { listening = false; setPill("MIRADGE") }
+            override fun onEndOfSpeech() { if (manual || inWindow()) setPill("Thinking…") }
+            override fun onError(error: Int) {
+                listening = false
+                if (manual || inWindow()) setPill("MIRADGE")
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; muteBeeps(false); say("Allow the microphone in the MIRADGE app."); return }
+                scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
+            }
             override fun onPartialResults(p: Bundle?) {
-                p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { setPill(it.take(40)) }
+                if (manual || inWindow()) p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { setPill(it.take(40)) }
             }
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onResults(res: Bundle?) {
                 listening = false
-                val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (text.isNullOrBlank()) { setPill("MIRADGE"); return }
-                pendingConfirm?.let { cb -> pendingConfirm = null; setPill("MIRADGE"); cb(isYes(text)); return }
-                val reply = handleCommand(text)
-                setPill("MIRADGE")
-                if (reply.isNotEmpty()) say(reply)
+                val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                try {
+                    if (text.isEmpty()) { if (manual) setPill("MIRADGE"); return }
+                    val cb = pendingConfirm
+                    if (cb != null) { pendingConfirm = null; setPill("MIRADGE"); cb(isYes(text)); return }
+                    val awake = manual || inWindow()
+                    val hasWake = wakeWord.containsMatchIn(text)
+                    if (!awake && !hasWake) return
+                    val command = (if (hasWake) wakeWord.replaceFirst(text, "") else text).trim().trimStart(',', '.', ' ')
+                    openWindow()
+                    if (command.isEmpty()) { say("Yes?"); return }
+                    setPill(command.take(40))
+                    val reply = handleCommand(command)
+                    if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
+                } finally {
+                    if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 250)
+                    if (!always) muteBeeps(false)
+                }
             }
         })
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -216,6 +284,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
     }
 
     // ---- agent hooks --------------------------------------------------------------------------
+
+    /** Live caption under the orb while the agent works (what it sees and does, step by step). */
+    fun showStep(text: String) = setPill(text.take(70))
 
     fun agentStateChanged() { setPill(if (agent.isRunning()) "Working… tap to stop" else "MIRADGE") }
 

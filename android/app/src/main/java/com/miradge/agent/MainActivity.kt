@@ -37,7 +37,10 @@ class MainActivity : Activity() {
 
         setup = Button(this).apply {
             text = "Turn on phone control"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            setOnClickListener {
+                if (!MiradgeAccessibilityService.isRunning() && MiradgeAccessibilityService.enabledInSettings(this@MainActivity)) showFixDialog()
+                else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
         root.addView(setup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
 
@@ -73,6 +76,38 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
+    }
+
+    /** Xiaomi/Redmi/Poco and others stop accessibility services of sideloaded apps unless Autostart and battery are allowed. */
+    private fun showFixDialog() {
+        val log = Prefs.diag(this).ifBlank { "(the service has never started)" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Phone control is on but not running")
+            .setMessage("Your phone is not starting it. Allow these for MIRADGE, then switch phone control off and on once:\n\n" +
+                "1. Autostart: ON\n2. Battery saver: No restrictions\n3. Lock the app in Recents\n\nService log:\n" + log)
+            .setPositiveButton("Autostart") { _, _ -> openAutostart() }
+            .setNeutralButton("Battery") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { openAppDetails() }
+            }
+            .setNegativeButton("Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .show()
+    }
+
+    private fun openAppDetails() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
+    private fun openAutostart() {
+        val targets = listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+        )
+        for ((pkg, cls) in targets) {
+            try { startActivity(Intent().setClassName(pkg, cls)); return } catch (_: Exception) {}
+        }
+        openAppDetails()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -117,7 +152,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val running = MiradgeAccessibilityService.isRunning()
-        setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is on but asleep: switch it off and on" else "Turn on phone control"
+        setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -143,6 +178,7 @@ class MainActivity : Activity() {
             s.handleCommand(goal.take(2000))
             return true
         }
+        @JavascriptInterface fun setAlwaysListening(on: Boolean) { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.setAlwaysListening(on) } }
         @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.toggleListening() } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
         @JavascriptInterface fun signInInBrowser(mode: String?) {

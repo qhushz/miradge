@@ -75,3 +75,18 @@ test("android orb uses the MIRADGE mark, light mode is not force-darkened, servi
   assert.match(main, /isAlgorithmicDarkeningAllowed = false/);
   assert.match(main, /FORCE_DARK_OFF/);
 });
+
+test("always listening with a wake word, live step captions, diagnostics and MIUI fix flow", async () => {
+  const dir = "../../../android/app/src/main/";
+  const svc = await read(dir + "java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /wakeWord/);
+  assert.match(svc, /setAlwaysListening/);
+  assert.match(svc, /fun showStep/);
+  assert.match(svc, /if \(instance === this\) instance = null/);
+  const main = await read(dir + "java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /AutoStartManagementActivity/);
+  const styles = await read(dir + "res/values-v29/styles.xml");
+  assert.match(styles, /forceDarkAllowed">false/);
+  const side = await read("../../components/miradge/Sidebar.tsx");
+  assert.match(side, /MiradgeAndroid/);
+});
