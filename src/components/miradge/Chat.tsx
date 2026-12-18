@@ -1078,16 +1078,12 @@ export function Chat({
       if (available.length === 0) throw new Error("No online paired " + platform + " device. Open MIRADGE on it and try again.");
       if (available.length > 1) throw new Error("More than one " + platform + " device is online. Choose the exact device on MIRADGE → Agent.");
       const target = available[0];
-      const kind = platform === "chrome" ? "browser" : "desktop";
-      const createdResponse = await fetch("/api/agent/tasks", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ kind, title: goal.slice(0, 200), instructions: { goal } }), cache: "no-store" });
-      const created = await createdResponse.json() as { task?: { id?: string; title?: string }; error?: string };
-      if (!createdResponse.ok || !created.task?.id) throw new Error(created.error || "Could not create task.");
-      const dispatchResponse = await fetch("/api/agent/fabric", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ taskId: created.task.id, targetDeviceId: target.id }), cache: "no-store" });
-      const dispatched = await dispatchResponse.json() as { error?: string };
-      if (!dispatchResponse.ok) throw new Error(dispatched.error || "Could not route task.");
-      if (platform === "chrome") wakePairedChromeAgent(created.task.id);
+      const dispatchResponse = await fetch("/api/agent/fabric", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ goal, title: goal.slice(0, 200), targetDeviceId: target.id }), cache: "no-store" });
+      const dispatched = await dispatchResponse.json() as { task?: { id?: string; title?: string }; error?: string };
+      if (!dispatchResponse.ok || !dispatched.task?.id) throw new Error(dispatched.error || "Could not route task.");
+      if (platform === "chrome") wakePairedChromeAgent(dispatched.task.id);
       await appendAssistant("Sent to " + (target.name || platform) + ". I’ll track the task and report its result.");
-      await pollCoworkTask(created.task.id, created.task.title || goal.slice(0, 100));
+      await pollCoworkTask(dispatched.task.id, dispatched.task.title || goal.slice(0, 100));
     } catch (error) {
       await appendAssistant(error instanceof Error ? error.message : "Could not send work to that device.");
     } finally { setStatus(null); }
