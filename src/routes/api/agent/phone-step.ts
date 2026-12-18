@@ -11,7 +11,7 @@ import { quotaResponse } from "@/lib/miradge/quota.server";
 import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { PHONE_AGENT_PROMPT, sanitizePhoneActions, extractPhoneStep, requiresPhoneApproval } from "@/lib/miradge/phone-agent";
 
-type Body = { goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown };
+type Body = { goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown; deviceId?: unknown };
 
 const MAX_STEPS = 25;
 
@@ -75,10 +75,30 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
         if (!taskId) return Response.json({ error: "taskId required" }, { status: 400 });
         const { data: task } = await db.from("agent_tasks")
-          .select("id,status,title,instructions,result")
+          .select("id,kind,status,title,instructions,result,target_device_id")
           .eq("id", taskId).eq("user_id", uid).maybeSingle();
-        const source = (task?.instructions as { source?: string } | null)?.source;
-        if (!task || source !== "phone-native") return Response.json({ error: "Phone task not found." }, { status: 404 });
+        const instructions = (task?.instructions && typeof task.instructions === "object" ? task.instructions : {}) as { source?: string; goal?: string; dispatch?: { targetPlatform?: string; targetDeviceId?: string } };
+        const source = instructions.source;
+        const isRemotePhoneTask = Boolean(
+          task && task.kind === "desktop" &&
+          instructions.dispatch?.targetPlatform === "android" &&
+          typeof body.deviceId === "string" &&
+          task.target_device_id === body.deviceId &&
+          instructions.dispatch.targetDeviceId === body.deviceId
+        );
+        if (!task || (source !== "phone-native" && !isRemotePhoneTask)) {
+          return Response.json({ error: "Phone task not found or not assigned to this phone." }, { status: 404 });
+        }
+        if (isRemotePhoneTask) {
+          const { data: pairedPhone } = await db.from("agent_devices")
+            .select("id")
+            .eq("id", body.deviceId)
+            .eq("user_id", uid)
+            .eq("platform", "android")
+            .is("revoked_at", null)
+            .maybeSingle();
+          if (!pairedPhone) return Response.json({ error: "This phone is no longer paired." }, { status: 403 });
+        }
 
         if (typeof body.outcome === "string") {
           const ok = body.outcome === "completed";
@@ -98,7 +118,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           return Response.json({ error: "MIRADGE reached the step limit for this task." }, { status: 409 });
         }
 
-        const goal = String((task.instructions as { goal?: string }).goal ?? task.title).slice(0, LIMITS.messageChars);
+        const goal = String(instructions.goal ?? task.title).slice(0, LIMITS.messageChars);
         const screen = typeof body.screen === "string" ? body.screen.slice(0, 9000) : "";
         const history = Array.isArray(body.history) ? body.history.slice(-8).map((h) => String(h).slice(0, 300)) : [];
         const screenshotData =
@@ -164,7 +184,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") })) });
 
         await db.from("agent_tasks").update({
-          result: { stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
+          result: { ...((task.result && typeof task.result === "object" && !Array.isArray(task.result)) ? task.result as Record<string, unknown> : {}), stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
           updated_at: new Date().toISOString(),
         }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
 
