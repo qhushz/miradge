@@ -277,12 +277,15 @@ object Prefs {
 
     private fun decrypt(value: String): String? = try {
         val packed = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
-        if (packed.size <= 12) return null
-        val iv = packed.copyOfRange(0, 12)
-        val encrypted = packed.copyOfRange(12, packed.size)
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
-        String(cipher.doFinal(encrypted), Charsets.UTF_8).takeIf { it.isNotBlank() }
+        if (packed.size <= 12) {
+            null
+        } else {
+            val iv = packed.copyOfRange(0, 12)
+            val encrypted = packed.copyOfRange(12, packed.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8).takeIf { it.isNotBlank() }
+        }
     } catch (_: Exception) { null }
 
     private fun credential(c: Context, secureKey: String, legacyKey: String): String? {
@@ -292,8 +295,7 @@ object Prefs {
         val legacy = sp.getString(legacyKey, null)?.takeIf { it.isNotBlank() } ?: return null
         return try {
             val encrypted = encrypt(legacy)
-            sp.edit().putString(secureKey, encrypted).remove(legacyKey).commit()
-            legacy
+            if (sp.edit().putString(secureKey, encrypted).remove(legacyKey).commit()) legacy else null
         } catch (_: Exception) {
             // Do not continue using a credential that could not be migrated out of plaintext storage.
             null
