@@ -202,7 +202,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
             always = false
             say("Open the MIRADGE app once and allow the microphone.")
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return        }
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { say("Speech recognition is not available on this phone."); return }
         // Do not listen to ourselves, and do not listen while the agent is working (the orb tap stops it).
         if (!manual && (tts?.isSpeaking == true || agent.isRunning() && pendingConfirm == null)) { scheduleRestart(1200); return }
@@ -432,7 +433,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 while (t != null && !t.isClickable) t = t.parent
                 if ((t ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)) "tapped" else if (tapCenter(n)) "tapped by position" else "tap failed"
             }
-            "type" -> {                val text = action.optString("text")
+            "type" -> {
+                val text = action.optString("text")
                 if (PhoneIntents.isSensitive(text)) return "refused: secret"
                 val n = node() ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field"
                 if (n.isPassword) return "refused: password field"
