@@ -46,5 +46,7 @@ test("Android pairs as a distinct executor, polls only assigned work, and preser
   assert.match(phoneAgent, /put\("deviceId", Prefs\.fabricDeviceId/);
   assert.match(phoneStep, /instructions\.dispatch\?\.targetPlatform === "android"/);
   assert.match(phoneStep, /executorDeviceId/);
+  assert.match(phoneStep, /if \(auth\.deviceId\) return Response\.json/);
+  assert.match(phoneStep, /auth\.deviceId \? !isRemotePhoneTask/);
   assert.match(phoneSafety, /share\|call\|dial\|phone/);
 });
