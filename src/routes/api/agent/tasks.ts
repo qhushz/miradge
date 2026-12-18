@@ -152,6 +152,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // Paired executors order by last activity so a freshly approved older task
         // cannot be hidden behind newer rows. User history stays creation-ordered.
         if (auth.device) {
+          if (!auth.deviceId) return Response.json({ error: "Paired device identity is missing." }, { status: 401 });
           query = auth.platform === "android"
             ? query.eq("target_device_id", auth.deviceId)
             : query.or("target_device_id.is.null,target_device_id.eq." + auth.deviceId);
