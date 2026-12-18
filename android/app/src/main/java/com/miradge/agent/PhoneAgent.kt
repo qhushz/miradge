@@ -181,7 +181,11 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     private fun finish(taskId: String?, ok: Boolean, message: String) {
         val token = Prefs.token(service)
         if (taskId != null && token != null) {
-            try {\n                val body = JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")\n                if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))\n                post(token, body)\n            } catch (_: Exception) {}
+            try {
+                val body = JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")
+                if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))
+                post(token, body)
+            } catch (_: Exception) {}
         }
         emit(if (ok) "done" else "error", message)
         service.say(message)
@@ -213,7 +217,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     companion object {
-        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"\n        const val TASKS_ENDPOINT = "https://miradge.in/api/agent/tasks"\n        const val PAIR_ENDPOINT = "https://miradge.in/api/agent/pair"
+        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
+        const val TASKS_ENDPOINT = "https://miradge.in/api/agent/tasks"
+        const val PAIR_ENDPOINT = "https://miradge.in/api/agent/pair"
         const val MAX_STEPS = 25
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
@@ -238,4 +244,8 @@ object Prefs {
     fun setToken(c: Context, t: String?) {
         c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()
     }
+    fun fabricToken(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("fabric_token", null)
+    fun setFabricToken(c: Context, t: String?) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("fabric_token") else putString("fabric_token", t) }.apply() }
+    fun fabricDeviceId(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("fabric_device_id", null)
+    fun setFabricDeviceId(c: Context, id: String?) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (id.isNullOrBlank()) remove("fabric_device_id") else putString("fabric_device_id", id) }.apply() }
 }
