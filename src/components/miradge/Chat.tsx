@@ -157,6 +157,15 @@ function wakePairedChromeAgent(taskId: string): void {
 
 const AGENT_COMMAND_INTENT = /^\s*(?:please\s+)?(?:open|launch|go to|visit|navigate to)\s+(?:the\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|twitter\b|x\b|github\b|chatgpt\b)/i;
 const COMPUTER_ACTION_INTENT = /^\s*(?:please\s+)?(?:open|launch|start|click|type|press|scroll|fill|complete|sign ?up|register|log ?in|apply|update|edit|draft|browse|download|take a screenshot|use (?:my )?(?:computer|desktop|browser)|operate (?:my )?(?:computer|desktop|browser)|control (?:my )?(?:computer|desktop)|(?:search|find)\s+(?:on\s+)?(?:https?:\/\/|www\.|[a-z0-9.-]+\.[a-z]{2,}|youtube\b|google\b|gmail\b|instagram\b|facebook\b|reddit\b|linkedin\b|x\b))/i;
+type RemoteDeviceTarget = "desktop" | "android" | "chrome";
+function detectRemoteDeviceTarget(text: string): RemoteDeviceTarget | null {
+  const match = /\b(?:on|in|using)\s+my\s+(laptop|pc|computer|desktop|phone|mobile|android|chrome)\b/i.exec(text);
+  if (!match) return null;
+  return /^(phone|mobile|android)$/i.test(match[1]) ? "android" : /^(chrome)$/i.test(match[1]) ? "chrome" : "desktop";
+}
+function removeRemoteDeviceTarget(text: string): string {
+  return text.replace(/\b(?:on|in|using)\s+my\s+(?:laptop|pc|computer|desktop|phone|mobile|android|chrome)\b/i, "").replace(/\s+/g, " ").trim();
+}
 const DEEP_RESEARCH_INTENT = /\b(?:deep research|investigate and synthesi[sz]e|conduct (?:a )?(?:deep )?research|run (?:a )?deep research|research report|prepare (?:a )?(?:cited|sourced) report|perform (?:a )?(?:deep )?investigation)\b/i;
 
 const TTS_INTENT =
@@ -1054,6 +1063,35 @@ export function Chat({
     await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
   }, [appendAssistant, setStatus]);
 
+  const runRemoteDeviceGoal = useCallback(async (rawGoal: string, platform: RemoteDeviceTarget) => {
+    const goal = removeRemoteDeviceTarget(rawGoal);
+    if (!goal) { await appendAssistant("Tell me what you want MIRADGE to do on that device."); return; }
+    setStatus("Connecting to paired device…");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const access = data.session?.access_token;
+      if (!access) throw new Error("Sign in before sending work to another device.");
+      const list = await fetch("/api/agent/fabric", { headers: { Authorization: "Bearer " + access }, cache: "no-store" });
+      const listed = await list.json() as { devices?: Array<{ id: string; name: string | null; platform: string; online: boolean }>; error?: string };
+      if (!list.ok) throw new Error(listed.error || "Could not check paired devices.");
+      const available = (listed.devices || []).filter((device) => device.online && device.platform === platform);
+      if (available.length === 0) throw new Error("No online paired " + platform + " device. Open MIRADGE on it and try again.");
+      if (available.length > 1) throw new Error("More than one " + platform + " device is online. Choose the exact device on MIRADGE → Agent.");
+      const target = available[0];
+      const kind = platform === "chrome" ? "browser" : "desktop";
+      const createdResponse = await fetch("/api/agent/tasks", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ kind, title: goal.slice(0, 200), instructions: { goal } }), cache: "no-store" });
+      const created = await createdResponse.json() as { task?: { id?: string; title?: string }; error?: string };
+      if (!createdResponse.ok || !created.task?.id) throw new Error(created.error || "Could not create task.");
+      const dispatchResponse = await fetch("/api/agent/fabric", { method: "POST", headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" }, body: JSON.stringify({ taskId: created.task.id, targetDeviceId: target.id }), cache: "no-store" });
+      const dispatched = await dispatchResponse.json() as { error?: string };
+      if (!dispatchResponse.ok) throw new Error(dispatched.error || "Could not route task.");
+      if (platform === "chrome") wakePairedChromeAgent(created.task.id);
+      await appendAssistant("Sent to " + (target.name || platform) + ". I’ll track the task and report its result.");
+      await pollCoworkTask(created.task.id, created.task.title || goal.slice(0, 100));
+    } catch (error) {
+      await appendAssistant(error instanceof Error ? error.message : "Could not send work to that device.");
+    } finally { setStatus(null); }
+  }, [appendAssistant, pollCoworkTask, setStatus]);
   const runComputerGoal = useCallback(async (goal: string) => {
     setStatus("Planning computer task…");
     try {
@@ -1280,7 +1318,8 @@ export function Chat({
     // Open before the first await so the browser still recognizes the user's send gesture.
     const directOpenUrl = attachments.length === 0 ? resolveOpenUrlCommand(text) : null;
     const gmailIntent = detectGmailCommand(text, Boolean(pendingGmailDraft));
-    const computerAction = attachments.length === 0 && !directOpenUrl && !gmailIntent && COMPUTER_ACTION_INTENT.test(text);
+    const remoteDeviceTarget = attachments.length === 0 ? detectRemoteDeviceTarget(text) : null;
+    const computerAction = attachments.length === 0 && !remoteDeviceTarget && !directOpenUrl && !gmailIntent && COMPUTER_ACTION_INTENT.test(text);
     let directOpenSucceeded = false;
     if (directOpenUrl && typeof window !== "undefined") {
       try {
@@ -1349,6 +1388,8 @@ export function Chat({
         );
       } else if (gmailIntent) {
         await runGmailCommand(gmailIntent, imgs.map((item) => item.gmailAttachment).filter((item): item is GmailFileAttachment => Boolean(item)));
+      } else if (remoteDeviceTarget && imgs.length === 0) {
+        await runRemoteDeviceGoal(text, remoteDeviceTarget);
       } else if (chatMode === "agent" && imgs.length === 0 && (window as any).MiradgeAndroid) {
         await runPhoneAgent(text);
       } else if (computerAction && chatMode !== "cowork") {
@@ -1387,7 +1428,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, chatMode, runPhoneAgent, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, chatMode, runPhoneAgent, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runRemoteDeviceGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
