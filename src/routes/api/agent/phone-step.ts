@@ -129,7 +129,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           await db.from("agent_tasks").update({
             status: ok ? "completed" : "failed",
             updated_at: new Date().toISOString(),
-            ...(ok ? { completed_at: new Date().toISOString() } : {}),
+            completed_at: new Date().toISOString(),
           }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
           return Response.json({ ok: true });
         }
