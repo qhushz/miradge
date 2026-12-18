@@ -14,6 +14,9 @@ type AgentDevice = {
   last_seen_at: string | null;
   expires_at: string | null;
   revoked_at: string | null;
+  platform: "unknown" | "chrome" | "desktop" | "android";
+  capabilities?: Record<string, unknown>;
+  online: boolean;
 };
 
 function AgentConnect() {
@@ -22,6 +25,10 @@ function AgentConnect() {
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<AgentDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(true);
+  const [taskGoal, setTaskGoal] = useState("");
+  const [targetDeviceId, setTargetDeviceId] = useState("");
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchMessage, setDispatchMessage] = useState<string | null>(null);
   const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [installerUrl, setInstallerUrl] = useState<string | null>(null);
   const [installerLoading, setInstallerLoading] = useState(true);
@@ -39,7 +46,7 @@ function AgentConnect() {
         setDevices([]);
         return;
       }
-      const response = await fetch("/api/agent/pair", {
+      const response = await fetch("/api/agent/fabric", {
         headers: { Authorization: "Bearer " + access },
         cache: "no-store",
       });
@@ -48,6 +55,45 @@ function AgentConnect() {
       setDevices(Array.isArray(body.devices) ? body.devices : []);
     } finally {
       setDevicesLoading(false);
+    }
+  }
+
+  async function dispatchTask() {
+    const goal = taskGoal.trim();
+    const target = devices.find((device) => device.id === targetDeviceId);
+    if (!goal || !target || !target.online || !["chrome", "desktop"].includes(target.platform)) {
+      setDispatchMessage("Choose an online Chrome or Windows device and enter a task.");
+      return;
+    }
+    setDispatching(true);
+    setDispatchMessage(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const access = data.session?.access_token;
+      if (!access) throw new Error("Sign in again before sending a task to another device.");
+      const kind = target.platform === "chrome" ? "browser" : "desktop";
+      const createResponse = await fetch("/api/agent/tasks", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, title: goal.slice(0, 200), instructions: { goal } }),
+        cache: "no-store",
+      });
+      const created = await createResponse.json();
+      if (!createResponse.ok || !created.task?.id) throw new Error(created.error || "Could not create the task.");
+      const dispatchResponse = await fetch("/api/agent/fabric", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: created.task.id, targetDeviceId: target.id }),
+        cache: "no-store",
+      });
+      const dispatched = await dispatchResponse.json();
+      if (!dispatchResponse.ok) throw new Error(dispatched.error || "Could not hand the task to the selected device.");
+      setTaskGoal("");
+      setDispatchMessage("Sent to " + target.name + ". The device must be online to receive and execute it.");
+    } catch (e) {
+      setDispatchMessage(e instanceof Error ? e.message : "Could not dispatch this task.");
+    } finally {
+      setDispatching(false);
     }
   }
 
@@ -144,6 +190,7 @@ function AgentConnect() {
     if (token) await navigator.clipboard.writeText(token);
   }
 
+  const dispatchableDevices = devices.filter((device) => device.online && (device.platform === "chrome" || device.platform === "desktop"));
   const btn = "inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90";
   const btnOff = "inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-2.5 text-sm font-semibold opacity-60";
 
@@ -214,6 +261,23 @@ function AgentConnect() {
           )}
           {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
           </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-border bg-card p-5">
+          <h2 className="text-base font-semibold">Send work to another device</h2>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Start a task here and route it to an online paired Windows app or Chrome agent. The receiving device executes it locally and reports its task status back to MIRADGE.</p>
+          <label className="mt-4 block text-xs font-medium text-muted-foreground" htmlFor="fabric-target">Run on</label>
+          <select id="fabric-target" value={targetDeviceId} onChange={(event) => setTargetDeviceId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-3 text-sm">
+            <option value="">Choose an online device</option>
+            {dispatchableDevices.map((device) => <option key={device.id} value={device.id}>{device.name || device.platform} · {device.platform === "desktop" ? "Windows" : "Chrome"}</option>)}
+          </select>
+          <label className="mt-3 block text-xs font-medium text-muted-foreground" htmlFor="fabric-goal">What should MIRADGE do?</label>
+          <textarea id="fabric-goal" value={taskGoal} onChange={(event) => setTaskGoal(event.target.value)} rows={3} maxLength={4000} placeholder="Example: Open the project folder on my laptop and run the tests." className="mt-1.5 w-full resize-y rounded-xl border border-border bg-background px-3 py-3 text-sm" />
+          <button type="button" onClick={() => void dispatchTask()} disabled={dispatching || !taskGoal.trim() || !targetDeviceId} className="mt-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">
+            {dispatching ? "Sending task…" : "Send to device"}
+          </button>
+          {dispatchMessage && <p role="status" className="mt-3 text-sm text-muted-foreground">{dispatchMessage}</p>}
+          {!dispatchableDevices.length && <p className="mt-3 text-xs text-muted-foreground">No online Windows or Chrome executor is available. Open MIRADGE on a paired device, then refresh.</p>}
         </div>
 
         <div className="mt-4 rounded-2xl border border-border bg-card p-5">
