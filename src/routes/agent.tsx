@@ -25,6 +25,8 @@ function AgentConnect() {
   const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
   const [installerUrl, setInstallerUrl] = useState<string | null>(null);
   const [installerLoading, setInstallerLoading] = useState(true);
+  const [androidUrl, setAndroidUrl] = useState<string | null>(null);
+  const [androidLoading, setAndroidLoading] = useState(true);
   const [chromeExtensionUrl, setChromeExtensionUrl] = useState<string | null>(null);
   const [chromeExtensionLoading, setChromeExtensionLoading] = useState(true);
 
@@ -92,6 +94,19 @@ function AgentConnect() {
 
   useEffect(() => {
     let active = true;
+    fetch("/downloads/android-apk.json", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const url = typeof data?.url === "string" ? data.url : null;
+        if (active && url && url.startsWith("https://github.com/qhushz/miradge-downloads/releases/download/") && url.endsWith(".apk")) setAndroidUrl(url);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setAndroidLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     fetch("/downloads/chrome-extension.json", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -141,7 +156,7 @@ function AgentConnect() {
           Get the Windows app to talk to MIRADGE, build sites and control your PC, or add the Chrome extension to work inside your browser.
         </p>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="flex flex-col rounded-2xl border border-border bg-card p-5">
             <h2 className="text-base font-semibold">Windows app</h2>
             <p className="mt-1.5 flex-1 text-sm leading-6 text-muted-foreground">Voice, chat, Studio for building sites, and PC control. Works with your own AI key, or fully offline.</p>
@@ -150,6 +165,17 @@ function AgentConnect() {
                 <a href={installerUrl} className={btn} download>Download for Windows</a>
               ) : (
                 <button type="button" disabled className={btnOff}>{installerLoading ? "Checking…" : "Not published yet"}</button>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col rounded-2xl border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Android app</h2>
+            <p className="mt-1.5 flex-1 text-sm leading-6 text-muted-foreground">The full MIRADGE on your phone. Switch to Agent at the composer and speak: it reads your screen, fills forms and taps buttons. Works on your plan or your own API keys. After installing, turn on MIRADGE phone control in Accessibility settings.</p>
+            <div className="mt-4">
+              {androidUrl ? (
+                <a href={androidUrl} className={btn} download>Download for Android</a>
+              ) : (
+                <button type="button" disabled className={btnOff}>{androidLoading ? "Checking…" : "Not published yet"}</button>
               )}
             </div>
           </div>

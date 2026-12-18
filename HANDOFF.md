@@ -1,0 +1,5 @@
+# Handoff (updated 2026-12-18)
+Open PRs (qhushz/miradge): #291 friend-mode (voices, PC scan, UI Automation desktop control), #293 credit-resume 5:30 PM IST, #294 /remote page, #295 Android app + phone agent (+ /api/agent/phone-step, composer Agent switch, /agent Android card). All CI green. User said: keep building, do NOT merge until he says yes (last asked 2026-12-17, merge of all four + installer 1.0.11 + first APK + download buttons).
+After merge: Android workflow publishes APK to qhushz/miradge-downloads (tag android-v1.0.N); then add public/downloads/android-apk.json {publishedAt, filename, url, version} (url must be https://github.com/qhushz/miradge-downloads/releases/download/...apk) via a manifest PR. Remove feat/android-app from the workflow push branches after merge.
+Not yet done: screenshot-based vision on the phone (tree only now), cloud-synced single memory, Google sign-in inside WebView (Google blocks it; use email login or deep link), permanent APK signing key (ANDROID_KEYSTORE_* secrets), real-phone testing (none done).
+Rules: attribution lines on commits/PRs; don't commit desktop/package-lock.json or .pyc.

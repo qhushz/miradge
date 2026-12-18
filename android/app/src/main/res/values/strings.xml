@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MIRADGE</string>
+    <string name="service_label">MIRADGE phone control</string>
+    <string name="service_description">Lets MIRADGE open apps, tap, type and scroll for you when you ask by voice. It never reads or types passwords.</string>
+</resources>

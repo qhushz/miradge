@@ -28,10 +28,12 @@ function AuthPage() {
   const desktopParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const desktopState = desktopParams?.get("state") ?? "";
   const desktopChallenge = desktopParams?.get("challenge") ?? "";
+  const appAndroid = desktopParams?.get("app") === "android";
+  const appSuffix = appAndroid ? "&app=android" : "";
   const desktopSignIn = desktopParams?.get("desktop") === "1" && /^[A-Za-z0-9_-]{40,64}$/.test(desktopState) && /^[A-Za-z0-9_-]{43}$/.test(desktopChallenge);
   function continueAfterSignIn() {
     if (desktopSignIn) {
-      window.location.assign("/auth/desktop?state=" + encodeURIComponent(desktopState) + "&challenge=" + encodeURIComponent(desktopChallenge));
+      window.location.assign("/auth/desktop?state=" + encodeURIComponent(desktopState) + "&challenge=" + encodeURIComponent(desktopChallenge) + appSuffix);
       return;
     }
     navigate({ to: "/pricing" });
@@ -162,7 +164,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge)}` : window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
+          options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -206,7 +208,7 @@ function AuthPage() {
       const { error } = await supabase.auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge)}` : window.location.origin },
+        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : window.location.origin },
       });
       if (error) throw error;
       setInfo("Verification email sent again.");
@@ -218,6 +220,13 @@ function AuthPage() {
   async function google() {
     setError(null);
     try {
+      // Google refuses to sign in inside an app's embedded web view, so the Android app opens the same
+      // sign-in page in the phone's browser and comes back here signed in.
+      const nativeApp = (window as unknown as { MiradgeAndroid?: { signInInBrowser?: (mode: string) => void } }).MiradgeAndroid;
+      if (nativeApp?.signInInBrowser && !desktopSignIn) {
+        nativeApp.signInInBrowser(mode === "signup" ? "signup" : "signin");
+        return;
+      }
       if (mode === "signup") {
         if (!dateOfBirth || !isAtLeast18(dateOfBirth)) {
           throw new Error("MIRADGE is currently available only to users 18 or older.");
@@ -239,7 +248,7 @@ function AuthPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(desktopSignIn ? "/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge : "/pricing")}`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(desktopSignIn ? "/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix : "/pricing")}`,
         },
       });
       if (error) throw error;

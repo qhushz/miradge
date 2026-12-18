@@ -46,13 +46,17 @@ import { Route as ApiRunCodeRouteImport } from './routes/api/run-code'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiUsageRouteImport } from './routes/api/usage'
 import { Route as ApiWorkspaceRouteImport } from './routes/api/workspace'
+import { Route as AuthAppCompleteRouteImport } from './routes/auth/app-complete'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthDesktopRouteImport } from './routes/auth/desktop'
+import { Route as ApiAgentAppHandoffRouteImport } from './routes/api/agent/app-handoff'
+import { Route as ApiAgentAppSessionRouteImport } from './routes/api/agent/app-session'
 import { Route as ApiAgentCommandRouteImport } from './routes/api/agent/command'
 import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/desktop-activate'
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
 import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
 import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
+import { Route as ApiAgentPhoneStepRouteImport } from './routes/api/agent/phone-step'
 import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiAgentTasksRouteImport } from './routes/api/agent/tasks'
@@ -249,6 +253,11 @@ const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
   path: '/api/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthAppCompleteRoute = AuthAppCompleteRouteImport.update({
+  id: '/app-complete',
+  path: '/app-complete',
+  getParentRoute: () => AuthRoute,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -258,6 +267,16 @@ const AuthDesktopRoute = AuthDesktopRouteImport.update({
   id: '/desktop',
   path: '/desktop',
   getParentRoute: () => AuthRoute,
+} as any)
+const ApiAgentAppHandoffRoute = ApiAgentAppHandoffRouteImport.update({
+  id: '/api/agent/app-handoff',
+  path: '/api/agent/app-handoff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAppSessionRoute = ApiAgentAppSessionRouteImport.update({
+  id: '/api/agent/app-session',
+  path: '/api/agent/app-session',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAgentCommandRoute = ApiAgentCommandRouteImport.update({
   id: '/api/agent/command',
@@ -282,6 +301,11 @@ const ApiAgentDesktopRevokeRoute = ApiAgentDesktopRevokeRouteImport.update({
 const ApiAgentPairRoute = ApiAgentPairRouteImport.update({
   id: '/api/agent/pair',
   path: '/api/agent/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentPhoneStepRoute = ApiAgentPhoneStepRouteImport.update({
+  id: '/api/agent/phone-step',
+  path: '/api/agent/phone-step',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAgentPlanRoute = ApiAgentPlanRouteImport.update({
@@ -373,13 +397,17 @@ export interface FileRoutesByFullPath {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -429,13 +457,17 @@ export interface FileRoutesByTo {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -486,13 +518,17 @@ export interface FileRoutesById {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -544,13 +580,17 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -600,13 +640,17 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -656,13 +700,17 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -713,11 +761,14 @@ export interface RootRouteChildren {
   ApiTtsRoute: typeof ApiTtsRoute
   ApiUsageRoute: typeof ApiUsageRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
+  ApiAgentAppHandoffRoute: typeof ApiAgentAppHandoffRoute
+  ApiAgentAppSessionRoute: typeof ApiAgentAppSessionRoute
   ApiAgentCommandRoute: typeof ApiAgentCommandRoute
   ApiAgentDesktopActivateRoute: typeof ApiAgentDesktopActivateRoute
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
   ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
   ApiAgentPairRoute: typeof ApiAgentPairRoute
+  ApiAgentPhoneStepRoute: typeof ApiAgentPhoneStepRoute
   ApiAgentPlanRoute: typeof ApiAgentPlanRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiAgentTasksRoute: typeof ApiAgentTasksRoute
@@ -991,6 +1042,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/app-complete': {
+      id: '/auth/app-complete'
+      path: '/app-complete'
+      fullPath: '/auth/app-complete'
+      preLoaderRoute: typeof AuthAppCompleteRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/callback'
@@ -1004,6 +1062,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/desktop'
       preLoaderRoute: typeof AuthDesktopRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/api/agent/app-handoff': {
+      id: '/api/agent/app-handoff'
+      path: '/api/agent/app-handoff'
+      fullPath: '/api/agent/app-handoff'
+      preLoaderRoute: typeof ApiAgentAppHandoffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/app-session': {
+      id: '/api/agent/app-session'
+      path: '/api/agent/app-session'
+      fullPath: '/api/agent/app-session'
+      preLoaderRoute: typeof ApiAgentAppSessionRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/agent/command': {
       id: '/api/agent/command'
@@ -1038,6 +1110,13 @@ declare module '@tanstack/react-router' {
       path: '/api/agent/pair'
       fullPath: '/api/agent/pair'
       preLoaderRoute: typeof ApiAgentPairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/phone-step': {
+      id: '/api/agent/phone-step'
+      path: '/api/agent/phone-step'
+      fullPath: '/api/agent/phone-step'
+      preLoaderRoute: typeof ApiAgentPhoneStepRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/agent/plan': {
@@ -1114,11 +1193,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthRouteChildren {
+  AuthAppCompleteRoute: typeof AuthAppCompleteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthDesktopRoute: typeof AuthDesktopRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
+  AuthAppCompleteRoute: AuthAppCompleteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthDesktopRoute: AuthDesktopRoute,
 }
@@ -1163,11 +1244,14 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTtsRoute: ApiTtsRoute,
   ApiUsageRoute: ApiUsageRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
+  ApiAgentAppHandoffRoute: ApiAgentAppHandoffRoute,
+  ApiAgentAppSessionRoute: ApiAgentAppSessionRoute,
   ApiAgentCommandRoute: ApiAgentCommandRoute,
   ApiAgentDesktopActivateRoute: ApiAgentDesktopActivateRoute,
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
   ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
   ApiAgentPairRoute: ApiAgentPairRoute,
+  ApiAgentPhoneStepRoute: ApiAgentPhoneStepRoute,
   ApiAgentPlanRoute: ApiAgentPlanRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiAgentTasksRoute: ApiAgentTasksRoute,

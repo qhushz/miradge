@@ -1,0 +1,379 @@
+package com.miradge.agent
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.graphics.Bitmap
+import android.util.Base64
+import android.view.Display
+import android.view.Gravity
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
+import java.util.Locale
+
+/**
+ * Phone control: opens apps, taps, types, scrolls and reads the screen by voice, over any app.
+ * Shows a small "MIRADGE" pill on top of every app (like Skydive); tap it and speak.
+ * Never reads or types into password fields. Risky taps (send, buy, delete...) need "confirm" first.
+ */
+class MiradgeAccessibilityService : AccessibilityService() {
+    private val main = Handler(Looper.getMainLooper())
+    private var pill: TextView? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var listening = false
+    val agent = PhoneAgent(this)
+    @Volatile private var pendingConfirm: ((Boolean) -> Unit)? = null
+
+    class Observation(val json: String, val nodes: List<AccessibilityNodeInfo>)
+
+    override fun onServiceConnected() {
+        instance = this
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                tts?.language = Locale("hi", "IN")
+            }
+        }
+        showPill()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        instance = null
+        main.post { removePill(); recognizer?.destroy(); recognizer = null }
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    // ---- overlay pill -------------------------------------------------------------------------
+
+    private fun showPill() {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val view = TextView(this).apply {
+            text = "MIRADGE"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(36, 18, 36, 18)
+            background = GradientDrawable().apply { cornerRadius = 80f; setColor(Color.parseColor("#E6000000")) }
+            setOnClickListener { if (agent.isRunning()) agent.stop() else toggleListening() }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 60 }
+        try { wm.addView(view, params); pill = view } catch (_: Exception) {}
+    }
+
+    private fun removePill() {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        pill = null
+    }
+
+    private fun setPill(text: String) = main.post { pill?.text = text }
+
+    // ---- voice --------------------------------------------------------------------------------
+
+    fun toggleListening() {
+        if (listening) { recognizer?.stopListening(); return }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            say("Open the MIRADGE app once and allow the microphone.")
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { say("Speech recognition is not available on this phone."); return }
+        recognizer?.destroy()
+        val r = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = r
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(p: Bundle?) { listening = true; setPill("Listening…") }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() { setPill("Thinking…") }
+            override fun onError(error: Int) { listening = false; setPill("MIRADGE") }
+            override fun onPartialResults(p: Bundle?) {
+                p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { setPill(it.take(40)) }
+            }
+            override fun onEvent(t: Int, p: Bundle?) {}
+            override fun onResults(res: Bundle?) {
+                listening = false
+                val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (text.isNullOrBlank()) { setPill("MIRADGE"); return }
+                pendingConfirm?.let { cb -> pendingConfirm = null; setPill("MIRADGE"); cb(isYes(text)); return }
+                val reply = handleCommand(text)
+                setPill("MIRADGE")
+                if (reply.isNotEmpty()) say(reply)
+            }
+        })
+        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        })
+    }
+
+    fun say(text: String) {
+        setPill(text.take(40))
+        if (ttsReady) tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
+        main.postDelayed({ if (!listening) setPill("MIRADGE") }, 4000)
+    }
+
+    // ---- commands -----------------------------------------------------------------------------
+
+    /** Runs a spoken command and returns a short reply to speak. Commands the phone cannot do go to the PC. */
+    fun handleCommand(raw: String): String = when (val a = PhoneIntents.parse(raw)) {
+        is PhoneAction.OpenApp -> if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+        is PhoneAction.ClickText -> clickText(a.text, a.confirmed)
+        is PhoneAction.TypeText -> typeText(a.text)
+        is PhoneAction.Scroll -> if (scroll(a.down)) "" else "Nothing to scroll here"
+        PhoneAction.Back -> { performGlobalAction(GLOBAL_ACTION_BACK); "" }
+        PhoneAction.Home -> { performGlobalAction(GLOBAL_ACTION_HOME); "" }
+        PhoneAction.Recents -> { performGlobalAction(GLOBAL_ACTION_RECENTS); "" }
+        PhoneAction.Notifications -> { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); "" }
+        PhoneAction.LockScreen -> { if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); "" }
+        PhoneAction.ReadScreen -> readScreen()
+        is PhoneAction.Agent -> { agent.start(a.goal); "" }
+        is PhoneAction.SendToPc -> {
+            if (MainActivity.sendToPc(a.goal)) "Sent to your computer" else "Open the MIRADGE app to send this to your computer"
+        }
+    }
+
+    // ---- agent hooks --------------------------------------------------------------------------
+
+    fun agentStateChanged() { setPill(if (agent.isRunning()) "Working… tap to stop" else "MIRADGE") }
+
+    private fun isYes(text: String): Boolean {
+        val t = text.lowercase()
+        if (Regex("\\b(no|nahi|nahin|mat|cancel|stop|ruko|ruk)\\b").containsMatchIn(t)) return false
+        return Regex("\\b(yes|yeah|yep|haan|han|ha|ok|okay|kar do|karo|theek|thik|sure|confirm|go ahead)\\b").containsMatchIn(t)
+    }
+
+    /** Asks the user by voice before a risky step. Anything but a clear yes counts as no. */
+    fun askYesNo(question: String, callback: (Boolean) -> Unit) {
+        pendingConfirm = callback
+        main.post {
+            say(question)
+            // Give the spoken question time to finish, then listen for the answer.
+            main.postDelayed({ if (pendingConfirm != null) toggleListening() }, 3500)
+        }
+    }
+
+    /**
+     * A small JPEG of the current screen as a data URL, so the brain can see photos, videos and text that the
+     * accessibility tree does not expose. Android 11+. Null when the screen is protected or the call fails.
+     */
+    fun screenshotDataUrl(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val latch = CountDownLatch(1)
+        var out: String? = null
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, Executors.newSingleThreadExecutor(), object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    try {
+                        val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                        if (hw != null) {
+                            val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
+                            hw.recycle()
+                            if (soft != null) {
+                                val scale = minOf(1f, 768f / maxOf(soft.width, soft.height))
+                                val small = if (scale < 1f) Bitmap.createScaledBitmap(soft, (soft.width * scale).toInt(), (soft.height * scale).toInt(), true) else soft
+                                val bytes = ByteArrayOutputStream()
+                                small.compress(Bitmap.CompressFormat.JPEG, 60, bytes)
+                                out = "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        try { result.hardwareBuffer.close() } catch (_: Exception) {}
+                        latch.countDown()
+                    }
+                }
+                override fun onFailure(errorCode: Int) { latch.countDown() }
+            })
+            latch.await(5, TimeUnit.SECONDS)
+        } catch (_: Exception) {}
+        return out
+    }
+
+    /** Reads what is on screen as a numbered list the brain can act on. Passwords are never read. */
+    fun observeScreen(): Observation {
+        val root = rootInActiveWindow ?: return Observation("{\"app\":\"\",\"elements\":[]}", emptyList())
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        val arr = JSONArray()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30 || nodes.size >= 70) return
+            if (n.isVisibleToUser) {
+                val pwd = n.isPassword
+                val label = (if (pwd) null else (n.text ?: n.contentDescription ?: if (Build.VERSION.SDK_INT >= 26) n.hintText else null))
+                    ?.toString()?.trim().orEmpty()
+                val editable = n.isEditable
+                val worth = editable || n.isClickable || n.isCheckable || n.isScrollable || label.isNotEmpty()
+                if (worth && (editable || n.isClickable || n.isCheckable || n.isScrollable || label.isNotEmpty())) {
+                    val cls = n.className?.toString().orEmpty()
+                    val type = when {
+                        editable -> "edit"
+                        n.isCheckable -> if (cls.contains("Switch")) "switch" else "check"
+                        cls.contains("Button") -> "button"
+                        n.isScrollable -> "list"
+                        cls.contains("ImageView") -> "image"
+                        n.isClickable -> "button"
+                        else -> "text"
+                    }
+                    val o = JSONObject().put("i", nodes.size).put("t", type).put("n", label.take(80))
+                    if (n.isClickable) o.put("c", true)
+                    if (editable) {
+                        o.put("e", true)
+                        if (n.isFocused) o.put("f", true)
+                        if (pwd) o.put("pwd", true)
+                        else { val cur = n.text?.toString().orEmpty(); if (cur.isNotEmpty() && cur != label) o.put("v", cur.take(80)) }
+                    }
+                    if (n.isCheckable && n.isChecked) o.put("on", true)
+                    arr.put(o); nodes.add(n)
+                }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return Observation(JSONObject().put("app", root.packageName?.toString().orEmpty()).put("elements", arr).toString(), nodes)
+    }
+
+    /** Runs one action chosen by the brain. Returns a short result for the brain's history. */
+    fun perform(action: JSONObject, obs: Observation): String {
+        fun node(): AccessibilityNodeInfo? = if (action.has("i")) obs.nodes.getOrNull(action.optInt("i", -1)) else null
+        return when (action.optString("action")) {
+            "open_app" -> if (openApp(action.optString("name"))) "opened" else "app not found"
+            "click" -> {
+                val n = node() ?: return "no such element"
+                if (n.isPassword) return "refused: password field"
+                var t: AccessibilityNodeInfo? = n
+                while (t != null && !t.isClickable) t = t.parent
+                if ((t ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)) "tapped" else if (tapCenter(n)) "tapped by position" else "tap failed"
+            }
+            "type" -> {
+                val text = action.optString("text")
+                if (PhoneIntents.isSensitive(text)) return "refused: secret"
+                val n = node() ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field"
+                if (n.isPassword) return "refused: password field"
+                n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+                if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "type failed"
+            }
+            "scroll" -> if (scroll(action.optString("dir") == "down")) "scrolled" else "nothing to scroll"
+            "back" -> { performGlobalAction(GLOBAL_ACTION_BACK); "went back" }
+            "home" -> { performGlobalAction(GLOBAL_ACTION_HOME); "went home" }
+            "wait" -> { try { Thread.sleep(action.optLong("ms", 800).coerceIn(200, 5000)) } catch (_: InterruptedException) {}; "waited" }
+            "read" -> "read"
+            else -> "unknown action"
+        }
+    }
+
+    private fun tapCenter(n: AccessibilityNodeInfo): Boolean {
+        val r = Rect(); n.getBoundsInScreen(r)
+        if (r.isEmpty) return false
+        val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null)
+    }
+
+    private fun openApp(name: String): Boolean {
+        val pm = packageManager
+        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val want = name.lowercase().replace(" ", "")
+        val apps = pm.queryIntentActivities(launch, 0)
+        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase().replace(" ", "") == want }
+            ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().replace(" ", "").contains(want) }
+            ?: return false
+        val intent = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return true
+    }
+
+    private fun clickText(text: String, confirmed: Boolean): String {
+        if (PhoneIntents.isRisky(text) && !confirmed) return "That looks risky. Say confirm, then click $text, if you really want it."
+        val root = rootInActiveWindow ?: return "I cannot see the screen"
+        val nodes = root.findAccessibilityNodeInfosByText(text)
+        val node = nodes.firstOrNull { !it.isPassword && it.isVisibleToUser } ?: return "I could not find $text"
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isClickable) target = target.parent
+        return if ((target ?: node).performAction(AccessibilityNodeInfo.ACTION_CLICK)) "" else "I could not tap $text"
+    }
+
+    private fun typeText(text: String): String {
+        if (PhoneIntents.isSensitive(text)) return "I do not type passwords, codes or card details."
+        val root = rootInActiveWindow ?: return "I cannot see the screen"
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root) ?: return "I could not find a text box"
+        if (field.isPassword) return "I do not type into password fields."
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "" else "I could not type that"
+    }
+
+    private fun findEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isEditable && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) findEditable(node.getChild(i))?.let { return it }
+        return null
+    }
+
+    private fun scroll(down: Boolean): Boolean {
+        val node = findScrollable(rootInActiveWindow) ?: return false
+        return node.performAction(if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+    }
+
+    private fun findScrollable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isScrollable && node.isVisibleToUser) return node
+        for (i in 0 until node.childCount) findScrollable(node.getChild(i))?.let { return it }
+        return null
+    }
+
+    private fun readScreen(): String {
+        val out = StringBuilder()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25 || out.length > 400) return
+            if (!n.isPassword && n.isVisibleToUser) {
+                val t = n.text?.toString()?.trim().orEmpty()
+                if (t.isNotEmpty()) out.append(t).append(". ")
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(rootInActiveWindow, 0)
+        return if (out.isEmpty()) "I could not read anything here" else out.toString().take(400)
+    }
+
+    companion object {
+        @Volatile var instance: MiradgeAccessibilityService? = null
+        fun isRunning() = instance != null
+    }
+}

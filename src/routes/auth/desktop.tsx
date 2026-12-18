@@ -15,6 +15,8 @@ function DesktopAuthHandoff() {
   const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const state = params?.get("state") ?? "";
   const codeChallenge = params?.get("challenge") ?? "";
+  const forApp = params?.get("app") === "android";
+  const [appLink, setAppLink] = useState<string | null>(null);
 
   const authorizeDesktop = useCallback(async (cancelled: () => boolean = () => false) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -22,7 +24,7 @@ function DesktopAuthHandoff() {
     if (!data.session?.access_token) {
       throw new Error("Your MIRADGE session is missing. Sign in again from the desktop app.");
     }
-    const response = await fetch("/api/agent/desktop-handoff", {
+    const response = await fetch(forApp ? "/api/agent/app-handoff" : "/api/agent/desktop-handoff", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + data.session.access_token,
@@ -36,12 +38,17 @@ function DesktopAuthHandoff() {
       throw new Error(result.error || "MIRADGE could not authorize this desktop.");
     }
     if (cancelled()) return;
-    setMessage("Sign-in complete. Returning securely to MIRADGE Desktop…");
-    const callback = new URL("miradge://auth/callback");
+    const callback = new URL(forApp ? "miradgeapp://auth/callback" : "miradge://auth/callback");
     callback.searchParams.set("state", state);
     callback.searchParams.set("handoff", result.handoffCode);
+    if (forApp) {
+      setAppLink(callback.toString());
+      setMessage("Signed in. Opening the MIRADGE app…");
+    } else {
+      setMessage("Sign-in complete. Returning securely to MIRADGE Desktop…");
+    }
     window.location.assign(callback.toString());
-  }, [codeChallenge, state]);
+  }, [codeChallenge, state, forApp]);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,14 +111,14 @@ function DesktopAuthHandoff() {
 
   const returnToSignIn =
     /^[A-Za-z0-9_-]{40,64}$/.test(state) && /^[A-Za-z0-9_-]{43}$/.test(codeChallenge)
-      ? "/auth?desktop=1&state=" + encodeURIComponent(state) + "&challenge=" + encodeURIComponent(codeChallenge)
+      ? "/auth?desktop=1&state=" + encodeURIComponent(state) + "&challenge=" + encodeURIComponent(codeChallenge) + (forApp ? "&app=android" : "")
       : "/auth";
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
       <section className="w-full max-w-md rounded-2xl border border-border bg-card/70 p-8 text-center shadow-2xl">
         <div className="mb-4 text-sm font-semibold tracking-[0.3em]">MIRADGE</div>
-        <h1 className="text-2xl font-semibold">Connect your desktop</h1>
+        <h1 className="text-2xl font-semibold">{forApp ? "Connect the MIRADGE app" : "Connect your desktop"}</h1>
         <p className="mt-3 text-sm text-muted-foreground">{error ?? message}</p>
         {mfaFactorId ? (
           <form onSubmit={verifyMfa} className="mt-6 space-y-3 text-left">
@@ -135,6 +142,10 @@ function DesktopAuthHandoff() {
               Verify and connect desktop
             </button>
           </form>
+        ) : appLink && !error ? (
+          <a className="mt-6 inline-flex rounded-md bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" href={appLink}>
+            Open the MIRADGE app
+          </a>
         ) : error ? (
           <a className="mt-6 inline-flex rounded-md border border-border px-4 py-2 text-sm" href={returnToSignIn}>
             Return to sign in
