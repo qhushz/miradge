@@ -224,11 +224,14 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
             }
             override fun onPartialResults(p: Bundle?) {
-                if (!(manual || inWindow()) || pendingConfirm != null) return
+                if (pendingConfirm != null) return
                 val partial = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (partial.isBlank()) return
+                val awake = manual || inWindow() || wakeWord.containsMatchIn(partial)
+                if (!awake) return
                 setPill(partial.take(40))
-                val app = FastSpeechIntent.extractOpenApp(partial) ?: return
+                val commandPartial = if (wakeWord.containsMatchIn(partial)) wakeWord.replaceFirst(partial, "") else partial
+                val app = FastSpeechIntent.extractOpenApp(commandPartial) ?: return
                 if (speculativeAppForUtterance == app) return
                 speculativeAppForUtterance = app
                 // Open an allowlisted app while the user is still speaking. Interim speech can never call or send.
