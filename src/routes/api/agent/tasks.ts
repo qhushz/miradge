@@ -66,10 +66,10 @@ async function authContext(request: Request): Promise<{
   }
   const db = supabaseAdmin as any;
   const { data: device } = await db.from("agent_devices")
-    .select("id,user_id,revoked_at,expires_at,name")
+    .select("id,user_id,revoked_at,expires_at,name,platform")
     .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-  return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
+  return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id, platform: device.platform };
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
