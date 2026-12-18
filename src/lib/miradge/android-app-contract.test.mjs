@@ -90,3 +90,18 @@ test("always listening with a wake word, live step captions, diagnostics and MIU
   const side = await read("../../components/miradge/Sidebar.tsx");
   assert.match(side, /MiradgeAndroid/);
 });
+
+test("Android Remote is the phone-to-PC control plane and dispatches only to an online paired Windows device", async () => {
+  const remote = await read("../../routes/remote.tsx");
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  const complete = await read("../../routes/auth/app-complete.tsx");
+  const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.match(main, /REMOTE_URL = "https:\\/\\/miradge\\.in\\/remote"/);
+  assert.match(complete, /location\\.replace\("\/remote"\)/);
+  assert.match(remote, /window as any\\)\\.miradgeSend/);
+  assert.match(remote, /setToken\(t\)/);
+  assert.match(remote, /fetch\("\/api\/agent\/fabric"/);
+  assert.match(remote, /targetDeviceId: target\\.id/);
+  assert.match(phone, /startRemotePolling\(\)/);
+  assert.match(phone, /targetPlatform.*android/);
+});
