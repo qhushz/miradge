@@ -102,7 +102,6 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           task && task.kind === "desktop" &&
           instructions.dispatch?.targetPlatform === "android" &&
           typeof body.deviceId === "string" &&
-          (!auth.deviceId || body.deviceId === auth.deviceId) &&
           task.target_device_id === body.deviceId &&
           instructions.dispatch.targetDeviceId === body.deviceId &&
           (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null) === body.deviceId
