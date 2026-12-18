@@ -73,6 +73,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         showPill()
         always = Prefs.always(this)
         if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
+        agent.startRemotePolling()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -82,6 +83,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         Prefs.log(this, "service destroyed")
+        agent.stopRemotePolling()
         if (instance === this) instance = null
         main.removeCallbacks(restartTask)
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
