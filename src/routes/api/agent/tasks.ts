@@ -38,6 +38,7 @@ async function authContext(request: Request): Promise<{
   client: SupabaseClient<Database>;
   device: boolean;
   deviceId?: string;
+  platform?: string;
 } | null> {
   const token = bearer(request);
   if (!token) return null;
@@ -48,10 +49,10 @@ async function authContext(request: Request): Promise<{
   if (token.split(".").length !== 3) {
     const db = supabaseAdmin as any;
     const { data: device } = await db.from("agent_devices")
-      .select("id,user_id,revoked_at,expires_at,name")
+      .select("id,user_id,revoked_at,expires_at,name,platform")
       .eq("token_hash", hash(token)).maybeSingle();
     if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
+    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id, platform: device.platform };
   }
 
   const client = authenticatedSupabase(request);
@@ -152,6 +153,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // cannot be hidden behind newer rows. User history stays creation-ordered.
         if (auth.device) {
           query = query
+            .or("target_device_id.is.null,target_device_id.eq." + auth.deviceId)
             .gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())
             .order("updated_at", { ascending: false });
         } else {
@@ -282,7 +284,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         const currentResultQuery = auth.client
           .from("agent_tasks")
-          .select("status,result,updated_at")
+          .select("status,result,updated_at,target_device_id")
           .eq("id", body.taskId)
           .eq("user_id", auth.userId)
           .maybeSingle();
@@ -306,7 +308,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
         if (
           auth.device &&
-          (!auth.deviceId || (currentStatus === "executing" && !deviceOwnsTask(currentResult, auth.deviceId)))
+          (!auth.deviceId || (currentTask?.target_device_id && currentTask.target_device_id !== auth.deviceId) || (currentStatus === "executing" && !deviceOwnsTask(currentResult, auth.deviceId)))
         ) {
           return Response.json(
             { error: "This task is assigned to a different paired device. Re-queue it from MIRADGE to transfer execution." },
