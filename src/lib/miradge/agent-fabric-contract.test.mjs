@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read("../../../supabase/migrations/20261218150000_miradge_cross_device_fabric.sql");
-const fabric = read("../../../routes/api/agent/fabric.ts");
-const tasks = read("../../../routes/api/agent/tasks.ts");
-const desktop = read("../../../routes/api/agent/desktop-activate.ts");
-const pairing = read("../../../routes/api/agent/pair.ts");
+const fabric = read("../../routes/api/agent/fabric.ts");
+const tasks = read("../../routes/api/agent/tasks.ts");
+const desktop = read("../../routes/api/agent/desktop-activate.ts");
+const pairing = read("../../routes/api/agent/pair.ts");
 
 test("cross-device schema stores platform, capabilities and a target device", () => {
   assert.match(migration, /agent_devices[\s\S]*platform TEXT/);
