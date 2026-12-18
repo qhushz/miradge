@@ -33,7 +33,7 @@ export const Route = createFileRoute("/api/agent/pair")({
 
         const { data, error } = await (supabaseAdmin as any)
           .from("agent_devices")
-          .select("id,name,created_at,last_seen_at,expires_at,revoked_at")
+          .select("id,name,platform,capabilities,created_at,last_seen_at,expires_at,revoked_at")
           .eq("user_id", uid)
           .order("created_at", { ascending: false })
           .limit(50);
@@ -45,17 +45,24 @@ export const Route = createFileRoute("/api/agent/pair")({
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401, ...noStore });
 
+        let body: { name?: unknown; platform?: unknown; capabilities?: unknown } = {};
+        try { body = await request.json(); } catch { /* Legacy pair clients send an empty body. */ }
+        const platform = ["chrome", "desktop", "android"].includes(String(body.platform)) ? String(body.platform) : "chrome";
+        const name = typeof body.name === "string" && body.name.trim().length <= 80 ? body.name.trim() : (platform === "chrome" ? "MIRADGE Chrome Agent" : "MIRADGE Agent");
+        const capabilities = body.capabilities && typeof body.capabilities === "object" && !Array.isArray(body.capabilities) ? body.capabilities : {};
         const raw = randomBytes(32).toString("base64url");
         const db = supabaseAdmin as any;
         const { data, error } = await db
           .from("agent_devices")
           .insert({
             user_id: uid,
-            name: "MIRADGE Agent",
+            name,
+            platform,
+            capabilities,
             token_hash: hash(raw),
             expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
-          .select("id,name,created_at,expires_at")
+          .select("id,name,platform,capabilities,created_at,expires_at")
           .single();
         if (error || !data) return Response.json({ error: "Could not create agent pairing" }, { status: 500, ...noStore });
         return Response.json({ device: data, token: raw }, noStore);
