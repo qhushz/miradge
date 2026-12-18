@@ -8,6 +8,7 @@ class FastSpeechIntentTest {
     @Test fun opensAllowlistedAppBeforeUtteranceCompletes() {
         assertEquals("whatsapp", FastSpeechIntent.extractOpenApp("open WhatsApp and call"))
         assertEquals("chrome", FastSpeechIntent.extractOpenApp("please launch Chrome now"))
+        assertEquals("whatsapp", FastSpeechIntent.extractOpenApp("Hey MIRADGE, open WhatsApp and call"))
     }
     @Test fun doesNotSpeculateConsequentialOrUnknownActions() {
         assertNull(FastSpeechIntent.extractOpenApp("call Alex"))
