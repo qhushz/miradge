@@ -46,6 +46,9 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            // Phones (MIUI and others) can force-darken web pages, which broke the site's light mode.
+            if (android.os.Build.VERSION.SDK_INT >= 33) settings.isAlgorithmicDarkeningAllowed = false
+            else @Suppress("DEPRECATION") if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
             webViewClient = object : WebViewClient() {
                 // Stay on miradge.in; anything else opens outside the app.
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -113,7 +116,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        setup.visibility = if (MiradgeAccessibilityService.isRunning()) android.view.View.GONE else android.view.View.VISIBLE
+        val running = MiradgeAccessibilityService.isRunning()
+        setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is on but asleep: switch it off and on" else "Turn on phone control"
+        setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     override fun onDestroy() {
@@ -130,7 +135,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun setToken(token: String?) { if (trusted()) Prefs.setToken(this@MainActivity, token) }
         @JavascriptInterface fun status(): String =
-            JSONObject().put("app", true).put("control", MiradgeAccessibilityService.isRunning())
+            JSONObject().put("app", true).put("control", MiradgeAccessibilityService.isRunning()).put("enabled", MiradgeAccessibilityService.enabledInSettings(this@MainActivity))
                 .put("running", MiradgeAccessibilityService.instance?.agent?.isRunning() == true).toString()
         @JavascriptInterface fun startAgent(goal: String): Boolean {
             if (!trusted()) return false

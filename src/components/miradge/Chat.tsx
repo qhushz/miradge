@@ -986,8 +986,13 @@ export function Chat({
   const runPhoneAgent = useCallback(async (goal: string) => {
     const bridge = (window as any).MiradgeAndroid;
     if (!bridge) { await appendAssistant("Phone control is only available in the MIRADGE Android app."); return; }
-    let status: { control?: boolean } = {};
+    let status: { control?: boolean; enabled?: boolean } = {};
     try { status = JSON.parse(bridge.status()); } catch { /* treat as not ready */ }
+    if (!status.control && status.enabled) {
+      await appendAssistant("Phone control is switched on, but Android has not started it. Turn **MIRADGE phone control** off and on once in Accessibility settings (opening it now), and set the app's battery to *No restrictions*, then ask again.");
+      bridge.openControlSettings();
+      return;
+    }
     if (!status.control) {
       await appendAssistant("Phone control is off. Turn on **MIRADGE phone control** in Accessibility settings (opening it now), then ask again.");
       bridge.openControlSettings();

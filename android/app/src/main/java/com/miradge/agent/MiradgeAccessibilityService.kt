@@ -31,6 +31,11 @@ import java.util.concurrent.TimeUnit
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
 
@@ -41,7 +46,7 @@ import java.util.Locale
  */
 class MiradgeAccessibilityService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
-    private var pill: TextView? = null
+    private var pill: LinearLayout? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -51,12 +56,14 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     class Observation(val json: String, val nodes: List<AccessibilityNodeInfo>)
 
+    override fun onCreate() { super.onCreate(); instance = this }
+
     override fun onServiceConnected() {
         instance = this
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
-                tts?.language = Locale("hi", "IN")
+                tts?.language = Locale("en", "IN")
             }
         }
         showPill()
@@ -74,34 +81,67 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     // ---- overlay pill -------------------------------------------------------------------------
 
+    private var orb: ImageView? = null
+    private var caption: TextView? = null
+    private var pillParams: WindowManager.LayoutParams? = null
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** A round MIRADGE mark floating over every app. Tap to talk, drag to move. Status shows in a small caption. */
     private fun showPill() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val view = TextView(this).apply {
-            text = "MIRADGE"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(36, 18, 36, 18)
-            background = GradientDrawable().apply { cornerRadius = 80f; setColor(Color.parseColor("#E6000000")) }
-            setOnClickListener { if (agent.isRunning()) agent.stop() else toggleListening() }
+        val orbView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_orb_mark)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#F2050505")); setStroke(dp(2), Color.parseColor("#55FFFFFF")) }
+            elevation = dp(6).toFloat()
+        }
+        val cap = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 12f; maxWidth = dp(240); visibility = View.GONE
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#E6000000")) }
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(orbView, LinearLayout.LayoutParams(dp(56), dp(56)))
+            addView(cap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 60 }
-        try { wm.addView(view, params); pill = view } catch (_: Exception) {}
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = resources.displayMetrics.widthPixels - dp(76); y = dp(120) }
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false
+        box.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    if (Math.abs(e.rawX - downX) > dp(8) || Math.abs(e.rawY - downY) > dp(8)) dragging = true
+                    if (dragging) { params.x = startX + (e.rawX - downX).toInt(); params.y = startY + (e.rawY - downY).toInt(); try { wm.updateViewLayout(box, params) } catch (_: Exception) {} }
+                    true
+                }
+                MotionEvent.ACTION_UP -> { if (!dragging) { if (agent.isRunning()) agent.stop() else toggleListening() }; true }
+                else -> false
+            }
+        }
+        try { wm.addView(box, params); pill = box; orb = orbView; caption = cap; pillParams = params } catch (_: Exception) {}
     }
 
     private fun removePill() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        pill = null
+        pill = null; orb = null; caption = null
     }
 
-    private fun setPill(text: String) = main.post { pill?.text = text }
+    /** "MIRADGE" means idle: only the orb shows. Anything else is shown as a short caption under it. */
+    private fun setPill(text: String) = main.post {
+        val idle = text == "MIRADGE"
+        caption?.apply { this.text = text; visibility = if (idle) View.GONE else View.VISIBLE }
+        (orb?.background as? GradientDrawable)?.setStroke(dp(2), Color.parseColor(
+            if (text.startsWith("Listening")) "#FF2DD4BF" else if (idle) "#55FFFFFF" else "#FFC5A85A"))
+    }
 
     // ---- voice --------------------------------------------------------------------------------
 
@@ -139,14 +179,19 @@ class MiradgeAccessibilityService : AccessibilityService() {
         })
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_SUPPORTED_LANGUAGES, arrayListOf("en-IN", "hi-IN"))
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         })
     }
 
     fun say(text: String) {
         setPill(text.take(40))
-        if (ttsReady) tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
+        if (ttsReady) {
+            tts?.language = if (Regex("[\\u0900-\\u097F]").containsMatchIn(text)) Locale("hi", "IN") else Locale("en", "IN")
+            tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
+        }
         main.postDelayed({ if (!listening) setPill("MIRADGE") }, 4000)
     }
 
@@ -375,5 +420,12 @@ class MiradgeAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: MiradgeAccessibilityService? = null
         fun isRunning() = instance != null
+
+        /** True when the user switched the service on in Settings, even if Android has not bound it yet. */
+        fun enabledInSettings(c: Context): Boolean {
+            val me = "${c.packageName}/${MiradgeAccessibilityService::class.java.name}"
+            val list = android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            return list.split(':').any { it.equals(me, true) || it.equals("${c.packageName}/.MiradgeAccessibilityService", true) }
+        }
     }
 }

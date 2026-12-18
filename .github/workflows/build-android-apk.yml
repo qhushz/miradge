@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: ["android/**", ".github/workflows/build-android-apk.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/build-android-apk.yml"]
   workflow_dispatch:
 permissions:
   contents: read
