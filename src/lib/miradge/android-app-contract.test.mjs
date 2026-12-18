@@ -96,8 +96,8 @@ test("Android Remote is the phone-to-PC control plane and dispatches only to an 
   const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
   const complete = await read("../../routes/auth/app-complete.tsx");
   const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
-  assert.match(main, /REMOTE_URL = "https:\\/\\/miradge\\.in\\/remote"/);
-  assert.match(complete, /location\\.replace\("\/remote"\)/);
+  assert.ok(main.includes('REMOTE_URL = "https://miradge.in/remote"'));
+  assert.ok(complete.includes('window.location.replace("/remote")'));
   assert.ok(remote.includes("(window as any).miradgeSend"));
   assert.match(remote, /setToken\(t \?\? ""\)/);
   assert.ok(remote.includes('fetch("/api/agent/fabric"'));
