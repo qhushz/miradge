@@ -1011,7 +1011,7 @@ export function Chat({
     else await appendAssistant("I couldn't start the phone agent. Open the app again and retry.");
   }, [appendAssistant]);
 
-  const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
+  const pollCoworkTask = useCallback(async (taskId: string, title: string, targetPlatform?: RemoteDeviceTarget) => {
     let lastProgress = "";
     for (let attempt = 0; attempt < 180; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -1028,16 +1028,16 @@ export function Chat({
         // The MIRADGE content bridge wakes Chrome immediately; the 30-second
         // alarm is only a recovery fallback if the wake message is missed.
         if (task.status === "pending" && attempt >= 40) {
-          const executor = task.kind === "browser"
-            ? "Chrome extension"
-            : task.kind === "desktop"
-              ? "MIRADGE Desktop agent"
-              : "paired local agent";
-          const nextStep = task.kind === "browser"
-            ? "Open the MIRADGE Chrome extension popup and confirm it says Connected and verified. If you installed or updated the extension while MIRADGE was already open, refresh the MIRADGE tab so its wake bridge loads."
-            : task.kind === "desktop"
-              ? "Start MIRADGE Desktop and confirm this PC is paired."
-              : "Check that the paired local agent is running and connected.";
+          const executor = targetPlatform === "android"
+            ? "MIRADGE Android phone agent"
+            : targetPlatform === "chrome" || task.kind === "browser"
+              ? "Chrome extension"
+              : "MIRADGE Desktop agent";
+          const nextStep = targetPlatform === "android"
+            ? "Open MIRADGE on your phone, sign in with the same account, and make sure Phone Control is enabled and its accessibility service is running."
+            : targetPlatform === "chrome" || task.kind === "browser"
+              ? "Open the MIRADGE Chrome extension popup and confirm it says Connected and verified. If you installed or updated the extension while MIRADGE was already open, refresh the MIRADGE tab so its wake bridge loads."
+              : "Start MIRADGE Desktop and confirm this PC is paired.";
           await appendAssistant(
             "MIRADGE created the task, but the **" + executor + "** has not claimed it. It is **queued, not running**. " + nextStep,
           );
@@ -1083,7 +1083,7 @@ export function Chat({
       if (!dispatchResponse.ok || !dispatched.task?.id) throw new Error(dispatched.error || "Could not route task.");
       if (platform === "chrome") wakePairedChromeAgent(dispatched.task.id);
       await appendAssistant("Sent to " + (target.name || platform) + ". I’ll track the task and report its result.");
-      await pollCoworkTask(dispatched.task.id, dispatched.task.title || goal.slice(0, 100));
+      await pollCoworkTask(dispatched.task.id, dispatched.task.title || goal.slice(0, 100), platform);
     } catch (error) {
       await appendAssistant(error instanceof Error ? error.message : "Could not send work to that device.");
     } finally { setStatus(null); }
