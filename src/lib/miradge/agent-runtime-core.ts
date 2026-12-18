@@ -51,7 +51,7 @@ const FAST_OPEN_APPS: Readonly<Record<string, string>> = Object.freeze({
 });
 
 const APPROVAL_ACTIONS = new Set([
-  "send_message", "submit_form", "purchase", "pay", "delete", "remove",
+  "send_message", "submit_form", "purchase", "pay", "delete", "remove", "call_contact",
   "install", "uninstall", "publish", "post", "transfer", "share", "upload",
   "change_security_setting", "grant_permission",
 ]);
@@ -199,18 +199,25 @@ export function createMiradgeAgentCore({
         return { status: "failed", steps: step, detail: "Planning failed: " + String((error as Error)?.message || error), history };
       }
       if (next.done) {
-        const verification = await adapter.verifyGoal({ goal, observation, history, signal });
-        const status: AgentOutcomeStatus = verification.verified ? "succeeded" : "failed";
-        const detail = verification.detail || (verification.verified ? "Goal independently verified." : "The planner stopped, but the goal was not independently verified.");
-        emit("task_finished", { platform, status, steps: step, elapsedMs: clock() - started });
-        return { status, steps: step, detail, history };
+        try {
+          const verification = await adapter.verifyGoal({ goal, observation, history, signal });
+          const status: AgentOutcomeStatus = verification.verified ? "succeeded" : "failed";
+          const detail = verification.detail || (verification.verified ? "Goal independently verified." : "The planner stopped, but the goal was not independently verified.");
+          emit("task_finished", { platform, status, steps: step, elapsedMs: clock() - started });
+          return { status, steps: step, detail, history };
+        } catch (error) {
+          const detail = "Independent verification failed: " + String((error as Error)?.message || error);
+          emit("task_finished", { platform, status: "failed", steps: step, elapsedMs: clock() - started });
+          return { status: "failed", steps: step, detail, history };
+        }
       }
       if (!next.action || typeof next.action.type !== "string") {
         history.push({ step: step + 1, outcome: "planner_returned_no_action", summary: next.summary || "" });
         continue;
       }
       if (isApprovalRequired(next.action)) {
-        const allowed = await approve(next.action);
+        let allowed = false;
+        try { allowed = await approve(next.action); } catch { allowed = false; }
         if (!allowed) {
           emit("task_finished", { platform, status: "blocked", steps: step });
           return { status: "blocked", steps: step, detail: "Waiting for your approval before " + next.action.type + ".", history };
