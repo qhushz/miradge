@@ -115,7 +115,10 @@ export const Route = createFileRoute("/api/agent/fabric")({
           .select("id,kind,status,title,instructions,target_device_id")
           .eq("id", body.taskId).eq("user_id", uid).maybeSingle();
         if (taskError || !task) return Response.json({ error: "Task not found." }, { status: 404, ...noStore });
-        if (task.status !== "pending" || task.kind !== compatibleKind) {
+        const taskCompatible = (platform === "chrome" && task.kind === "browser") ||
+          (platform === "desktop" && ["desktop", "code"].includes(task.kind)) ||
+          (platform === "android" && task.kind === "desktop");
+        if (task.status !== "pending" || !taskCompatible) {
           return Response.json({ error: "Only a pending task compatible with the selected device can be handed off." }, { status: 409, ...noStore });
         }
         const previous = task.instructions && typeof task.instructions === "object" && !Array.isArray(task.instructions)
