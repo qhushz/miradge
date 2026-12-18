@@ -68,8 +68,29 @@ class MiradgeAccessibilityService : AccessibilityService() {
             }
         }
         showPill()
+        Link.key(this)
+        registerCommandReceiver()
+        main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
         always = Prefs.always(this)
         if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
+    }
+
+    private var cmdReceiver: android.content.BroadcastReceiver? = null
+
+    /** Commands from the app when it cannot reach this object directly (separate process). */
+    private fun registerCommandReceiver() {
+        if (cmdReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                if (i == null || i.getStringExtra("key") != Link.key(this@MiradgeAccessibilityService)) return
+                i.getStringExtra("goal")?.let { g -> main.post { val reply = handleCommand(g.take(2000)); if (reply.isNotEmpty()) say(reply) } }
+                if (i.hasExtra("always")) setAlwaysListening(i.getBooleanExtra("always", false))
+                if (i.hasExtra("listen")) main.post { toggleListening() }
+            }
+        }
+        val f = android.content.IntentFilter(Link.ACTION)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(r, f)
+        cmdReceiver = r
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -81,6 +102,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Prefs.log(this, "service destroyed")
         if (instance === this) instance = null
         main.removeCallbacks(restartTask)
+        try { cmdReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+        cmdReceiver = null
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
         tts?.shutdown()
         super.onDestroy()
