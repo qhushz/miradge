@@ -9,6 +9,16 @@
 
 Never commit a keystore or its passwords. Back up the production signing key securely. If an existing published app already has a signing identity, preserve that exact identity or use the Play App Signing upload-key flow; changing the certificate can prevent updates from installing over the existing app.
 
+## Existing published APK migration warning
+
+The GitHub Actions log for the previous production Android release (run 50293854928, Android 1.0.10) explicitly says: "No release keystore secret; the APK will be signed with the debug key." The workflow then published that APK. This means the currently published 1.0.10 artifact was not signed with a stable owner-controlled release key.
+
+A new production signing key will not match that old APK's certificate. Existing installs may therefore be unable to update in place. Before publishing the first production-signed build:
+- Decide on a migration window and clearly notify existing testers.
+- Expect a clean uninstall/reinstall for users of the debug-signed build unless the exact old signing private key can be recovered.
+- Preserve important data in the account/cloud before uninstall; do not assume Android backup is enabled.
+- Keep the new production key permanently and back it up securely. Never rotate it casually.
+
 ## Important Play policy limitation
 
 MIRADGE is a general-purpose assistant, not a disability-support product. Do not set `android:isAccessibilityTool="true"` unless the product is genuinely redesigned and researched primarily to assist people with disabilities.
