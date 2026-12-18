@@ -433,6 +433,11 @@ export const Route = createFileRoute("/api/agent/tasks")({
           if (auth.deviceId) query = query.contains("result", { executorDeviceId: auth.deviceId });
         } else if (["completed", "failed"].includes(body.status)) {
           return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
+        } else {
+          // Guard every remaining transition with the state observed above.
+          // Without this compare-and-set, a concurrent claim/completion could
+          // be overwritten by a stale cancellation or approval request.
+          query = query.eq("status", currentStatus);
         }
 
         const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
