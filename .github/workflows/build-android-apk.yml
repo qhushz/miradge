@@ -63,9 +63,9 @@ jobs:
         run: |
           [ -n "$GH_TOKEN" ] || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
           v="1.0.${{ github.run_number }}"
-          f="$RUNNER_TEMP/MIRADGE-Android-${{ github.run_number }}.apk"
+          f="$RUNNER_TEMP/MIRADGE-Android-1.0.${{ github.run_number }}.apk"
           gh release create "android-v$v" "$f" --repo qhushz/miradge-downloads --title "MIRADGE Android $v" --notes "MIRADGE Android app release."
-          url="https://github.com/qhushz/miradge-downloads/releases/download/android-v$v/MIRADGE-Android-${{ github.run_number }}.apk"
+          url="https://github.com/qhushz/miradge-downloads/releases/download/android-v$v/MIRADGE-Android-1.0.${{ github.run_number }}.apk"
           code=$(curl -sIL -o /dev/null -w "%{http_code}" "$url")
           [ "$code" = "200" ] || { echo "Public download check failed: HTTP $code"; exit 1; }
           echo "Published and verified: $url"
