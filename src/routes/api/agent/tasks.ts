@@ -284,7 +284,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Valid taskId and status required" }, { status: 400 });
         }
 
-        const currentResultQuery = auth.client
+        const currentResultQuery = (auth.client as any)
           .from("agent_tasks")
           .select("status,result,updated_at,target_device_id")
           .eq("id", body.taskId)
