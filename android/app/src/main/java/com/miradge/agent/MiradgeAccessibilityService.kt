@@ -98,7 +98,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     // ---- voice --------------------------------------------------------------------------------
 
-    private fun toggleListening() {
+    fun toggleListening() {
         if (listening) { recognizer?.stopListening(); return }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             say("Open the MIRADGE app once and allow the microphone.")

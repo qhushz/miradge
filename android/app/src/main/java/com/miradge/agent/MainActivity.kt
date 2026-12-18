@@ -93,6 +93,7 @@ class MainActivity : Activity() {
             s.handleCommand(goal.take(2000))
             return true
         }
+        @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.toggleListening() } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
         @JavascriptInterface fun openControlSettings() { if (trusted()) runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
     }

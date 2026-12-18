@@ -38,6 +38,7 @@ import { sanitizeImageForChat } from "@/lib/miradge/image-safety";
 import { BrandMark, BrandStatus } from "@/components/miradge/BrandMark";
 import { NotificationCenter } from "@/components/miradge/NotificationCenter";
 import { apiFetch, readQuotaError } from "@/lib/miradge/api";
+import { supabase } from "@/integrations/supabase/client";
 import { resolveOpenUrlCommand } from "@/lib/miradge/open-url";
 import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-intent";
 import { VOICE_OPTIONS as VOICES, readDefaultVoice, isMiradgeVoiceId, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
@@ -51,7 +52,7 @@ import {
   type Message,
 } from "@/lib/miradge/db";
 
-type ChatMode = "chat" | "cowork";
+type ChatMode = "chat" | "cowork" | "agent";
 type PersonaMode = "default" | "coach" | "sprinter" | "operator" | "analyst" | "mirror" | "scholar" | "closer" | "realist";
 type PendingGmailDraft = { id: string; to: string; subject: string; account: string | null };
 
@@ -296,6 +297,9 @@ export function Chat({
   const recognitionRef = useRef<any>(null);
   const voiceTranscriptRef = useRef("");
   const sendRef = useRef<(() => Promise<void>) | null>(null);
+  // Inside the MIRADGE Android app the page can drive the phone agent through a native bridge.
+  const [phoneApp, setPhoneApp] = useState(false);
+  useEffect(() => { setPhoneApp(typeof window !== "undefined" && Boolean((window as any).MiradgeAndroid)); }, []);
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveChannelRef = useRef<RTCDataChannel | null>(null);
@@ -953,6 +957,46 @@ export function Chat({
     }
   }, [appendAssistant, pendingGmailDraft]);
 
+  // Phone app: hand the signed-in session to the native agent and show its progress in the chat.
+  useEffect(() => {
+    const bridge = (window as any).MiradgeAndroid;
+    if (!bridge) return;
+    const push = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        bridge.setToken(data.session?.access_token ?? "");
+      } catch { /* the app keeps the last token */ }
+    };
+    void push();
+    const timer = window.setInterval(() => void push(), 5 * 60 * 1000);
+    const lastShown = { text: "" };
+    (window as any).__miradgeAgentEvent = (raw: string) => {
+      try {
+        const ev = JSON.parse(raw) as { type: string; text: string };
+        if (!ev.text || ev.text === lastShown.text) return;
+        lastShown.text = ev.text;
+        if (ev.type === "step") void appendAssistant("🔹 " + ev.text);
+        else if (ev.type === "done") void appendAssistant("✅ " + ev.text);
+        else if (ev.type === "error") void appendAssistant("⚠️ " + ev.text);
+      } catch { /* ignore malformed events */ }
+    };
+    return () => { window.clearInterval(timer); delete (window as any).__miradgeAgentEvent; };
+  }, [appendAssistant]);
+
+  const runPhoneAgent = useCallback(async (goal: string) => {
+    const bridge = (window as any).MiradgeAndroid;
+    if (!bridge) { await appendAssistant("Phone control is only available in the MIRADGE Android app."); return; }
+    let status: { control?: boolean } = {};
+    try { status = JSON.parse(bridge.status()); } catch { /* treat as not ready */ }
+    if (!status.control) {
+      await appendAssistant("Phone control is off. Turn on **MIRADGE phone control** in Accessibility settings (opening it now), then ask again.");
+      bridge.openControlSettings();
+      return;
+    }
+    if (bridge.startAgent(goal)) await appendAssistant("On it. I'm looking at your screen and working step by step. Tap the MIRADGE pill to stop me.");
+    else await appendAssistant("I couldn't start the phone agent. Open the app again and retry.");
+  }, [appendAssistant]);
+
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
     let lastProgress = "";
     for (let attempt = 0; attempt < 180; attempt += 1) {
@@ -1076,7 +1120,7 @@ export function Chat({
 
         const res = await apiFetch("/api/chat", {
           method: "POST",
-          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
+          body: JSON.stringify({ messages: history, threadId: persistent ? threadId : null, effort: thinking ? "smart" : "medium", mode: chatMode === "agent" ? "chat" : chatMode, persona, userPreferences: window.localStorage.getItem("miradge-content-preferences")?.slice(0, 1200) ?? "" }),
           signal: ctrl.signal,
         });
         const blocked = await readQuotaError(res);
@@ -1138,6 +1182,10 @@ export function Chat({
       setListening(false);
       return;
     }
+
+    // The Android app has no browser speech engine; its native microphone runs the command itself.
+    const nativeBridge = (window as any).MiradgeAndroid;
+    if (nativeBridge?.listen) { nativeBridge.listen(); return; }
 
     const Recognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -1296,6 +1344,8 @@ export function Chat({
         );
       } else if (gmailIntent) {
         await runGmailCommand(gmailIntent, imgs.map((item) => item.gmailAttachment).filter((item): item is GmailFileAttachment => Boolean(item)));
+      } else if (chatMode === "agent" && imgs.length === 0 && (window as any).MiradgeAndroid) {
+        await runPhoneAgent(text);
       } else if (computerAction && chatMode !== "cowork") {
         await runComputerGoal(text);
       } else if (imgs.every((a) => a.kind === "image") && AGENT_COMMAND_INTENT.test(text)) {
@@ -1332,7 +1382,7 @@ export function Chat({
       abortRef.current = null;
       textareaRef.current?.focus();
     }
-  }, [appendAssistant, appendUser, attachments, chatMode, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
+  }, [appendAssistant, appendUser, attachments, chatMode, runPhoneAgent, generateImage, generateVideo, input, pendingGmailDraft, runAgentCommand, runComputerGoal, runDeepResearch, runGmailCommand, streamText, streaming]);
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
@@ -1666,7 +1716,7 @@ export function Chat({
             })),
             threadId: persistent ? threadId : null,
             effort: thinking ? "smart" : "medium",
-            mode: chatMode,
+            mode: chatMode === "agent" ? "chat" : chatMode,
           }),
           signal: ctrl.signal,
         });
@@ -1973,7 +2023,7 @@ export function Chat({
           {!streaming && (
             <div className="relative z-40 mb-2 flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
               <div className="flex shrink-0 items-center rounded-full bg-secondary/60 p-0.5 text-xs">
-                {(["chat", "cowork"] as const).map((m) => (
+                {((phoneApp ? ["chat", "cowork", "agent"] : ["chat", "cowork"]) as ChatMode[]).map((m) => (
                   <button
                     key={m}
                     type="button"
