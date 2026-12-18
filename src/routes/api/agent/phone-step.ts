@@ -169,7 +169,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
 
         return Response.json(
-          { step: { done: step.done, summary: step.summary.slice(0, 300), actions, requiresApproval: approval } },
+          { step: { done: step.done, summary: step.summary.slice(0, 700), actions, requiresApproval: approval } },
           { headers: { "Cache-Control": "no-store" } },
         );
       },

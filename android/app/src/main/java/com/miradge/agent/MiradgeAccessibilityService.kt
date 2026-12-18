@@ -20,7 +20,14 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.graphics.Bitmap
+import android.util.Base64
+import android.view.Display
 import android.view.Gravity
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -139,7 +146,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     fun say(text: String) {
         setPill(text.take(40))
-        if (ttsReady) tts?.speak(text.take(300), TextToSpeech.QUEUE_FLUSH, null, "miradge")
+        if (ttsReady) tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
         main.postDelayed({ if (!listening) setPill("MIRADGE") }, 4000)
     }
 
@@ -181,6 +188,43 @@ class MiradgeAccessibilityService : AccessibilityService() {
             // Give the spoken question time to finish, then listen for the answer.
             main.postDelayed({ if (pendingConfirm != null) toggleListening() }, 3500)
         }
+    }
+
+    /**
+     * A small JPEG of the current screen as a data URL, so the brain can see photos, videos and text that the
+     * accessibility tree does not expose. Android 11+. Null when the screen is protected or the call fails.
+     */
+    fun screenshotDataUrl(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val latch = CountDownLatch(1)
+        var out: String? = null
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, Executors.newSingleThreadExecutor(), object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    try {
+                        val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                        if (hw != null) {
+                            val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
+                            hw.recycle()
+                            if (soft != null) {
+                                val scale = minOf(1f, 768f / maxOf(soft.width, soft.height))
+                                val small = if (scale < 1f) Bitmap.createScaledBitmap(soft, (soft.width * scale).toInt(), (soft.height * scale).toInt(), true) else soft
+                                val bytes = ByteArrayOutputStream()
+                                small.compress(Bitmap.CompressFormat.JPEG, 60, bytes)
+                                out = "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        try { result.hardwareBuffer.close() } catch (_: Exception) {}
+                        latch.countDown()
+                    }
+                }
+                override fun onFailure(errorCode: Int) { latch.countDown() }
+            })
+            latch.await(5, TimeUnit.SECONDS)
+        } catch (_: Exception) {}
+        return out
     }
 
     /** Reads what is on screen as a numbered list the brain can act on. Passwords are never read. */

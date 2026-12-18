@@ -28,3 +28,38 @@ test("android bridge only trusts miradge.in and never exposes passwords", async 
   assert.match(svc, /refused: password field/);
   assert.match(svc, /PhoneIntents\.isSensitive/);
 });
+
+test("phone agent can see the screen: screenshot permission, capture and prompt", async () => {
+  const dir = "../../../android/app/src/main/";
+  const cfg = await read(dir + "res/xml/accessibility_service_config.xml");
+  assert.match(cfg, /canTakeScreenshot="true"/);
+  const svc = await read(dir + "java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /takeScreenshot\(/);
+  assert.match(svc, /data:image\/jpeg;base64,/);
+  const agent = await read(dir + "java/com/miradge/agent/PhoneAgent.kt");
+  assert.match(agent, /screenshotData/);
+  assert.match(agent, /pwd/, "never send a screenshot while a password field is showing");
+  const prompt = await read("./phone-agent.ts");
+  assert.match(prompt, /screenshot is attached/);
+});
+
+test("app sign-in: Google/email in the browser, back to the app through a one-time PKCE handoff", async () => {
+  const dir = "../../../android/app/src/main/";
+  const manifest = await read(dir + "AndroidManifest.xml");
+  assert.match(manifest, /android:scheme="miradgeapp"/);
+  const main = await read(dir + "java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /signInInBrowser/);
+  assert.match(main, /data\.getQueryParameter\("state"\) != state/);
+  assert.match(main, /SHA-256/);
+  const auth = await read("../../routes/auth.tsx");
+  assert.match(auth, /signInInBrowser/);
+  const handoff = await read("../../routes/api/agent/app-handoff.ts");
+  assert.match(handoff, /email_confirmed_at/);
+  assert.match(handoff, /MIRADGE Android · pending/);
+  const session = await read("../../routes/api/agent/app-session.ts");
+  assert.match(session, /\.delete\(\)/, "handoff must be single use");
+  assert.match(session, /generateLink/);
+  assert.doesNotMatch(session, /refresh_token|access_token/);
+  const callback = await read("../../routes/auth/callback.tsx");
+  assert.match(callback, /app=android/);
+});

@@ -5,7 +5,11 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
@@ -61,9 +65,50 @@ class MainActivity : Activity() {
             runOnUiThread { web.evaluateJavascript("window.__miradgeAgentEvent && window.__miradgeAgentEvent(" + JSONObject.quote(json) + ")", null) }
         }
 
+        handleSignInReturn(intent)
+
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSignInReturn(intent)
+    }
+
+    private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    /** Opens the same MIRADGE sign-in page (Google or email) in the phone's browser; it returns via miradgeapp://. */
+    private fun startBrowserSignIn(mode: String) {
+        val rnd = SecureRandom()
+        val state = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
+        val verifier = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
+        val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+        getSharedPreferences("miradge", MODE_PRIVATE).edit()
+            .putString("signin_state", state).putString("signin_verifier", verifier)
+            .putLong("signin_at", System.currentTimeMillis()).apply()
+        val url = Uri.parse("https://miradge.in/auth").buildUpon()
+            .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
+            .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
+            .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
+        startActivity(Intent(Intent.ACTION_VIEW, url))
+    }
+
+    /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
+    private fun handleSignInReturn(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "miradgeapp" || data.host != "auth") return
+        val prefs = getSharedPreferences("miradge", MODE_PRIVATE)
+        val state = prefs.getString("signin_state", null)
+        val verifier = prefs.getString("signin_verifier", null)
+        val fresh = System.currentTimeMillis() - prefs.getLong("signin_at", 0) < 10 * 60 * 1000
+        prefs.edit().remove("signin_state").remove("signin_verifier").remove("signin_at").apply()
+        val handoff = data.getQueryParameter("handoff").orEmpty()
+        if (state == null || verifier == null || !fresh || data.getQueryParameter("state") != state) return
+        if (!Regex("^[A-Za-z0-9_-]{40,64}$").matches(handoff)) return
+        web.loadUrl("https://miradge.in/auth/app-complete#handoff=$handoff&verifier=$verifier")
     }
 
     override fun onResume() {
@@ -95,6 +140,9 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.toggleListening() } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
+        @JavascriptInterface fun signInInBrowser(mode: String?) {
+            if (trusted()) runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
+        }
         @JavascriptInterface fun openControlSettings() { if (trusted()) runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
     }
 

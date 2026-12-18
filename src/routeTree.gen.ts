@@ -45,8 +45,11 @@ import { Route as ApiRunCodeRouteImport } from './routes/api/run-code'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiUsageRouteImport } from './routes/api/usage'
 import { Route as ApiWorkspaceRouteImport } from './routes/api/workspace'
+import { Route as AuthAppCompleteRouteImport } from './routes/auth/app-complete'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthDesktopRouteImport } from './routes/auth/desktop'
+import { Route as ApiAgentAppHandoffRouteImport } from './routes/api/agent/app-handoff'
+import { Route as ApiAgentAppSessionRouteImport } from './routes/api/agent/app-session'
 import { Route as ApiAgentCommandRouteImport } from './routes/api/agent/command'
 import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/desktop-activate'
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
@@ -244,6 +247,11 @@ const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
   path: '/api/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthAppCompleteRoute = AuthAppCompleteRouteImport.update({
+  id: '/app-complete',
+  path: '/app-complete',
+  getParentRoute: () => AuthRoute,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -253,6 +261,16 @@ const AuthDesktopRoute = AuthDesktopRouteImport.update({
   id: '/desktop',
   path: '/desktop',
   getParentRoute: () => AuthRoute,
+} as any)
+const ApiAgentAppHandoffRoute = ApiAgentAppHandoffRouteImport.update({
+  id: '/api/agent/app-handoff',
+  path: '/api/agent/app-handoff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentAppSessionRoute = ApiAgentAppSessionRouteImport.update({
+  id: '/api/agent/app-session',
+  path: '/api/agent/app-session',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAgentCommandRoute = ApiAgentCommandRouteImport.update({
   id: '/api/agent/command',
@@ -372,8 +390,11 @@ export interface FileRoutesByFullPath {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
@@ -428,8 +449,11 @@ export interface FileRoutesByTo {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
@@ -485,8 +509,11 @@ export interface FileRoutesById {
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
   '/api/workspace': typeof ApiWorkspaceRoute
+  '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
+  '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
@@ -543,8 +570,11 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
@@ -599,8 +629,11 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
@@ -655,8 +688,11 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/api/usage'
     | '/api/workspace'
+    | '/auth/app-complete'
     | '/auth/callback'
     | '/auth/desktop'
+    | '/api/agent/app-handoff'
+    | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
@@ -712,6 +748,8 @@ export interface RootRouteChildren {
   ApiTtsRoute: typeof ApiTtsRoute
   ApiUsageRoute: typeof ApiUsageRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
+  ApiAgentAppHandoffRoute: typeof ApiAgentAppHandoffRoute
+  ApiAgentAppSessionRoute: typeof ApiAgentAppSessionRoute
   ApiAgentCommandRoute: typeof ApiAgentCommandRoute
   ApiAgentDesktopActivateRoute: typeof ApiAgentDesktopActivateRoute
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
@@ -984,6 +1022,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/app-complete': {
+      id: '/auth/app-complete'
+      path: '/app-complete'
+      fullPath: '/auth/app-complete'
+      preLoaderRoute: typeof AuthAppCompleteRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/callback'
@@ -997,6 +1042,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/desktop'
       preLoaderRoute: typeof AuthDesktopRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/api/agent/app-handoff': {
+      id: '/api/agent/app-handoff'
+      path: '/api/agent/app-handoff'
+      fullPath: '/api/agent/app-handoff'
+      preLoaderRoute: typeof ApiAgentAppHandoffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/app-session': {
+      id: '/api/agent/app-session'
+      path: '/api/agent/app-session'
+      fullPath: '/api/agent/app-session'
+      preLoaderRoute: typeof ApiAgentAppSessionRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/agent/command': {
       id: '/api/agent/command'
@@ -1114,11 +1173,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthRouteChildren {
+  AuthAppCompleteRoute: typeof AuthAppCompleteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthDesktopRoute: typeof AuthDesktopRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
+  AuthAppCompleteRoute: AuthAppCompleteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthDesktopRoute: AuthDesktopRoute,
 }
@@ -1162,6 +1223,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTtsRoute: ApiTtsRoute,
   ApiUsageRoute: ApiUsageRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
+  ApiAgentAppHandoffRoute: ApiAgentAppHandoffRoute,
+  ApiAgentAppSessionRoute: ApiAgentAppSessionRoute,
   ApiAgentCommandRoute: ApiAgentCommandRoute,
   ApiAgentDesktopActivateRoute: ApiAgentDesktopActivateRoute,
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,

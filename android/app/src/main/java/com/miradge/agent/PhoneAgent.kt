@@ -43,7 +43,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         for (n in 1..MAX_STEPS) {
             if (cancelled) { finish(taskId, false, "Stopped."); return }
             val obs = service.observeScreen()
-            val reply = post(token, JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8))))
+            val body = JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8)))
+            if (needsVision(goal, obs.json)) service.screenshotDataUrl()?.let { body.put("screenshotData", it) }
+            val reply = post(token, body)
             if (reply.code !in 200..299) { finish(taskId, false, reply.message()); return }
             val step = reply.json.optJSONObject("step") ?: run { finish(taskId, false, "The brain sent nothing back."); return }
             val summary = step.optString("summary")
@@ -59,6 +61,13 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
             Thread.sleep(if (action.optString("action") == "wait") 100 else 650)
         }
         finish(taskId, false, "I reached the step limit. Tell me what to do next.")
+    }
+
+    /** Photos, videos and text drawn as pixels are invisible to the element list, so send a screenshot then. */
+    private fun needsVision(goal: String, screenJson: String): Boolean {
+        if (screenJson.contains("\"pwd\":true")) return false
+        if (VISUAL.containsMatchIn(goal)) return true
+        return try { (JSONObject(screenJson).optJSONArray("elements")?.length() ?: 0) < 8 } catch (_: Exception) { false }
     }
 
     private fun describe(a: JSONObject): String = when (a.optString("action")) {
@@ -111,6 +120,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     companion object {
         const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
         const val MAX_STEPS = 25
+        private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
         @Volatile var listener: ((String) -> Unit)? = null
     }
