@@ -152,10 +152,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
         // Paired executors order by last activity so a freshly approved older task
         // cannot be hidden behind newer rows. User history stays creation-ordered.
         if (auth.device) {
+          query = auth.platform === "android"
+            ? query.eq("target_device_id", auth.deviceId)
+            : query.or("target_device_id.is.null,target_device_id.eq." + auth.deviceId);
           query = query
-            (auth.platform === "android"
-              ? query.eq("target_device_id", auth.deviceId)
-              : query.or("target_device_id.is.null,target_device_id.eq." + auth.deviceId))
             .gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())
             .order("updated_at", { ascending: false });
         } else {
