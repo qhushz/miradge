@@ -16,6 +16,8 @@ test("cross-device schema stores platform, capabilities and a target device", ()
   assert.match(migration, /agent_devices[\s\S]*platform TEXT/);
   assert.match(migration, /capabilities JSONB/);
   assert.match(migration, /agent_tasks[\s\S]*target_device_id UUID/);
+  assert.match(migration, /name = 'MIRADGE Desktop'/);
+  assert.match(migration, /name = 'MIRADGE Agent'/);
 });
 
 test("fabric endpoint authenticates the owner and checks device online/platform compatibility", () => {
