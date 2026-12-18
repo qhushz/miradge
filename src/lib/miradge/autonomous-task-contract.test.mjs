@@ -32,3 +32,12 @@ test("stops on permanent errors and after the configured retry budget", () => {
   assert.equal(shouldRetryAutonomousTask({ attemptCount: 1, maxRetries: 3, permanentFailure: true }), false);
   assert.equal(shouldRetryAutonomousTask({ attemptCount: 1, maxRetries: -1, permanentFailure: false }), false);
 });
+
+import { nextCreditResumeAt, MAX_CREDIT_DEFERRALS } from "./autonomous-task-contract.ts";
+
+test("credit-limit tasks resume at the next 5:30 PM IST (12:00 UTC)", () => {
+  assert.equal(nextCreditResumeAt(new Date("2026-12-17T09:00:00Z")).toISOString(), "2026-12-17T12:00:00.000Z");
+  assert.equal(nextCreditResumeAt(new Date("2026-12-17T12:00:00Z")).toISOString(), "2026-12-18T12:00:00.000Z");
+  assert.equal(nextCreditResumeAt(new Date("2026-12-31T23:30:00Z")).toISOString(), "2027-01-01T12:00:00.000Z");
+  assert.equal(MAX_CREDIT_DEFERRALS, 7);
+});

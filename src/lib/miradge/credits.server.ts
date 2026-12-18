@@ -16,6 +16,7 @@ export type CreditBucket = { used: number; limit: number; remaining: number };
 export type CreditSnapshot = {
   plan: "free" | "daily" | "weekly" | "pro" | "max" | "byo";
   periodStart: string;
+  periodEnd?: string;
   requests: CreditBucket;
   images: CreditBucket;
   videos: CreditBucket;
@@ -378,6 +379,7 @@ export async function peekCredits(request: Request): Promise<CreditSnapshot | nu
       return {
         plan,
         periodStart: typeof raw.periodStart === "string" ? raw.periodStart : new Date().toISOString(),
+        periodEnd: typeof raw.periodEnd === "string" ? raw.periodEnd : undefined,
         requests: bucket("requests"),
         images: bucket("images"),
         videos: bucket("videos"),
