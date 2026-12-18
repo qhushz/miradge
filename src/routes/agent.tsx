@@ -61,8 +61,8 @@ function AgentConnect() {
   async function dispatchTask() {
     const goal = taskGoal.trim();
     const target = devices.find((device) => device.id === targetDeviceId);
-    if (!goal || !target || !target.online || !["chrome", "desktop"].includes(target.platform)) {
-      setDispatchMessage("Choose an online Chrome or Windows device and enter a task.");
+    if (!goal || !target || !target.online || !["chrome", "desktop", "android"].includes(target.platform)) {
+      setDispatchMessage("Choose an online paired device and enter a task.");
       return;
     }
     setDispatching(true);
@@ -89,7 +89,7 @@ function AgentConnect() {
       const dispatched = await dispatchResponse.json();
       if (!dispatchResponse.ok) throw new Error(dispatched.error || "Could not hand the task to the selected device.");
       setTaskGoal("");
-      setDispatchMessage("Sent to " + target.name + ". The device must be online to receive and execute it.");
+      setDispatchMessage("Sent to " + target.name + ". The device must remain online to receive and execute it.");
     } catch (e) {
       setDispatchMessage(e instanceof Error ? e.message : "Could not dispatch this task.");
     } finally {
@@ -265,7 +265,7 @@ function AgentConnect() {
 
         <div className="mt-4 rounded-2xl border border-border bg-card p-5">
           <h2 className="text-base font-semibold">Send work to another device</h2>
-          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Start a task here and route it to an online paired Windows app or Chrome agent. The receiving device executes it locally and reports its task status back to MIRADGE.</p>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Start a task here and route it to an online paired Windows PC, Android phone, or Chrome agent. The receiving device executes it locally and reports its task status back to MIRADGE.</p>
           <label className="mt-4 block text-xs font-medium text-muted-foreground" htmlFor="fabric-target">Run on</label>
           <select id="fabric-target" value={targetDeviceId} onChange={(event) => setTargetDeviceId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-3 text-sm">
             <option value="">Choose an online device</option>
