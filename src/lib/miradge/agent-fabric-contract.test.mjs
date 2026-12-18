@@ -24,6 +24,8 @@ test("fabric endpoint authenticates the owner and checks device online/platform 
   assert.match(fabric, /supabaseAdmin\.auth\.getUser/);
   assert.match(fabric, /eq\("user_id", uid\)/);
   assert.match(fabric, /now - seen < 90_000/);
+  assert.match(fabric, /!device\\.revoked_at/);
+  assert.doesNotMatch(fabric, /\\.is\\("revoked_at", null\\)/);
   assert.match(fabric, /platform === "chrome" && task\.kind === "browser"/);
   assert.match(fabric, /platform === "desktop" && \["desktop", "code"\]/);
   assert.match(fabric, /platform === "android" && task\.kind === "desktop"/);
