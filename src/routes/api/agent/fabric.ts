@@ -3,7 +3,10 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 function bearer(request: Request): string | null {
   const value = request.headers.get("authorization") ?? "";
-  return /^Bearer\\s+(.+)$/i.exec(value.trim())?.[1] ?? null;
+  const separator = value.indexOf(" ");
+  return separator > 0 && value.slice(0, separator).toLowerCase() === "bearer"
+    ? value.slice(separator + 1).trim() || null
+    : null;
 }
 
 async function userId(request: Request): Promise<string | null> {
@@ -50,51 +53,79 @@ export const Route = createFileRoute("/api/agent/fabric")({
       POST: async ({ request }) => {
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401, ...noStore });
-        let body: { taskId?: unknown; targetDeviceId?: unknown };
+        let body: { taskId?: unknown; targetDeviceId?: unknown; goal?: unknown; title?: unknown };
         try { body = await request.json(); }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400, ...noStore }); }
-        if (typeof body.taskId !== "string" || !UUID.test(body.taskId) ||
-            typeof body.targetDeviceId !== "string" || !UUID.test(body.targetDeviceId)) {
-          return Response.json({ error: "Valid taskId and targetDeviceId are required." }, { status: 400, ...noStore });
+        if (typeof body.targetDeviceId !== "string" || !UUID.test(body.targetDeviceId)) {
+          return Response.json({ error: "Valid targetDeviceId is required." }, { status: 400, ...noStore });
         }
 
         const db = supabaseAdmin as any;
-        const [{ data: device, error: deviceError }, { data: task, error: taskError }] = await Promise.all([
-          db.from("agent_devices").select("id,name,platform,last_seen_at,expires_at,revoked_at")
-            .eq("id", body.targetDeviceId).eq("user_id", uid).maybeSingle(),
-          db.from("agent_tasks").select("id,kind,status,title,instructions")
-            .eq("id", body.taskId).eq("user_id", uid).maybeSingle(),
-        ]);
+        const { data: device, error: deviceError } = await db.from("agent_devices")
+          .select("id,name,platform,last_seen_at,expires_at,revoked_at")
+          .eq("id", body.targetDeviceId).eq("user_id", uid).maybeSingle();
         if (deviceError || !device || device.revoked_at || (device.expires_at && Date.parse(device.expires_at) <= Date.now())) {
           return Response.json({ error: "Target device is not paired or has expired." }, { status: 404, ...noStore });
         }
-        if (taskError || !task) return Response.json({ error: "Task not found." }, { status: 404, ...noStore });
-        if (task.status !== "pending") {
-          return Response.json({ error: "Only a pending task can be handed to another device. Re-queue it first." }, { status: 409, ...noStore });
-        }
-
         const platform = String(device.platform || "unknown");
-        const compatible = (platform === "chrome" && task.kind === "browser") ||
-          (platform === "desktop" && ["desktop", "code"].includes(task.kind)) ||
-          (platform === "android" && task.kind === "desktop");
-        if (!compatible) {
-          const reason = "This task type is not supported by the selected device.";
-          return Response.json({ error: reason }, { status: 409, ...noStore });
-        }
         const seenAt = device.last_seen_at ? Date.parse(device.last_seen_at) : 0;
         if (!seenAt || Date.now() - seenAt >= 90_000) {
           return Response.json({ error: "Target device is offline. Open MIRADGE on that device and try again." }, { status: 409, ...noStore });
         }
+        const compatibleKind = platform === "chrome" ? "browser" : ["desktop", "android"].includes(platform) ? "desktop" : null;
+        if (!compatibleKind) return Response.json({ error: "This device cannot receive agent tasks." }, { status: 409, ...noStore });
+        const dispatch = {
+          mode: "paired_device",
+          targetDeviceId: device.id,
+          targetPlatform: platform,
+          dispatchedAt: new Date().toISOString(),
+        };
 
+        // New control-plane tasks are created already targeted. They are never
+        // briefly exposed in the legacy unassigned queue between create and handoff.
+        if (body.taskId === undefined) {
+          const goal = typeof body.goal === "string" ? body.goal.trim() : "";
+          if (!goal || goal.length > 4000) {
+            return Response.json({ error: "Task goal must contain 1 to 4,000 characters." }, { status: 400, ...noStore });
+          }
+          const title = typeof body.title === "string" && body.title.trim()
+            ? body.title.trim().slice(0, 200)
+            : goal.slice(0, 200);
+          const { data: created, error: createError } = await db.from("agent_tasks")
+            .insert({
+              user_id: uid,
+              kind: compatibleKind,
+              title,
+              instructions: { goal, actions: [], dispatch },
+              status: "pending",
+              target_device_id: device.id,
+            })
+            .select("id,kind,status,title,target_device_id,updated_at")
+            .single();
+          if (createError || !created) {
+            return Response.json({ error: "Could not create a task for the selected device." }, { status: 500, ...noStore });
+          }
+          return Response.json({ ok: true, task: created, device: { id: device.id, name: device.name, platform } }, { status: 201, ...noStore });
+        }
+
+        if (typeof body.taskId !== "string" || !UUID.test(body.taskId)) {
+          return Response.json({ error: "Valid taskId is required." }, { status: 400, ...noStore });
+        }
+        const { data: task, error: taskError } = await db.from("agent_tasks")
+          .select("id,kind,status,title,instructions,target_device_id")
+          .eq("id", body.taskId).eq("user_id", uid).maybeSingle();
+        if (taskError || !task) return Response.json({ error: "Task not found." }, { status: 404, ...noStore });
+        if (task.status !== "pending" || task.kind !== compatibleKind) {
+          return Response.json({ error: "Only a pending task compatible with the selected device can be handed off." }, { status: 409, ...noStore });
+        }
         const previous = task.instructions && typeof task.instructions === "object" && !Array.isArray(task.instructions)
           ? task.instructions as Record<string, unknown> : {};
-        const instructions = {
-          ...previous,
-          dispatch: { mode: "paired_device", targetDeviceId: device.id, targetPlatform: platform, dispatchedAt: new Date().toISOString() },
-        };
-        const { data: updated, error: updateError } = await db.from("agent_tasks")
+        const instructions = { ...previous, dispatch };
+        let update = db.from("agent_tasks")
           .update({ target_device_id: device.id, instructions, updated_at: new Date().toISOString() })
-          .eq("id", task.id).eq("user_id", uid).eq("status", "pending")
+          .eq("id", task.id).eq("user_id", uid).eq("status", "pending");
+        update = task.target_device_id ? update.eq("target_device_id", task.target_device_id) : update.is("target_device_id", null);
+        const { data: updated, error: updateError } = await update
           .select("id,kind,status,title,target_device_id,updated_at").maybeSingle();
         if (updateError || !updated) {
           return Response.json({ error: "Task changed while dispatching. Refresh and try again." }, { status: 409, ...noStore });
