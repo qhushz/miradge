@@ -109,20 +109,14 @@ function Remote() {
         if (onlineDevices.length > 1) throw new Error("Choose which PC should receive this task.");
         throw new Error("No paired Windows PC is online. Open MIRADGE Desktop and keep it connected.");
       }
-      const res = await fetch("/api/agent/tasks", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "desktop", title: clean.slice(0, 120), instructions: { actions: [], goal: clean.slice(0, 4000), source: "phone" } }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.task?.id) throw new Error(body.error ?? "Could not create a task for your PC.");
       const dispatch = await fetch("/api/agent/fabric", {
         method: "POST",
         headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: body.task.id, targetDeviceId: target.id }),
+        body: JSON.stringify({ goal: clean.slice(0, 4000), title: clean.slice(0, 120), targetDeviceId: target.id }),
+        cache: "no-store",
       });
       const dispatched = await dispatch.json().catch(() => ({}));
-      if (!dispatch.ok) throw new Error(dispatched.error ?? "Could not route the task to your PC.");
+      if (!dispatch.ok || !dispatched.task?.id) throw new Error(dispatched.error ?? "Could not route the task to your PC.");
       setGoal("");
       await refresh();
     } catch (e) {
