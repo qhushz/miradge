@@ -21,42 +21,55 @@ jobs:
       - name: Unit tests
         working-directory: android
         run: gradle --no-daemon testDebugUnitTest
-      - name: Decode release keystore (optional)
+      - name: Decode production release keystore
+        if: github.event_name != 'pull_request'
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/miradge.jks"
-            echo "MIRADGE_KEYSTORE=$RUNNER_TEMP/miradge.jks" >> "$GITHUB_ENV"
-            echo "MIRADGE_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-            echo "MIRADGE_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
-            echo "MIRADGE_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
-          else
-            echo "No release keystore secret; the APK will be signed with the debug key."
-          fi
+          [ -n "$KS_B64" ] && [ -n "$KS_PASSWORD" ] && [ -n "$KS_ALIAS" ] && [ -n "$KEY_PASSWORD" ] || {
+            echo "::error::Production Android signing secrets are required. Refusing to publish a debug-signed release."
+            exit 1
+          }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/miradge.jks"
+          echo "MIRADGE_KEYSTORE=$RUNNER_TEMP/miradge.jks" >> "$GITHUB_ENV"
+          echo "MIRADGE_KEYSTORE_PASSWORD=$KS_PASSWORD" >> "$GITHUB_ENV"
+          echo "MIRADGE_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+          echo "MIRADGE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Build APK
         working-directory: android
-        run: gradle --no-daemon assembleRelease -PmiradgeBuild=${{ github.run_number }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            gradle --no-daemon assembleDebug -PmiradgeBuild=${{ github.run_number }}
+          else
+            gradle --no-daemon assembleRelease -PmiradgeBuild=${{ github.run_number }}
+          fi
       - name: Check the APK
         run: |
-          f=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            f=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          else
+            f=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          fi
           echo "APK: $f"; ls -l "$f"
           unzip -l "$f" | grep -q AndroidManifest.xml
-          cp "$f" "$RUNNER_TEMP/MIRADGE-Android-1.0.${{ github.run_number }}.apk"
+          cp "$f" "$RUNNER_TEMP/MIRADGE-Android-${{ github.run_number }}.apk"
       - name: Publish to public downloads repo
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.MIRADGE_RELEASES_TOKEN }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "Missing MIRADGE_RELEASES_TOKEN secret."; exit 1; }
           v="1.0.${{ github.run_number }}"
-          f="$RUNNER_TEMP/MIRADGE-Android-$v.apk"
-          gh release create "android-v$v" "$f" --repo qhushz/miradge-downloads --title "MIRADGE Android $v" --notes "Android app: voice phone control and remote control of your PC. Install the APK, allow install from this source, then turn on MIRADGE phone control in Accessibility settings."
-          url="https://github.com/qhushz/miradge-downloads/releases/download/android-v$v/MIRADGE-Android-$v.apk"
+          f="$RUNNER_TEMP/MIRADGE-Android-${{ github.run_number }}.apk"
+          gh release create "android-v$v" "$f" --repo qhushz/miradge-downloads --title "MIRADGE Android $v" --notes "MIRADGE Android app release."
+          url="https://github.com/qhushz/miradge-downloads/releases/download/android-v$v/MIRADGE-Android-${{ github.run_number }}.apk"
           code=$(curl -sIL -o /dev/null -w "%{http_code}" "$url")
           [ "$code" = "200" ] || { echo "Public download check failed: HTTP $code"; exit 1; }
           echo "Published and verified: $url"
       - uses: actions/upload-artifact@v4
         with:
           name: miradge-android-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/**/*.apk
