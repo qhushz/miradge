@@ -55,7 +55,7 @@ jobs:
           fi
           echo "APK: $f"; ls -l "$f"
           unzip -l "$f" | grep -q AndroidManifest.xml
-          cp "$f" "$RUNNER_TEMP/MIRADGE-Android-${{ github.run_number }}.apk"
+          cp "$f" "$RUNNER_TEMP/MIRADGE-Android-1.0.${{ github.run_number }}.apk"
       - name: Publish to public downloads repo
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
