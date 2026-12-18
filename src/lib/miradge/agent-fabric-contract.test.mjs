@@ -34,3 +34,13 @@ test("Windows desktop and Chrome pairing register their platform", () => {
   assert.match(desktop, /platform: "desktop"/);
   assert.match(pairing, /platform,/);
 });
+
+test("Android pairs as a distinct executor, polls only assigned work, and preserves the user session for reasoning", () => {
+  assert.match(phoneAgent, /platform.*android/);
+  assert.match(phoneAgent, /X-MIRADGE-AGENT-TOKEN/);
+  assert.match(phoneAgent, /targetPlatform.*android/);
+  assert.match(phoneAgent, /put\("deviceId", Prefs\.fabricDeviceId/);
+  assert.match(phoneStep, /instructions\.dispatch\?\.targetPlatform === "android"/);
+  assert.match(phoneStep, /executorDeviceId/);
+  assert.match(phoneSafety, /share\|call\|dial\|phone/);
+});
