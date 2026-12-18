@@ -210,7 +210,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         recognizer = r
         if (always && !manual) muteBeeps(true)
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
+            override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; lastSpeculativeLaunch = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
@@ -218,6 +218,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             override fun onError(error: Int) {
                 listening = false
                 speculativeAppForUtterance = null
+                lastSpeculativeLaunch = null
                 if (manual || inWindow()) setPill("MIRADGE")
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; muteBeeps(false); say("Allow the microphone in the MIRADGE app."); return }
                 scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
