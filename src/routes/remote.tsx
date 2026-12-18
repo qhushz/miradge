@@ -45,15 +45,19 @@ function Remote() {
   const [busy, setBusy] = useState(false);
   const recRef = useRef<any>(null);
   const spoken = useRef<Set<string>>(new Set());
+  const nativeTokenRef = useRef("");
 
   const access = useCallback(async () => (await supabase.auth.getSession()).data.session?.access_token ?? null, []);
 
   const refresh = useCallback(async () => {
     const t = await access();
     setSignedIn(!!t);
+    // Keep the native phone agent authenticated, but avoid writing the same access token every 2.5-second refresh.
+    if (nativeTokenRef.current !== (t ?? "")) {
+      try { (window as any).MiradgeAndroid?.setToken(t ?? ""); } catch { /* Web browsers have no native bridge. */ }
+      nativeTokenRef.current = t ?? "";
+    }
     if (!t) return;
-    // Keep the native phone agent authenticated so it can pair itself and poll only its assigned device queue.
-    try { (window as any).MiradgeAndroid?.setToken(t); } catch { /* Web browsers have no native bridge. */ }
     const headers = { Authorization: "Bearer " + t };
     try {
       const [tr, dr] = await Promise.all([
