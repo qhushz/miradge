@@ -105,3 +105,13 @@ test("Android Remote is the phone-to-PC control plane and dispatches only to an 
   assert.match(phone, /startRemotePolling\(\)/);
   assert.match(phone, /targetPlatform.*android/);
 });
+test("Android agent credentials are protected by Android Keystore and migrate out of plaintext preferences", async () => {
+  const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.match(phone, /AndroidKeyStore/);
+  assert.match(phone, /AES\\/GCM\\/NoPadding/);
+  assert.match(phone, /KeyGenParameterSpec/);
+  assert.match(phone, /secure_token/);
+  assert.match(phone, /secure_fabric_token/);
+  assert.match(phone, /remove\\(legacyKey\\)/);
+  assert.match(phone, /never fall back to writing credentials in plaintext/);
+});
