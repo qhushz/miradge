@@ -190,7 +190,7 @@ function AgentConnect() {
     if (token) await navigator.clipboard.writeText(token);
   }
 
-  const dispatchableDevices = devices.filter((device) => device.online && (device.platform === "chrome" || device.platform === "desktop"));
+  const dispatchableDevices = devices.filter((device) => device.online && (device.platform === "chrome" || device.platform === "desktop" || device.platform === "android"));
   const btn = "inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90";
   const btnOff = "inline-flex cursor-not-allowed rounded-xl border border-border px-4 py-2.5 text-sm font-semibold opacity-60";
 
@@ -269,7 +269,7 @@ function AgentConnect() {
           <label className="mt-4 block text-xs font-medium text-muted-foreground" htmlFor="fabric-target">Run on</label>
           <select id="fabric-target" value={targetDeviceId} onChange={(event) => setTargetDeviceId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-3 text-sm">
             <option value="">Choose an online device</option>
-            {dispatchableDevices.map((device) => <option key={device.id} value={device.id}>{device.name || device.platform} · {device.platform === "desktop" ? "Windows" : "Chrome"}</option>)}
+            {dispatchableDevices.map((device) => <option key={device.id} value={device.id}>{device.name || device.platform} · {device.platform === "desktop" ? "Windows" : device.platform === "android" ? "Android phone" : "Chrome"}</option>)}
           </select>
           <label className="mt-3 block text-xs font-medium text-muted-foreground" htmlFor="fabric-goal">What should MIRADGE do?</label>
           <textarea id="fabric-goal" value={taskGoal} onChange={(event) => setTaskGoal(event.target.value)} rows={3} maxLength={4000} placeholder="Example: Open the project folder on my laptop and run the tests." className="mt-1.5 w-full resize-y rounded-xl border border-border bg-background px-3 py-3 text-sm" />
@@ -277,7 +277,7 @@ function AgentConnect() {
             {dispatching ? "Sending task…" : "Send to device"}
           </button>
           {dispatchMessage && <p role="status" className="mt-3 text-sm text-muted-foreground">{dispatchMessage}</p>}
-          {!dispatchableDevices.length && <p className="mt-3 text-xs text-muted-foreground">No online Windows or Chrome executor is available. Open MIRADGE on a paired device, then refresh.</p>}
+          {!dispatchableDevices.length && <p className="mt-3 text-xs text-muted-foreground">No online Windows, Android or Chrome executor is available. Open MIRADGE on a paired device, then refresh.</p>}
         </div>
 
         <div className="mt-4 rounded-2xl border border-border bg-card p-5">
