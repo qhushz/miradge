@@ -100,7 +100,7 @@ test("Android Remote is the phone-to-PC control plane and dispatches only to an 
   assert.match(complete, /location\\.replace\("\/remote"\)/);
   assert.ok(remote.includes("(window as any).miradgeSend"));
   assert.match(remote, /setToken\(t \?\? ""\)/);
-  assert.match(remote, /fetch\("\/api\/agent\/fabric"/);
+  assert.ok(remote.includes('fetch("/api/agent/fabric"'));
   assert.ok(remote.includes("targetDeviceId: target.id"));
   assert.match(phone, /startRemotePolling\(\)/);
   assert.match(phone, /targetPlatform.*android/);
