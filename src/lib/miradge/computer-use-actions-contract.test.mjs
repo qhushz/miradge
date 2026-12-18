@@ -503,7 +503,7 @@ test("User approval refreshes an agent task pickup window without rewriting crea
   assert.ok(tasks.includes('.in("status", ["pending", "planning"]).lt("updated_at", staleBefore)'), "only pending work not updated in the pickup window should expire");
   assert.ok(tasks.includes('.gte("updated_at", new Date(Date.now() - 15 * 60 * 1000).toISOString())'), "paired devices must claim recently refreshed tasks");
   assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "recently approved tasks must be prioritized in the device queue");
-  assert.ok(tasks.includes('.select("status,result,updated_at")'), "the claim guard must use the last refreshed state timestamp");
+  assert.ok(tasks.includes('.select("status,result,updated_at,target_device_id")'), "the claim guard must use the last refreshed state timestamp");
   assert.ok(tasks.includes("currentTask?.updated_at &&"), "paired-device claim must reject tasks whose last state update is stale");
   const patch = tasks.slice(tasks.indexOf("PATCH: async"), tasks.indexOf("return Response.json({ task: data })", tasks.indexOf("PATCH: async")));
   assert.ok(patch.includes("updated_at: new Date().toISOString()"), "user approval must refresh the timestamp used by device pickup");
