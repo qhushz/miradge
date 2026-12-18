@@ -8,6 +8,9 @@ const fabric = read("../../routes/api/agent/fabric.ts");
 const tasks = read("../../routes/api/agent/tasks.ts");
 const desktop = read("../../routes/api/agent/desktop-activate.ts");
 const pairing = read("../../routes/api/agent/pair.ts");
+const phoneAgent = read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+const phoneStep = read("../../routes/api/agent/phone-step.ts");
+const phoneSafety = read("./phone-agent.ts");
 
 test("cross-device schema stores platform, capabilities and a target device", () => {
   assert.match(migration, /agent_devices[\s\S]*platform TEXT/);
