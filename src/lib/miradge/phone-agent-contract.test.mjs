@@ -36,3 +36,10 @@ test("the phone step route is metered per task, bound to a server task, and capp
   assert.match(src, /resolveByoAccess\(request\)/);
   assert.doesNotMatch(src, /service[_-]?role/i);
 });
+
+test("phone task terminal outcomes require a successful conditional state transition", async () => {
+  const src = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(src, /\.eq\("status", "executing"\)\s*\.select\("id"\)\.maybeSingle\(\)/);
+  assert.match(src, /if \(finishError\)[\s\S]*status: 500/);
+  assert.match(src, /if \(!finishedTask\)[\s\S]*status: 409/);
+});
