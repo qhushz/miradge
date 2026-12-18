@@ -297,8 +297,7 @@ function startAgent(token) {
     // The local runtime reports "connected" only after a successful API poll.
     agentStatus = "starting";
     sendStatus();
-  });
-  child.on("error", (error) => {
+  });  child.on("error", (error) => {
     if (agentProcess !== child) return;
     lastError = error.message;
     agentStatus = "error";
@@ -430,7 +429,7 @@ function startVoiceWorker() {
 const earlyIntent = createEarlyIntent({
   parse: (text) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(text) : null),
   fire: (cmd) => {
-    try { sendVoiceCommand({ type: "cancel-capture" }); } catch {}
+    // Keep the microphone open: the user may still be completing a compound instruction.
     localAgent.run(cmd, { confirmed: false })
       .then((result) => sendAssistantEvent("assistant:voice-early", { command: cmd, reply: result.message || "Done." }))
       .catch(() => {});
@@ -597,8 +596,7 @@ function createNotchWindow() {
 }
 function createTray() {
   if (tray) return;
-  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoBAwogscXRH1H58G64hlKHrgHEIacRnERIombICJHNuR9bAgCzonrIOz9y4IwtCETR6nF5AV4xNM14DkDXh0kzQAEKaGRgGQ0qkODNRDABCCS4FHDC7bgAAAABJRU5ErkJggg==");
-  tray = new Tray(icon);
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoBAwogscXRH1H58G64hlKHrgHEIacRnERIombICJHNuR9bAgCzonrIOz9y4IwtCETR6nF5AV4xNM14DkDXh0kzQAEKaGRgGQ0qkODNRDABCCS4FHDC7bgAAAABJRU5ErkJggg==");  tray = new Tray(icon);
   tray.setToolTip("MIRADGE Assistant");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
@@ -897,8 +895,7 @@ app.whenReady().then(() => {
       const utility = assistantUtilities ? assistantUtilities.execute(message) : null;
       if (utility) return utility.message;
       const result = await brainOrLocalChat(message);
-      return String(result.answer || "");
-    }
+      return String(result.answer || "");    }
   });
   voiceOutput = createVoiceOutput({ onComplete: () => {
     if (!wakeResumePending || isQuitting) return;
