@@ -71,7 +71,6 @@ export const Route = createFileRoute("/api/agent/phone-step")({
 
         // ---- begin a task: spend the credit, create the server-side record ------------------------
         if (body.begin === true) {
-          if (auth.deviceId) return Response.json({ error: "A paired phone can only execute tasks assigned to it." }, { status: 403 });
           const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
           if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
           const quota = await consumeAgentCredit(request, "cowork");
@@ -100,11 +99,12 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const instructions = (task?.instructions && typeof task.instructions === "object" ? task.instructions : {}) as { source?: string; goal?: string; dispatch?: { targetPlatform?: string; targetDeviceId?: string } };
         const source = instructions.source;
         const isRemotePhoneTask = Boolean(
-          auth.deviceId && body.deviceId === auth.deviceId && task && task.kind === "desktop" &&
+          task && task.kind === "desktop" &&
           instructions.dispatch?.targetPlatform === "android" &&
           typeof body.deviceId === "string" &&
           task.target_device_id === body.deviceId &&
-          instructions.dispatch.targetDeviceId === body.deviceId
+          instructions.dispatch.targetDeviceId === body.deviceId &&
+          (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null) === body.deviceId
         );
         if (!task || (source !== "phone-native" && !isRemotePhoneTask)) {
           return Response.json({ error: "Phone task not found or not assigned to this phone." }, { status: 404 });
@@ -116,10 +116,11 @@ export const Route = createFileRoute("/api/agent/phone-step")({
             .eq("user_id", uid)
             .eq("platform", "android")
             .is("revoked_at", null)
+            .gt("expires_at", new Date().toISOString())
             .maybeSingle();
           if (!pairedPhone) return Response.json({ error: "This phone is no longer paired." }, { status: 403 });
           const executorDeviceId = (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null);
-          if (executorDeviceId !== auth.deviceId) return Response.json({ error: "This task is not claimed by this phone." }, { status: 409 });
+          if (executorDeviceId !== body.deviceId) return Response.json({ error: "This task is not claimed by this phone." }, { status: 409 });
         }
 
         if (typeof body.outcome === "string") {
