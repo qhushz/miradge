@@ -30,6 +30,8 @@ export const Route = createFileRoute("/api/agent/desktop-activate")({
         const { data, error } = await (supabaseAdmin as any).from("agent_devices")
           .update({
             name: "MIRADGE Desktop",
+            platform: "desktop",
+            capabilities: { taskKinds: ["desktop", "code"], browserBridge: true, localExecution: true },
             token_hash: hash(permanentToken),
             expires_at: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
