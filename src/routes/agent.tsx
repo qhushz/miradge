@@ -232,7 +232,7 @@ function AgentConnect() {
 
         <div className="mt-4 rounded-2xl border border-border bg-card p-5">
           <h2 className="text-base font-semibold">Link to your account</h2>
-          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Optional. Create a token to let the Chrome extension or desktop app receive approved tasks from MIRADGE Cloud.</p>
+          <p className="mt-1.5 text-sm leading-6 text-muted-foreground">Optional. Create a pairing token for the MIRADGE Chrome extension. Windows Desktop and Android pair securely from their own apps.</p>
           <div className="mt-4">
           <button
             type="button"
@@ -240,11 +240,11 @@ function AgentConnect() {
             disabled={busy}
             className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >
-            {busy ? "Creating token…" : "Create paired agent token"}
+            {busy ? "Creating token…" : "Create Chrome pairing token"}
           </button>
           {token && (
             <div className="mt-5">
-              <p className="text-xs text-muted-foreground">Use this token in the MIRADGE Chrome extension and/or the local desktop runtime below. Treat it like a password.</p>
+              <p className="text-xs text-muted-foreground">Paste this token into the MIRADGE Chrome extension. Treat it like a password.</p>
               <code className="mt-2 block break-all rounded-xl border border-border bg-secondary p-3 text-xs">{token}</code>
               <button type="button" onClick={copy} className="mt-3 rounded-lg border border-border px-4 py-2 text-xs">Copy token</button>
               <p className="mt-3 text-xs text-muted-foreground">Treat it like a password. Revoke the device if you lose it.</p>
