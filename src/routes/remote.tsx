@@ -52,6 +52,8 @@ function Remote() {
     const t = await access();
     setSignedIn(!!t);
     if (!t) return;
+    // Keep the native phone agent authenticated so it can pair itself and poll only its assigned device queue.
+    try { (window as any).MiradgeAndroid?.setToken(t); } catch { /* Web browsers have no native bridge. */ }
     const headers = { Authorization: "Bearer " + t };
     try {
       const [tr, dr] = await Promise.all([
