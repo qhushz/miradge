@@ -25,7 +25,7 @@ test("fabric endpoint authenticates the owner and checks device online/platform 
   assert.match(fabric, /platform === "chrome" && task\.kind === "browser"/);
   assert.match(fabric, /platform === "desktop" && \["desktop", "code"\]/);
   assert.match(fabric, /platform === "android" && task\\.kind === "desktop"/);
-  assert.match(fabric, /Only a pending task can be handed/);
+  assert.match(fabric, /Only a pending task compatible with the selected device/);
   assert.match(fabric, /target_device_id: device\.id/);
 });
 
