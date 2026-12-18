@@ -5,6 +5,7 @@ import { createMiradgeAgentCore, extractSpeculativeOpen } from "./agent-runtime-
 test("extracts only an allowlisted reversible app launch from partial speech", () => {
   assert.equal(extractSpeculativeOpen("open WhatsApp and call"), "whatsapp");
   assert.equal(extractSpeculativeOpen("please launch Chrome now"), "chrome");
+  assert.equal(extractSpeculativeOpen("Hey MIRADGE, open WhatsApp and call"), "whatsapp");
   assert.equal(extractSpeculativeOpen("open my bank and transfer money"), null);
 });
 
