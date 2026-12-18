@@ -15,29 +15,123 @@ import java.util.concurrent.TimeUnit
 class PhoneAgent(private val service: MiradgeAccessibilityService) {
     @Volatile private var running = false
     @Volatile private var cancelled = false
+    @Volatile private var remotePolling = false
+    @Volatile private var activeRemoteTaskId: String? = null
 
     fun isRunning() = running
     fun stop() { cancelled = true }
 
-    fun start(goal: String) {
+    fun start(goal: String) = startTask(goal, null)
+
+    private fun startTask(goal: String, remoteTaskId: String?) {
         if (running) return
         running = true; cancelled = false
+        activeRemoteTaskId = remoteTaskId
         Thread {
-            try { run(goal) } catch (e: Exception) { finish(null, false, "Something went wrong: " + (e.message ?: "unknown")) }
-            finally { running = false; service.agentStateChanged() }
+            try { run(goal, remoteTaskId) } catch (e: Exception) { finish(remoteTaskId, false, "Something went wrong: " + (e.message ?: "unknown")) }
+            finally { running = false; activeRemoteTaskId = null; service.agentStateChanged() }
         }.start()
         service.agentStateChanged()
     }
 
-    private fun run(goal: String) {
+    /** Pair this phone separately from its user session, then receive only tasks assigned to it. */
+    fun startRemotePolling() {
+        if (remotePolling) return
+        remotePolling = true
+        Thread {
+            while (remotePolling) {
+                try {
+                    ensureFabricPairing()
+                    if (!running) pollRemoteTask()
+                } catch (e: Exception) {
+                    Prefs.log(service, "remote task poll: " + (e.message ?: "error"))
+                }
+                try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
+            }
+        }.start()
+    }
+
+    fun stopRemotePolling() { remotePolling = false }
+
+    private fun ensureFabricPairing() {
+        if (!Prefs.fabricToken(service).isNullOrBlank()) return
+        val userToken = Prefs.token(service) ?: return
+        val c = URL(PAIR_ENDPOINT).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer $userToken")
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("platform", "android").put("name", "MIRADGE Android").toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            if (code !in 200..299) throw IllegalStateException(json.optString("error", "Phone pairing failed ($code)."))
+            val device = json.optJSONObject("device") ?: throw IllegalStateException("Phone pairing returned no device.")
+            Prefs.setFabricDeviceId(service, device.optString("id"))
+            Prefs.setFabricToken(service, json.optString("token"))
+            Prefs.log(service, "phone paired to device fabric")
+        } finally { c.disconnect() }
+    }
+
+    private fun pollRemoteTask() {
+        val fabricToken = Prefs.fabricToken(service) ?: return
+        val c = URL(TASKS_ENDPOINT + "?kind=desktop&status=pending").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "GET"; c.connectTimeout = 10000; c.readTimeout = 15000
+            c.setRequestProperty("X-MIRADGE-AGENT-TOKEN", fabricToken)
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("Phone queue returned $code.")
+            val tasks = JSONObject(text).optJSONArray("tasks") ?: return
+            for (index in 0 until tasks.length()) {
+                val task = tasks.optJSONObject(index) ?: continue
+                val instructions = task.optJSONObject("instructions") ?: continue
+                val dispatch = instructions.optJSONObject("dispatch") ?: continue
+                if (dispatch.optString("targetPlatform") != "android" ||
+                    dispatch.optString("targetDeviceId") != Prefs.fabricDeviceId(service)) continue
+                val id = task.optString("id")
+                val goal = instructions.optString("goal").trim()
+                if (id.isNotEmpty() && goal.isNotEmpty()) {
+                    Prefs.log(service, "received remote task " + id.take(8))
+                    startTask(goal, id)
+                    return
+                }
+            }
+        } finally { c.disconnect() }
+    }
+
+    private fun claimRemoteTask(taskId: String, fabricToken: String): Reply {
+        val c = URL(TASKS_ENDPOINT).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "PATCH"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+            c.setRequestProperty("X-MIRADGE-AGENT-TOKEN", fabricToken)
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("taskId", taskId).put("status", "executing").toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            return Reply(code, try { JSONObject(text) } catch (_: Exception) { JSONObject() })
+        } finally { c.disconnect() }
+    }
+
+    private fun run(goal: String, remoteTaskId: String?) {
         val token = Prefs.token(service)
         if (token.isNullOrBlank()) { finish(null, false, "Open the MIRADGE app and sign in first."); return }
         emit("start", goal)
 
-        val begin = post(token, JSONObject().put("begin", true).put("goal", goal))
-        if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
-        val taskId = begin.json.optString("taskId")
-        if (taskId.isEmpty()) { finish(null, false, "Could not start the task."); return }
+        val taskId = if (remoteTaskId == null) {
+            val begin = post(token, JSONObject().put("begin", true).put("goal", goal))
+            if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
+            begin.json.optString("taskId").also { if (it.isEmpty()) { finish(null, false, "Could not start the task."); return } }
+        } else {
+            val fabricToken = Prefs.fabricToken(service)
+            if (fabricToken.isNullOrBlank()) { finish(remoteTaskId, false, "This phone is not paired to MIRADGE Cloud."); return }
+            val claim = claimRemoteTask(remoteTaskId, fabricToken)
+            if (claim.code !in 200..299) { Prefs.log(service, "remote task claim failed " + claim.code); return }
+            remoteTaskId
+        }
 
         val history = ArrayList<String>()
         for (n in 1..MAX_STEPS) {
@@ -87,7 +181,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     private fun finish(taskId: String?, ok: Boolean, message: String) {
         val token = Prefs.token(service)
         if (taskId != null && token != null) {
-            try { post(token, JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")) } catch (_: Exception) {}
+            try {\n                val body = JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")\n                if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))\n                post(token, body)\n            } catch (_: Exception) {}
         }
         emit(if (ok) "done" else "error", message)
         service.say(message)
@@ -119,7 +213,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     companion object {
-        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
+        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"\n        const val TASKS_ENDPOINT = "https://miradge.in/api/agent/tasks"\n        const val PAIR_ENDPOINT = "https://miradge.in/api/agent/pair"
         const val MAX_STEPS = 25
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
