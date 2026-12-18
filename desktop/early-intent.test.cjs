@@ -20,13 +20,14 @@ test("fires an open-command once the words stop changing", () => {
   advance(300); assert.deepEqual(fired, ["open youtube"]);
 });
 
-test("does not cut off a longer sentence, and ignores searches and non-commands", () => {
+test("starts the safe app prefix of a longer sentence and leaves the rest for the agent", () => {
   const { e, fired, advance } = harness();
   e.start();
   e.partial("open youtube"); advance(300); e.partial("open youtube and search lofi"); advance(2000);
-  assert.deepEqual(fired, []);
+  assert.deepEqual(fired, ["open youtube"]);
+  assert.equal(e.handledByEarly("open youtube and search lofi"), false);
   e.partial("search lofi on youtube"); advance(2000); e.partial("what is the weather"); advance(2000);
-  assert.deepEqual(fired, []);
+  assert.deepEqual(fired, ["open youtube"]);
 });
 
 test("the full transcript of an already-started command is not run again", () => {
