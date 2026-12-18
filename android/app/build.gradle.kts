@@ -12,12 +12,12 @@ val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
 
 android {
     namespace = "com.miradge.agent"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.miradge.agent"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = buildNumber
         versionName = "1.0." + buildNumber
     }
