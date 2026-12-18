@@ -33,7 +33,6 @@ export const Route = createFileRoute("/api/agent/fabric")({
         const { data, error } = await db.from("agent_devices")
           .select("id,name,platform,capabilities,last_seen_at,created_at,expires_at,revoked_at")
           .eq("user_id", uid)
-          .is("revoked_at", null)
           .order("last_seen_at", { ascending: false, nullsFirst: false })
           .limit(50);
         if (error) return Response.json({ error: "Could not load paired devices." }, { status: 500, ...noStore });
@@ -43,7 +42,7 @@ export const Route = createFileRoute("/api/agent/fabric")({
           const expiry = typeof device.expires_at === "string" ? Date.parse(device.expires_at) : Infinity;
           return {
             ...device,
-            online: Boolean(seen && now - seen < 90_000 && expiry > now),
+            online: Boolean(!device.revoked_at && seen && now - seen < 90_000 && expiry > now),
             last_seen_at: device.last_seen_at ?? null,
           };
         });
