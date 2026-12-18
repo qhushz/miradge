@@ -138,6 +138,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
             if (cancelled) { finish(taskId, false, "Stopped."); return }
             val obs = service.observeScreen()
             val body = JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8)))
+            if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))
             if (needsVision(goal, obs.json)) service.screenshotDataUrl()?.let { body.put("screenshotData", it) }
             val reply = post(token, body)
             if (reply.code !in 200..299) { finish(taskId, false, reply.message()); return }
