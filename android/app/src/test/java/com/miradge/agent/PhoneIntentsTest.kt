@@ -18,6 +18,13 @@ class PhoneIntentsTest {
         assertEquals(PhoneAction.Scroll(false), PhoneIntents.parse("scroll up"))
     }
 
+    @Test fun looseNavigationPhrases() {
+        assertEquals(PhoneAction.Home, PhoneIntents.parse("go to home screen"))
+        assertEquals(PhoneAction.Home, PhoneIntents.parse("please take me home"))
+        assertEquals(PhoneAction.Home, PhoneIntents.parse("होम स्क्रीन पर जाओ"))
+        assertEquals(PhoneAction.Back, PhoneIntents.parse("go back please"))
+    }
+
     @Test fun clickAndConfirm() {
         assertEquals(PhoneAction.ClickText("search", false), PhoneIntents.parse("tap search"))
         assertEquals(PhoneAction.ClickText("send", true), PhoneIntents.parse("confirm click send"))

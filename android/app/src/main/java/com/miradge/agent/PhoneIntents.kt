@@ -30,8 +30,24 @@ object PhoneIntents {
     /** "open youtube and play lofi" is a task, not an app name. */
     private fun isAppName(name: String) = name.split(" ").size <= 3 && !Regex("\\b(and|then|aur|phir)\\b").containsMatchIn(name)
 
+    // Google sometimes returns Hindi words in Devanagari; map the command words back to the ones we know.
+    private val devanagari = listOf(
+        "होम स्क्रीन" to "home", "होम" to "home", "वापस" to "back", "पीछे" to "back", "नोटिफिकेशन" to "notifications",
+        "लॉक" to "lock", "स्क्रीन" to "screen", "खोलो" to "kholo", "खोल" to "khol", "ओपन" to "open", "पर" to "par", "जाओ" to "jao", "करो" to "karo"
+    )
+    private val filler = Regex("\\b(please|plz|hey|ok|okay|miradge|jarvis|the|to|me|take|go|jao|ja|karo|kar|do|screen|par|pe|ko)\\b")
+
     fun parse(raw: String): PhoneAction {
-        val t = raw.trim().lowercase().replace(Regex("[.!?,]+$"), "").replace(Regex("\\s+"), " ")
+        var norm = raw
+        for ((from, to) in devanagari) norm = norm.replace(from, " $to ")
+        val t = norm.trim().lowercase().replace(Regex("[.!?,]+$"), "").replace(Regex("\\s+"), " ")
+        val core = t.replace(filler, " ").replace(Regex("\\s+"), " ").trim()
+        when (core) {
+            "home", "homescreen", "ghar", "main" -> return PhoneAction.Home
+            "back", "wapas", "peeche", "piche" -> return PhoneAction.Back
+            "recents", "recent apps", "recent" -> return PhoneAction.Recents
+            "notifications", "notification", "show notifications" -> return PhoneAction.Notifications
+        }
         if (t.isEmpty()) return PhoneAction.Agent(raw.trim())
         if (pcWords.any { t.contains(it) } || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
             var goal = t

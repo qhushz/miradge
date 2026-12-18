@@ -63,3 +63,15 @@ test("app sign-in: Google/email in the browser, back to the app through a one-ti
   const callback = await read("../../routes/auth/callback.tsx");
   assert.match(callback, /app=android/);
 });
+
+test("android orb uses the MIRADGE mark, light mode is not force-darkened, service state is detected", async () => {
+  const dir = "../../../android/app/src/main/";
+  const svc = await read(dir + "java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /ic_orb_mark/);
+  assert.match(svc, /enabledInSettings/);
+  assert.match(svc, /"en-IN"/);
+  await read(dir + "res/drawable/ic_orb_mark.xml");
+  const main = await read(dir + "java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /isAlgorithmicDarkeningAllowed = false/);
+  assert.match(main, /FORCE_DARK_OFF/);
+});

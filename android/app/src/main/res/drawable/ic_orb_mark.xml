@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The MIRADGE mark (star, orbit ring, spark) in white for the floating orb. Source: public/miradge.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:rotation="-17">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="14" android:strokeLineCap="round"
+            android:pathData="M58,256 a198,80 0 1,0 396,0 a198,80 0 1,0 -396,0" />
+    </group>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M256,35 C265,135 266,196 313,235 C326,246 343,252 385,256 C343,260 326,266 313,277 C266,316 265,377 256,477 C247,377 246,316 199,277 C186,266 169,260 127,256 C169,252 186,246 199,235 C246,196 247,135 256,35Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M393,118 C398,145 402,150 429,155 C402,160 398,165 393,192 C388,165 384,160 357,155 C384,150 388,145 393,118Z" />
+</vector>
