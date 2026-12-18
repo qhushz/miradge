@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const migration = read("../../../supabase/migrations/20261218150000_miradge_cross_device_fabric.sql");
+const fabric = read("../../../routes/api/agent/fabric.ts");
+const tasks = read("../../../routes/api/agent/tasks.ts");
+const desktop = read("../../../routes/api/agent/desktop-activate.ts");
+const pairing = read("../../../routes/api/agent/pair.ts");
+
+test("cross-device schema stores platform, capabilities and a target device", () => {
+  assert.match(migration, /agent_devices[\s\S]*platform TEXT/);
+  assert.match(migration, /capabilities JSONB/);
+  assert.match(migration, /agent_tasks[\s\S]*target_device_id UUID/);
+});
+
+test("fabric endpoint authenticates the owner and checks device online/platform compatibility", () => {
+  assert.match(fabric, /supabaseAdmin\.auth\.getUser/);
+  assert.match(fabric, /eq\("user_id", uid\)/);
+  assert.match(fabric, /Date\.now\(\) - seenAt >= 90_000/);
+  assert.match(fabric, /platform === "chrome" && task\.kind === "browser"/);
+  assert.match(fabric, /platform === "desktop" && \["desktop", "code"\]/);
+  assert.match(fabric, /Only a pending task can be handed/);
+  assert.match(fabric, /target_device_id: device\.id/);
+});
+
+test("paired executors only receive unassigned or specifically targeted tasks", () => {
+  assert.match(tasks, /target_device_id\.is\.null,target_device_id\.eq\." \+ auth\.deviceId/);
+  assert.match(tasks, /currentTask\?\.target_device_id && currentTask\.target_device_id !== auth\.deviceId/);
+});
+
+test("Windows desktop and Chrome pairing register their platform", () => {
+  assert.match(desktop, /platform: "desktop"/);
+  assert.match(pairing, /platform,/);
+});
