@@ -8,7 +8,7 @@ test("paired-device listing is authenticated, user-scoped, and never returns tok
   const route = await read("../../routes/api/agent/pair.ts");
   assert.match(route, /GET: async/);
   assert.match(route, /userId\(request\)/);
-  assert.match(route, /select\("id,name,created_at,last_seen_at,expires_at,revoked_at"\)/);
+  assert.match(route, /select\("id,name,platform,capabilities,created_at,last_seen_at,expires_at,revoked_at"\)/);
   assert.match(route, /\.eq\("user_id", uid\)/);
   assert.match(route, /Cache-Control.*no-store/);
   assert.doesNotMatch(route, /select\([^\n]*token_hash/i);
