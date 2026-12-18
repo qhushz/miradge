@@ -126,11 +126,18 @@ export const Route = createFileRoute("/api/agent/phone-step")({
 
         if (typeof body.outcome === "string") {
           const ok = body.outcome === "completed";
-          await db.from("agent_tasks").update({
+          const { data: finishedTask, error: finishError } = await db.from("agent_tasks").update({
             status: ok ? "completed" : "failed",
             updated_at: new Date().toISOString(),
             completed_at: new Date().toISOString(),
-          }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
+          }).eq("id", taskId).eq("user_id", uid).eq("status", "executing")
+            .select("id").maybeSingle();
+          if (finishError) {
+            return Response.json({ error: "Could not record the phone task outcome." }, { status: 500 });
+          }
+          if (!finishedTask) {
+            return Response.json({ error: "This phone task already ended or is no longer owned by this executor." }, { status: 409 });
+          }
           return Response.json({ ok: true });
         }
 
