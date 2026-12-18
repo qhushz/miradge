@@ -160,13 +160,34 @@ function createVisionTool({ captureScreen, getConfig, isOnline, fetchImpl = glob
   return tools;
 }
 
-function createDevTools({ root, spawnImpl = spawn, platform = process.platform }) {
+function hasCommand(name, platform = process.platform) {
+  try { return require("node:child_process").spawnSync(platform === "win32" ? "where" : "which", [name], { stdio: "ignore", windowsHide: true }).status === 0; } catch { return false; }
+}
+
+function createDevTools({ root, spawnImpl = spawn, platform = process.platform, commandExists = (n) => hasCommand(n, platform) }) {
   const dir = path.resolve(root);
   const launch = (exe, args, opts) => new Promise((ok, fail) => { const c = spawnImpl(exe, args, { detached: true, stdio: "ignore", windowsHide: false, ...opts }); c.on?.("error", e => fail(new Error("could not start " + exe + ": " + e.message))); c.unref?.(); setImmediate(ok); });
   const sub = (rel) => { const t = path.resolve(dir, String(rel || ".").replace(/\\/g, "/")); if (!inside(dir, t) || PROTECTED.test(path.relative(dir, t))) throw new Error("folder must stay inside the project workspace."); if (/[\0"'`$&|<>;^%]/.test(t)) throw new Error("folder name has unsupported characters."); return t; };
   const tool = (description, properties, run) => ({ risk: RISK.WRITE, description, parameters: { type: "object", properties, required: [], additionalProperties: false }, validate: (a) => { sub(a.folder); return a; }, execute: async (a) => run(sub(a.folder)) });
   return {
     open_in_vscode: tool("Open the project workspace (or a folder inside it) in Visual Studio Code.", { folder: str(200) }, async (t) => { fs.mkdirSync(t, { recursive: true }); await launch(platform === "win32" ? "code.cmd" : "code", [t], { shell: platform === "win32" }); return "Opened " + t + " in VS Code."; }),
+    start_coding_agent: {
+      risk: RISK.WRITE,
+      description: "Open a visible terminal in the project workspace and start an installed coding agent there (Codex or Claude Code), optionally with a task for it. The user watches and controls it in that window.",
+      parameters: { type: "object", properties: { agent: { type: "string", enum: ["codex", "claude"] }, task: str(1500), folder: str(200) }, required: ["agent"], additionalProperties: false },
+      validate: (a) => { if (!["codex", "claude"].includes(a.agent)) throw new Error("agent must be codex or claude."); sub(a.folder); return { agent: a.agent, task: typeof a.task === "string" ? a.task.trim().slice(0, 1500) : "", folder: a.folder }; },
+      async execute(a) {
+        const t = sub(a.folder);
+        if (platform !== "win32") throw new Error("starting a coding agent from here is available on Windows.");
+        if (!commandExists(a.agent)) throw new Error(a.agent === "codex" ? "Codex is not installed on this PC (npm i -g @openai/codex)." : "Claude Code is not installed on this PC (npm i -g @anthropic-ai/claude-code).");
+        fs.mkdirSync(t, { recursive: true });
+        // The task goes through a file, never through the command line, so its words cannot change the command.
+        let first = "";
+        if (a.task) { fs.writeFileSync(path.join(t, "MIRADGE-TASK.md"), "# Task from MIRADGE\n\n" + a.task + "\n"); first = ' "Read MIRADGE-TASK.md in this folder and do what it says."'; }
+        await launch("cmd.exe", ["/c", "start", "", "powershell.exe", "-NoExit", "-Command", "Set-Location -LiteralPath '" + t + "'; " + a.agent + first], {});
+        return "Started " + (a.agent === "codex" ? "Codex" : "Claude Code") + " in " + t + (a.task ? " with your task (saved as MIRADGE-TASK.md)." : ".");
+      }
+    },
     open_terminal: tool("Open a visible terminal window in the project workspace (or a folder inside it).", { folder: str(200) }, async (t) => {
       fs.mkdirSync(t, { recursive: true });
       if (platform !== "win32") throw new Error("the terminal shortcut is available on Windows.");
