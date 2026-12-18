@@ -19,6 +19,7 @@ test("Every externally triggerable paid-provider route retains request or resour
     ["../../routes/api/gmail.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/command.ts", ["consumeQuota(request", "quotaResponse("]],
     ["../../routes/api/agent/plan.ts", ['consumeAgentCredit(request, "requests")', "quotaResponse("]],
+    ["../../routes/api/agent/phone-step.ts", ['consumeAgentCredit(request, "cowork")', "quotaResponse("]],
     ["../../routes/api/agent/tasks.ts", ['consumeAgentCredit(request, "cowork")', "quotaResponse("]],
   ];
 

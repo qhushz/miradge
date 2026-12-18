@@ -12,8 +12,10 @@ sealed class PhoneAction {
     object Notifications : PhoneAction()
     object LockScreen : PhoneAction()
     object ReadScreen : PhoneAction()
-    /** Anything the phone cannot do alone is sent to the user's PC agent. */
+    /** The user said to do it on their computer. */
     data class SendToPc(val goal: String) : PhoneAction()
+    /** Anything else is a goal for the phone agent (brain on the server, hands on this phone). */
+    data class Agent(val goal: String) : PhoneAction()
 }
 
 object PhoneIntents {
@@ -30,7 +32,7 @@ object PhoneIntents {
 
     fun parse(raw: String): PhoneAction {
         val t = raw.trim().lowercase().replace(Regex("[.!?,]+$"), "").replace(Regex("\\s+"), " ")
-        if (t.isEmpty()) return PhoneAction.SendToPc(raw.trim())
+        if (t.isEmpty()) return PhoneAction.Agent(raw.trim())
         if (pcWords.any { t.contains(it) } || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
             var goal = t
             for (w in pcWords) goal = goal.replace(w, " ")
@@ -73,6 +75,6 @@ object PhoneIntents {
                 if (text.isNotEmpty()) return PhoneAction.TypeText(text)
             }
         }
-        return PhoneAction.SendToPc(raw.trim())
+        return PhoneAction.Agent(raw.trim())
     }
 }

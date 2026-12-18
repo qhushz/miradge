@@ -52,6 +52,7 @@ import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
 import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
 import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
+import { Route as ApiAgentPhoneStepRouteImport } from './routes/api/agent/phone-step'
 import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiAgentTasksRouteImport } from './routes/api/agent/tasks'
@@ -278,6 +279,11 @@ const ApiAgentPairRoute = ApiAgentPairRouteImport.update({
   path: '/api/agent/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentPhoneStepRoute = ApiAgentPhoneStepRouteImport.update({
+  id: '/api/agent/phone-step',
+  path: '/api/agent/phone-step',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentPlanRoute = ApiAgentPlanRouteImport.update({
   id: '/api/agent/plan',
   path: '/api/agent/plan',
@@ -373,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -428,6 +435,7 @@ export interface FileRoutesByTo {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -484,6 +492,7 @@ export interface FileRoutesById {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
+  '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
@@ -541,6 +550,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -596,6 +606,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -651,6 +662,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/pair'
+    | '/api/agent/phone-step'
     | '/api/agent/plan'
     | '/api/agent/step'
     | '/api/agent/tasks'
@@ -705,6 +717,7 @@ export interface RootRouteChildren {
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
   ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
   ApiAgentPairRoute: typeof ApiAgentPairRoute
+  ApiAgentPhoneStepRoute: typeof ApiAgentPhoneStepRoute
   ApiAgentPlanRoute: typeof ApiAgentPlanRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiAgentTasksRoute: typeof ApiAgentTasksRoute
@@ -1020,6 +1033,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentPairRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/phone-step': {
+      id: '/api/agent/phone-step'
+      path: '/api/agent/phone-step'
+      fullPath: '/api/agent/phone-step'
+      preLoaderRoute: typeof ApiAgentPhoneStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/plan': {
       id: '/api/agent/plan'
       path: '/api/agent/plan'
@@ -1147,6 +1167,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
   ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
   ApiAgentPairRoute: ApiAgentPairRoute,
+  ApiAgentPhoneStepRoute: ApiAgentPhoneStepRoute,
   ApiAgentPlanRoute: ApiAgentPlanRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiAgentTasksRoute: ApiAgentTasksRoute,

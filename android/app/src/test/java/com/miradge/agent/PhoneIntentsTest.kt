@@ -32,7 +32,7 @@ class PhoneIntentsTest {
     @Test fun pcGoalsAreForwarded() {
         assertEquals(PhoneAction.SendToPc("open youtube and play lofi"), PhoneIntents.parse("open youtube and play lofi on my pc"))
         assertEquals(PhoneAction.SendToPc("chrome kholo"), PhoneIntents.parse("pc pe chrome kholo"))
-        assertEquals(PhoneAction.SendToPc("summarise my downloads folder"), PhoneIntents.parse("summarise my downloads folder"))
+        assertEquals(PhoneAction.Agent("summarise my downloads folder"), PhoneIntents.parse("summarise my downloads folder"))
     }
 
     @Test fun secretsAreNeverTyped() {
@@ -41,6 +41,6 @@ class PhoneIntentsTest {
     }
 
     @Test fun multiStepGoalIsNotAnAppName() {
-        assertEquals(PhoneAction.SendToPc("open youtube and play lofi"), PhoneIntents.parse("open youtube and play lofi"))
+        assertEquals(PhoneAction.Agent("open youtube and play lofi"), PhoneIntents.parse("open youtube and play lofi"))
     }
 }

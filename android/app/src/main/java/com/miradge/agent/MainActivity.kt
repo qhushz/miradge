@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -50,10 +51,15 @@ class MainActivity : Activity() {
                 }
             }
             webChromeClient = WebChromeClient()
+            addJavascriptInterface(Bridge(), "MiradgeAndroid")
             loadUrl(REMOTE_URL)
         }
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+
+        PhoneAgent.listener = { json ->
+            runOnUiThread { web.evaluateJavascript("window.__miradgeAgentEvent && window.__miradgeAgentEvent(" + JSONObject.quote(json) + ")", null) }
+        }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -73,13 +79,31 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
+    /** What the MIRADGE page can ask the app to do. Only usable while miradge.in is showing. */
+    inner class Bridge {
+        private fun trusted() = (web.url ?: "").startsWith("https://miradge.in/")
+
+        @JavascriptInterface fun setToken(token: String?) { if (trusted()) Prefs.setToken(this@MainActivity, token) }
+        @JavascriptInterface fun status(): String =
+            JSONObject().put("app", true).put("control", MiradgeAccessibilityService.isRunning())
+                .put("running", MiradgeAccessibilityService.instance?.agent?.isRunning() == true).toString()
+        @JavascriptInterface fun startAgent(goal: String): Boolean {
+            if (!trusted()) return false
+            val s = MiradgeAccessibilityService.instance ?: return false
+            s.handleCommand(goal.take(2000))
+            return true
+        }
+        @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
+        @JavascriptInterface fun openControlSettings() { if (trusted()) runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+    }
+
     private fun sendGoal(goal: String) {
         // The page exposes window.miradgeSend; the goal is passed as a JSON string, never spliced into script.
         web.evaluateJavascript("window.miradgeSend && window.miradgeSend(" + JSONObject.quote(goal) + ")", null)
     }
 
     companion object {
-        const val REMOTE_URL = "https://miradge.in/remote"
+        const val REMOTE_URL = "https://miradge.in/"
         private var current: WeakReference<MainActivity>? = null
 
         /** Sends a spoken goal to the user's PC through the signed-in page. False if the app is not open. */

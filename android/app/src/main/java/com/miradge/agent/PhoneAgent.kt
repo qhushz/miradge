@@ -1,0 +1,125 @@
+package com.miradge.agent
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The phone agent loop: look at the screen, ask MIRADGE's brain (server side, on the user's plan or their own
+ * API keys) for the next action, do it, look again. Same shape as the desktop agent's observe, think, act loop.
+ */
+class PhoneAgent(private val service: MiradgeAccessibilityService) {
+    @Volatile private var running = false
+    @Volatile private var cancelled = false
+
+    fun isRunning() = running
+    fun stop() { cancelled = true }
+
+    fun start(goal: String) {
+        if (running) return
+        running = true; cancelled = false
+        Thread {
+            try { run(goal) } catch (e: Exception) { finish(null, false, "Something went wrong: " + (e.message ?: "unknown")) }
+            finally { running = false; service.agentStateChanged() }
+        }.start()
+        service.agentStateChanged()
+    }
+
+    private fun run(goal: String) {
+        val token = Prefs.token(service)
+        if (token.isNullOrBlank()) { finish(null, false, "Open the MIRADGE app and sign in first."); return }
+        emit("start", goal)
+
+        val begin = post(token, JSONObject().put("begin", true).put("goal", goal))
+        if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
+        val taskId = begin.json.optString("taskId")
+        if (taskId.isEmpty()) { finish(null, false, "Could not start the task."); return }
+
+        val history = ArrayList<String>()
+        for (n in 1..MAX_STEPS) {
+            if (cancelled) { finish(taskId, false, "Stopped."); return }
+            val obs = service.observeScreen()
+            val reply = post(token, JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8))))
+            if (reply.code !in 200..299) { finish(taskId, false, reply.message()); return }
+            val step = reply.json.optJSONObject("step") ?: run { finish(taskId, false, "The brain sent nothing back."); return }
+            val summary = step.optString("summary")
+            emit("step", summary)
+            if (step.optBoolean("done")) { finish(taskId, true, summary); return }
+
+            val action = step.optJSONArray("actions")?.optJSONObject(0)
+            if (action == null) { history.add("(no action) $summary"); continue }
+            if (step.optBoolean("requiresApproval") && !confirm(describe(action))) { finish(taskId, false, "Okay, I stopped before that."); return }
+            if (cancelled) { finish(taskId, false, "Stopped."); return }
+            val result = service.perform(action, obs)
+            history.add(summary + " -> " + result)
+            Thread.sleep(if (action.optString("action") == "wait") 100 else 650)
+        }
+        finish(taskId, false, "I reached the step limit. Tell me what to do next.")
+    }
+
+    private fun describe(a: JSONObject): String = when (a.optString("action")) {
+        "click" -> "tap " + a.optString("label", "this button")
+        "type" -> "type into " + a.optString("label", "the field")
+        else -> a.optString("action")
+    }
+
+    private fun confirm(what: String): Boolean {
+        val latch = CountDownLatch(1)
+        var yes = false
+        service.askYesNo("I want to $what. Should I?") { yes = it; latch.countDown() }
+        return latch.await(40, TimeUnit.SECONDS) && yes
+    }
+
+    private fun finish(taskId: String?, ok: Boolean, message: String) {
+        val token = Prefs.token(service)
+        if (taskId != null && token != null) {
+            try { post(token, JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")) } catch (_: Exception) {}
+        }
+        emit(if (ok) "done" else "error", message)
+        service.say(message)
+    }
+
+    private fun emit(type: String, text: String) {
+        listener?.invoke(JSONObject().put("type", type).put("text", text).toString())
+    }
+
+    private class Reply(val code: Int, val json: JSONObject) {
+        fun message(): String = json.optString("message").ifEmpty { json.optString("error") }.ifEmpty { "Request failed ($code)." }
+    }
+
+    private fun post(token: String, body: JSONObject): Reply {
+        val c = URL(ENDPOINT).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 15000; c.readTimeout = 70000
+            c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            return Reply(code, json)
+        } finally { c.disconnect() }
+    }
+
+    companion object {
+        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
+        const val MAX_STEPS = 25
+        /** Set by the app so the chat page can show live progress. */
+        @Volatile var listener: ((String) -> Unit)? = null
+    }
+}
+
+object Prefs {
+    private const val FILE = "miradge"
+    fun token(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("token", null)
+    fun setToken(c: Context, t: String?) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()
+    }
+}

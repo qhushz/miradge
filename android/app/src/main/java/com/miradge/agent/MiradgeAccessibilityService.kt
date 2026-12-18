@@ -1,6 +1,11 @@
 package com.miradge.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -34,6 +39,10 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var listening = false
+    val agent = PhoneAgent(this)
+    @Volatile private var pendingConfirm: ((Boolean) -> Unit)? = null
+
+    class Observation(val json: String, val nodes: List<AccessibilityNodeInfo>)
 
     override fun onServiceConnected() {
         instance = this
@@ -67,7 +76,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(36, 18, 36, 18)
             background = GradientDrawable().apply { cornerRadius = 80f; setColor(Color.parseColor("#E6000000")) }
-            setOnClickListener { toggleListening() }
+            setOnClickListener { if (agent.isRunning()) agent.stop() else toggleListening() }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -115,6 +124,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 listening = false
                 val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (text.isNullOrBlank()) { setPill("MIRADGE"); return }
+                pendingConfirm?.let { cb -> pendingConfirm = null; setPill("MIRADGE"); cb(isYes(text)); return }
                 val reply = handleCommand(text)
                 setPill("MIRADGE")
                 if (reply.isNotEmpty()) say(reply)
@@ -147,9 +157,109 @@ class MiradgeAccessibilityService : AccessibilityService() {
         PhoneAction.Notifications -> { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); "" }
         PhoneAction.LockScreen -> { if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); "" }
         PhoneAction.ReadScreen -> readScreen()
+        is PhoneAction.Agent -> { agent.start(a.goal); "" }
         is PhoneAction.SendToPc -> {
             if (MainActivity.sendToPc(a.goal)) "Sent to your computer" else "Open the MIRADGE app to send this to your computer"
         }
+    }
+
+    // ---- agent hooks --------------------------------------------------------------------------
+
+    fun agentStateChanged() { setPill(if (agent.isRunning()) "Working… tap to stop" else "MIRADGE") }
+
+    private fun isYes(text: String): Boolean {
+        val t = text.lowercase()
+        if (Regex("\\b(no|nahi|nahin|mat|cancel|stop|ruko|ruk)\\b").containsMatchIn(t)) return false
+        return Regex("\\b(yes|yeah|yep|haan|han|ha|ok|okay|kar do|karo|theek|thik|sure|confirm|go ahead)\\b").containsMatchIn(t)
+    }
+
+    /** Asks the user by voice before a risky step. Anything but a clear yes counts as no. */
+    fun askYesNo(question: String, callback: (Boolean) -> Unit) {
+        pendingConfirm = callback
+        main.post {
+            say(question)
+            // Give the spoken question time to finish, then listen for the answer.
+            main.postDelayed({ if (pendingConfirm != null) toggleListening() }, 3500)
+        }
+    }
+
+    /** Reads what is on screen as a numbered list the brain can act on. Passwords are never read. */
+    fun observeScreen(): Observation {
+        val root = rootInActiveWindow ?: return Observation("{\"app\":\"\",\"elements\":[]}", emptyList())
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        val arr = JSONArray()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30 || nodes.size >= 70) return
+            if (n.isVisibleToUser) {
+                val pwd = n.isPassword
+                val label = (if (pwd) null else (n.text ?: n.contentDescription ?: if (Build.VERSION.SDK_INT >= 26) n.hintText else null))
+                    ?.toString()?.trim().orEmpty()
+                val editable = n.isEditable
+                val worth = editable || n.isClickable || n.isCheckable || n.isScrollable || label.isNotEmpty()
+                if (worth && (editable || n.isClickable || n.isCheckable || n.isScrollable || label.isNotEmpty())) {
+                    val cls = n.className?.toString().orEmpty()
+                    val type = when {
+                        editable -> "edit"
+                        n.isCheckable -> if (cls.contains("Switch")) "switch" else "check"
+                        cls.contains("Button") -> "button"
+                        n.isScrollable -> "list"
+                        cls.contains("ImageView") -> "image"
+                        n.isClickable -> "button"
+                        else -> "text"
+                    }
+                    val o = JSONObject().put("i", nodes.size).put("t", type).put("n", label.take(80))
+                    if (n.isClickable) o.put("c", true)
+                    if (editable) {
+                        o.put("e", true)
+                        if (n.isFocused) o.put("f", true)
+                        if (pwd) o.put("pwd", true)
+                        else { val cur = n.text?.toString().orEmpty(); if (cur.isNotEmpty() && cur != label) o.put("v", cur.take(80)) }
+                    }
+                    if (n.isCheckable && n.isChecked) o.put("on", true)
+                    arr.put(o); nodes.add(n)
+                }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return Observation(JSONObject().put("app", root.packageName?.toString().orEmpty()).put("elements", arr).toString(), nodes)
+    }
+
+    /** Runs one action chosen by the brain. Returns a short result for the brain's history. */
+    fun perform(action: JSONObject, obs: Observation): String {
+        fun node(): AccessibilityNodeInfo? = if (action.has("i")) obs.nodes.getOrNull(action.optInt("i", -1)) else null
+        return when (action.optString("action")) {
+            "open_app" -> if (openApp(action.optString("name"))) "opened" else "app not found"
+            "click" -> {
+                val n = node() ?: return "no such element"
+                if (n.isPassword) return "refused: password field"
+                var t: AccessibilityNodeInfo? = n
+                while (t != null && !t.isClickable) t = t.parent
+                if ((t ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)) "tapped" else if (tapCenter(n)) "tapped by position" else "tap failed"
+            }
+            "type" -> {
+                val text = action.optString("text")
+                if (PhoneIntents.isSensitive(text)) return "refused: secret"
+                val n = node() ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field"
+                if (n.isPassword) return "refused: password field"
+                n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+                if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "type failed"
+            }
+            "scroll" -> if (scroll(action.optString("dir") == "down")) "scrolled" else "nothing to scroll"
+            "back" -> { performGlobalAction(GLOBAL_ACTION_BACK); "went back" }
+            "home" -> { performGlobalAction(GLOBAL_ACTION_HOME); "went home" }
+            "wait" -> { try { Thread.sleep(action.optLong("ms", 800).coerceIn(200, 5000)) } catch (_: InterruptedException) {}; "waited" }
+            "read" -> "read"
+            else -> "unknown action"
+        }
+    }
+
+    private fun tapCenter(n: AccessibilityNodeInfo): Boolean {
+        val r = Rect(); n.getBoundsInScreen(r)
+        if (r.isEmpty) return false
+        val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null)
     }
 
     private fun openApp(name: String): Boolean {
