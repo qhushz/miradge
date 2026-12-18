@@ -5,7 +5,7 @@
 function parseEarlyOpen(text, parse) {
   const full = parse(text);
   if (full && /^open /.test(full)) return full;
-  const prefix = String(text || "").trim().match(/^(?:(?:hey|hi|ok|okay)\\s+)?(?:miradge\\s*,?\\s*)?(?:please\\s+)?(?:open|launch|start)\\s+(.+?)\\s+(?:and|then|after that|aur phir|phir)\\b/i);
+  const prefix = String(text || "").trim().match(/^(?:(?:hey|hi|ok|okay)\s+)?(?:miradge\s*,?\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)\s+(?:and|then|after that|aur phir|phir)\b/i);
   if (!prefix) return null;
   const candidate = parse("open " + prefix[1].trim());
   return candidate && /^open /.test(candidate) ? candidate : null;
