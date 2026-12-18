@@ -230,6 +230,10 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
 
 object Prefs {
     private const val FILE = "miradge"
+    private const val KEY_ALIAS = "miradge.phone.credentials.v1"
+    private const val TOKEN_KEY = "secure_token"
+    private const val FABRIC_TOKEN_KEY = "secure_fabric_token"
+
     fun always(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("always", true)
     fun setAlways(c: Context, on: Boolean) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("always", on).apply() }
 
@@ -241,12 +245,80 @@ object Prefs {
         sp.edit().putString("diag", all.joinToString("\n")).apply()
     }
     fun diag(c: Context): String = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("diag", "") ?: ""
-    fun token(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("token", null)
-    fun setToken(c: Context, t: String?) {
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()
+
+    // Credentials are encrypted with an AES-256-GCM key held by Android Keystore.
+    // Legacy plaintext values are migrated on first read and removed only after encryption succeeds.
+    private fun key(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
     }
-    fun fabricToken(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("fabric_token", null)
-    fun setFabricToken(c: Context, t: String?) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("fabric_token") else putString("fabric_token", t) }.apply() }
+
+    private fun encrypt(value: String): String {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return android.util.Base64.encodeToString(iv + encrypted, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String? = try {
+        val packed = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
+        if (packed.size <= 12) return null
+        val iv = packed.copyOfRange(0, 12)
+        val encrypted = packed.copyOfRange(12, packed.size)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        String(cipher.doFinal(encrypted), Charsets.UTF_8).takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun credential(c: Context, secureKey: String, legacyKey: String): String? {
+        val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val stored = sp.getString(secureKey, null)
+        if (!stored.isNullOrBlank()) return decrypt(stored)
+        val legacy = sp.getString(legacyKey, null)?.takeIf { it.isNotBlank() } ?: return null
+        return try {
+            val encrypted = encrypt(legacy)
+            sp.edit().putString(secureKey, encrypted).remove(legacyKey).commit()
+            legacy
+        } catch (_: Exception) {
+            // Do not continue using a credential that could not be migrated out of plaintext storage.
+            null
+        }
+    }
+
+    private fun setCredential(c: Context, secureKey: String, legacyKey: String, value: String?) {
+        val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (value.isNullOrBlank()) {
+            sp.edit().remove(secureKey).remove(legacyKey).apply()
+            return
+        }
+        try {
+            val encrypted = encrypt(value)
+            sp.edit().putString(secureKey, encrypted).remove(legacyKey).apply()
+        } catch (_: Exception) {
+            // Fail closed: never fall back to writing credentials in plaintext.
+            sp.edit().remove(secureKey).remove(legacyKey).apply()
+        }
+    }
+
+    fun token(c: Context): String? = credential(c, TOKEN_KEY, "token")
+    fun setToken(c: Context, t: String?) = setCredential(c, TOKEN_KEY, "token", t)
+    fun fabricToken(c: Context): String? = credential(c, FABRIC_TOKEN_KEY, "fabric_token")
+    fun setFabricToken(c: Context, t: String?) = setCredential(c, FABRIC_TOKEN_KEY, "fabric_token", t)
     fun fabricDeviceId(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("fabric_device_id", null)
     fun setFabricDeviceId(c: Context, id: String?) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (id.isNullOrBlank()) remove("fabric_device_id") else putString("fabric_device_id", id) }.apply() }
 }
