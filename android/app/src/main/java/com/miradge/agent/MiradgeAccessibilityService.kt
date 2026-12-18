@@ -51,6 +51,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var listening = false
+    // Reversible app launches may start from interim speech; consequential actions wait for final speech.
+    @Volatile private var speculativeAppForUtterance: String? = null
+    @Volatile private var lastSpeculativeLaunch: String? = null
     val agent = PhoneAgent(this)
     @Volatile private var pendingConfirm: ((Boolean) -> Unit)? = null
 
@@ -197,8 +200,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             always = false
             say("Open the MIRADGE app once and allow the microphone.")
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        }
+            return        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { say("Speech recognition is not available on this phone."); return }
         // Do not listen to ourselves, and do not listen while the agent is working (the orb tap stops it).
         if (!manual && (tts?.isSpeaking == true || agent.isRunning() && pendingConfirm == null)) { scheduleRestart(1200); return }
@@ -208,23 +210,45 @@ class MiradgeAccessibilityService : AccessibilityService() {
         recognizer = r
         if (always && !manual) muteBeeps(true)
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
+            override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { if (manual || inWindow()) setPill("Thinking…") }
             override fun onError(error: Int) {
                 listening = false
+                speculativeAppForUtterance = null
                 if (manual || inWindow()) setPill("MIRADGE")
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; muteBeeps(false); say("Allow the microphone in the MIRADGE app."); return }
                 scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
             }
             override fun onPartialResults(p: Bundle?) {
-                if (manual || inWindow()) p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { setPill(it.take(40)) }
+                if (!(manual || inWindow()) || pendingConfirm != null) return
+                val partial = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (partial.isBlank()) return
+                setPill(partial.take(40))
+                val app = FastSpeechIntent.extractOpenApp(partial) ?: return
+                if (speculativeAppForUtterance == app) return
+                speculativeAppForUtterance = app
+                // Open an allowlisted app while the user is still speaking. Interim speech can never call or send.
+                main.post {
+                    if (listening && speculativeAppForUtterance == app) {
+                        if (openApp(app)) {
+                            lastSpeculativeLaunch = app
+                            setPill("Opening $app…")
+                        } else {
+                            speculativeAppForUtterance = null
+                            setPill("Could not find $app")
+                        }
+                    }
+                }
             }
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onResults(res: Bundle?) {
                 listening = false
+                val speculativeApp = speculativeAppForUtterance
+                speculativeAppForUtterance = null
+                if (speculativeApp != null) lastSpeculativeLaunch = speculativeApp
                 val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
                 try {
                     if (text.isEmpty()) { if (manual) setPill("MIRADGE"); return }
@@ -238,6 +262,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     if (command.isEmpty()) { say("Yes?"); return }
                     setPill(command.take(40))
                     val reply = handleCommand(command)
+                    lastSpeculativeLaunch = null
                     if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
                 } finally {
                     if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 250)
@@ -267,7 +292,11 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     /** Runs a spoken command and returns a short reply to speak. Commands the phone cannot do go to the PC. */
     fun handleCommand(raw: String): String = when (val a = PhoneIntents.parse(raw)) {
-        is PhoneAction.OpenApp -> if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+        is PhoneAction.OpenApp -> {
+            val normalized = a.name.lowercase().replace(" ", "")
+            if (lastSpeculativeLaunch?.replace(" ", "") == normalized) "Opening ${a.name}"
+            else if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+        }
         is PhoneAction.ClickText -> clickText(a.text, a.confirmed)
         is PhoneAction.TypeText -> typeText(a.text)
         is PhoneAction.Scroll -> if (scroll(a.down)) "" else "Nothing to scroll here"
@@ -397,8 +426,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 while (t != null && !t.isClickable) t = t.parent
                 if ((t ?: n).performAction(AccessibilityNodeInfo.ACTION_CLICK)) "tapped" else if (tapCenter(n)) "tapped by position" else "tap failed"
             }
-            "type" -> {
-                val text = action.optString("text")
+            "type" -> {                val text = action.optString("text")
                 if (PhoneIntents.isSensitive(text)) return "refused: secret"
                 val n = node() ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field"
                 if (n.isPassword) return "refused: password field"
