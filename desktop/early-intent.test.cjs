@@ -37,3 +37,21 @@ test("the full transcript of an already-started command is not run again", () =>
   e.start(); e.partial("open notepad"); advance(600);
   assert.equal(e.handledByEarly("open notepad and type hello"), false);
 });
+
+test("compound speech starts a safe app prefix while preserving the rest of the utterance", () => {
+  const fired = [];
+  let timer;
+  const e = createEarlyIntent({
+    parse: parseFastIntent,
+    fire: command => fired.push(command),
+    stableMs: 180,
+    setTimer: fn => { timer = fn; return 1; },
+    clearTimer: () => { timer = null; },
+  });
+  e.start();
+  e.partial("hey miradge open whatsapp and call Alex");
+  assert.equal(typeof timer, "function");
+  timer();
+  assert.deepEqual(fired, ["open whatsapp"]);
+  assert.equal(e.handledByEarly("open whatsapp and call Alex"), false);
+});
