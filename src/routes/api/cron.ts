@@ -358,7 +358,7 @@ export const Route = createFileRoute("/api/cron")({
             refundCredits: refundScheduledCredits,
             runGeneral,
             runDeepResearch,
-          });
+          }, 3);
         } catch (error) {
           console.error("[MIRADGE autonomous task queue]", error instanceof Error ? error.message : error);
           autonomousTasks = {

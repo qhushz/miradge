@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendPushToUser } from "@/lib/miradge/web-push.server";
-import { autonomousRetryDelaySeconds, shouldRetryAutonomousTask } from "@/lib/miradge/autonomous-task-contract";
+import { autonomousRetryDelaySeconds, shouldRetryAutonomousTask, nextCreditResumeAt, CREDIT_RESUME_LABEL, MAX_CREDIT_DEFERRALS } from "@/lib/miradge/autonomous-task-contract";
 
 type CreditResource = "cowork" | "research";
 type CreditOutcome = {
@@ -51,6 +51,14 @@ class PermanentTaskError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PermanentTaskError";
+  }
+}
+
+/** Credits ran out: the task waits for the daily 5:30 PM IST resume instead of failing. */
+class CreditLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CreditLimitError";
   }
 }
 
@@ -139,6 +147,59 @@ async function terminalNotification(
   }
 }
 
+async function deferUntilCreditResume(
+  task: AutonomousTaskRow,
+  stepId: string | null,
+  message: string,
+  deferrals: number,
+): Promise<"retrying" | "leaseLost"> {
+  const resumeAt = nextCreditResumeAt().toISOString();
+  const { data: updated, error: updateError } = await (supabaseAdmin as any)
+    .from("autonomous_tasks")
+    .update({
+      status: "retrying",
+      run_after: resumeAt,
+      // A paused task has not really been attempted, so it keeps its retry budget.
+      attempt_count: Math.max(0, task.attempt_count - 1),
+      payload: { ...(task.payload ?? {}), creditDeferrals: deferrals },
+      last_error: message,
+      worker_id: null,
+      lease_token: null,
+      lease_expires_at: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", task.id)
+    .eq("user_id", task.user_id)
+    .eq("status", "executing")
+    .eq("lease_token", task.lease_token)
+    .select("id")
+    .maybeSingle();
+  if (updateError || !updated) return "leaseLost";
+
+  if (stepId) {
+    // The attempt number is reused on resume, so drop this unstarted step row (unique per attempt).
+    await (supabaseAdmin as any).from("autonomous_task_steps").delete()
+      .eq("id", stepId).eq("task_id", task.id).eq("user_id", task.user_id);
+  }
+  await appendEvent(task, "retrying", "Credit limit reached. The task will resume automatically at " + CREDIT_RESUME_LABEL + ".", {
+    reason: "credit_limit", resumeAt, deferrals,
+  });
+  try {
+    await (supabaseAdmin as any).from("user_notifications").upsert({
+      user_id: task.user_id,
+      schedule_id: null,
+      title: "Limit reached - " + task.title.slice(0, 100),
+      body: "Your credits ran out. MIRADGE saved this task and will continue it automatically at " + CREDIT_RESUME_LABEL + ".",
+      kind: "info",
+      href: "/workspace",
+      dedupe_key: "autonomous:" + task.id + ":paused:" + deferrals,
+    }, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true });
+  } catch (e) {
+    console.error("[MIRADGE autonomous pause notice]", normalizeError(e));
+  }
+  return "retrying";
+}
+
 async function handleFailure(
   task: AutonomousTaskRow,
   stepId: string | null,
@@ -158,6 +219,13 @@ async function handleFailure(
   }
 
   if (failure.leaseLost) return "leaseLost";
+
+  if (error instanceof CreditLimitError) {
+    const deferrals = Number((task.payload as any)?.creditDeferrals ?? 0) + 1;
+    if (deferrals <= MAX_CREDIT_DEFERRALS) {
+      return await deferUntilCreditResume(task, stepId, failure.message, deferrals);
+    }
+  }
 
   const retryable = shouldRetryAutonomousTask({ attemptCount: task.attempt_count, maxRetries: task.max_retries, permanentFailure: failure.permanent });
   const terminal = !retryable;
@@ -282,7 +350,7 @@ async function executeClaimedTask(
     });
 
     const credit = await dependencies.consumeCredits(task.user_id, resource);
-    if (!credit.allowed) throw new PermanentTaskError(credit.message ?? "Task credits are unavailable.");
+    if (!credit.allowed) throw new CreditLimitError(credit.message ?? "Task credits are unavailable.");
     charged = true;
 
     await appendEvent(task, "progress", "MIRADGE is working on the task.", { attemptCount: task.attempt_count });
@@ -344,12 +412,13 @@ async function executeClaimedTask(
  */
 export async function processAutonomousTaskQueue(
   dependencies: AutonomousTaskDependencies,
+  batchSize = 1,
 ): Promise<WorkerSummary> {
   const workerId = "vercel-cron:" + (process.env.VERCEL_REGION || "default") + ":" + randomUUID();
   const { data, error } = await (supabaseAdmin as any).rpc("claim_autonomous_tasks", {
     p_worker_id: workerId,
     p_lease_seconds: 600,
-    p_batch_size: 1,
+    p_batch_size: Math.min(5, Math.max(1, Math.floor(batchSize))),
   });
 
   if (error) {
