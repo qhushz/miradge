@@ -703,7 +703,7 @@ export function Sidebar({
             {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
-          {!installed && (
+          {!installed && !(typeof window !== "undefined" && (window as unknown as { MiradgeAndroid?: unknown }).MiradgeAndroid) && (
             <button
               onClick={onInstall}
               className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-secondary/60 hover:text-foreground"

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light base so the phone does not auto-darken the site's own light mode. -->
+    <style name="MiradgeTheme" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
+</resources>
