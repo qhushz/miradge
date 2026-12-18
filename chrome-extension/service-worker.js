@@ -1439,9 +1439,19 @@ async function executeTask(base, token, task) {
       }});
       await saveStatus("Executed "+action.action,task.id);
     }
-    await patchTask(base,token,task.id,"completed",{result:{executor:"chrome-extension",actions:results,tabId:activeTabId,verified:true}});
+    // Action execution is not independent proof of the user's overall goal.
+    // Keep task completion distinct from goal verification to avoid false claims.
+    await patchTask(base,token,task.id,"completed",{result:{
+      executor:"chrome-extension",
+      summary:"All scripted browser actions returned successfully. The overall goal was not independently verified.",
+      actions:results,
+      tabId:activeTabId,
+      verified:false,
+      verification:"Action-level execution results only; no independent end-state check was performed.",
+      completedAt:new Date().toISOString()
+    }});
     await badge("OK","#4ade80");
-    await saveStatus("Completed: "+task.title,task.id);
+    await saveStatus("Actions executed (goal not independently verified): "+task.title,task.id);
   }catch(error){
     try {
       await finalizeWorkflowRecording(task.id, false);

@@ -101,3 +101,12 @@ test("resolves exact single-step web and YouTube searches locally", () => {
   assert.equal(resolveFastBrowserSearchGoal("search Google for "), null);
   assert.equal(resolveFastBrowserSearchGoal("search Google for " + "x".repeat(301)), null);
 });
+
+test("scripted action completion never claims independent goal verification", async () => {
+  const worker = await readFile(new URL("./service-worker.js", import.meta.url), "utf8");
+  const scriptedRunner = worker.slice(worker.indexOf("async function executeTask"), worker.indexOf("let pollInFlight"));
+  assert.match(scriptedRunner, /overall goal was not independently verified/i);
+  assert.match(scriptedRunner, /verified:false/);
+  assert.match(scriptedRunner, /Action-level execution results only/);
+  assert.doesNotMatch(scriptedRunner, /actions:results,tabId:activeTabId,verified:true/);
+});
