@@ -48,3 +48,22 @@ The planner is injected, so each product can use local inference, BYOK or a clou
 ## Offline/API routing
 
 The core deliberately does not decide which model to use. A separate model router should select local inference, user BYOK or cloud according to the user's setting and device capability. Deterministic app launch, accessibility lookup and common navigation should bypass LLM inference entirely.
+
+
+## Cross-device fabric (December 2026 foundation slice)
+
+The shared cloud fabric now records each paired executor's platform/capabilities and supports an owner-authenticated handoff of an existing pending task to one online device:
+- `GET /api/agent/fabric` returns only the signed-in user's paired devices and reports online status from a recent heartbeat.
+- `POST /api/agent/fabric` assigns a pending browser task to a Chrome executor, or a desktop/code task to a Windows executor. It verifies task ownership, device ownership, platform compatibility, expiry and a 90-second heartbeat.
+- The task queue returns targeted work only to its assigned device (plus legacy unassigned work); task claims reject a different device.
+- The `/agent` control page can create a task and hand it to an online Windows or Chrome device. This supports starting work from a phone browser and executing it on a paired laptop.
+
+This is a first device-fabric slice, not yet a complete Apple-style continuity layer. Android is not yet a remote executor in this queue: its current `PhoneAgent` starts tasks from its own phone UI and uses `/api/agent/phone-step`; it does not yet register/heartbeat as an Android fabric executor or receive remote laptop-originated tasks. The Android target is deliberately rejected rather than falsely marked deliverable. The web page also does not yet provide a shared live conversation that can migrate between devices; it hands off bounded tasks. Chrome and Windows adapters still have separate native execution loops, so the provider-agnostic core contract is not yet the single runtime used by every platform.
+
+## Remaining integration gates
+
+- Register Android as a device with a separate revocable device credential while preserving the phone's user JWT for its existing reasoning endpoint.
+- Add Android task polling/claim/lease/progress/verification and an explicit platform adapter. Respect Android platform policy; do not use AccessibilityService as a general-purpose autonomous planner under Google Play distribution.
+- Route Chrome and Windows native actions through the shared core contract, rather than parallel bespoke loops.
+- Add a persistent shared conversation/session identity, task timeline, cancellation and takeover across devices.
+- Run end-to-end tests with a real Windows PC, Chrome profile and Android phone. CI cannot prove permissions, app launch behavior, phone policy eligibility or cross-device reliability.
