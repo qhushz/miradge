@@ -71,6 +71,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
 
         // ---- begin a task: spend the credit, create the server-side record ------------------------
         if (body.begin === true) {
+          if (auth.deviceId) return Response.json({ error: "A paired phone can only execute tasks assigned to it." }, { status: 403 });
           const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
           if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
           const quota = await consumeAgentCredit(request, "cowork");
@@ -106,7 +107,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           instructions.dispatch.targetDeviceId === body.deviceId &&
           (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null) === body.deviceId
         );
-        if (!task || (source !== "phone-native" && !isRemotePhoneTask)) {
+        if (!task || (auth.deviceId ? !isRemotePhoneTask : (source !== "phone-native" && !isRemotePhoneTask))) {
           return Response.json({ error: "Phone task not found or not assigned to this phone." }, { status: 404 });
         }
         if (isRemotePhoneTask) {
