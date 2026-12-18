@@ -9,7 +9,7 @@ export const Route = createFileRoute("/remote")({
 });
 
 type Task = { id: string; title: string; status: string; result?: any; error?: string | null; created_at: string };
-type Device = { id: string; name: string | null; last_seen_at: string | null; revoked_at: string | null };
+type Device = { id: string; name: string | null; platform: string; last_seen_at: string | null; revoked_at: string | null; online: boolean };
 
 const STATUS_TEXT: Record<string, string> = {
   pending: "Waiting for your PC…",
@@ -36,6 +36,7 @@ function Remote() {
   const [goal, setGoal] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [listening, setListening] = useState(false);
   const [lang, setLang] = useState<"hi-IN" | "en-IN">("hi-IN");
@@ -55,14 +56,20 @@ function Remote() {
     try {
       const [tr, dr] = await Promise.all([
         fetch("/api/agent/tasks?kind=desktop", { headers, cache: "no-store" }),
-        fetch("/api/agent/pair", { headers, cache: "no-store" }),
+        fetch("/api/agent/fabric", { headers, cache: "no-store" }),
       ]);
       if (tr.ok) setTasks(((await tr.json()).tasks ?? []).slice(0, 8));
-      if (dr.ok) setDevices(((await dr.json()).devices ?? []).filter((d: Device) => !d.revoked_at));
+      if (dr.ok) {
+        const nextDevices = ((await dr.json()).devices ?? []).filter((d: Device) => !d.revoked_at && d.platform === "desktop");
+        setDevices(nextDevices);
+        if (!selectedDeviceId && nextDevices.filter((d: Device) => d.online).length === 1) {
+          setSelectedDeviceId(nextDevices.find((d: Device) => d.online)?.id ?? "");
+        }
+      }
     } catch {
       /* offline: keep what we have */
     }
-  }, [access]);
+  }, [access, selectedDeviceId]);
 
   useEffect(() => {
     void refresh();
@@ -93,13 +100,27 @@ function Remote() {
     try {
       const t = await access();
       if (!t) throw new Error("Sign in first.");
+      const onlineDevices = devices.filter((device) => device.online);
+      const target = onlineDevices.find((device) => device.id === selectedDeviceId) ??
+        (onlineDevices.length === 1 ? onlineDevices[0] : null);
+      if (!target) {
+        if (onlineDevices.length > 1) throw new Error("Choose which PC should receive this task.");
+        throw new Error("No paired Windows PC is online. Open MIRADGE Desktop and keep it connected.");
+      }
       const res = await fetch("/api/agent/tasks", {
         method: "POST",
         headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
         body: JSON.stringify({ kind: "desktop", title: clean.slice(0, 120), instructions: { actions: [], goal: clean.slice(0, 4000), source: "phone" } }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error ?? "Could not send that to your PC.");
+      if (!res.ok || !body.task?.id) throw new Error(body.error ?? "Could not create a task for your PC.");
+      const dispatch = await fetch("/api/agent/fabric", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: body.task.id, targetDeviceId: target.id }),
+      });
+      const dispatched = await dispatch.json().catch(() => ({}));
+      if (!dispatch.ok) throw new Error(dispatched.error ?? "Could not route the task to your PC.");
       setGoal("");
       await refresh();
     } catch (e) {
@@ -145,7 +166,7 @@ function Remote() {
     return () => { delete (window as any).miradgeSend; };
   }, []);
 
-  const online = devices.some((d) => d.last_seen_at && Date.now() - new Date(d.last_seen_at).getTime() < 2 * 60 * 1000);
+  const online = devices.some((d) => d.online);
 
   if (signedIn === false) {
     return (
@@ -174,6 +195,14 @@ function Remote() {
         {listening ? "Listening…" : "Tap & speak"}
       </button>
 
+      {devices.filter((device) => device.online).length > 1 && (
+        <label className="text-xs text-muted-foreground">Send to
+          <select value={selectedDeviceId} onChange={(e) => setSelectedDeviceId(e.target.value)} className="ml-2 rounded-lg border border-border bg-background px-2 py-1 text-foreground">
+            <option value="">Choose your PC</option>
+            {devices.filter((device) => device.online).map((device) => <option key={device.id} value={device.id}>{device.name || "Windows PC"}</option>)}
+          </select>
+        </label>
+      )}
       <form onSubmit={(e) => { e.preventDefault(); void send(goal); }} className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2">
         <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. open YouTube and play lofi on my PC" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
         <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
@@ -190,7 +219,7 @@ function Remote() {
       </div>
 
       {error && <p role="alert" className="rounded-2xl border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
-      {!online && devices.length === 0 && <p className="text-sm text-muted-foreground">Install MIRADGE on your PC and sign in there first. It pairs itself to your account.</p>}
+      {!online && <p className="text-sm text-muted-foreground">Open MIRADGE Desktop on your PC and sign in with the same account. It will appear here when connected.</p>}
 
       <ul className="space-y-2">
         {tasks.map((t) => (
