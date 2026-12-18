@@ -75,11 +75,10 @@ export const Route = createFileRoute("/api/agent/fabric")({
 
         const platform = String(device.platform || "unknown");
         const compatible = (platform === "chrome" && task.kind === "browser") ||
-          (platform === "desktop" && ["desktop", "code"].includes(task.kind));
+          (platform === "desktop" && ["desktop", "code"].includes(task.kind)) ||
+          (platform === "android" && task.kind === "desktop");
         if (!compatible) {
-          const reason = platform === "android"
-            ? "Android task execution is not yet connected to the shared cross-device queue."
-            : "This task type is not supported by the selected device.";
+          const reason = "This task type is not supported by the selected device.";
           return Response.json({ error: reason }, { status: 409, ...noStore });
         }
         const seenAt = device.last_seen_at ? Date.parse(device.last_seen_at) : 0;
