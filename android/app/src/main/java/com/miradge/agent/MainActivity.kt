@@ -193,7 +193,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val REMOTE_URL = "https://miradge.in/"
+        const val REMOTE_URL = "https://miradge.in/remote"
         private var current: WeakReference<MainActivity>? = null
 
         /** Sends a spoken goal to the user's PC through the signed-in page. False if the app is not open. */
