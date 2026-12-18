@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
@@ -19,12 +20,29 @@ function bearer(request: Request): string | null {
   return /^Bearer\s+(.+)$/i.exec((request.headers.get("authorization") ?? "").trim())?.[1] ?? null;
 }
 
-async function userId(request: Request): Promise<string | null> {
+function tokenHash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function authContext(request: Request): Promise<{ userId: string; deviceId?: string } | null> {
   const token = bearer(request);
   if (!token) return null;
+  if (token.split(".").length === 3) {
+    try {
+      const { data } = await createUserSupabaseClient(token).auth.getUser();
+      if (data.user?.id) return { userId: data.user.id };
+    } catch {
+      return null;
+    }
+  }
   try {
-    const { data } = await createUserSupabaseClient(token).auth.getUser();
-    return data.user?.id ?? null;
+    const { data: device } = await (supabaseAdmin as any).from("agent_devices")
+      .select("id,user_id,platform,revoked_at,expires_at")
+      .eq("token_hash", tokenHash(token))
+      .maybeSingle();
+    if (!device || device.platform !== "android" || device.revoked_at ||
+        (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    return { userId: device.user_id, deviceId: device.id };
   } catch {
     return null;
   }
@@ -39,8 +57,9 @@ export const Route = createFileRoute("/api/agent/phone-step")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Sign in to use MIRADGE on your phone." }, { status: 401 });
+        const auth = await authContext(request);
+        if (!auth) return Response.json({ error: "Sign in or pair this phone with MIRADGE first." }, { status: 401 });
+        const uid = auth.userId;
 
         let body: Body;
         try {
@@ -52,6 +71,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
 
         // ---- begin a task: spend the credit, create the server-side record ------------------------
         if (body.begin === true) {
+          if (auth.deviceId) return Response.json({ error: "A paired phone can only execute tasks assigned to it." }, { status: 403 });
           const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
           if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
           const quota = await consumeAgentCredit(request, "cowork");
@@ -80,7 +100,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const instructions = (task?.instructions && typeof task.instructions === "object" ? task.instructions : {}) as { source?: string; goal?: string; dispatch?: { targetPlatform?: string; targetDeviceId?: string } };
         const source = instructions.source;
         const isRemotePhoneTask = Boolean(
-          task && task.kind === "desktop" &&
+          auth.deviceId && body.deviceId === auth.deviceId && task && task.kind === "desktop" &&
           instructions.dispatch?.targetPlatform === "android" &&
           typeof body.deviceId === "string" &&
           task.target_device_id === body.deviceId &&
@@ -98,6 +118,8 @@ export const Route = createFileRoute("/api/agent/phone-step")({
             .is("revoked_at", null)
             .maybeSingle();
           if (!pairedPhone) return Response.json({ error: "This phone is no longer paired." }, { status: 403 });
+          const executorDeviceId = (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null);
+          if (executorDeviceId !== auth.deviceId) return Response.json({ error: "This task is not claimed by this phone." }, { status: 409 });
         }
 
         if (typeof body.outcome === "string") {
