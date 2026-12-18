@@ -95,3 +95,32 @@ test("cancellation is checked before each action", async () => {
   assert.equal(result.status, "cancelled");
   assert.equal(performed, false);
 });
+
+test("verification exceptions are failures, never successful completion", async () => {
+  const core = createMiradgeAgentCore({
+    adapters: { web: {
+      observe: async () => ({}),
+      perform: async () => ({}),
+      verifyGoal: async () => { throw new Error("verifier unavailable"); },
+    } },
+    planner: async () => ({ done: true }),
+  });
+  const result = await core.run({ platform: "web", goal: "finish task" });
+  assert.equal(result.status, "failed");
+  assert.match(result.detail, /verifier unavailable/i);
+});
+
+test("approval transport errors fail closed", async () => {
+  let performed = false;
+  const core = createMiradgeAgentCore({
+    adapters: { chrome: {
+      observe: async () => ({}),
+      perform: async () => { performed = true; },
+      verifyGoal: async () => ({ verified: true }),
+    } },
+    planner: async () => ({ action: { type: "call_contact" } }),
+  });
+  const result = await core.run({ platform: "chrome", goal: "call a contact", approve: async () => { throw new Error("approval UI offline"); } });
+  assert.equal(result.status, "blocked");
+  assert.equal(performed, false);
+});
