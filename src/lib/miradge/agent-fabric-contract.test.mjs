@@ -21,7 +21,7 @@ test("cross-device schema stores platform, capabilities and a target device", ()
 test("fabric endpoint authenticates the owner and checks device online/platform compatibility", () => {
   assert.match(fabric, /supabaseAdmin\.auth\.getUser/);
   assert.match(fabric, /eq\("user_id", uid\)/);
-  assert.match(fabric, /Date\.now\(\) - seenAt >= 90_000/);
+  assert.match(fabric, /now - seen < 90_000/);
   assert.match(fabric, /platform === "chrome" && task\.kind === "browser"/);
   assert.match(fabric, /platform === "desktop" && \["desktop", "code"\]/);
   assert.match(fabric, /platform === "android" && task\\.kind === "desktop"/);
