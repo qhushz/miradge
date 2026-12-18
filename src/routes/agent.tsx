@@ -71,19 +71,10 @@ function AgentConnect() {
       const { data } = await supabase.auth.getSession();
       const access = data.session?.access_token;
       if (!access) throw new Error("Sign in again before sending a task to another device.");
-      const kind = target.platform === "chrome" ? "browser" : "desktop";
-      const createResponse = await fetch("/api/agent/tasks", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, title: goal.slice(0, 200), instructions: { goal } }),
-        cache: "no-store",
-      });
-      const created = await createResponse.json();
-      if (!createResponse.ok || !created.task?.id) throw new Error(created.error || "Could not create the task.");
       const dispatchResponse = await fetch("/api/agent/fabric", {
         method: "POST",
         headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: created.task.id, targetDeviceId: target.id }),
+        body: JSON.stringify({ title: goal.slice(0, 200), goal, targetDeviceId: target.id }),
         cache: "no-store",
       });
       const dispatched = await dispatchResponse.json();
