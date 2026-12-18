@@ -296,7 +296,7 @@ function AgentConnect() {
             <div className="mt-4 space-y-3">
               {devices.map((device) => {
                 const expired = Boolean(device.expires_at && new Date(device.expires_at).getTime() <= Date.now());
-                const status = device.revoked_at ? "Revoked" : expired ? "Expired" : "Active";
+                const status = device.revoked_at ? "Revoked" : expired ? "Expired" : device.online ? "Online" : "Offline";
                 return (
                   <div key={device.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
                     <div className="min-w-0">
