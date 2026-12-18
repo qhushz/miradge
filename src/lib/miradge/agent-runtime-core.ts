@@ -67,14 +67,14 @@ function normalizeSpeech(value: unknown): string {
  */
 export function extractSpeculativeOpen(transcript: string): string | null {
   const text = normalizeSpeech(transcript);
-  const match = /(?:^|\\b)(?:please\\s+)?(?:open|launch|start)\\s+(whatsapp|chrome|calculator|settings|camera|maps|telegram|messages|phone|notepad|explorer)\\b/i.exec(text);
+  const match = /(?:^|\\b)(?:(?:hey|okay|ok|miradge|mirage|miraj|jarvis)\\s*[,!.]?\\s*)*(?:please\\s+)?(?:open|launch|start)\\s+(whatsapp|chrome|calculator|settings|camera|maps|telegram|messages|phone|notepad|explorer)\\b/i.exec(text);
   if (!match) return null;
   return FAST_OPEN_APPS[match[1].toLowerCase()] ?? null;
 }
 
 function extractExplicitCall(transcript: string): { channel: "whatsapp" | "phone"; name: string } | null {
   const text = normalizeSpeech(transcript).replace(/[.!?]+$/, "").trim();
-  const match = /^(?:please\\s+)?(?:open\\s+whatsapp\\s+and\\s+)?(?:call|phone)\\s+(.+?)(?:\\s+(?:on|using)\\s+(whatsapp|phone))?$/i.exec(text);
+  const match = /^(?:(?:hey|okay|ok|miradge|mirage|miraj|jarvis)\\s*[,!.]?\\s*)*(?:please\\s+)?(?:open\\s+whatsapp\\s+and\\s+)?(?:call|phone)\\s+(.+?)(?:\\s+(?:on|using)\\s+(whatsapp|phone))?$/i.exec(text);
   if (!match) return null;
   const name = String(match[1] ?? "").trim().replace(/^(?:the\\s+)?contact\\s+/i, "");
   if (!name || /^(?:someone|him|her|them|that person|a person)$/i.test(name)) return null;
