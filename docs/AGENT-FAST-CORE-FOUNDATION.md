@@ -52,13 +52,19 @@ The core deliberately does not decide which model to use. A separate model route
 
 ## Cross-device fabric (December 2026 foundation slice)
 
-The shared cloud fabric now records each paired executor's platform/capabilities and supports an owner-authenticated handoff of an existing pending task to one online device:
-- `GET /api/agent/fabric` returns only the signed-in user's paired devices and reports online status from a recent heartbeat.
-- `POST /api/agent/fabric` assigns a pending browser task to a Chrome executor, or a desktop/code task to a Windows executor. It verifies task ownership, device ownership, platform compatibility, expiry and a 90-second heartbeat.
-- The task queue returns targeted work only to its assigned device (plus legacy unassigned work); task claims reject a different device.
-- The `/agent` control page can create a task and hand it to an online Windows or Chrome device. This supports starting work from a phone browser and executing it on a paired laptop.
+MIRADGE now has an account-scoped device registry and task-routing fabric. It is a shared control plane for paired Chrome, Windows and Android executors:
 
-This is a first device-fabric slice, not yet a complete Apple-style continuity layer. Android is not yet a remote executor in this queue: its current `PhoneAgent` starts tasks from its own phone UI and uses `/api/agent/phone-step`; it does not yet register/heartbeat as an Android fabric executor or receive remote laptop-originated tasks. Android now pairs as a distinct executor, heartbeats by polling only tasks assigned to its device ID, claims the task with its revocable device credential, then uses the existing phone-step reasoning endpoint with the signed-in user session. The phone validates that the remote task is assigned to that Android device and claimed by the same device before processing steps. The web control page can hand a desktop-kind task to Android as well as Chrome/Windows. The web page still hands off bounded tasks rather than migrating a live shared conversation. Chrome, Windows and Android retain separate native execution loops; the provider-agnostic core contract is not yet the single runtime used by every platform.
+- GET /api/agent/fabric returns only the signed-in user's paired devices and derives online status from a recent heartbeat.
+- POST /api/agent/fabric can atomically create a task targeted to a selected online device, or hand an existing pending task to one. It validates device ownership, task ownership, platform compatibility, expiry and the 90-second heartbeat.
+- Each paired executor receives only tasks targeted to its device (plus legacy unassigned work where supported). Claims are device-bound; another paired device cannot claim an Android-targeted task.
+- Windows registers as desktop during its secure activation flow. Chrome registers as chrome when paired. Android auto-pairs as android from the signed-in app session, then heartbeats and polls its own assigned queue using a revocable device token.
+- Android executes a remotely assigned desktop-kind task through its existing phone-step reasoning loop. The server verifies the target device and executor lease before returning a step or accepting the result.
+- The Android app opens /remote. That page passes the signed-in session to the native app, exposes voice/text-to-PC, lists online paired Windows devices, and routes each task to the selected PC. Sign-in returns to /remote, so the native voice bridge is available after authentication.
+- The website chat recognizes explicit destinations such as 'on my laptop', 'on my phone' and 'on my Chrome'. It routes to one online matching device; if several are online, it asks the user to choose rather than guessing. The /agent page also supports manual dispatch to Windows, Android or Chrome.
+
+This provides task-level continuity: a user can start a task from the phone and have the laptop execute it, or start from the computer and have the phone execute it. It is not yet a live shared screen/audio session, a shared real-time conversation context, or a universal remote-control tunnel. Devices still run their native execution loops and poll the shared task fabric.
+
+The provider-agnostic agent-runtime-core.ts defines fast speech preflight, observe/plan/act/verify, cancellation, approvals and honest terminal outcomes. It is currently a foundation contract with tests, not yet the single runtime used by every Chrome, Windows and Android adapter. The platform-specific loops must be migrated behind that contract before claiming one fully unified agent brain.
 
 ## Remaining integration gates
 
