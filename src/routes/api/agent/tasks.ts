@@ -199,7 +199,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown; eventTriggerId?: unknown; eventId?: unknown; forceApproval?: unknown };
         if (instructions.workflowId !== undefined && (
           body.kind !== "browser" ||
           typeof instructions.workflowId !== "string" ||
@@ -244,7 +244,26 @@ export const Route = createFileRoute("/api/agent/tasks")({
           if (typeof instructions.pageContext === "string" && instructions.pageContext.length > 12000) return Response.json({ error: "Page context is too large." }, { status: 400 });
           if (instructions.tabId !== undefined && (!Number.isSafeInteger(instructions.tabId) || Number(instructions.tabId) <= 0)) return Response.json({ error: "Invalid active tab." }, { status: 400 });
         }
-        const status: TaskStatus = requiresAgentApproval(instructions)
+        const eventTriggerId = typeof instructions.eventTriggerId === "string" ? instructions.eventTriggerId : "";
+        const eventId = typeof instructions.eventId === "string" ? instructions.eventId : "";
+        const forceEventApproval = instructions.forceApproval === true;
+        if (forceEventApproval || eventTriggerId || eventId) {
+          if (!auth.device || auth.deviceName !== "MIRADGE Cloud Code Worker" || kind !== "code" ||
+            !forceEventApproval || !/^[a-z0-9_-]{3,64}$/i.test(eventTriggerId) ||
+            !/^[A-Za-z0-9._:-]{1,128}$/.test(eventId)) {
+            return Response.json({ error: "Only a paired cloud code worker may create approval-gated event tasks." }, { status: 403 });
+          }
+          const { data: existingEventTask, error: dedupeError } = await (supabaseAdmin as any)
+            .from("agent_tasks")
+            .select("id,status,title")
+            .eq("user_id", auth.userId)
+            .contains("instructions", { eventTriggerId, eventId })
+            .maybeSingle();
+          if (dedupeError) return Response.json({ error: "Could not verify event idempotency." }, { status: 503 });
+          if (existingEventTask) return Response.json({ task: existingEventTask, duplicate: true });
+        }
+
+        const status: TaskStatus = forceEventApproval || requiresAgentApproval(instructions)
           ? "awaiting_user_approval"
           : "pending";
 
