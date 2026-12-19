@@ -14,6 +14,7 @@ const { createBrowserBridge } = require("./browser-bridge.cjs");
 const { createInAppBrowser, createBrowserRouter } = require("./browser-engine.cjs");
 const { createActionLog } = require("./action-log.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
+const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -871,6 +872,7 @@ app.whenReady().then(() => {
     // The agent has its own built-in browser; the Chrome extension is optional and used only when connected.
     browserBridge = createBrowserRouter({ extension: extensionBridge, inApp: createInAppBrowser({ BrowserWindow, session }) });
     brainService = createBrainService({
+      phoneTools: createPhoneTools({ getToken: () => loadToken(), baseUrl: BASE_URL }),
       localAgent,
       browserBridge,
       actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),

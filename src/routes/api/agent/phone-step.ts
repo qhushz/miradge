@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
@@ -11,7 +12,7 @@ import { quotaResponse } from "@/lib/miradge/quota.server";
 import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { PHONE_AGENT_PROMPT, sanitizePhoneActions, extractPhoneStep, requiresPhoneApproval } from "@/lib/miradge/phone-agent";
 
-type Body = { goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown };
+type Body = { meshTaskId?: unknown; message?: unknown; goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown };
 
 const MAX_STEPS = 25;
 
@@ -22,6 +23,14 @@ function bearer(request: Request): string | null {
 async function userId(request: Request): Promise<string | null> {
   const token = bearer(request);
   if (!token) return null;
+  // The phone's long-lived device token (opaque, not a JWT) lets it work while the app is closed.
+  if (token.split(".").length !== 3) {
+    const { data: device } = await (supabaseAdmin as any).from("agent_devices")
+      .select("user_id,revoked_at,expires_at,name")
+      .eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
+    if (!device || device.name !== "MIRADGE Phone" || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    return device.user_id as string;
+  }
   try {
     const { data } = await createUserSupabaseClient(token).auth.getUser();
     return data.user?.id ?? null;
@@ -51,6 +60,23 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const db = supabaseAdmin as any;
 
         // ---- begin a task: spend the credit, create the server-side record ------------------------
+        if (body.begin === true && typeof body.meshTaskId === "string") {
+          // A task the PC sent to this phone: it already exists, so claim it (one credit) instead of creating one.
+          const { data: mesh } = await db.from("agent_tasks").select("id,status,title,instructions")
+            .eq("id", body.meshTaskId).eq("user_id", uid).maybeSingle();
+          const meshIns = (mesh?.instructions ?? {}) as { target?: string; goal?: string };
+          if (!mesh || meshIns.target !== "phone" || !["pending", "executing"].includes(mesh.status)) return Response.json({ error: "Task not found." }, { status: 404 });
+          const quota = await consumeAgentCredit(request, "cowork");
+          if (!quota.allowed) return quotaResponse(quota);
+          const { data: claimed } = await db.from("agent_tasks").update({ status: "executing", started_at: new Date().toISOString(), updated_at: new Date().toISOString(), result: { stepCount: 0, executor: "phone" } as Json })
+            .eq("id", mesh.id).eq("user_id", uid).eq("status", "pending").select("id").maybeSingle();
+          if (!claimed) {
+            if (quota.plan !== "byo") await refundCredit(request, "cowork");
+            return Response.json({ error: "Another phone already took this task." }, { status: 409 });
+          }
+          return Response.json({ taskId: mesh.id, goal: String(meshIns.goal ?? mesh.title ?? "").slice(0, LIMITS.messageChars), plan: quota.plan }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
         if (body.begin === true) {
           const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
           if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
@@ -78,12 +104,15 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           .select("id,status,title,instructions,result")
           .eq("id", taskId).eq("user_id", uid).maybeSingle();
         const source = (task?.instructions as { source?: string } | null)?.source;
-        if (!task || source !== "phone-native") return Response.json({ error: "Phone task not found." }, { status: 404 });
+        const isMesh = (task?.instructions as { target?: string } | null)?.target === "phone";
+        if (!task || (source !== "phone-native" && !isMesh)) return Response.json({ error: "Phone task not found." }, { status: 404 });
 
         if (typeof body.outcome === "string") {
           const ok = body.outcome === "completed";
+          const note = typeof body.message === "string" ? body.message.slice(0, 700) : "";
           await db.from("agent_tasks").update({
             status: ok ? "completed" : "failed",
+            ...(isMesh ? { result: { ...((task.result ?? {}) as object), executor: "phone", summary: note } as Json, ...(ok ? {} : { error: note || "The phone could not finish." }) } : {}),
             updated_at: new Date().toISOString(),
             ...(ok ? { completed_at: new Date().toISOString() } : {}),
           }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");

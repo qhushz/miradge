@@ -1,6 +1,7 @@
 package com.miradge.agent
 
 import android.content.Context
+import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -19,23 +20,27 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     fun isRunning() = running
     fun stop() { cancelled = true }
 
-    fun start(goal: String) {
+    fun start(goal: String, meshTaskId: String? = null) {
         if (running) return
         running = true; cancelled = false
         Thread {
-            try { run(goal) } catch (e: Exception) { finish(null, false, "Something went wrong: " + (e.message ?: "unknown")) }
+            try { run(goal, meshTaskId) } catch (e: Exception) { finish(null, false, "Something went wrong: " + (e.message ?: "unknown")) }
             finally { running = false; service.agentStateChanged() }
         }.start()
         service.agentStateChanged()
     }
 
-    private fun run(goal: String) {
-        val token = Prefs.token(service)
+    private fun run(startGoal: String, meshTaskId: String?) {
+        // The phone's own long-lived device token works with the app closed; the sign-in token expires in about an hour.
+        val token = Prefs.deviceToken(service) ?: Prefs.token(service)
         if (token.isNullOrBlank()) { finish(null, false, "Open the MIRADGE app and sign in first."); return }
-        emit("start", goal)
-
-        val begin = post(token, JSONObject().put("begin", true).put("goal", goal))
+        var goal = startGoal
+        val beginBody = JSONObject().put("begin", true).put("goal", goal)
+        if (meshTaskId != null) beginBody.put("meshTaskId", meshTaskId)
+        val begin = post(token, beginBody)
         if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
+        if (meshTaskId != null) begin.json.optString("goal").takeIf { it.isNotBlank() }?.let { goal = it }
+        emit("start", goal)
         val taskId = begin.json.optString("taskId")
         if (taskId.isEmpty()) { finish(null, false, "Could not start the task."); return }
 
@@ -85,9 +90,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     private fun finish(taskId: String?, ok: Boolean, message: String) {
-        val token = Prefs.token(service)
+        val token = Prefs.deviceToken(service) ?: Prefs.token(service)
         if (taskId != null && token != null) {
-            try { post(token, JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")) } catch (_: Exception) {}
+            try { post(token, JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed").put("message", message)) } catch (_: Exception) {}
         }
         emit(if (ok) "done" else "error", message)
         service.say(message)
@@ -127,6 +132,36 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 }
 
+/** Lets the app and the accessibility service talk even if Android runs them in different processes. */
+object Link {
+    const val ACTION = "com.miradge.agent.CMD"
+    private fun file(c: Context, name: String) = java.io.File(c.filesDir, name)
+
+    fun beat(c: Context) { try { file(c, "heartbeat.txt").writeText(android.os.Process.myPid().toString() + "," + System.currentTimeMillis()) } catch (_: Exception) {} }
+
+    /** (alive, description) from the service's last heartbeat. */
+    fun heartbeat(c: Context): Pair<Boolean, String> {
+        return try {
+            val parts = file(c, "heartbeat.txt").readText().split(",")
+            val age = (System.currentTimeMillis() - parts[1].toLong()) / 1000
+            (age < 20) to "service pid ${parts[0]}, last alive ${age}s ago, app pid ${android.os.Process.myPid()}"
+        } catch (_: Exception) { false to "no heartbeat yet, app pid ${android.os.Process.myPid()}" }
+    }
+
+    fun key(c: Context): String {
+        val f = file(c, "cmd.key")
+        return try { f.readText().ifBlank { throw Exception() } } catch (_: Exception) {
+            val k = java.util.UUID.randomUUID().toString(); try { f.writeText(k) } catch (_: Exception) {}; k
+        }
+    }
+
+    fun send(c: Context, extra: String, value: Any) {
+        val i = Intent(ACTION).setPackage(c.packageName).putExtra("key", key(c))
+        when (value) { is Boolean -> i.putExtra(extra, value); else -> i.putExtra(extra, value.toString()) }
+        c.sendBroadcast(i)
+    }
+}
+
 object Prefs {
     private const val FILE = "miradge"
     fun always(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("always", true)
@@ -141,6 +176,10 @@ object Prefs {
     }
     fun diag(c: Context): String = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("diag", "") ?: ""
     fun token(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("token", null)
+    fun deviceToken(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("deviceToken", null)
+    fun setDeviceToken(c: Context, t: String?) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("deviceToken") else putString("deviceToken", t) }.apply()
+    }
     fun setToken(c: Context, t: String?) {
         c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()
     }
