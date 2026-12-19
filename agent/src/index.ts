@@ -82,6 +82,13 @@ async function api(path:string, init:RequestInit={}) {
 async function updateTask(taskId:string,status:string,extra:Record<string,unknown>={}) {
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
 }
+class TaskCancelledError extends Error { constructor(){ super("Task cancelled by user."); this.name="TaskCancelledError"; } }
+const cancelledTaskIds = new Set<string>();
+async function assertTaskActive(taskId:string) {
+  if(cancelledTaskIds.has(taskId)) throw new TaskCancelledError();
+  try { await updateTask(taskId,"executing",{heartbeat:true}); }
+  catch(error) { if(Number((error as {status?:number})?.status)===409){cancelledTaskIds.add(taskId);throw new TaskCancelledError();} throw error; }
+}
 
 function desktopKeys(input:string): any[] {
   const Key = computerUseModule?.Key;
@@ -448,6 +455,7 @@ async function runCode(task:Task) {
   const startingStep = Number(task.result?.stepCount ?? 0);
 
   for (let stepNumber = startingStep; stepNumber < maxSteps; stepNumber += 1) {
+    await assertTaskActive(task.id);
     const response = await api("/api/agent/step", {
       method: "POST",
       body: JSON.stringify({
@@ -482,6 +490,7 @@ async function runCode(task:Task) {
     const parsed = actions.map((action) => CodeAction.parse(action));
 
     for (const action of parsed) {
+      await assertTaskActive(task.id);
       if (action.action === "workspace_list") {
         const target = await safeExistingWorkspacePath(action.path || ".");
         const meta = await stat(target);
@@ -632,11 +641,12 @@ async function runResearch(query: string) {
   throw new Error("Deep Research timed out.");
 }
 
-async function runDesktop(actions:unknown[]) {
+async function runDesktop(actions:unknown[], taskId?:string) {
   const { keyboard, mouse, screen, Button } = await getComputerUse();
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
   for(const action of parsed) {
+    if(taskId) await assertTaskActive(taskId);
     switch(action.action) {
       case "open_app": {
         const cp=await import("node:child_process");
@@ -742,6 +752,7 @@ async function runIterativeDesktop(task: Task) {
   const startingStep = Number(task.result?.stepCount ?? 0);
 
   for (let stepNumber = startingStep; stepNumber < 24; stepNumber += 1) {
+    await assertTaskActive(task.id);
     const body: Record<string, unknown> = {
       taskId: task.id,
       goal,
@@ -764,7 +775,7 @@ async function runIterativeDesktop(task: Task) {
     if (step.done && actions.length === 0) return;
     if (actions.length !== 1) throw new Error("Desktop agent returned an invalid step.");
 
-    const results = await runDesktop(actions);
+    const results = await runDesktop(actions, task.id);
     // Always observe the screen after an action, unless that action already
     // captured it. The next model decision must use post-action reality.
     if (!actions.some((action) => action && typeof action === "object" && (action as { action?: unknown }).action === "screenshot")) {
@@ -805,12 +816,15 @@ async function runIterativeDesktop(task: Task) {
 
 async function execute(task:Task) {
   await updateTask(task.id,"executing");
+  cancelledTaskIds.delete(task.id);
   const leaseHeartbeat = setInterval(() => {
-    void updateTask(task.id, "executing", { heartbeat: true }).catch((error) => {
-      console.error("[MIRADGE task lease]", error instanceof Error ? error.message : "Heartbeat failed");
+    void updateTask(task.id,"executing",{heartbeat:true}).catch(error=>{
+      if(Number((error as {status?:number})?.status)===409) cancelledTaskIds.add(task.id);
+      else console.error("[MIRADGE task lease]",error instanceof Error?error.message:"Heartbeat failed");
     });
-  }, 20_000);
+  },5_000);
   try {
+    await assertTaskActive(task.id);
     if (task.kind === "code") {
       await runCode(task);
       return;
@@ -826,6 +840,7 @@ async function execute(task:Task) {
     for (const raw of actions) {
       if (raw && typeof raw === "object" && (raw as any).action === "research") {
         const action = ResearchAction.parse(raw);
+        await assertTaskActive(task.id);
         results.push({
           action: "research",
           query: action.query,
@@ -838,16 +853,18 @@ async function execute(task:Task) {
     }
 
     if (task.kind === "desktop" && desktopActions.length > 0) {
-      results.push(...await runDesktop(desktopActions));
+      results.push(...await runDesktop(desktopActions, task.id));
     }
 
     await updateTask(task.id, "completed", {
       result: { actions: results, verified: true },
     });
   } catch(error) {
-    await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
+    if(error instanceof TaskCancelledError || cancelledTaskIds.has(task.id)) console.log("[MIRADGE task]",task.id,"cancelled; stopped at safe checkpoint");
+    else await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
   } finally {
     clearInterval(leaseHeartbeat);
+    cancelledTaskIds.delete(task.id);
   }
 }
 
