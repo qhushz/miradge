@@ -20,7 +20,7 @@ function createFileMemory(file, maxFacts = 40) {
   return createAgentMemory(file, { maxFacts });
 }
 
-function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, checkpointStore = null }) {
+function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, checkpointStore = null, skillStore = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -69,13 +69,16 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       actionLog?.startRun(goal, options.source || "text");
       let outcome = { ok: false, reply: "Stopped before finishing." };
       try { activeCheckpointId = checkpointStore?.start(String(goal || "")) || null; } catch { activeCheckpointId = null; }
-      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
+      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", skillStore?.promptFor(String(goal || "")) || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
       finally { try { if (activeCheckpointId) checkpointStore?.finish(activeCheckpointId, outcome); } catch {} activeCheckpointId = null; actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
     taskCheckpoints() { return checkpointStore ? checkpointStore.list() : []; },
     discardTaskCheckpoint(id) { return checkpointStore ? checkpointStore.discard(String(id || "")) : false; },
+    skills() { return skillStore ? skillStore.list() : []; },
+    createSkill(skill) { if (!skillStore) throw new Error("Secure skill storage is unavailable."); return skillStore.create(skill); },
+    setSkillStatus(id, status) { return skillStore ? skillStore.setStatus(String(id || ""), status) : false; },
     clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
       const resolve = pending.get(String(id));
