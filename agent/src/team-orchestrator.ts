@@ -96,7 +96,7 @@ export async function runAgentTeam<T>(
         const state = states.get(task.id)!;
         if (state.status !== "pending") continue;
         const dependencies = (task.dependsOn || []).map(id => states.get(id)!);
-        if (dependencies.some(value => value.status === "failed" || value.status === "blocked" || value.status === "cancelled")) {
+        if (dependencies.some(value => value.status === "failed" || value.status === "blocked" || value.status === "cancelled" || value.status === "awaiting_approval")) {
           state.status = "blocked"; state.error = "A dependency did not complete."; progressed = true; continue;
         }
         if (dependencies.some(value => value.status !== "completed")) continue;
