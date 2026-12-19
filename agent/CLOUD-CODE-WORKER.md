@@ -29,12 +29,18 @@ MIRADGE_AGENT_SANDBOX=docker
 MIRADGE_CODE_WORKSPACE=/srv/miradge/workspace
 MIRADGE_AGENT_POLL_MS=3000
 MIRADGE_AGENT_TEST_SCRIPT=npm test
+MIRADGE_EVENT_TRIGGER_HOST=127.0.0.1
+MIRADGE_EVENT_TRIGGER_PORT=8081
+MIRADGE_EVENT_DEDUPE_FILE=/var/lib/miradge-agent/events.json
+MIRADGE_EVENT_TRIGGERS_JSON=[{"id":"github-main","eventType":"github.push","title":"Review repository update","goal":"Review the configured project workspace for regressions after the repository event.","secret":"REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS"}]
 DOCKER_HOST=unix:///run/user/1001/docker.sock
 ```
 
 Replace the Docker socket path with the rootless daemon socket for the worker account. Confirm `docker info` works as `miradge-agent` before starting the service.
 
-7. Install `miradge-cloud-code-worker.service` into `/etc/systemd/system/`, verify the account UID and workspace path in the unit/environment, then run `systemctl daemon-reload`, `systemctl enable --now miradge-cloud-code-worker`, and inspect `journalctl -u miradge-cloud-code-worker`.
+7. For event-triggered work, configure one or more webhook rules in `MIRADGE_EVENT_TRIGGERS_JSON`. Expose the listener only through a TLS reverse proxy. Send `POST /events/<trigger-id>` with `X-MIRADGE-Event-Id`, `X-MIRADGE-Timestamp` (Unix seconds), and `X-MIRADGE-Signature: sha256=<hex>`, where the signature is HMAC-SHA256 of `<timestamp>.<raw-request-body>` using that trigger's secret. The JSON body must contain the exact configured `type`. Event payloads are not copied into task instructions. Duplicate event IDs are deduplicated across worker restarts; each event creates a task in `awaiting_user_approval`, so it cannot run until the owner approves it. Create `/var/lib/miradge-agent` owned by `miradge-agent` for the durable event dedupe journal.
+
+8. Install `miradge-cloud-code-worker.service` into `/etc/systemd/system/`, verify the account UID and workspace path in the unit/environment, then run `systemctl daemon-reload`, `systemctl enable --now miradge-cloud-code-worker`, and inspect `journalctl -u miradge-cloud-code-worker`.
 
 ## Operational limits
 
