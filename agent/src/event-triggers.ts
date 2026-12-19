@@ -60,6 +60,7 @@ class EventDedupeStore {
     } catch {}
   }
   status(key: string) { return this.records[key] || null; }
+  pendingKeys() { return Object.entries(this.records).filter(([, status]) => status === "pending").map(([key]) => key); }
   set(key: string, status: "pending" | "sent") {
     this.records[key] = status;
     const entries = Object.entries(this.records).slice(-this.maxRecords);
@@ -86,6 +87,31 @@ export function createEventTriggerServer(options: {
 }): { server: Server; listen: () => Server } {
   const triggers = new Map(options.triggers.filter(item => item.enabled !== false).map(item => [item.id, item]));
   const dedupe = new EventDedupeStore(options.dedupeFile);
+  const inFlight = new Set<string>();
+  const submit = async (trigger: EventTrigger, eventId: string, key: string) => {
+    if (inFlight.has(key)) return { duplicate: true, pending: true };
+    inFlight.add(key);
+    try {
+      dedupe.set(key, "pending");
+      const task = await options.submitTask({
+        kind: "code",
+        title: trigger.title,
+        instructions: { goal: trigger.goal, actions: [], target: "pc", forceApproval: true, eventTriggerId: trigger.id, eventId },
+      });
+      dedupe.set(key, "sent");
+      return { task, duplicate: false };
+    } finally { inFlight.delete(key); }
+  };
+  const replayPending = async () => {
+    for (const key of dedupe.pendingKeys()) {
+      const separator = key.indexOf(":");
+      if (separator < 1) continue;
+      const trigger = triggers.get(key.slice(0, separator));
+      const eventId = key.slice(separator + 1);
+      if (!trigger) continue;
+      try { await submit(trigger, eventId, key); } catch {}
+    }
+  };
   const server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url || "/", "http://localhost");
@@ -134,23 +160,10 @@ export function createEventTriggerServer(options: {
         return;
       }
       try {
-        // Persist pending before calling the API. If the process exits after task
-        // creation but before marking sent, the API's eventId dedupe makes retry safe.
-        dedupe.set(key, "pending");
-        const task = await options.submitTask({
-          kind: "code",
-          title: trigger.title,
-          instructions: {
-            goal: trigger.goal,
-            actions: [],
-            target: "pc",
-            forceApproval: true,
-            eventTriggerId: trigger.id,
-            eventId,
-          },
-        });
-        dedupe.set(key, "sent");
-        response.writeHead(202, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, approvalRequired: true, task }));
+        // Pending records are replayed on startup; the API deduplicates by trigger/event ID.
+        const delivered = await submit(trigger, eventId, key);
+        response.writeHead(delivered.duplicate ? 202 : 202, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ ok: true, approvalRequired: true, ...(delivered.duplicate ? { duplicate: true, pending: true } : { task: delivered.task }) }));
       } catch (error) {
         response.writeHead(503, { "Content-Type": "application/json", "Retry-After": "30" })
           .end(JSON.stringify({ error: String(error instanceof Error ? error.message : error).slice(0, 200) }));
@@ -162,6 +175,6 @@ export function createEventTriggerServer(options: {
   });
   return {
     server,
-    listen: () => server.listen(options.port ?? 8081, options.host ?? "127.0.0.1"),
+    listen: () => { void replayPending(); return server.listen(options.port ?? 8081, options.host ?? "127.0.0.1"); },
   };
 }
