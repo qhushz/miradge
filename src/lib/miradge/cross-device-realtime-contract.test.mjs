@@ -6,6 +6,7 @@ const read = path => readFile(new URL(path, import.meta.url), "utf8");
 
 test("signed-in conversations subscribe to cross-device message and thread changes", async () => {
   const chat = await read("../../components/miradge/Chat.tsx");
+  const sidebar = await read("../../components/miradge/Sidebar.tsx");
   const migration = await read("../../../supabase/migrations/20261219150000_miradge_cross_device_realtime.sql");
   assert.match(chat, /\.channel\(`miradge-thread-\$\{threadId\}`\)/);
   assert.match(chat, /table: "messages"/);
