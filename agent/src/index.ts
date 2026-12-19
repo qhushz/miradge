@@ -2,10 +2,14 @@ import path from "node:path";
 import { readFile, readdir, stat, mkdir, writeFile, realpath, lstat } from "node:fs/promises";
 import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
 import { z } from "zod";
+import { runSandboxedTool } from "./sandbox.ts";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
 const POLL_MS = Math.max(1500, Number(process.env.MIRADGE_AGENT_POLL_MS ?? 3000));
+const CLOUD_CODE_ONLY = process.env.MIRADGE_AGENT_MODE === "cloud-code";
+if (CLOUD_CODE_ONLY && process.env.MIRADGE_AGENT_SANDBOX !== "docker") throw new Error("Cloud-code mode requires MIRADGE_AGENT_SANDBOX=docker.");
+if (CLOUD_CODE_ONLY && !process.env.MIRADGE_CODE_WORKSPACE) throw new Error("Cloud-code mode requires a dedicated MIRADGE_CODE_WORKSPACE.");
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
 
 const ResearchAction = z.object({
@@ -534,7 +538,7 @@ async function runCode(task:Task) {
         ? { executable: process.platform === "win32" ? process.execPath : "npm", args: process.platform === "win32" ? [npmCli, "test"] : ["test"], label: "configured npm test script (requires user approval)" }
         : { executable: process.platform === "win32" ? process.execPath : "node", args: process.platform === "win32" ? ["--test"] : ["--test"], label: "configured node --test script (requires user approval)" },
       };
-      const selected = tools[action.tool];
+      if (action.tool === "test_unit" && process.env.MIRADGE_AGENT_SANDBOX === "docker") {\n        const sandboxResult = await runSandboxedTool({ workspace: safeCodeCwd(), tool: testScript === "npm test" ? "npm_test" : "node_test" });\n        observations.push(`ISOLATED SANDBOX: ${testScript}\\nEXIT: ${sandboxResult.code ?? "unknown"}\\nSTDOUT:\\n${sandboxResult.stdout}\\nSTDERR:\\n${sandboxResult.stderr}`);\n        continue;\n      }\n      const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(selected.executable, selected.args, {
@@ -844,7 +848,7 @@ async function poll() {
     // Fetch both local executor queues in one authenticated request.
     let data: { tasks?: unknown[] };
     try {
-      data = await api("/api/agent/tasks?status=pending&kinds=desktop,code");
+      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
       pollBackoffMs = 0;
       nextPollAt = 0;
       // This is the authenticated handshake: the server accepted the paired
@@ -866,7 +870,7 @@ async function poll() {
       throw error;
     }
     const tasks = ((data.tasks ?? []) as Task[])
-      .filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
+      .filter((task) => task.status === "pending" && (CLOUD_CODE_ONLY ? task.kind === "code" : task.kind === "desktop" || task.kind === "code"));
     if (tasks.length === 0) return;
     // Prefer the oldest pending task across both queues.
     tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
