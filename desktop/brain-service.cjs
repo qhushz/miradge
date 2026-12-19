@@ -68,6 +68,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       running = { controller };
       actionLog?.startRun(goal, options.source || "text");
       let outcome = { ok: false, reply: "Stopped before finishing." };
+      try { activeCheckpointId = checkpointStore?.start(String(goal || "")) || null; } catch { activeCheckpointId = null; }
       try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
       finally { try { if (activeCheckpointId) checkpointStore?.finish(activeCheckpointId, outcome); } catch {} activeCheckpointId = null; actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
