@@ -1,4 +1,5 @@
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 
 export type SandboxTool = "npm_test" | "node_test";
@@ -37,8 +38,9 @@ export async function runSandboxedTool(options: SandboxOptions): Promise<Sandbox
   if (!/^\d+(?:\.\d+)?$/.test(cpus)) throw new Error("Sandbox CPU limit is invalid.");
   const pidsLimit = Math.max(16, Math.min(512, Math.floor(options.pidsLimit ?? 128)));
   const command = options.tool === "npm_test" ? ["npm", "test"] : ["node", "--test"];
+  const containerName = "miradge-test-" + randomUUID();
   const args = [
-    "run", "--rm",
+    "run", "--rm", "--init", "--name", containerName,
     "--network", "none",
     "--read-only",
     "--cap-drop", "ALL",
@@ -76,6 +78,10 @@ export async function runSandboxedTool(options: SandboxOptions): Promise<Sandbox
     };
     const timer = setTimeout(() => {
       try { child.kill("SIGKILL"); } catch {}
+      try { spawnProcess("docker", ["kill", containerName], { shell: false, windowsHide: true, stdio: "ignore", env: {
+        PATH: process.env.PATH || "", DOCKER_HOST: process.env.DOCKER_HOST || "",
+        DOCKER_TLS_VERIFY: process.env.DOCKER_TLS_VERIFY || "", DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH || "",
+      } }); } catch {}
       finish(reject, new Error("Sandboxed test command timed out."));
     }, timeoutMs);
     child.stdout?.on("data", chunk => {
