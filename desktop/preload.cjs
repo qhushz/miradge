@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   brainAsk: (message) => ipcRenderer.invoke("brain:ask", message),
   brainApprove: (id, approved) => ipcRenderer.invoke("brain:approve", { id, approved }),
   brainCancel: () => ipcRenderer.invoke("brain:cancel"),
+  brainTaskCheckpoints: () => ipcRenderer.invoke("brain:task-checkpoints"),
+  brainTaskDiscard: (id) => ipcRenderer.invoke("brain:task-discard", String(id || "")),
   brainHealth: () => ipcRenderer.invoke("brain:health"),
   brainActions: (limit) => ipcRenderer.invoke("brain:actions", { limit }),
   brainActionsClear: () => ipcRenderer.invoke("brain:actions-clear"),
