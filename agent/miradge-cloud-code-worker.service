@@ -25,7 +25,7 @@ ProtectControlGroups=true
 RestrictSUIDSGID=true
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-ReadWritePaths=/srv/miradge/workspace
+ReadWritePaths=/srv/miradge/workspace /var/lib/miradge-agent
 
 [Install]
 WantedBy=multi-user.target
