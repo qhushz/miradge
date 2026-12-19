@@ -869,7 +869,8 @@ async function poll() {
     // Fetch both local executor queues in one authenticated request.
     let data: { tasks?: unknown[] };
     try {
-      // Local desktop mode keeps the shared queue request /api/agent/tasks?status=pending&kinds=desktop,code.\n      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
+      // Local desktop mode keeps the shared queue request /api/agent/tasks?status=pending&kinds=desktop,code.
+      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
       pollBackoffMs = 0;
       nextPollAt = 0;
       // This is the authenticated handshake: the server accepted the paired
