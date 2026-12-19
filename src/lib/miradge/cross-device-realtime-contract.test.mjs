@@ -9,10 +9,10 @@ test("signed-in conversations and task state sync across devices in realtime", a
   const sidebar = await read("../../components/miradge/Sidebar.tsx");
   const migration = await read("../../../supabase/migrations/20261219150000_miradge_cross_device_realtime.sql");
 
-  assert.match(chat, /\.channel\(`miradge-thread-\$\{threadId\}`)/);
+  assert.match(chat, /\.channel\(\`miradge-thread-\$\{threadId\}\`\)/);
   assert.match(chat, /table: "messages"/);
-  assert.match(chat, /updateMessageContent\\(streamingMessage.id, acc\\)/);
-  assert.match(chat, /Date.now\\(\\) - lastRemoteWriteAt >= 500/);
+  assert.match(chat, /updateMessageContent\(streamingMessage.id, acc\)/);
+  assert.match(chat, /Date.now\(\) - lastRemoteWriteAt >= 500/);
   assert.match(chat, /event: "INSERT"/);
   assert.match(chat, /event: "UPDATE"/);
   assert.match(chat, /table: "threads"/);
