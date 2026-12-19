@@ -46,6 +46,22 @@ object MeshPoller {
         Thread.sleep(3000)
     }
 
+    /** Sends a spoken goal to the PC with the phone's own token, so it works with the app closed. Runs off the main thread. */
+    fun sendToPc(service: MiradgeAccessibilityService, goal: String) {
+        Thread {
+            val ok = try {
+                if (Prefs.deviceToken(service) == null) pair(service)
+                val token = Prefs.deviceToken(service)
+                if (token == null) false else {
+                    val body = JSONObject().put("kind", "desktop").put("title", ("Phone: " + goal).take(200))
+                        .put("instructions", JSONObject().put("goal", goal.take(4000)).put("actions", org.json.JSONArray()).put("target", "pc").put("source", "phone"))
+                    call("POST", BASE + "tasks", token, body.toString()).first in 200..299
+                }
+            } catch (_: Exception) { false }
+            service.main.post { service.say(if (ok) "Sent to your computer" else "I could not reach your computer. Open the MIRADGE app and sign in.") }
+        }.start()
+    }
+
     /** Needs the signed-in app token once; after that the phone token is all it uses. */
     private fun pair(service: MiradgeAccessibilityService): Boolean {
         val jwt = Prefs.token(service) ?: return false

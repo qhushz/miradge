@@ -110,3 +110,11 @@ test("phone polls for tasks sent from the PC with its own device token", async (
   const agent = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
   assert.match(agent, /meshTaskId/);
 });
+
+test("spoken PC commands go to the PC with the phone's own token, not through the open page", async () => {
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /MeshPoller\.sendToPc\(this, a\.goal\)/);
+  const poller = await read("../../../android/app/src/main/java/com/miradge/agent/MeshPoller.kt");
+  assert.match(poller, /fun sendToPc/);
+  assert.match(poller, /put\("target", "pc"\)/);
+});

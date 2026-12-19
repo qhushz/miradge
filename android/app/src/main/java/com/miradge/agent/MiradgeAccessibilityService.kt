@@ -302,7 +302,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         PhoneAction.ReadScreen -> readScreen()
         is PhoneAction.Agent -> { agent.start(a.goal); "" }
         is PhoneAction.SendToPc -> {
-            if (MainActivity.sendToPc(a.goal)) "Sent to your computer" else "Open the MIRADGE app to send this to your computer"
+            MeshPoller.sendToPc(this, a.goal); "Sending to your computer"
         }
     }
 
