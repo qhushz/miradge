@@ -32,7 +32,7 @@ MIRADGE_AGENT_TEST_SCRIPT=npm test
 MIRADGE_EVENT_TRIGGER_HOST=127.0.0.1
 MIRADGE_EVENT_TRIGGER_PORT=8081
 MIRADGE_EVENT_DEDUPE_FILE=/var/lib/miradge-agent/events.json
-MIRADGE_EVENT_TRIGGERS_JSON=[{"id":"github-main","eventType":"github.push","title":"Review repository update","goal":"Review the configured project workspace for regressions after the repository event.","secret":"REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS"}]
+MIRADGE_EVENT_TRIGGERS_JSON='[{"id":"github-main","eventType":"github.push","title":"Review repository update","goal":"Review the configured project workspace for regressions after the repository event.","secret":"REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS"}]'
 DOCKER_HOST=unix:///run/user/1001/docker.sock
 ```
 
