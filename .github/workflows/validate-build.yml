@@ -73,6 +73,8 @@ jobs:
           node --test desktop/agent-memory.test.cjs
           node --check desktop/task-checkpoints.cjs
           node --test desktop/task-checkpoints.test.cjs
+          node --check desktop/agent-skills.cjs
+          node --test desktop/agent-skills.test.cjs
           node --test desktop/agent-brain.test.cjs
           node --test desktop/brain-service.test.cjs
 
