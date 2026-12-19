@@ -102,3 +102,11 @@ test("app reaches the phone-control service through a heartbeat and keyed broadc
   const main = await read(dir + "MainActivity.kt");
   assert.match(main, /serviceReachable/);
 });
+
+test("phone polls for tasks sent from the PC with its own device token", async () => {
+  const poller = await read("../../../android/app/src/main/java/com/miradge/agent/MeshPoller.kt");
+  assert.match(poller, /target=phone/);
+  assert.match(poller, /MIRADGE Phone/);
+  const agent = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.match(agent, /meshTaskId/);
+});

@@ -76,6 +76,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Link.key(this)
         registerCommandReceiver()
         main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
+        MeshPoller.start(this)
         always = Prefs.always(this)
         if (always) { KeepAliveService.start(this); main.postDelayed({ scheduleRestart(500) }, 1500) }
     }
