@@ -8,8 +8,19 @@ const { createAgentSkillStore } = require("./agent-skills.cjs");
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-skills-"));
   const file = path.join(dir, "skills.enc");
-  const encrypt = value => Buffer.from("sealed:" + value);
-  const decrypt = value => { const text = Buffer.from(value).toString(); if (!text.startsWith("sealed:")) throw new Error("bad ciphertext"); return text.slice(7); };
+  const key = crypto.randomBytes(32);
+  const encrypt = value => {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+  };
+  const decrypt = value => {
+    const bytes = Buffer.from(value);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8");
+  };
   return { dir, file, encrypt, decrypt, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 test("skills are encrypted drafts and never influence the brain before approval", () => {
