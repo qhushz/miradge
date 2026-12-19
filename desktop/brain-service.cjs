@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
+const { createAgentMemory } = require("./agent-memory.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
@@ -16,16 +17,7 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
 
 function createFileMemory(file, maxFacts = 40) {
-  const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
-  return {
-    recall: () => read().slice(-12),
-    remember: (facts) => {
-      const merged = [...new Set([...read(), ...facts.map(f => String(f).slice(0, 200))])].slice(-maxFacts);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(merged));
-    },
-    clear: () => { try { fs.rmSync(file, { force: true }); } catch {} }
-  };
+  return createAgentMemory(file, { maxFacts });
 }
 
 function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
