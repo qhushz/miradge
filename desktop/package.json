@@ -9,7 +9,7 @@
   "scripts": {
     "prepare:agent": "node prepare-agent.cjs",
     "start": "npm run prepare:agent && electron .",
-    "dist": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:agent-memory && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test voice-integration.test.cjs && node --test local-first-startup.test.cjs && npm run prepare:agent && electron-builder --win nsis && npm run test:python-runner && npm run test:voice-output && npm run test:phone-tools && npm run test:voice-task-router && npm run test:agent-runtime",
+    "dist": "npm run test:security && npm run test:appearance && npm run test:local-chats && npm run test:agent-memory && npm run test:task-checkpoints && npm run test:local-agent && npm run test:local-ai && npm run test:assistant-notch && npm run test:assistant-utilities && npm run test:auth-handoff && node --test nixi-glass-ui.test.cjs && node --test voice-integration.test.cjs && node --test local-first-startup.test.cjs && npm run prepare:agent && electron-builder --win nsis && npm run test:python-runner && npm run test:voice-output && npm run test:phone-tools && npm run test:voice-task-router && npm run test:agent-runtime",
     "test:security": "node --test security.test.cjs",
     "test:appearance": "node --test appearance.test.cjs",
     "test:local-chats": "node --test local-chat-store.test.cjs",
