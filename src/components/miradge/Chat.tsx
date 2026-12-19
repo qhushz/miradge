@@ -44,11 +44,13 @@ import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-inten
 import { VOICE_OPTIONS as VOICES, readDefaultVoice, isMiradgeVoiceId, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
 import {
   createThread,
+  deleteMessage,
   deleteMessagesFrom,
   listMessages,
   renameThread,
   saveMessage,
   touchThread,
+  updateMessageContent,
   type Message,
 } from "@/lib/miradge/db";
 
@@ -1208,6 +1210,8 @@ export function Chat({
       const history = [...past, { role: userMsg.role, content: currentContent }];
 
       let acc = "";
+      let streamingMessage: Message | null = null;
+      let lastRemoteWriteAt = 0;
       try {
         if (chatMode === "cowork" && imageUrls.length === 0) {
           const taskRes = await apiFetch("/api/agent/plan", {
@@ -1262,6 +1266,12 @@ export function Chat({
         );
         setHideProviderIndicatorOnce(false);
         if (!res.body) throw new Error("no stream");
+        if (persistent) {
+          // Create one durable assistant row so every signed-in surface can
+          // render the response while this device is still receiving tokens.
+          streamingMessage = await saveMessage(threadId, "assistant", "…");
+          lastRemoteWriteAt = Date.now();
+        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         while (true) {
@@ -1269,6 +1279,10 @@ export function Chat({
           if (done) break;
           acc += decoder.decode(value, { stream: true });
           setPending(acc);
+          if (streamingMessage && Date.now() - lastRemoteWriteAt >= 500) {
+            await updateMessageContent(streamingMessage.id, acc);
+            lastRemoteWriteAt = Date.now();
+          }
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -1277,7 +1291,23 @@ export function Chat({
         }
       }
       if (acc) {
-        await appendAssistant(acc);
+        if (streamingMessage) {
+          try {
+            await updateMessageContent(streamingMessage.id, acc);
+            await touchThread(threadId);
+            setMessages((current) => current.map((message) =>
+              message.id === streamingMessage!.id ? { ...message, content: acc } : message,
+            ));
+          } catch (error) {
+            console.error("[MIRADGE live response persistence]", error);
+            await deleteMessage(streamingMessage.id).catch(() => {});
+            await appendAssistant(acc);
+          }
+        } else {
+          await appendAssistant(acc);
+        }
+      } else if (streamingMessage) {
+        await deleteMessage(streamingMessage.id).catch(() => {});
       } else if (!ctrl.signal.aborted) {
         await appendAssistant("I didn't receive a usable response from the AI provider. Please retry — your message is still here.");
       }
