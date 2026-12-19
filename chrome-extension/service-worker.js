@@ -1408,6 +1408,11 @@ async function executeTask(base, token, task) {
   if (!(await claim(base,token,task.id))) return;
   await badge("RUN");
   await saveStatus("Running: "+task.title,task.id);
+  const leaseHeartbeat = setInterval(() => {
+    void patchTask(base, token, task.id, "executing", { heartbeat: true }).catch((error) => {
+      console.warn("[MIRADGE Agent] Task lease heartbeat failed", error);
+    });
+  }, 20_000);
 
   const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0,40):[];
   const results=[];
@@ -1459,6 +1464,8 @@ async function executeTask(base, token, task) {
     }
     await badge("ERR","#ef4444");
     await saveStatus("Failed: "+task.title,task.id);
+  } finally {
+    clearInterval(leaseHeartbeat);
   }
 }
 
