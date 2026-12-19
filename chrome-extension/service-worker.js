@@ -1454,7 +1454,7 @@ async function executeTask(base, token, task) {
     await badge("OK","#4ade80");
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
-    if(error?.message==="MIRADGE_TASK_CANCELLED" || cancelledTaskIds.has(task.id)) {
+    if(error?.message==="MIRADGE_TASK_CANCELLED" || error?.status===409 || cancelledTaskIds.has(task.id)) {
       await finalizeWorkflowRecording(task.id,false).catch(()=>{});
       await badge("STOP","#d97706"); await saveStatus("Cancelled: "+task.title,task.id); return;
     }
