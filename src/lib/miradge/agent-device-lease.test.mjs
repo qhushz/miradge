@@ -28,6 +28,13 @@ test("task mutation and planner-step APIs enforce the paired-device owner", asyn
   const tasks = await read("../../routes/api/agent/tasks.ts");
   const step = await read("../../routes/api/agent/step.ts");
   assert.ok(tasks.includes("deviceOwnsTask(currentResult, auth.deviceId)"));
+  assert.ok(tasks.includes("body.heartbeat === true"));
+  assert.ok(tasks.includes("leaseHeartbeatAt"));
+  assert.ok(tasks.includes("Date.now() - 2 * 60 * 1000"));
+  const worker = await read("../../../agent/src/index.ts");
+  const extension = await read("../../../chrome-extension/service-worker.js");
+  assert.ok(worker.includes("heartbeat: true"));
+  assert.ok(extension.includes("heartbeat: true"));
   assert.ok(tasks.includes("body.status === \"executing\" && currentStatus === \"executing\" && body.result === undefined"), "only duplicate bare claims should be rejected; same-owner progress updates carry a result");
   assert.ok(tasks.includes("currentStatus !== \"executing\""), "started_at must remain the original claim time during progress updates");
   assert.ok(tasks.includes('query.contains("result", { executorDeviceId: auth.deviceId })'));
