@@ -52,7 +52,7 @@ test("pending approvals remain pending after restart and completed tasks stay co
     const done = store.start("Read a file");
     store.finish(done, { ok: true });
     const reopened = createTaskCheckpointStore(f.file, f);
-    assert.equal(reopened.list().find(x => x.id === pending).state, "awaiting-approval");
+    assert.equal(reopened.list().find(x => x.id === pending).state, "needs-review");
     assert.equal(reopened.list().find(x => x.id === done).state, "completed");
     assert.equal(reopened.discard(pending), true);
   } finally { f.cleanup(); }
