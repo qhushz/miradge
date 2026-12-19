@@ -83,6 +83,21 @@ function Remote() {
     return () => window.clearInterval(id);
   }, [refresh]);
 
+  // Live updates: any change to this user's tasks (made on the phone, the PC or the site) refreshes the list at once.
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      const uid = data.session?.user.id;
+      if (!uid || cancelled) return;
+      channel = supabase
+        .channel("agent-tasks-" + uid)
+        .on("postgres_changes", { event: "*", schema: "public", table: "agent_tasks", filter: "user_id=eq." + uid }, () => void refresh())
+        .subscribe();
+    });
+    return () => { cancelled = true; if (channel) void supabase.removeChannel(channel); };
+  }, [refresh]);
+
   // Read finished results aloud once.
   useEffect(() => {
     if (!speakBack || typeof speechSynthesis === "undefined") return;

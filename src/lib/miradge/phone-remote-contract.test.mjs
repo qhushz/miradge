@@ -15,3 +15,12 @@ test("phone remote routes goal-only tasks to a selected paired desktop and can a
   assert.match(src, /window as any\)\.miradgeSend/);
   assert.doesNotMatch(src, /service[_-]?role|supabaseAdmin/i);
 });
+
+import { readFile as __rf } from "node:fs/promises";
+test("remote page subscribes to live task changes and the migration publishes agent_tasks", async () => {
+  const remote = await __rf(new URL("../../routes/remote.tsx", import.meta.url), "utf8");
+  assert.match(remote, /postgres_changes/);
+  assert.match(remote, /table: "agent_tasks"/);
+  const sql = await __rf(new URL("../../../supabase/migrations/20261219120000_agent_tasks_realtime.sql", import.meta.url), "utf8");
+  assert.match(sql, /ADD TABLE public\.agent_tasks/);
+});
