@@ -1294,10 +1294,10 @@ export function Chat({
         if (streamingMessage) {
           try {
             await updateMessageContent(streamingMessage.id, acc);
-            await touchThread(threadId);
             setMessages((current) => current.map((message) =>
               message.id === streamingMessage!.id ? { ...message, content: acc } : message,
             ));
+            void touchThread(threadId).catch((error) => console.error("[MIRADGE thread sync]", error));
           } catch (error) {
             console.error("[MIRADGE live response persistence]", error);
             await deleteMessage(streamingMessage.id).catch(() => {});
