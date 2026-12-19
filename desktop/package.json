@@ -25,7 +25,8 @@
     "test:phone-tools": "node --test phone-tools.test.cjs",
     "test:voice-task-router": "node --test voice-task-router.test.cjs",
     "test:agent-runtime": "node --test agent-runtime.test.cjs",
-    "test:agent-memory": "node --test agent-memory.test.cjs"
+    "test:agent-memory": "node --test agent-memory.test.cjs",
+    "test:task-checkpoints": "node --test task-checkpoints.test.cjs"
   },
   "dependencies": {
     "@computer-use/nut-js": "^4.2.0",
@@ -65,6 +66,7 @@
       "agent-process-output.cjs",
       "agent-brain.cjs",
       "agent-memory.cjs",
+      "task-checkpoints.cjs",
       "brain-tools.cjs",
       "phone-tools.cjs",
       "studio.html",
