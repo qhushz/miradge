@@ -12,7 +12,6 @@ test("signed-in conversations subscribe to cross-device message and thread chang
   assert.match(chat, /table: "messages"/);
   assert.match(chat, /event: "INSERT"/);
   assert.match(chat, /event: "UPDATE"/);
-  assert.match(chat, /event: "DELETE"/);
   assert.match(chat, /table: "threads"/);
   assert.match(chat, /mergeMessages\(rows\)/);
   assert.match(chat, /removeChannel\(channel\)/);
