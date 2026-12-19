@@ -9,6 +9,7 @@ test("always-on cloud worker is code-only and requires isolated test execution",
   const service = await read("../../../agent/miradge-cloud-code-worker.service");
   const guide = await read("../../../agent/CLOUD-CODE-WORKER.md");
   const eventRuntime = await read("../../../agent/src/event-triggers.ts");
+  const taskRoute = await read("../../routes/api/agent/tasks.ts");
   assert.match(worker, /MIRADGE_AGENT_MODE === "cloud-code"/);
   assert.match(worker, /MIRADGE_AGENT_SANDBOX !== "docker"/);
   assert.match(worker, /CLOUD_CODE_ONLY \? "code" : "desktop,code"/);
@@ -22,6 +23,9 @@ test("always-on cloud worker is code-only and requires isolated test execution",
   assert.match(guide, /rootless Docker/i);
   assert.match(eventRuntime, /verifySignedEvent/);
   assert.match(eventRuntime, /approvalRequired: true/);
+  assert.match(taskRoute, /auth\.deviceName !== "MIRADGE Cloud Code Worker"/);
+  assert.match(taskRoute, /forceEventApproval \|\| requiresAgentApproval/);
+  assert.match(taskRoute, /contains\("instructions", \{ eventTriggerId, eventId \}\)/);
 });
 
 test("specialist delegation is authenticated, owner-scoped, bounded, and analysis-only", async () => {
