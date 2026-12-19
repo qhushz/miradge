@@ -12,7 +12,7 @@ import { quotaResponse } from "@/lib/miradge/quota.server";
 import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { PHONE_AGENT_PROMPT, sanitizePhoneActions, extractPhoneStep, requiresPhoneApproval } from "@/lib/miradge/phone-agent";
 
-type Body = { meshTaskId?: unknown; message?: unknown; goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown };
+type Body = { goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown; deviceId?: unknown };
 
 const MAX_STEPS = 25;
 
@@ -20,20 +20,29 @@ function bearer(request: Request): string | null {
   return /^Bearer\s+(.+)$/i.exec((request.headers.get("authorization") ?? "").trim())?.[1] ?? null;
 }
 
-async function userId(request: Request): Promise<string | null> {
+function tokenHash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+async function authContext(request: Request): Promise<{ userId: string; deviceId?: string } | null> {
   const token = bearer(request);
   if (!token) return null;
-  // The phone's long-lived device token (opaque, not a JWT) lets it work while the app is closed.
-  if (token.split(".").length !== 3) {
-    const { data: device } = await (supabaseAdmin as any).from("agent_devices")
-      .select("user_id,revoked_at,expires_at,name")
-      .eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
-    if (!device || device.name !== "MIRADGE Phone" || device.revoked_at || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return device.user_id as string;
+  if (token.split(".").length === 3) {
+    try {
+      const { data } = await createUserSupabaseClient(token).auth.getUser();
+      if (data.user?.id) return { userId: data.user.id };
+    } catch {
+      return null;
+    }
   }
   try {
-    const { data } = await createUserSupabaseClient(token).auth.getUser();
-    return data.user?.id ?? null;
+    const { data: device } = await (supabaseAdmin as any).from("agent_devices")
+      .select("id,user_id,platform,revoked_at,expires_at")
+      .eq("token_hash", tokenHash(token))
+      .maybeSingle();
+    if (!device || device.platform !== "android" || device.revoked_at ||
+        (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
+    return { userId: device.user_id, deviceId: device.id };
   } catch {
     return null;
   }
@@ -48,8 +57,9 @@ export const Route = createFileRoute("/api/agent/phone-step")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const uid = await userId(request);
-        if (!uid) return Response.json({ error: "Sign in to use MIRADGE on your phone." }, { status: 401 });
+        const auth = await authContext(request);
+        if (!auth) return Response.json({ error: "Sign in or pair this phone with MIRADGE first." }, { status: 401 });
+        const uid = auth.userId;
 
         let body: Body;
         try {
@@ -60,24 +70,8 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const db = supabaseAdmin as any;
 
         // ---- begin a task: spend the credit, create the server-side record ------------------------
-        if (body.begin === true && typeof body.meshTaskId === "string") {
-          // A task the PC sent to this phone: it already exists, so claim it (one credit) instead of creating one.
-          const { data: mesh } = await db.from("agent_tasks").select("id,status,title,instructions")
-            .eq("id", body.meshTaskId).eq("user_id", uid).maybeSingle();
-          const meshIns = (mesh?.instructions ?? {}) as { target?: string; goal?: string };
-          if (!mesh || meshIns.target !== "phone" || !["pending", "executing"].includes(mesh.status)) return Response.json({ error: "Task not found." }, { status: 404 });
-          const quota = await consumeAgentCredit(request, "cowork");
-          if (!quota.allowed) return quotaResponse(quota);
-          const { data: claimed } = await db.from("agent_tasks").update({ status: "executing", started_at: new Date().toISOString(), updated_at: new Date().toISOString(), result: { stepCount: 0, executor: "phone" } as Json })
-            .eq("id", mesh.id).eq("user_id", uid).eq("status", "pending").select("id").maybeSingle();
-          if (!claimed) {
-            if (quota.plan !== "byo") await refundCredit(request, "cowork");
-            return Response.json({ error: "Another phone already took this task." }, { status: 409 });
-          }
-          return Response.json({ taskId: mesh.id, goal: String(meshIns.goal ?? mesh.title ?? "").slice(0, LIMITS.messageChars), plan: quota.plan }, { status: 201, headers: { "Cache-Control": "no-store" } });
-        }
-
         if (body.begin === true) {
+          if (auth.deviceId) return Response.json({ error: "A paired phone can only execute tasks assigned to it." }, { status: 403 });
           const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, LIMITS.messageChars) : "";
           if (!goal) return Response.json({ error: "goal required" }, { status: 400 });
           const quota = await consumeAgentCredit(request, "cowork");
@@ -101,20 +95,41 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
         if (!taskId) return Response.json({ error: "taskId required" }, { status: 400 });
         const { data: task } = await db.from("agent_tasks")
-          .select("id,status,title,instructions,result")
+          .select("id,kind,status,title,instructions,result,target_device_id")
           .eq("id", taskId).eq("user_id", uid).maybeSingle();
-        const source = (task?.instructions as { source?: string } | null)?.source;
-        const isMesh = (task?.instructions as { target?: string } | null)?.target === "phone";
-        if (!task || (source !== "phone-native" && !isMesh)) return Response.json({ error: "Phone task not found." }, { status: 404 });
+        const instructions = (task?.instructions && typeof task.instructions === "object" ? task.instructions : {}) as { source?: string; goal?: string; dispatch?: { targetPlatform?: string; targetDeviceId?: string } };
+        const source = instructions.source;
+        const isRemotePhoneTask = Boolean(
+          task && task.kind === "desktop" &&
+          instructions.dispatch?.targetPlatform === "android" &&
+          typeof body.deviceId === "string" &&
+          task.target_device_id === body.deviceId &&
+          instructions.dispatch.targetDeviceId === body.deviceId &&
+          (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null) === body.deviceId
+        );
+        if (!task || (auth.deviceId ? !isRemotePhoneTask : (source !== "phone-native" && !isRemotePhoneTask))) {
+          return Response.json({ error: "Phone task not found or not assigned to this phone." }, { status: 404 });
+        }
+        if (isRemotePhoneTask) {
+          const { data: pairedPhone } = await db.from("agent_devices")
+            .select("id")
+            .eq("id", body.deviceId)
+            .eq("user_id", uid)
+            .eq("platform", "android")
+            .is("revoked_at", null)
+            .gt("expires_at", new Date().toISOString())
+            .maybeSingle();
+          if (!pairedPhone) return Response.json({ error: "This phone is no longer paired." }, { status: 403 });
+          const executorDeviceId = (task.result && typeof task.result === "object" ? (task.result as Record<string, unknown>).executorDeviceId : null);
+          if (executorDeviceId !== body.deviceId) return Response.json({ error: "This task is not claimed by this phone." }, { status: 409 });
+        }
 
         if (typeof body.outcome === "string") {
           const ok = body.outcome === "completed";
-          const note = typeof body.message === "string" ? body.message.slice(0, 700) : "";
           await db.from("agent_tasks").update({
             status: ok ? "completed" : "failed",
-            ...(isMesh ? { result: { ...((task.result ?? {}) as object), executor: "phone", summary: note } as Json, ...(ok ? {} : { error: note || "The phone could not finish." }) } : {}),
             updated_at: new Date().toISOString(),
-            ...(ok ? { completed_at: new Date().toISOString() } : {}),
+            completed_at: new Date().toISOString(),
           }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
           return Response.json({ ok: true });
         }
@@ -127,7 +142,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           return Response.json({ error: "MIRADGE reached the step limit for this task." }, { status: 409 });
         }
 
-        const goal = String((task.instructions as { goal?: string }).goal ?? task.title).slice(0, LIMITS.messageChars);
+        const goal = String(instructions.goal ?? task.title).slice(0, LIMITS.messageChars);
         const screen = typeof body.screen === "string" ? body.screen.slice(0, 9000) : "";
         const history = Array.isArray(body.history) ? body.history.slice(-8).map((h) => String(h).slice(0, 300)) : [];
         const screenshotData =
@@ -193,7 +208,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") })) });
 
         await db.from("agent_tasks").update({
-          result: { stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
+          result: { ...((task.result && typeof task.result === "object" && !Array.isArray(task.result)) ? task.result as Record<string, unknown> : {}), stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
           updated_at: new Date().toISOString(),
         }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
 

@@ -22,17 +22,20 @@ function createPhoneTools({ getToken, baseUrl, fetchImpl = (...a) => fetch(...a)
         return { goal };
       },
       async execute({ goal }) {
-        const created = await call("POST", "/api/agent/tasks", { kind: "desktop", title: ("Phone: " + goal).slice(0, 200), instructions: { goal, actions: [], target: "phone", source: "pc" } });
+        const { devices = [] } = await call("GET", "/api/agent/fabric");
+        const phones = devices.filter(d => d.platform === "android" && d.online);
+        if (phones.length === 0) return "No phone is online. Open MIRADGE on the phone and turn phone control on.";
+        if (phones.length > 1) return "More than one phone is online (" + phones.map(p => p.name).join(", ") + "). Ask which one to use.";
+        const created = await call("POST", "/api/agent/fabric", { targetDeviceId: phones[0].id, goal, title: ("Phone: " + goal).slice(0, 200) });
         const id = created.task && created.task.id;
         if (!id) throw new Error("could not send the task to the phone.");
         const until = Date.now() + waitMs;
         while (Date.now() < until) {
           await sleep(pollMs);
-          const list = await call("GET", "/api/agent/tasks?target=phone&kinds=desktop");
-          const t = (list.tasks || []).find(x => x.id === id);
+          const { task: t } = await call("GET", "/api/agent/fabric?taskId=" + id);
           if (!t) continue;
-          if (t.status === "completed") return "Phone finished: " + ((t.result && t.result.summary) || "done.");
-          if (t.status === "failed" || t.status === "cancelled") return "The phone could not finish: " + (t.error || (t.result && t.result.summary) || t.status);
+          if (t.status === "completed") return "Phone finished: " + ((t.result && (t.result.summary || t.result.message)) || "done.");
+          if (t.status === "failed" || t.status === "cancelled") return "The phone could not finish: " + (t.error || (t.result && (t.result.summary || t.result.message)) || t.status);
         }
         return "Sent to the phone, but it has not answered yet. Make sure the phone is on, online and MIRADGE phone control is running.";
       }

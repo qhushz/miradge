@@ -51,6 +51,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var listening = false
+    // Reversible app launches may start from interim speech; consequential actions wait for final speech.
+    @Volatile private var speculativeAppForUtterance: String? = null
+    @Volatile private var lastSpeculativeLaunch: String? = null
     val agent = PhoneAgent(this)
     @Volatile private var pendingConfirm: ((Boolean) -> Unit)? = null
 
@@ -76,9 +79,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Link.key(this)
         registerCommandReceiver()
         main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
-        MeshPoller.start(this)
         always = Prefs.always(this)
         if (always) { KeepAliveService.start(this); main.postDelayed({ scheduleRestart(500) }, 1500) }
+        agent.startRemotePolling()
     }
 
     private var cmdReceiver: android.content.BroadcastReceiver? = null
@@ -106,8 +109,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         Prefs.log(this, "service destroyed")
+        agent.stopRemotePolling()
         if (instance === this) instance = null
-        MeshPoller.stop()
         main.removeCallbacks(restartTask)
         KeepAliveService.stop(this)
         try { cmdReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
@@ -230,23 +233,49 @@ class MiradgeAccessibilityService : AccessibilityService() {
         val r = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
+            override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; lastSpeculativeLaunch = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { if (manual || inWindow()) setPill("Thinking…") }
             override fun onError(error: Int) {
                 listening = false
+                speculativeAppForUtterance = null
+                lastSpeculativeLaunch = null
                 if (manual || inWindow()) setPill("MIRADGE")
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; say("Allow the microphone in the MIRADGE app."); return }
                 scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
             }
             override fun onPartialResults(p: Bundle?) {
-                if (manual || inWindow()) p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { setPill(it.take(40)) }
+                if (pendingConfirm != null) return
+                val partial = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (partial.isBlank()) return
+                val awake = manual || inWindow() || wakeWord.containsMatchIn(partial)
+                if (!awake) return
+                setPill(partial.take(40))
+                val commandPartial = if (wakeWord.containsMatchIn(partial)) wakeWord.replaceFirst(partial, "") else partial
+                val app = FastSpeechIntent.extractOpenApp(commandPartial) ?: return
+                if (speculativeAppForUtterance == app) return
+                speculativeAppForUtterance = app
+                // Open an allowlisted app while the user is still speaking. Interim speech can never call or send.
+                main.post {
+                    if (listening && speculativeAppForUtterance == app) {
+                        if (openApp(app)) {
+                            lastSpeculativeLaunch = app
+                            setPill("Opening $app…")
+                        } else {
+                            speculativeAppForUtterance = null
+                            setPill("Could not find $app")
+                        }
+                    }
+                }
             }
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onResults(res: Bundle?) {
                 listening = false
+                val speculativeApp = speculativeAppForUtterance
+                speculativeAppForUtterance = null
+                if (speculativeApp != null) lastSpeculativeLaunch = speculativeApp
                 val text = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
                 try {
                     if (text.isEmpty()) { if (manual) setPill("MIRADGE"); return }
@@ -260,6 +289,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     if (command.isEmpty()) { say("Yes?"); return }
                     setPill(command.take(40))
                     val reply = handleCommand(command)
+                    lastSpeculativeLaunch = null
                     if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
                 } finally {
                     if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 250)
@@ -290,7 +320,11 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     /** Runs a spoken command and returns a short reply to speak. Commands the phone cannot do go to the PC. */
     fun handleCommand(raw: String): String = when (val a = PhoneIntents.parse(raw)) {
-        is PhoneAction.OpenApp -> if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+        is PhoneAction.OpenApp -> {
+            val normalized = a.name.lowercase().replace(" ", "")
+            if (lastSpeculativeLaunch?.replace(" ", "") == normalized) "Opening ${a.name}"
+            else if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+        }
         is PhoneAction.ClickText -> clickText(a.text, a.confirmed)
         is PhoneAction.TypeText -> typeText(a.text)
         is PhoneAction.Scroll -> if (scroll(a.down)) "" else "Nothing to scroll here"
@@ -302,7 +336,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         PhoneAction.ReadScreen -> readScreen()
         is PhoneAction.Agent -> { agent.start(a.goal); "" }
         is PhoneAction.SendToPc -> {
-            MeshPoller.sendToPc(this, a.goal); "Sending to your computer"
+            if (MainActivity.sendToPc(a.goal)) "Sent to your computer" else "Open the MIRADGE app to send this to your computer"
         }
     }
 

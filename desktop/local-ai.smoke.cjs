@@ -7,7 +7,6 @@ const { LocalAI } = require("./local-ai.cjs");
   const dataDir = path.join(os.tmpdir(), "miradge-local-ai-smoke-" + process.pid);
   const ai = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
   const timeoutAI = new LocalAI({ app: { getPath: () => dataDir + "-timeout" }, send: () => {} });
-  let resumed;
   try {
     const greetingStarted = Date.now();
     const greeting = await ai.chat("Good morning");
@@ -33,14 +32,17 @@ const { LocalAI } = require("./local-ai.cjs");
     if (!result.answer || !/LOCAL CHAT WORKS/i.test(result.answer)) {
       throw new Error("The on-device model did not produce the expected smoke-test response: " + result.answer);
     }
-    resumed = new LocalAI({ app: { getPath: () => dataDir }, send: () => {} });
-    const followUp = await resumed.chat("What exact words did I ask you to say?");
+    // Rebuild the chat context on the same Llama instance. node-llama-cpp
+    // recommends one Llama instance per process; loading a second native
+    // instance in this smoke test caused Windows heap corruption during cleanup.
+    await ai.resetSessionForActiveChat();
+    const followUp = await ai.chat("What exact words did I ask you to say?");
     if (!/LOCAL CHAT WORKS/i.test(followUp.answer)) {
       throw new Error("The offline chat did not restore its saved native conversation state: " + followUp.answer);
     }
     console.log("MIRADGE_LOCAL_AI_SMOKE_OK: verified model download, SHA-256, local inference, native history restore, and local history.");
   } finally {
-    for (const instance of [resumed, ai, timeoutAI]) {
+    for (const instance of [ai, timeoutAI]) {
       if (!instance) continue;
       try { await instance.dispose(); } catch (error) {
         console.warn("Local AI smoke-test cleanup warning:", error.message);

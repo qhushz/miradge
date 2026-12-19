@@ -51,6 +51,8 @@ export type Database = {
           id: string
           last_seen_at: string | null
           name: string
+          platform: string
+          capabilities: Json
           revoked_at: string | null
           token_hash: string
           user_id: string
@@ -61,6 +63,8 @@ export type Database = {
           id?: string
           last_seen_at?: string | null
           name?: string
+          platform?: string
+          capabilities?: Json
           revoked_at?: string | null
           token_hash: string
           user_id: string
@@ -71,6 +75,8 @@ export type Database = {
           id?: string
           last_seen_at?: string | null
           name?: string
+          platform?: string
+          capabilities?: Json
           revoked_at?: string | null
           token_hash?: string
           user_id?: string
@@ -89,6 +95,7 @@ export type Database = {
           started_at: string | null
           status: string
           title: string
+          target_device_id: string | null
           updated_at: string
           user_id: string
         }
@@ -103,6 +110,7 @@ export type Database = {
           started_at?: string | null
           status?: string
           title: string
+          target_device_id?: string | null
           updated_at?: string
           user_id: string
         }
@@ -117,6 +125,7 @@ export type Database = {
           started_at?: string | null
           status?: string
           title?: string
+          target_device_id?: string | null
           updated_at?: string
           user_id?: string
         }

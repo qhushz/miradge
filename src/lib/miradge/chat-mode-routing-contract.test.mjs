@@ -85,3 +85,14 @@ test("Local Chat stores conversations in the desktop user-data directory and use
   assert.match(local, /this\.session\.prompt\(prompt/);
   assert.doesNotMatch(local, /fetch\(.*chat|api\/chat/i);
 });
+
+
+test("website chat routes explicit cross-device requests to the selected platform and reports its real executor", async () => {
+  const chat = await read("../../components/miradge/Chat.tsx");
+  assert.ok(chat.includes("detectRemoteDeviceTarget(text)"), "only an explicit device destination should trigger remote dispatch");
+  assert.ok(chat.includes('device.platform === platform'), "chat must match the requested platform");
+  assert.ok(chat.includes('fetch("/api/agent/fabric"'), "cross-device chat must use the authenticated device fabric");
+  assert.ok(chat.includes("targetDeviceId: target.id"), "the task must be bound to the chosen paired device");
+  assert.ok(chat.includes("pollCoworkTask(dispatched.task.id, dispatched.task.title || goal.slice(0, 100), platform)"), "task monitoring must retain the target platform");
+  assert.ok(chat.includes("MIRADGE Android phone agent"), "a queued phone task must not be misreported as a Windows task");
+});

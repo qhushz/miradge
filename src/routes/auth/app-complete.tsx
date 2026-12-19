@@ -28,7 +28,7 @@ function AppComplete() {
         if (!response.ok || !result.tokenHash) throw new Error(result.error || "Sign-in failed.");
         const { error } = await supabase.auth.verifyOtp({ token_hash: result.tokenHash, type: "magiclink" });
         if (error) throw error;
-        if (!cancelled) window.location.replace("/");
+        if (!cancelled) window.location.replace("/remote");
       } catch (reason) {
         if (!cancelled) setMessage(reason instanceof Error ? reason.message : "Sign-in failed. Try again.");
       }

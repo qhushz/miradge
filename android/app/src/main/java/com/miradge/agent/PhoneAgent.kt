@@ -16,39 +16,130 @@ import java.util.concurrent.TimeUnit
 class PhoneAgent(private val service: MiradgeAccessibilityService) {
     @Volatile private var running = false
     @Volatile private var cancelled = false
+    @Volatile private var remotePolling = false
+    @Volatile private var activeRemoteTaskId: String? = null
 
     fun isRunning() = running
     fun stop() { cancelled = true }
 
-    fun start(goal: String, meshTaskId: String? = null) {
+    fun start(goal: String) = startTask(goal, null)
+
+    private fun startTask(goal: String, remoteTaskId: String?) {
         if (running) return
         running = true; cancelled = false
+        activeRemoteTaskId = remoteTaskId
         Thread {
-            try { run(goal, meshTaskId) } catch (e: Exception) { finish(null, false, "Something went wrong: " + (e.message ?: "unknown")) }
-            finally { running = false; service.agentStateChanged() }
+            try { run(goal, remoteTaskId) } catch (e: Exception) { finish(remoteTaskId, false, "Something went wrong: " + (e.message ?: "unknown")) }
+            finally { running = false; activeRemoteTaskId = null; service.agentStateChanged() }
         }.start()
         service.agentStateChanged()
     }
 
-    private fun run(startGoal: String, meshTaskId: String?) {
-        // The phone's own long-lived device token works with the app closed; the sign-in token expires in about an hour.
-        val token = Prefs.deviceToken(service) ?: Prefs.token(service)
+    /** Pair this phone separately from its user session, then receive only tasks assigned to it. */
+    fun startRemotePolling() {
+        if (remotePolling) return
+        remotePolling = true
+        Thread {
+            while (remotePolling) {
+                try {
+                    ensureFabricPairing()
+                    if (!running) pollRemoteTask()
+                } catch (e: Exception) {
+                    Prefs.log(service, "remote task poll: " + (e.message ?: "error"))
+                }
+                try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
+            }
+        }.start()
+    }
+
+    fun stopRemotePolling() { remotePolling = false }
+
+    private fun ensureFabricPairing() {
+        if (!Prefs.fabricToken(service).isNullOrBlank()) return
+        val userToken = Prefs.token(service) ?: return
+        val c = URL(PAIR_ENDPOINT).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer $userToken")
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("platform", "android").put("name", "MIRADGE Android").toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            if (code !in 200..299) throw IllegalStateException(json.optString("error", "Phone pairing failed ($code)."))
+            val device = json.optJSONObject("device") ?: throw IllegalStateException("Phone pairing returned no device.")
+            Prefs.setFabricDeviceId(service, device.optString("id"))
+            Prefs.setFabricToken(service, json.optString("token"))
+            Prefs.log(service, "phone paired to device fabric")
+        } finally { c.disconnect() }
+    }
+
+    private fun pollRemoteTask() {
+        val fabricToken = Prefs.fabricToken(service) ?: return
+        val c = URL(TASKS_ENDPOINT + "?kind=desktop&status=pending").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "GET"; c.connectTimeout = 10000; c.readTimeout = 15000
+            c.setRequestProperty("X-MIRADGE-AGENT-TOKEN", fabricToken)
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("Phone queue returned $code.")
+            val tasks = JSONObject(text).optJSONArray("tasks") ?: return
+            for (index in 0 until tasks.length()) {
+                val task = tasks.optJSONObject(index) ?: continue
+                val instructions = task.optJSONObject("instructions") ?: continue
+                val dispatch = instructions.optJSONObject("dispatch") ?: continue
+                if (dispatch.optString("targetPlatform") != "android" ||
+                    dispatch.optString("targetDeviceId") != Prefs.fabricDeviceId(service)) continue
+                val id = task.optString("id")
+                val goal = instructions.optString("goal").trim()
+                if (id.isNotEmpty() && goal.isNotEmpty()) {
+                    Prefs.log(service, "received remote task " + id.take(8))
+                    startTask(goal, id)
+                    return
+                }
+            }
+        } finally { c.disconnect() }
+    }
+
+    private fun claimRemoteTask(taskId: String, fabricToken: String): Reply {
+        val c = URL(TASKS_ENDPOINT).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "PATCH"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+            c.setRequestProperty("X-MIRADGE-AGENT-TOKEN", fabricToken)
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("taskId", taskId).put("status", "executing").toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            return Reply(code, try { JSONObject(text) } catch (_: Exception) { JSONObject() })
+        } finally { c.disconnect() }
+    }
+
+    private fun run(goal: String, remoteTaskId: String?) {
+        val token = Prefs.token(service)
         if (token.isNullOrBlank()) { finish(null, false, "Open the MIRADGE app and sign in first."); return }
-        var goal = startGoal
-        val beginBody = JSONObject().put("begin", true).put("goal", goal)
-        if (meshTaskId != null) beginBody.put("meshTaskId", meshTaskId)
-        val begin = post(token, beginBody)
-        if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
-        if (meshTaskId != null) begin.json.optString("goal").takeIf { it.isNotBlank() }?.let { goal = it }
         emit("start", goal)
-        val taskId = begin.json.optString("taskId")
-        if (taskId.isEmpty()) { finish(null, false, "Could not start the task."); return }
+
+        val taskId = if (remoteTaskId == null) {
+            val begin = post(token, JSONObject().put("begin", true).put("goal", goal))
+            if (begin.code !in 200..299) { finish(null, false, begin.message()); return }
+            begin.json.optString("taskId").also { if (it.isEmpty()) { finish(null, false, "Could not start the task."); return } }
+        } else {
+            val fabricToken = Prefs.fabricToken(service)
+            if (fabricToken.isNullOrBlank()) { finish(remoteTaskId, false, "This phone is not paired to MIRADGE Cloud."); return }
+            val claim = claimRemoteTask(remoteTaskId, fabricToken)
+            if (claim.code !in 200..299) { Prefs.log(service, "remote task claim failed " + claim.code); return }
+            remoteTaskId
+        }
 
         val history = ArrayList<String>()
         for (n in 1..MAX_STEPS) {
             if (cancelled) { finish(taskId, false, "Stopped."); return }
             val obs = service.observeScreen()
             val body = JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8)))
+            if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))
             if (needsVision(goal, obs.json)) service.screenshotDataUrl()?.let { body.put("screenshotData", it) }
             val reply = post(token, body)
             if (reply.code !in 200..299) { finish(taskId, false, reply.message()); return }
@@ -90,9 +181,13 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     private fun finish(taskId: String?, ok: Boolean, message: String) {
-        val token = Prefs.deviceToken(service) ?: Prefs.token(service)
+        val token = Prefs.token(service)
         if (taskId != null && token != null) {
-            try { post(token, JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed").put("message", message)) } catch (_: Exception) {}
+            try {
+                val body = JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")
+                if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))
+                post(token, body)
+            } catch (_: Exception) {}
         }
         emit(if (ok) "done" else "error", message)
         service.say(message)
@@ -125,6 +220,8 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
 
     companion object {
         const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
+        const val TASKS_ENDPOINT = "https://miradge.in/api/agent/tasks"
+        const val PAIR_ENDPOINT = "https://miradge.in/api/agent/pair"
         const val MAX_STEPS = 25
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
@@ -132,7 +229,6 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 }
 
-/** Lets the app and the accessibility service talk even if Android runs them in different processes. */
 object Link {
     const val ACTION = "com.miradge.agent.CMD"
     private fun file(c: Context, name: String) = java.io.File(c.filesDir, name)
@@ -164,6 +260,10 @@ object Link {
 
 object Prefs {
     private const val FILE = "miradge"
+    private const val KEY_ALIAS = "miradge.phone.credentials.v1"
+    private const val TOKEN_KEY = "secure_token"
+    private const val FABRIC_TOKEN_KEY = "secure_fabric_token"
+
     fun always(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("always", true)
     fun setAlways(c: Context, on: Boolean) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("always", on).apply() }
 
@@ -175,12 +275,82 @@ object Prefs {
         sp.edit().putString("diag", all.joinToString("\n")).apply()
     }
     fun diag(c: Context): String = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("diag", "") ?: ""
-    fun token(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("token", null)
-    fun deviceToken(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("deviceToken", null)
-    fun setDeviceToken(c: Context, t: String?) {
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("deviceToken") else putString("deviceToken", t) }.apply()
+
+    // Credentials are encrypted with an AES-256-GCM key held by Android Keystore.
+    // Legacy plaintext values are migrated on first read and removed only after encryption succeeds.
+    private fun key(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
     }
-    fun setToken(c: Context, t: String?) {
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (t.isNullOrBlank()) remove("token") else putString("token", t) }.apply()
+
+    private fun encrypt(value: String): String {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return android.util.Base64.encodeToString(iv + encrypted, android.util.Base64.NO_WRAP)
     }
+
+    private fun decrypt(value: String): String? = try {
+        val packed = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
+        if (packed.size <= 12) {
+            null
+        } else {
+            val iv = packed.copyOfRange(0, 12)
+            val encrypted = packed.copyOfRange(12, packed.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8).takeIf { it.isNotBlank() }
+        }
+    } catch (_: Exception) { null }
+
+    private fun credential(c: Context, secureKey: String, legacyKey: String): String? {
+        val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val stored = sp.getString(secureKey, null)
+        if (!stored.isNullOrBlank()) return decrypt(stored)
+        val legacy = sp.getString(legacyKey, null)?.takeIf { it.isNotBlank() } ?: return null
+        return try {
+            val encrypted = encrypt(legacy)
+            if (sp.edit().putString(secureKey, encrypted).remove(legacyKey).commit()) legacy else null
+        } catch (_: Exception) {
+            // Do not continue using a credential that could not be migrated out of plaintext storage.
+            null
+        }
+    }
+
+    private fun setCredential(c: Context, secureKey: String, legacyKey: String, value: String?) {
+        val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (value.isNullOrBlank()) {
+            sp.edit().remove(secureKey).remove(legacyKey).apply()
+            return
+        }
+        try {
+            val encrypted = encrypt(value)
+            sp.edit().putString(secureKey, encrypted).remove(legacyKey).apply()
+        } catch (_: Exception) {
+            // Fail closed: never fall back to writing credentials in plaintext.
+            sp.edit().remove(secureKey).remove(legacyKey).apply()
+        }
+    }
+
+    fun token(c: Context): String? = credential(c, TOKEN_KEY, "token")
+    fun setToken(c: Context, t: String?) = setCredential(c, TOKEN_KEY, "token", t)
+    fun fabricToken(c: Context): String? = credential(c, FABRIC_TOKEN_KEY, "fabric_token")
+    fun setFabricToken(c: Context, t: String?) = setCredential(c, FABRIC_TOKEN_KEY, "fabric_token", t)
+    fun fabricDeviceId(c: Context): String? = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("fabric_device_id", null)
+    fun setFabricDeviceId(c: Context, id: String?) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply { if (id.isNullOrBlank()) remove("fabric_device_id") else putString("fabric_device_id", id) }.apply() }
 }

@@ -91,6 +91,30 @@ test("always listening with a wake word, live step captions, diagnostics and MIU
   assert.match(side, /MiradgeAndroid/);
 });
 
+test("Android Remote is the phone-to-PC control plane and dispatches only to an online paired Windows device", async () => {
+  const remote = await read("../../routes/remote.tsx");
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  const complete = await read("../../routes/auth/app-complete.tsx");
+  const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.ok(main.includes('REMOTE_URL = "https://miradge.in/remote"'));
+  assert.ok(complete.includes('window.location.replace("/remote")'));
+  assert.ok(remote.includes("(window as any).miradgeSend"));
+  assert.match(remote, /setToken\(t \?\? ""\)/);
+  assert.ok(remote.includes('fetch("/api/agent/fabric"'));
+  assert.ok(remote.includes("targetDeviceId: target.id"));
+  assert.match(phone, /startRemotePolling\(\)/);
+  assert.match(phone, /targetPlatform.*android/);
+});
+test("Android agent credentials are protected by Android Keystore and migrate out of plaintext preferences", async () => {
+  const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.match(phone, /AndroidKeyStore/);
+  assert.match(phone, /AES\/GCM\/NoPadding/);
+  assert.match(phone, /KeyGenParameterSpec/);
+  assert.match(phone, /secure_token/);
+  assert.match(phone, /secure_fabric_token/);
+  assert.match(phone, /remove\(legacyKey\)/);
+  assert.match(phone, /never fall back to writing credentials in plaintext/);
+});
 test("app reaches the phone-control service through a heartbeat and keyed broadcasts when it is in another process", async () => {
   const dir = "../../../android/app/src/main/java/com/miradge/agent/";
   const agent = await read(dir + "PhoneAgent.kt");
@@ -101,20 +125,4 @@ test("app reaches the phone-control service through a heartbeat and keyed broadc
   assert.match(svc, /getStringExtra\("key"\) != Link\.key/);
   const main = await read(dir + "MainActivity.kt");
   assert.match(main, /serviceReachable/);
-});
-
-test("phone polls for tasks sent from the PC with its own device token", async () => {
-  const poller = await read("../../../android/app/src/main/java/com/miradge/agent/MeshPoller.kt");
-  assert.match(poller, /target=phone/);
-  assert.match(poller, /MIRADGE Phone/);
-  const agent = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
-  assert.match(agent, /meshTaskId/);
-});
-
-test("spoken PC commands go to the PC with the phone's own token, not through the open page", async () => {
-  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
-  assert.match(svc, /MeshPoller\.sendToPc\(this, a\.goal\)/);
-  const poller = await read("../../../android/app/src/main/java/com/miradge/agent/MeshPoller.kt");
-  assert.match(poller, /fun sendToPc/);
-  assert.match(poller, /put\("target", "pc"\)/);
 });
