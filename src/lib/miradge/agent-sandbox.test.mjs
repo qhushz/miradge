@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runSandboxedTool } from "../../agent/src/sandbox.ts";
+import { runSandboxedTool } from "../../../agent/src/sandbox.ts";
 
 test("sandbox runs fixed commands with no network, no capabilities, and bounded resources", async () => {
   let captured;
