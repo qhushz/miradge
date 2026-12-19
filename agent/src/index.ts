@@ -518,7 +518,13 @@ async function runCode(task:Task) {
         continue;
       }
 
-      if (action.action === "delegate_team") {\n        const team = await api("/api/agent/team", { method: "POST", body: JSON.stringify({ taskId: task.id, tasks: action.tasks }) });\n        observations.push("SPECIALIST TEAM RESULTS (analysis only): " + JSON.stringify(team).slice(0, 12000));\n        continue;\n      }\n\n      if (action.action === "workspace_write") {
+      if (action.action === "delegate_team") {
+        const team = await api("/api/agent/team", { method: "POST", body: JSON.stringify({ taskId: task.id, tasks: action.tasks }) });
+        observations.push("SPECIALIST TEAM RESULTS (analysis only): " + JSON.stringify(team).slice(0, 12000));
+        continue;
+      }
+
+      if (action.action === "workspace_write") {
         const target = await safeWorkspaceWritePath(action.path);
         await writeFile(target, action.text, { encoding: "utf8", flag: "w" });
         observations.push("WORKSPACE WRITE: " + path.relative(CODE_WORKSPACE, target) + "\nSaved " + action.text.length + " characters after explicit approval.");
@@ -538,7 +544,13 @@ async function runCode(task:Task) {
         ? { executable: process.platform === "win32" ? process.execPath : "npm", args: process.platform === "win32" ? [npmCli, "test"] : ["test"], label: "configured npm test script (requires user approval)" }
         : { executable: process.platform === "win32" ? process.execPath : "node", args: process.platform === "win32" ? ["--test"] : ["--test"], label: "configured node --test script (requires user approval)" },
       };
-      if (action.tool === "test_unit" && process.env.MIRADGE_AGENT_SANDBOX === "docker") {\n        const sandboxWorkspace = await workspaceRootReal();\n        const sandboxResult = await runSandboxedTool({ workspace: sandboxWorkspace, tool: testScript === "npm test" ? "npm_test" : "node_test" });\n        observations.push(`ISOLATED SANDBOX: ${testScript}\\nEXIT: ${sandboxResult.code ?? "unknown"}\\nSTDOUT:\\n${sandboxResult.stdout}\\nSTDERR:\\n${sandboxResult.stderr}`);\n        continue;\n      }\n      const selected = tools[action.tool];
+      if (action.tool === "test_unit" && process.env.MIRADGE_AGENT_SANDBOX === "docker") {
+        const sandboxWorkspace = await workspaceRootReal();
+        const sandboxResult = await runSandboxedTool({ workspace: sandboxWorkspace, tool: testScript === "npm test" ? "npm_test" : "node_test" });
+        observations.push("ISOLATED SANDBOX: " + testScript + "\nEXIT: " + (sandboxResult.code ?? "unknown") + "\nSTDOUT:\n" + sandboxResult.stdout + "\nSTDERR:\n" + sandboxResult.stderr);
+        continue;
+      }
+      const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
         const child = cp.spawn(selected.executable, selected.args, {
