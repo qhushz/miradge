@@ -93,7 +93,7 @@ class TaskCheckpointStore {
   }
   list() {
     return this.state.tasks.map(({ id, state, createdAt, updatedAt, lastEvent, lastTool, turn, recoveryNote }) => ({
-      id, state, createdAt, updatedAt, lastEvent, ...(lastTool ? { lastTool } : {}),
+      id, goal: task.goal, state, createdAt, updatedAt, lastEvent, ...(lastTool ? { lastTool } : {}),
       ...(Number.isInteger(turn) ? { turn } : {}), ...(recoveryNote ? { recoveryNote } : {})
     }));
   }
