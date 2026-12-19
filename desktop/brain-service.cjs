@@ -6,6 +6,7 @@ const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
+const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrowserTools, BROWSER_GUIDANCE } = require("./brain-browser-tools.cjs");
 const { createDesktopTools, DESKTOP_GUIDANCE } = require("./brain-desktop-tools.cjs");
 const { createKeyStore: createVaultStore } = require("./brain-keys.cjs");
@@ -27,7 +28,7 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
+function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
@@ -43,6 +44,7 @@ function createBrainService({ desktopTools = process.platform === "win32" ? crea
       ...createLocalTools(localAgent),
       ...(browserBridge ? createBrowserTools({ bridge: browserBridge }) : {}),
       ...(desktopTools || {}),
+      ...(phoneTools || {}),
       ...(localAgent.projectWorkspace ? createProjectTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.projectWorkspace ? createDevTools({ root: localAgent.projectWorkspace }) : {}),
       ...(localAgent.captureScreen ? createVisionTool({

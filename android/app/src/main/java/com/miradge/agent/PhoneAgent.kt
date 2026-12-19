@@ -1,6 +1,7 @@
 package com.miradge.agent
 
 import android.content.Context
+import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -225,6 +226,35 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
         @Volatile var listener: ((String) -> Unit)? = null
+    }
+}
+
+object Link {
+    const val ACTION = "com.miradge.agent.CMD"
+    private fun file(c: Context, name: String) = java.io.File(c.filesDir, name)
+
+    fun beat(c: Context) { try { file(c, "heartbeat.txt").writeText(android.os.Process.myPid().toString() + "," + System.currentTimeMillis()) } catch (_: Exception) {} }
+
+    /** (alive, description) from the service's last heartbeat. */
+    fun heartbeat(c: Context): Pair<Boolean, String> {
+        return try {
+            val parts = file(c, "heartbeat.txt").readText().split(",")
+            val age = (System.currentTimeMillis() - parts[1].toLong()) / 1000
+            (age < 20) to "service pid ${parts[0]}, last alive ${age}s ago, app pid ${android.os.Process.myPid()}"
+        } catch (_: Exception) { false to "no heartbeat yet, app pid ${android.os.Process.myPid()}" }
+    }
+
+    fun key(c: Context): String {
+        val f = file(c, "cmd.key")
+        return try { f.readText().ifBlank { throw Exception() } } catch (_: Exception) {
+            val k = java.util.UUID.randomUUID().toString(); try { f.writeText(k) } catch (_: Exception) {}; k
+        }
+    }
+
+    fun send(c: Context, extra: String, value: Any) {
+        val i = Intent(ACTION).setPackage(c.packageName).putExtra("key", key(c))
+        when (value) { is Boolean -> i.putExtra(extra, value); else -> i.putExtra(extra, value.toString()) }
+        c.sendBroadcast(i)
     }
 }
 

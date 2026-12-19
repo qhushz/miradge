@@ -29,6 +29,15 @@ import java.lang.ref.WeakReference
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var setup: Button
+    private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == FILE_REQUEST) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+        } else super.onActivityResult(requestCode, resultCode, data)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +47,7 @@ class MainActivity : Activity() {
         setup = Button(this).apply {
             text = "Turn on phone control"
             setOnClickListener {
-                if (!MiradgeAccessibilityService.isRunning() && MiradgeAccessibilityService.enabledInSettings(this@MainActivity)) showFixDialog()
+                if (!serviceReachable() && MiradgeAccessibilityService.enabledInSettings(this@MainActivity)) showFixDialog()
                 else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
@@ -57,10 +66,19 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                     val host = request.url.host.orEmpty()
                     if (host == "miradge.in" || host.endsWith(".miradge.in") || host.endsWith(".supabase.co")) return false
-                    startActivity(Intent(Intent.ACTION_VIEW, request.url)); return true
+                    try { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } catch (_: Exception) {}
+                    return true
                 }
             }
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                // The paperclip in the composer: let the page pick files and photos.
+                override fun onShowFileChooser(w: WebView, cb: android.webkit.ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = cb
+                    return try { startActivityForResult(params.createIntent(), FILE_REQUEST); true } catch (_: Exception) { fileCallback = null; false }
+                }
+            }
+            setDownloadListener { url, _, _, _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {} }
             addJavascriptInterface(Bridge(), "MiradgeAndroid")
             loadUrl(REMOTE_URL)
         }
@@ -80,7 +98,7 @@ class MainActivity : Activity() {
 
     /** Xiaomi/Redmi/Poco and others stop accessibility services of sideloaded apps unless Autostart and battery are allowed. */
     private fun showFixDialog() {
-        val log = Prefs.diag(this).ifBlank { "(the service has never started)" }
+        val log = Prefs.diag(this).ifBlank { "(the service has never started)" } + "\n" + Link.heartbeat(this).second
         android.app.AlertDialog.Builder(this)
             .setTitle("Phone control is on but not running")
             .setMessage("Your phone is not starting it. Allow these for MIRADGE, then switch phone control off and on once:\n\n" +
@@ -92,6 +110,9 @@ class MainActivity : Activity() {
             .setNegativeButton("Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .show()
     }
+
+    /** The service can be reached directly (same process) or has a fresh heartbeat (it is alive, so use broadcasts). */
+    private fun serviceReachable() = MiradgeAccessibilityService.isRunning() || Link.heartbeat(this).first
 
     private fun openAppDetails() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -151,8 +172,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val running = MiradgeAccessibilityService.isRunning()
+        val running = serviceReachable()
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
+        if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -170,16 +192,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun setToken(token: String?) { if (trusted()) Prefs.setToken(this@MainActivity, token) }
         @JavascriptInterface fun status(): String =
-            JSONObject().put("app", true).put("control", MiradgeAccessibilityService.isRunning()).put("enabled", MiradgeAccessibilityService.enabledInSettings(this@MainActivity))
+            JSONObject().put("app", true).put("control", serviceReachable()).put("enabled", MiradgeAccessibilityService.enabledInSettings(this@MainActivity))
                 .put("running", MiradgeAccessibilityService.instance?.agent?.isRunning() == true).toString()
         @JavascriptInterface fun startAgent(goal: String): Boolean {
             if (!trusted()) return false
-            val s = MiradgeAccessibilityService.instance ?: return false
-            s.handleCommand(goal.take(2000))
-            return true
+            val s = MiradgeAccessibilityService.instance
+            if (s != null) { s.handleCommand(goal.take(2000)); return true }
+            if (!Link.heartbeat(this@MainActivity).first) return false
+            Link.send(this@MainActivity, "goal", goal.take(2000)); return true
         }
-        @JavascriptInterface fun setAlwaysListening(on: Boolean) { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.setAlwaysListening(on) } }
-        @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { MiradgeAccessibilityService.instance?.toggleListening() } }
+        @JavascriptInterface fun setAlwaysListening(on: Boolean) { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.setAlwaysListening(on) else Link.send(this@MainActivity, "always", on) } }
+        @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.toggleListening() else Link.send(this@MainActivity, "listen", true) } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
         @JavascriptInterface fun signInInBrowser(mode: String?) {
             if (trusted()) runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
@@ -193,6 +216,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val FILE_REQUEST = 77
         const val REMOTE_URL = "https://miradge.in/remote"
         private var current: WeakReference<MainActivity>? = null
 

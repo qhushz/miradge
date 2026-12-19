@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 function bearer(request: Request): string | null {
@@ -12,6 +13,13 @@ function bearer(request: Request): string | null {
 async function userId(request: Request): Promise<string | null> {
   const token = bearer(request);
   if (!token) return null;
+  // Paired PCs authenticate with their opaque device token, so the desktop brain can hand work to the phone.
+  if (token.split(".").length !== 3) {
+    const { data: device } = await (supabaseAdmin as any).from("agent_devices")
+      .select("user_id,name,revoked_at,expires_at").eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
+    if (!device || device.revoked_at || /pending$/.test(String(device.name)) || (device.expires_at && Date.parse(device.expires_at) <= Date.now())) return null;
+    return device.user_id as string;
+  }
   try {
     const { data, error } = await supabaseAdmin.auth.getUser(token);
     return error ? null : data.user?.id ?? null;
@@ -30,6 +38,13 @@ export const Route = createFileRoute("/api/agent/fabric")({
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401, ...noStore });
         const db = supabaseAdmin as any;
+        const wantedTask = new URL(request.url).searchParams.get("taskId");
+        if (wantedTask) {
+          if (!UUID.test(wantedTask)) return Response.json({ error: "Invalid taskId." }, { status: 400, ...noStore });
+          const { data: task } = await db.from("agent_tasks").select("id,status,result,error,updated_at").eq("id", wantedTask).eq("user_id", uid).maybeSingle();
+          if (!task) return Response.json({ error: "Task not found." }, { status: 404, ...noStore });
+          return Response.json({ task }, noStore);
+        }
         const { data, error } = await db.from("agent_devices")
           .select("id,name,platform,capabilities,last_seen_at,created_at,expires_at,revoked_at")
           .eq("user_id", uid)

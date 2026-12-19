@@ -115,3 +115,14 @@ test("Android agent credentials are protected by Android Keystore and migrate ou
   assert.match(phone, /remove\(legacyKey\)/);
   assert.match(phone, /never fall back to writing credentials in plaintext/);
 });
+test("app reaches the phone-control service through a heartbeat and keyed broadcasts when it is in another process", async () => {
+  const dir = "../../../android/app/src/main/java/com/miradge/agent/";
+  const agent = await read(dir + "PhoneAgent.kt");
+  assert.match(agent, /object Link/);
+  assert.match(agent, /heartbeat/);
+  const svc = await read(dir + "MiradgeAccessibilityService.kt");
+  assert.match(svc, /RECEIVER_NOT_EXPORTED/);
+  assert.match(svc, /getStringExtra\("key"\) != Link\.key/);
+  const main = await read(dir + "MainActivity.kt");
+  assert.match(main, /serviceReachable/);
+});
