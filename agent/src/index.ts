@@ -862,7 +862,7 @@ async function execute(task:Task) {
       result: { actions: results, verified: true },
     });
   } catch(error) {
-    if(error instanceof TaskCancelledError || cancelledTaskIds.has(task.id)) console.log("[MIRADGE task]",task.id,"cancelled; stopped at safe checkpoint");
+    if(error instanceof TaskCancelledError || Number((error as {status?:number})?.status)===409 || cancelledTaskIds.has(task.id)) console.log("[MIRADGE task]",task.id,"cancelled; stopped at safe checkpoint");
     else await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
   } finally {
     clearInterval(leaseHeartbeat);
