@@ -88,6 +88,7 @@ export function createEventTriggerServer(options: {
   const triggers = new Map(options.triggers.filter(item => item.enabled !== false).map(item => [item.id, item]));
   const dedupe = new EventDedupeStore(options.dedupeFile);
   const inFlight = new Set<string>();
+  const rateBuckets = new Map<string, number[]>();
   const submit = async (trigger: EventTrigger, eventId: string, key: string) => {
     if (inFlight.has(key)) return { duplicate: true, pending: true };
     inFlight.add(key);
@@ -136,8 +137,9 @@ export function createEventTriggerServer(options: {
       const timestamp = String(request.headers["x-miradge-timestamp"] || "");
       const signature = String(request.headers["x-miradge-signature"] || "");
       const eventId = String(request.headers["x-miradge-event-id"] || "");
+      const nowMs = options.now?.() ?? Date.now();
       if (!/^[A-Za-z0-9._:-]{1,128}$/.test(eventId) ||
-        !verifySignedEvent(rawBody, timestamp, signature, trigger.secret, options.now?.() ?? Date.now())) {
+        !verifySignedEvent(rawBody, timestamp, signature, trigger.secret, nowMs)) {
         response.writeHead(401).end(JSON.stringify({ error: "Invalid event signature or timestamp." }));
         return;
       }
@@ -146,6 +148,13 @@ export function createEventTriggerServer(options: {
         response.writeHead(400).end(JSON.stringify({ error: "Invalid event JSON." }));
         return;
       }
+      const recentEvents = (rateBuckets.get(trigger.id) || []).filter(time => nowMs - time < 60_000);
+      if (recentEvents.length >= 60) {
+        response.writeHead(429, { "Retry-After": "60" }).end();
+        return;
+      }
+      recentEvents.push(nowMs);
+      rateBuckets.set(trigger.id, recentEvents);
       const eventType = payload && typeof payload === "object" && !Array.isArray(payload)
         ? String((payload as Record<string, unknown>).type || (payload as Record<string, unknown>).eventType || "")
         : "";
