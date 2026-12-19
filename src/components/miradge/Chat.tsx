@@ -349,22 +349,16 @@ export function Chat({
         mergeMessages([payload.new as Message]);
       })
       .on("postgres_changes", {
-        event: "DELETE",
-        schema: "public",
-        table: "messages",
-        filter: `thread_id=eq.${threadId}`,
-      }, (payload) => {
-        if (!active) return;
-        const deletedId = (payload.old as { id?: string }).id;
-        if (deletedId) setMessages((current) => current.filter((message) => message.id !== deletedId));
-      })
-      .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
         table: "threads",
         filter: `id=eq.${threadId}`,
       }, () => {
-        if (active) onThreadUpdated();
+        if (!active) return;
+        onThreadUpdated();
+        void listMessages(threadId)
+          .then((rows) => { if (active) setMessages(rows); })
+          .catch((error) => { if (active) console.error(error); });
       })
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
@@ -482,7 +476,7 @@ export function Chat({
           created_at: new Date().toISOString(),
         };
       }
-      setMessages((prev) => [...prev, userMsg]);
+      setMessages((prev) => prev.some((message) => message.id === userMsg.id) ? prev : [...prev, userMsg]);
       return userMsg;
     },
     [messages.length, onThreadUpdated, persistent, threadId],
@@ -518,7 +512,7 @@ export function Chat({
           created_at: new Date().toISOString(),
         };
       }
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => prev.some((message) => message.id === msg.id) ? prev : [...prev, msg]);
       if (persistent && saved) touchThread(threadId).then(onThreadUpdated).catch(() => {});
     },
     [onThreadUpdated, persistent, threadId],
