@@ -38,6 +38,7 @@ const DesktopAction = z.discriminatedUnion("action", [
 
 const CodeAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]) }),
+  z.object({ action: z.literal("delegate_team"), tasks: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/i), role: z.string().min(1).max(60), goal: z.string().min(1).max(2000), dependsOn: z.array(z.string()).max(4).optional() })).min(1).max(4) }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
   z.object({ action: z.literal("workspace_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
@@ -513,7 +514,7 @@ async function runCode(task:Task) {
         continue;
       }
 
-      if (action.action === "workspace_write") {
+      if (action.action === "delegate_team") {\n        const team = await api("/api/agent/team", { method: "POST", body: JSON.stringify({ taskId: task.id, tasks: action.tasks }) });\n        observations.push("SPECIALIST TEAM RESULTS (analysis only): " + JSON.stringify(team).slice(0, 12000));\n        continue;\n      }\n\n      if (action.action === "workspace_write") {
         const target = await safeWorkspaceWritePath(action.path);
         await writeFile(target, action.text, { encoding: "utf8", flag: "w" });
         observations.push("WORKSPACE WRITE: " + path.relative(CODE_WORKSPACE, target) + "\nSaved " + action.text.length + " characters after explicit approval.");
