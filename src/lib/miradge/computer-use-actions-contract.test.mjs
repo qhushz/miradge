@@ -489,7 +489,7 @@ test("Chrome side panel supports persistent accent, chat background and local-on
 
 test("A stale executing task is failed once and refunds its reserved cowork credit", async () => {
   const tasks = await read("../../routes/api/agent/tasks.ts");
-  assert.ok(tasks.includes("staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000)"), "executing tasks need a bounded no-progress recovery window");
+  assert.ok(tasks.includes("staleExecutionBefore = new Date(Date.now() - 2 * 60 * 1000)"), "executing tasks need a bounded no-progress recovery window");
   assert.ok(tasks.includes('.eq("status", "executing")'), "recovery must only affect tasks still executing");
   assert.ok(tasks.includes('.lt("updated_at", staleExecutionBefore)'), "recovery must use the last observed progress time");
   assert.ok(tasks.includes('status: "failed"'), "an abandoned execution must become visibly failed rather than stay running forever");

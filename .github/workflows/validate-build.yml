@@ -67,6 +67,17 @@ jobs:
           python -m unittest discover -s desktop/voice -p test_worker.py
         working-directory: .
 
+      - name: Test desktop agent memory and planning runtime
+        run: |
+          node --check desktop/agent-memory.cjs
+          node --test desktop/agent-memory.test.cjs
+          node --check desktop/task-checkpoints.cjs
+          node --test desktop/task-checkpoints.test.cjs
+          node --check desktop/agent-skills.cjs
+          node --test desktop/agent-skills.test.cjs
+          node --test desktop/agent-brain.test.cjs
+          node --test desktop/brain-service.test.cjs
+
       - name: Assemble a clean unpacked Chrome extension
         shell: bash
         run: |

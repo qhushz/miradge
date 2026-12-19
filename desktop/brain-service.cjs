@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
+const { createAgentMemory } = require("./agent-memory.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
@@ -16,23 +17,15 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
 
 function createFileMemory(file, maxFacts = 40) {
-  const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
-  return {
-    recall: () => read().slice(-12),
-    remember: (facts) => {
-      const merged = [...new Set([...read(), ...facts.map(f => String(f).slice(0, 200))])].slice(-maxFacts);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(merged));
-    },
-    clear: () => { try { fs.rmSync(file, { force: true }); } catch {} }
-  };
+  return createAgentMemory(file, { maxFacts });
 }
 
-function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
+function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, checkpointStore = null, skillStore = null }) {
   let mode = "idle";
   let running = null; // { controller }
   const pending = new Map();
   let nextId = 1;
+  let activeCheckpointId = null;
 
   const localLLM = getLocalGenerate ? createLocalLLM({ generate: async (prompt, opts) => (await getLocalGenerate())(prompt, opts) }) : null;
   const llm = createSwitchingLLM({ getConfig: () => keys.load(), getConfigs: () => (keys.loadAll ? keys.loadAll() : [keys.load()].filter(Boolean)), onKeyResult: (id, ok, msg, cd) => keys.markResult?.(id, ok, msg, cd), isOnline, localLLM, onMode: m => { if (m !== mode) { mode = m; send("brain:mode", { mode }); } } });
@@ -56,7 +49,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     // Local models on a CPU can take minutes for the first reply (model load + generation).
     limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
     memory,
-    onEvent: event => { try { actionLog?.event(event); } catch {} send("brain:event", event); },
+    onEvent: event => { try { actionLog?.event(event); } catch {} try { if (activeCheckpointId) checkpointStore?.update(activeCheckpointId, event); } catch {} send("brain:event", event); },
     requestApproval: (request) => new Promise(resolve => {
       const id = String(nextId++);
       pending.set(id, resolve);
@@ -75,11 +68,17 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       running = { controller };
       actionLog?.startRun(goal, options.source || "text");
       let outcome = { ok: false, reply: "Stopped before finishing." };
-      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
+      try { activeCheckpointId = checkpointStore?.start(String(goal || "")) || null; } catch { activeCheckpointId = null; }
+      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", skillStore?.promptFor(String(goal || "")) || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
-      finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
+      finally { try { if (activeCheckpointId) checkpointStore?.finish(activeCheckpointId, outcome); } catch {} activeCheckpointId = null; actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
+    taskCheckpoints() { return checkpointStore ? checkpointStore.list() : []; },
+    discardTaskCheckpoint(id) { return checkpointStore ? checkpointStore.discard(String(id || "")) : false; },
+    skills() { return skillStore ? skillStore.list() : []; },
+    createSkill(skill) { if (!skillStore) throw new Error("Secure skill storage is unavailable."); return skillStore.create(skill); },
+    setSkillStatus(id, status) { return skillStore ? skillStore.setStatus(String(id || ""), status) : false; },
     clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
       const resolve = pending.get(String(id));

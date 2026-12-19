@@ -19,4 +19,7 @@ test("device creation rights are directional", () => {
   assert.equal(deviceMayCreate("MIRADGE Agent", "desktop", "phone"), true);
   assert.equal(deviceMayCreate("MIRADGE Agent", "desktop", "pc"), false);
   assert.equal(deviceMayCreate("MIRADGE Agent", "browser", "pc"), true);
+  assert.equal(deviceMayCreate("MIRADGE Cloud Code Worker", "code", "pc"), true);
+  assert.equal(deviceMayCreate("MIRADGE Cloud Code Worker", "desktop", "pc"), false);
+  assert.equal(deviceMayCreate("MIRADGE Cloud Code Worker", "browser", "pc"), false);
 });

@@ -104,12 +104,12 @@ export const Route = createFileRoute("/api/agent/tasks")({
           // Recover tasks whose paired executor disappeared while they were
           // executing. The conditional updated_at filter makes this a single
           // atomic transition; only the request that wins the update can refund.
-          const staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+          const staleExecutionBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
           const { data: staleExecutingTasks, error: staleExecutionError } = await (supabaseAdmin as any)
             .from("agent_tasks")
             .update({
               status: "failed",
-              error: "The paired agent stopped reporting progress for over 60 minutes. Retry this task to continue.",
+              error: "The paired agent stopped renewing its execution lease for over 2 minutes. Retry this task to continue.",
               completed_at: now,
               updated_at: now,
             })
@@ -146,6 +146,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Invalid task kind filter" }, { status: 400 });
         }
         const kinds = requestedKinds as TaskKind[];
+        const cloudCodeWorker = auth.device && auth.deviceName === "MIRADGE Cloud Code Worker";
+        if (cloudCodeWorker && kinds.some((kind) => kind !== "code")) {
+          return Response.json({ error: "Cloud code workers may poll code tasks only." }, { status: 403 });
+        }
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
@@ -160,6 +164,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           query = query.order("created_at", { ascending: false });
         }
         query = query.limit(20);
+        if (cloudCodeWorker) query = query.eq("kind", "code");
         if (status) query = query.eq("status", status);
         if (kinds.length === 1) query = query.eq("kind", kinds[0]);
         else if (kinds.length > 1) query = query.in("kind", kinds);
@@ -199,7 +204,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Task instructions required" }, { status: 400 });
         }
 
-        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown };
+        const instructions = body.instructions as { actions?: unknown[]; goal?: unknown; pageContext?: unknown; tabId?: unknown; fileIds?: unknown; fileAttachments?: unknown; workflowId?: unknown; eventTriggerId?: unknown; eventId?: unknown; forceApproval?: unknown };
         if (instructions.workflowId !== undefined && (
           body.kind !== "browser" ||
           typeof instructions.workflowId !== "string" ||
@@ -244,7 +249,30 @@ export const Route = createFileRoute("/api/agent/tasks")({
           if (typeof instructions.pageContext === "string" && instructions.pageContext.length > 12000) return Response.json({ error: "Page context is too large." }, { status: 400 });
           if (instructions.tabId !== undefined && (!Number.isSafeInteger(instructions.tabId) || Number(instructions.tabId) <= 0)) return Response.json({ error: "Invalid active tab." }, { status: 400 });
         }
-        const status: TaskStatus = requiresAgentApproval(instructions)
+        const eventTriggerId = typeof instructions.eventTriggerId === "string" ? instructions.eventTriggerId : "";
+        const eventId = typeof instructions.eventId === "string" ? instructions.eventId : "";
+        const forceEventApproval = instructions.forceApproval === true;
+        const isCloudCodeWorker = auth.device && auth.deviceName === "MIRADGE Cloud Code Worker";
+        if (isCloudCodeWorker && (!forceEventApproval || !eventTriggerId || !eventId)) {
+          return Response.json({ error: "Cloud code workers may create only approval-gated webhook tasks." }, { status: 403 });
+        }
+        if (forceEventApproval || eventTriggerId || eventId) {
+          if (!auth.device || auth.deviceName !== "MIRADGE Cloud Code Worker" || kind !== "code" ||
+            !forceEventApproval || !/^[a-z0-9_-]{3,64}$/i.test(eventTriggerId) ||
+            !/^[A-Za-z0-9._:-]{1,128}$/.test(eventId)) {
+            return Response.json({ error: "Only a paired cloud code worker may create approval-gated event tasks." }, { status: 403 });
+          }
+          const { data: existingEventTask, error: dedupeError } = await (supabaseAdmin as any)
+            .from("agent_tasks")
+            .select("id,status,title")
+            .eq("user_id", auth.userId)
+            .contains("instructions", { eventTriggerId, eventId })
+            .maybeSingle();
+          if (dedupeError) return Response.json({ error: "Could not verify event idempotency." }, { status: 503 });
+          if (existingEventTask) return Response.json({ task: existingEventTask, duplicate: true });
+        }
+
+        const status: TaskStatus = forceEventApproval || requiresAgentApproval(instructions)
           ? "awaiting_user_approval"
           : "pending";
 
@@ -268,7 +296,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-        let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
+        let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string; heartbeat?: boolean };
         try {
           body = (await request.json()) as typeof body;
         } catch {
@@ -311,6 +339,27 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         if (!currentStatus) {
           return Response.json({ error: "Task not found" }, { status: 404 });
+        }
+
+        // A paired executor renews its lease independently of model/tool progress.
+        // Heartbeats are owner-bound and cannot change task status or task output.
+        if (body.heartbeat === true) {
+          if (!auth.device || !auth.deviceId || currentStatus !== "executing" || !deviceOwnsTask(currentResult, auth.deviceId)) {
+            return Response.json({ error: "Only the active paired executor can renew this task lease." }, { status: 409 });
+          }
+          const leaseResult = { ...currentResult, leaseHeartbeatAt: new Date().toISOString() };
+          const { data: renewed, error: renewError } = await auth.client
+            .from("agent_tasks")
+            .update({ result: leaseResult as unknown as Json, updated_at: new Date().toISOString() })
+            .eq("id", body.taskId)
+            .eq("user_id", auth.userId)
+            .eq("status", "executing")
+            .contains("result", { executorDeviceId: auth.deviceId })
+            .select("id,status,updated_at")
+            .maybeSingle();
+          if (renewError) return Response.json({ error: "Could not renew task lease." }, { status: 503 });
+          if (!renewed) return Response.json({ error: "Task lease was lost or the task is no longer executing." }, { status: 409 });
+          return Response.json({ task: renewed, heartbeat: true });
         }
         if (
           auth.device &&

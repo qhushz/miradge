@@ -16,6 +16,8 @@ const { createActionLog } = require("./action-log.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
+const { createTaskCheckpointStore } = require("./task-checkpoints.cjs");
+const { createAgentSkillStore } = require("./agent-skills.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { getPersona, listPersonas, normalizePersonaId } = require("./personas.cjs");
@@ -758,6 +760,11 @@ ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentAc
 ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
+ipcMain.handle("brain:task-checkpoints", () => brainService.taskCheckpoints());
+ipcMain.handle("brain:task-discard", (_event, id) => brainService.discardTaskCheckpoint(keyText(id, 80)));
+ipcMain.handle("brain:skills", () => brainService.skills());
+ipcMain.handle("brain:skill-create", (_event, skill) => brainService.createSkill(skill));
+ipcMain.handle("brain:skill-status", (_event, id, status) => brainService.setSkillStatus(keyText(id, 80), status));
 const keyText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 async function addBrainKey(payload) {
   const saved = brainService.saveKey({ provider: keyText(payload?.provider, 40), apiKey: keyText(payload?.apiKey, 400), model: keyText(payload?.model, 80), label: keyText(payload?.label, 40), baseUrl: keyText(payload?.baseUrl, 300) });
@@ -881,6 +888,14 @@ app.whenReady().then(() => {
       getPersonaText: () => getPersona(personaPref).text,
       isOnline: () => require("electron").net.isOnline(),
       memory: createFileMemory(path.join(brainDir, "memory.json")),
+      skillStore: safeStorage.isEncryptionAvailable() ? createAgentSkillStore(path.join(brainDir, "skills.enc"), {
+        encrypt: value => safeStorage.encryptString(value),
+        decrypt: value => safeStorage.decryptString(value)
+      }) : null,
+      checkpointStore: safeStorage.isEncryptionAvailable() ? createTaskCheckpointStore(path.join(brainDir, "task-checkpoints.enc"), {
+        encrypt: value => safeStorage.encryptString(value),
+        decrypt: value => safeStorage.decryptString(value)
+      }) : null,
       // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
       getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {

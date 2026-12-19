@@ -1,11 +1,20 @@
 import path from "node:path";
 import { readFile, readdir, stat, mkdir, writeFile, realpath, lstat } from "node:fs/promises";
-import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
+let computerUseModule: typeof import("@computer-use/nut-js") | null = null;
+async function getComputerUse() {
+  if (!computerUseModule) computerUseModule = await import("@computer-use/nut-js");
+  return computerUseModule;
+}
 import { z } from "zod";
+import { runSandboxedTool } from "./sandbox.ts";
+import { createEventTriggerServer, parseEventTriggers } from "./event-triggers.ts";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
 const POLL_MS = Math.max(1500, Number(process.env.MIRADGE_AGENT_POLL_MS ?? 3000));
+const CLOUD_CODE_ONLY = process.env.MIRADGE_AGENT_MODE === "cloud-code";
+if (CLOUD_CODE_ONLY && process.env.MIRADGE_AGENT_SANDBOX !== "docker") throw new Error("Cloud-code mode requires MIRADGE_AGENT_SANDBOX=docker.");
+if (CLOUD_CODE_ONLY && !process.env.MIRADGE_CODE_WORKSPACE) throw new Error("Cloud-code mode requires a dedicated MIRADGE_CODE_WORKSPACE.");
 if (!SESSION_TOKEN) throw new Error("MIRADGE_SESSION_TOKEN is required.");
 
 const ResearchAction = z.object({
@@ -38,6 +47,7 @@ const DesktopAction = z.discriminatedUnion("action", [
 
 const CodeAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("run_tool"), tool: z.enum(["git_status", "git_diff", "test_unit"]) }),
+  z.object({ action: z.literal("delegate_team"), tasks: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/i), role: z.string().min(1).max(60), goal: z.string().min(1).max(2000), dependsOn: z.array(z.string()).max(4).optional() })).min(1).max(4) }),
   z.object({ action: z.literal("workspace_list"), path: z.string().max(1000).optional() }),
   z.object({ action: z.literal("workspace_read"), path: z.string().min(1).max(1000) }),
   z.object({ action: z.literal("workspace_write"), path: z.string().min(1).max(1000), text: z.string().max(20000) }),
@@ -72,9 +82,18 @@ async function api(path:string, init:RequestInit={}) {
 async function updateTask(taskId:string,status:string,extra:Record<string,unknown>={}) {
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
 }
+class TaskCancelledError extends Error { constructor(){ super("Task cancelled by user."); this.name="TaskCancelledError"; } }
+const cancelledTaskIds = new Set<string>();
+async function assertTaskActive(taskId:string) {
+  if(cancelledTaskIds.has(taskId)) throw new TaskCancelledError();
+  try { await updateTask(taskId,"executing",{heartbeat:true}); }
+  catch(error) { if(Number((error as {status?:number})?.status)===409){cancelledTaskIds.add(taskId);throw new TaskCancelledError();} throw error; }
+}
 
-function desktopKeys(input:string):Key[] {
-  const aliases:Record<string,Key>={
+function desktopKeys(input:string): any[] {
+  const Key = computerUseModule?.Key;
+  if (!Key) throw new Error("Desktop keyboard runtime is not initialized.");
+  const aliases:Record<string,any>={
     ENTER:Key.Enter,RETURN:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,ESCAPE:Key.Escape,
     BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,
     CTRL:Key.LeftControl,CONTROL:Key.LeftControl,ALT:Key.LeftAlt,SHIFT:Key.LeftShift,
@@ -90,6 +109,7 @@ function desktopKeys(input:string):Key[] {
 }
 
 async function moveCursor(x:number,y:number) {
+  const { screen, mouse } = await getComputerUse();
   const [width,height]=await Promise.all([screen.width(),screen.height()]);
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=width||y>=height) {
     throw new Error("Cursor coordinates are outside the current screen.");
@@ -435,6 +455,7 @@ async function runCode(task:Task) {
   const startingStep = Number(task.result?.stepCount ?? 0);
 
   for (let stepNumber = startingStep; stepNumber < maxSteps; stepNumber += 1) {
+    await assertTaskActive(task.id);
     const response = await api("/api/agent/step", {
       method: "POST",
       body: JSON.stringify({
@@ -469,6 +490,7 @@ async function runCode(task:Task) {
     const parsed = actions.map((action) => CodeAction.parse(action));
 
     for (const action of parsed) {
+      await assertTaskActive(task.id);
       if (action.action === "workspace_list") {
         const target = await safeExistingWorkspacePath(action.path || ".");
         const meta = await stat(target);
@@ -513,6 +535,12 @@ async function runCode(task:Task) {
         continue;
       }
 
+      if (action.action === "delegate_team") {
+        const team = await api("/api/agent/team", { method: "POST", body: JSON.stringify({ taskId: task.id, tasks: action.tasks }) });
+        observations.push("SPECIALIST TEAM RESULTS (analysis only): " + JSON.stringify(team).slice(0, 12000));
+        continue;
+      }
+
       if (action.action === "workspace_write") {
         const target = await safeWorkspaceWritePath(action.path);
         await writeFile(target, action.text, { encoding: "utf8", flag: "w" });
@@ -533,6 +561,12 @@ async function runCode(task:Task) {
         ? { executable: process.platform === "win32" ? process.execPath : "npm", args: process.platform === "win32" ? [npmCli, "test"] : ["test"], label: "configured npm test script (requires user approval)" }
         : { executable: process.platform === "win32" ? process.execPath : "node", args: process.platform === "win32" ? ["--test"] : ["--test"], label: "configured node --test script (requires user approval)" },
       };
+      if (action.tool === "test_unit" && process.env.MIRADGE_AGENT_SANDBOX === "docker") {
+        const sandboxWorkspace = await workspaceRootReal();
+        const sandboxResult = await runSandboxedTool({ workspace: sandboxWorkspace, tool: testScript === "npm test" ? "npm_test" : "node_test" });
+        observations.push("ISOLATED SANDBOX: " + testScript + "\nEXIT: " + (sandboxResult.code ?? "unknown") + "\nSTDOUT:\n" + sandboxResult.stdout + "\nSTDERR:\n" + sandboxResult.stderr);
+        continue;
+      }
       const selected = tools[action.tool];
       if (!selected) throw new Error("Unsupported named tool. Arbitrary shell commands are disabled.");
       const result = await new Promise<{code:number|null;stdout:string;stderr:string}>((resolve, reject) => {
@@ -565,7 +599,8 @@ async function runCode(task:Task) {
   throw new Error(`MIRADGE CODE stopped after ${maxSteps} execution steps without reaching a verified result.`);
 }
 
-async function runResearch(query: string) {
+async function runResearch(query: string, taskId: string) {
+  await assertTaskActive(taskId);
   const start = await api("/api/research", {
     method: "POST",
     body: JSON.stringify({ action: "start", query }),
@@ -585,6 +620,7 @@ async function runResearch(query: string) {
   const deadline = Date.now() + 4 * 60 * 1000;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 5000));
+    await assertTaskActive(taskId);
     const status = await api(
       "/api/research",
       {
@@ -607,10 +643,12 @@ async function runResearch(query: string) {
   throw new Error("Deep Research timed out.");
 }
 
-async function runDesktop(actions:unknown[]) {
+async function runDesktop(actions:unknown[], taskId?:string) {
+  const { keyboard, mouse, screen, Button } = await getComputerUse();
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
   for(const action of parsed) {
+    if(taskId) await assertTaskActive(taskId);
     switch(action.action) {
       case "open_app": {
         const cp=await import("node:child_process");
@@ -716,6 +754,7 @@ async function runIterativeDesktop(task: Task) {
   const startingStep = Number(task.result?.stepCount ?? 0);
 
   for (let stepNumber = startingStep; stepNumber < 24; stepNumber += 1) {
+    await assertTaskActive(task.id);
     const body: Record<string, unknown> = {
       taskId: task.id,
       goal,
@@ -738,7 +777,7 @@ async function runIterativeDesktop(task: Task) {
     if (step.done && actions.length === 0) return;
     if (actions.length !== 1) throw new Error("Desktop agent returned an invalid step.");
 
-    const results = await runDesktop(actions);
+    const results = await runDesktop(actions, task.id);
     // Always observe the screen after an action, unless that action already
     // captured it. The next model decision must use post-action reality.
     if (!actions.some((action) => action && typeof action === "object" && (action as { action?: unknown }).action === "screenshot")) {
@@ -779,7 +818,15 @@ async function runIterativeDesktop(task: Task) {
 
 async function execute(task:Task) {
   await updateTask(task.id,"executing");
+  cancelledTaskIds.delete(task.id);
+  const leaseHeartbeat = setInterval(() => {
+    void updateTask(task.id,"executing",{heartbeat:true}).catch(error=>{
+      if(Number((error as {status?:number})?.status)===409) cancelledTaskIds.add(task.id);
+      else console.error("[MIRADGE task lease]",error instanceof Error?error.message:"Heartbeat failed");
+    });
+  },5_000);
   try {
+    await assertTaskActive(task.id);
     if (task.kind === "code") {
       await runCode(task);
       return;
@@ -795,10 +842,11 @@ async function execute(task:Task) {
     for (const raw of actions) {
       if (raw && typeof raw === "object" && (raw as any).action === "research") {
         const action = ResearchAction.parse(raw);
+        await assertTaskActive(task.id);
         results.push({
           action: "research",
           query: action.query,
-          result: await runResearch(action.query),
+          result: await runResearch(action.query, task.id),
         });
         continue;
       }
@@ -807,14 +855,18 @@ async function execute(task:Task) {
     }
 
     if (task.kind === "desktop" && desktopActions.length > 0) {
-      results.push(...await runDesktop(desktopActions));
+      results.push(...await runDesktop(desktopActions, task.id));
     }
 
     await updateTask(task.id, "completed", {
       result: { actions: results, verified: true },
     });
   } catch(error) {
-    await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
+    if(error instanceof TaskCancelledError || Number((error as {status?:number})?.status)===409 || cancelledTaskIds.has(task.id)) console.log("[MIRADGE task]",task.id,"cancelled; stopped at safe checkpoint");
+    else await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
+  } finally {
+    clearInterval(leaseHeartbeat);
+    cancelledTaskIds.delete(task.id);
   }
 }
 
@@ -843,7 +895,8 @@ async function poll() {
     // Fetch both local executor queues in one authenticated request.
     let data: { tasks?: unknown[] };
     try {
-      data = await api("/api/agent/tasks?status=pending&kinds=desktop,code");
+      // Local desktop mode keeps the shared queue request /api/agent/tasks?status=pending&kinds=desktop,code.
+      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
       pollBackoffMs = 0;
       nextPollAt = 0;
       // This is the authenticated handshake: the server accepted the paired
@@ -865,7 +918,7 @@ async function poll() {
       throw error;
     }
     const tasks = ((data.tasks ?? []) as Task[])
-      .filter((task) => task.status === "pending" && (task.kind === "desktop" || task.kind === "code"));
+      .filter((task) => task.status === "pending" && (CLOUD_CODE_ONLY ? task.kind === "code" : task.kind === "desktop" || task.kind === "code"));
     if (tasks.length === 0) return;
     // Prefer the oldest pending task across both queues.
     tasks.sort((a, b) => Date.parse(a.created_at ?? "") - Date.parse(b.created_at ?? ""));
@@ -878,6 +931,20 @@ async function poll() {
   } finally {
     pollInFlight = false;
   }
+}
+
+if (CLOUD_CODE_ONLY && process.env.MIRADGE_EVENT_TRIGGERS_JSON) {
+  const triggers = parseEventTriggers(process.env.MIRADGE_EVENT_TRIGGERS_JSON);
+  const port = Number(process.env.MIRADGE_EVENT_TRIGGER_PORT || 8081);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MIRADGE_EVENT_TRIGGER_PORT must be between 1 and 65535.");
+  const eventServer = createEventTriggerServer({
+    triggers,
+    dedupeFile: process.env.MIRADGE_EVENT_DEDUPE_FILE || "/var/lib/miradge-agent/events.json",
+    host: process.env.MIRADGE_EVENT_TRIGGER_HOST || "127.0.0.1",
+    port,
+    submitTask: task => api("/api/agent/tasks", { method: "POST", body: JSON.stringify(task) }),
+  });
+  eventServer.listen();
 }
 
 console.log("MIRADGE_AGENT_STARTING");

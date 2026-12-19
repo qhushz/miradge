@@ -44,11 +44,13 @@ import { detectGmailCommand, type GmailCommand } from "@/lib/miradge/email-inten
 import { VOICE_OPTIONS as VOICES, readDefaultVoice, isMiradgeVoiceId, DEFAULT_VOICE_STORAGE_KEY, type MiradgeVoiceId } from "@/lib/miradge/voice-preferences";
 import {
   createThread,
+  deleteMessage,
   deleteMessagesFrom,
   listMessages,
   renameThread,
   saveMessage,
   touchThread,
+  updateMessageContent,
   type Message,
 } from "@/lib/miradge/db";
 
@@ -312,12 +314,69 @@ export function Chat({
     setStatus(null);
     setAttachments([]);
     setVoicePrompt(null);
-    if (persistent) {
-      listMessages(threadId).then(setMessages).catch(console.error);
-    } else {
-      setMessages([]);
-    }
-  }, [threadId, persistent]);
+    setMessages([]);
+    if (!persistent) return;
+
+    let active = true;
+    const mergeMessages = (incoming: Message[]) => {
+      setMessages((current) => {
+        const byId = new Map<string, Message>();
+        for (const message of [...current, ...incoming]) byId.set(message.id, message);
+        return Array.from(byId.values()).sort((a, b) =>
+          a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+        );
+      });
+    };
+
+    // Subscribe before the initial read so inserts that race the history fetch
+    // are merged instead of being lost. Supabase RLS scopes events to this user.
+    const channel = supabase
+      .channel(`miradge-thread-${threadId}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `thread_id=eq.${threadId}`,
+      }, (payload) => {
+        if (!active) return;
+        mergeMessages([payload.new as Message]);
+      })
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "messages",
+        filter: `thread_id=eq.${threadId}`,
+      }, (payload) => {
+        if (!active) return;
+        mergeMessages([payload.new as Message]);
+      })
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "threads",
+        filter: `id=eq.${threadId}`,
+      }, () => {
+        if (!active) return;
+        onThreadUpdated();
+        void listMessages(threadId)
+          .then((rows) => { if (active) setMessages(rows); })
+          .catch((error) => { if (active) console.error(error); });
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("[MIRADGE realtime] Conversation sync unavailable:", status);
+        }
+      });
+
+    void listMessages(threadId)
+      .then((rows) => { if (active) mergeMessages(rows); })
+      .catch((error) => { if (active) console.error(error); });
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [threadId, persistent, onThreadUpdated]);
 
   useEffect(() => {
     window.localStorage.setItem("miradge-thinking", String(thinking));
@@ -338,8 +397,7 @@ export function Chat({
       if (allowed.includes(value)) setPersona(value);
     };
     const handleVoiceChange = (event: Event) => {
-      const value = (event as CustomEvent<MiradgeVoiceId>).detail;
-      if (isMiradgeVoiceId(value)) setDefaultVoice(value);
+      const value = (event as CustomEvent<MiradgeVoiceId>).detail;      if (isMiradgeVoiceId(value)) setDefaultVoice(value);
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === DEFAULT_VOICE_STORAGE_KEY) setDefaultVoice(readDefaultVoice());
@@ -419,7 +477,7 @@ export function Chat({
           created_at: new Date().toISOString(),
         };
       }
-      setMessages((prev) => [...prev, userMsg]);
+      setMessages((prev) => prev.some((message) => message.id === userMsg.id) ? prev : [...prev, userMsg]);
       return userMsg;
     },
     [messages.length, onThreadUpdated, persistent, threadId],
@@ -455,7 +513,7 @@ export function Chat({
           created_at: new Date().toISOString(),
         };
       }
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => prev.some((message) => message.id === msg.id) ? prev : [...prev, msg]);
       if (persistent && saved) touchThread(threadId).then(onThreadUpdated).catch(() => {});
     },
     [onThreadUpdated, persistent, threadId],
@@ -738,8 +796,7 @@ export function Chat({
       return;
     }
     if (intent.action === "schedule_send") {
-      if (!intent.to) {
-        await appendAssistant("Please include a valid recipient address and retry. Nothing was scheduled.");
+      if (!intent.to) {        await appendAssistant("Please include a valid recipient address and retry. Nothing was scheduled.");
         return;
       }
       if (!intent.subject) {
@@ -1003,22 +1060,67 @@ export function Chat({
   }, [appendAssistant]);
 
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
+    type CoworkTask = {
+      id: string;
+      kind?: "browser" | "desktop" | "code";
+      status: string;
+      result?: { summary?: string; observations?: string[] } | null;
+      error?: string | null;
+    };
+    const taskState: { current: CoworkTask | null } = { current: null };
+    const wakeWaiter: { current: (() => void) | null } = { current: null };
     let lastProgress = "";
-    for (let attempt = 0; attempt < 180; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      try {
-        const res = await apiFetch("/api/agent/tasks");
-        if (!res.ok) continue;
-        const body = await res.json() as { tasks?: Array<{ id: string; kind?: "browser" | "desktop" | "code"; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
-        const task = body.tasks?.find((item) => item.id === taskId);
+    const channel = supabase
+      .channel(`miradge-agent-task-${taskId}`)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "agent_tasks",
+        filter: `id=eq.${taskId}`,
+      }, (payload) => {
+        taskState.current = payload.new as CoworkTask;
+        wakeWaiter.current?.();
+        wakeWaiter.current = null;
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("[MIRADGE realtime] Task updates unavailable:", status);
+        }
+      });
+
+    const refreshTask = async () => {
+      const res = await apiFetch("/api/agent/tasks");
+      if (!res.ok) return;
+      const body = await res.json() as { tasks?: CoworkTask[] };
+      taskState.current = body.tasks?.find((item) => item.id === taskId) ?? taskState.current;
+    };
+
+    try {
+      // Establish the subscription first, then read current state to close the
+      // gap between task creation and joining the realtime channel.
+      await refreshTask();
+      for (let attempt = 0; attempt < 18; attempt += 1) {
+        if (!taskState.current || ["pending", "planning", "executing"].includes(taskState.current.status)) {
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(() => {
+              wakeWaiter.current = null;
+              resolve();
+            }, 15_000);
+            wakeWaiter.current = () => {
+              window.clearTimeout(timeout);
+              resolve();
+            };
+          });
+          // Reconcile periodically if the realtime connection drops silently.
+          if (attempt % 2 === 1) await refreshTask();
+        }
+        const task = taskState.current;
         if (!task) continue;
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
         }
-        // The MIRADGE content bridge wakes Chrome immediately; the 30-second
-        // alarm is only a recovery fallback if the wake message is missed.
-        if (task.status === "pending" && attempt >= 40) {
+        if (task.status === "pending" && attempt >= 4) {
           const executor = task.kind === "browser"
             ? "Chrome extension"
             : task.kind === "desktop"
@@ -1043,15 +1145,22 @@ export function Chat({
           await appendAssistant("Cowork could not finish: " + (task.error ?? "execution failed"));
           return;
         }
+        if (task.status === "cancelled") {
+          await appendAssistant("Cowork task cancelled. The agent will not continue this task.");
+          return;
+        }
         if (task.status === "awaiting_user_approval") {
           await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Agent Tasks](/workspace) to review it.");
           return;
         }
-      } catch {
-        // Keep polling while the local agent works or is temporarily offline.
       }
+      await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
+    } catch {
+      await appendAssistant("MIRADGE could not receive the task's live status. Check Workspace → Agent Tasks for its current state.");
+    } finally {
+      wakeWaiter.current?.();
+      void supabase.removeChannel(channel);
     }
-    await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
   }, [appendAssistant, setStatus]);
 
   const runComputerGoal = useCallback(async (goal: string) => {
@@ -1090,8 +1199,7 @@ export function Chat({
       userMsg: Message,
       imageUrls: string[],
       ctrl: AbortController,
-    ) => {
-      // Build history for API: past messages as plain text; current turn as multimodal if images.
+    ) => {      // Build history for API: past messages as plain text; current turn as multimodal if images.
       const past = messages.map((m) => ({ role: m.role, content: m.content }));
       const currentContent =
         imageUrls.length > 0
@@ -1103,6 +1211,8 @@ export function Chat({
       const history = [...past, { role: userMsg.role, content: currentContent }];
 
       let acc = "";
+      let streamingMessage: Message | null = null;
+      let lastRemoteWriteAt = 0;
       try {
         if (chatMode === "cowork" && imageUrls.length === 0) {
           const taskRes = await apiFetch("/api/agent/plan", {
@@ -1157,6 +1267,12 @@ export function Chat({
         );
         setHideProviderIndicatorOnce(false);
         if (!res.body) throw new Error("no stream");
+        if (persistent) {
+          // Create one durable assistant row so every signed-in surface can
+          // render the response while this device is still receiving tokens.
+          streamingMessage = await saveMessage(threadId, "assistant", "…");
+          lastRemoteWriteAt = Date.now();
+        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         while (true) {
@@ -1164,6 +1280,10 @@ export function Chat({
           if (done) break;
           acc += decoder.decode(value, { stream: true });
           setPending(acc);
+          if (streamingMessage && Date.now() - lastRemoteWriteAt >= 500) {
+            await updateMessageContent(streamingMessage.id, acc);
+            lastRemoteWriteAt = Date.now();
+          }
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -1172,7 +1292,23 @@ export function Chat({
         }
       }
       if (acc) {
-        await appendAssistant(acc);
+        if (streamingMessage) {
+          try {
+            await updateMessageContent(streamingMessage.id, acc);
+            setMessages((current) => current.map((message) =>
+              message.id === streamingMessage!.id ? { ...message, content: acc } : message,
+            ));
+            void touchThread(threadId).catch((error) => console.error("[MIRADGE thread sync]", error));
+          } catch (error) {
+            console.error("[MIRADGE live response persistence]", error);
+            await deleteMessage(streamingMessage.id).catch(() => {});
+            await appendAssistant(acc);
+          }
+        } else {
+          await appendAssistant(acc);
+        }
+      } else if (streamingMessage) {
+        await deleteMessage(streamingMessage.id).catch(() => {});
       } else if (!ctrl.signal.aborted) {
         await appendAssistant("I didn't receive a usable response from the AI provider. Please retry — your message is still here.");
       }
@@ -1462,8 +1598,7 @@ export function Chat({
               channel.send(JSON.stringify({
                 type: "conversation.item.create",
                 item: {
-                  type: "function_call_output",
-                  call_id: message.call_id,
+                  type: "function_call_output",                  call_id: message.call_id,
                   output: JSON.stringify(result.ok
                     ? { handled: true, message: "MIRADGE Agent accepted the command." }
                     : { handled: false, error: payload.error ?? "Command could not be queued." }),
@@ -1862,8 +1997,7 @@ export function Chat({
                             }}
                             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary"
                           >
-                            <Download className="h-3.5 w-3.5" /> Export as PDF
-                          </button>
+                            <Download className="h-3.5 w-3.5" /> Export as PDF                          </button>
                           <button
                             type="button"
                             onClick={() => {

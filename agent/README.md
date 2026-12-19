@@ -5,6 +5,10 @@ MIRADGE Desktop now has two separate execution paths:
 - **Local Mode** runs directly inside the desktop app and does not require a MIRADGE account, device token, or cloud connection. The first offline command set is deliberately allowlisted: open Chrome, Notepad, Calculator or File Explorer; open an HTTP(S) website; create a new text note; list notes; and read a note. Notes stay under `Documents/MIRADGE Workspace/Local Notes`. It never executes arbitrary shell commands and does not overwrite existing notes.
 - **Cloud Mode** uses the authenticated task receiver below. It executes desktop and code tasks for the signed-in MIRADGE user. The Chrome extension remains the sole browser-task executor.
 
+## Always-on cloud code worker
+
+A separate code-only worker can run independently of the user PC. It polls only coding tasks, uses a dedicated workspace and revocable device token, and can isolate test execution with rootless Docker. Deployment instructions: [CLOUD-CODE-WORKER.md](./CLOUD-CODE-WORKER.md). Desktop and browser actions still require their paired local executors.
+
 ## Cloud desktop actions
 
 - `open_app`: Chrome, Notepad, Calculator, or Explorer

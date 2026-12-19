@@ -124,17 +124,28 @@ export function Sidebar({
   }, [refreshKey, user]);
 
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
     if (!user) {
       setThreads([]);
       return;
     }
-    // Conversation history is shared across Normal and BYO. The selected mode
-    // changes provider routing, not the conversation identity or history.
-    listThreads(projectId)
-      .then((items) => { if (!cancelled) setThreads(items); })
-      .catch((error) => { if (!cancelled) console.error("[MIRADGE history]", error); });
-    return () => { cancelled = true; };
+    const refreshThreads = () => {
+      void listThreads(projectId)
+        .then((items) => { if (active) setThreads(items); })
+        .catch((error) => { if (active) console.error("[MIRADGE history]", error); });
+    };
+    // Keep the conversation list in sync when another signed-in device creates
+    // or renames a thread. The initial read follows channel setup to avoid gaps.
+    const channel = supabase
+      .channel(`miradge-thread-list-${user.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "threads" }, refreshThreads)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "threads" }, refreshThreads)
+      .subscribe();
+    refreshThreads();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }, [refreshKey, projectId, user, aiMode]);
 
   useEffect(() => {
