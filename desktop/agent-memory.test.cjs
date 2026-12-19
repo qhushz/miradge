@@ -19,7 +19,7 @@ test("memory persists safe facts and ranks relevant facts for the current goal",
     assert.deepEqual(memory.recall("open VS Code project"), ["Uses VS Code for development"]);
     const reopened = createAgentMemory(f.file);
     assert.deepEqual(reopened.recall("concise answers"), ["Prefers concise answers"]);
-    assert.equal(fs.statSync(f.file).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(fs.statSync(f.file).mode & 0o777, 0o600);
   } finally { f.cleanup(); }
 });
 
