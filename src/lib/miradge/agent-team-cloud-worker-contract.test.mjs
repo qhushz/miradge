@@ -8,6 +8,7 @@ test("always-on cloud worker is code-only and requires isolated test execution",
   const sandbox = await read("../../../agent/src/sandbox.ts");
   const service = await read("../../../agent/miradge-cloud-code-worker.service");
   const guide = await read("../../../agent/CLOUD-CODE-WORKER.md");
+  const eventRuntime = await read("../../../agent/src/event-triggers.ts");
   assert.match(worker, /MIRADGE_AGENT_MODE === "cloud-code"/);
   assert.match(worker, /MIRADGE_AGENT_SANDBOX !== "docker"/);
   assert.match(worker, /CLOUD_CODE_ONLY \? "code" : "desktop,code"/);
@@ -19,6 +20,8 @@ test("always-on cloud worker is code-only and requires isolated test execution",
   assert.match(service, /ProtectSystem=strict/);
   assert.match(guide, /one worker instance and one workspace per user/i);
   assert.match(guide, /rootless Docker/i);
+  assert.match(eventRuntime, /verifySignedEvent/);
+  assert.match(eventRuntime, /approvalRequired: true/);
 });
 
 test("specialist delegation is authenticated, owner-scoped, bounded, and analysis-only", async () => {
