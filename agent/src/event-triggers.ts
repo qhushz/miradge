@@ -46,7 +46,11 @@ export function verifySignedEvent(rawBody: string, timestamp: string, signature:
 
 class EventDedupeStore {
   private records: Record<string, "pending" | "sent"> = {};
-  constructor(private file: string, private maxRecords = 2000) {
+  private file: string;
+  private maxRecords: number;
+  constructor(file: string, maxRecords = 2000) {
+    this.file = file;
+    this.maxRecords = maxRecords;
     try {
       const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
