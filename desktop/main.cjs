@@ -16,6 +16,7 @@ const { createActionLog } = require("./action-log.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
+const { createTaskCheckpointStore } = require("./task-checkpoints.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 const { getPersona, listPersonas, normalizePersonaId } = require("./personas.cjs");
@@ -881,6 +882,10 @@ app.whenReady().then(() => {
       getPersonaText: () => getPersona(personaPref).text,
       isOnline: () => require("electron").net.isOnline(),
       memory: createFileMemory(path.join(brainDir, "memory.json")),
+      checkpointStore: safeStorage.isEncryptionAvailable() ? createTaskCheckpointStore(path.join(brainDir, "task-checkpoints.enc"), {
+        encrypt: value => safeStorage.encryptString(value),
+        decrypt: value => safeStorage.decryptString(value)
+      }) : null,
       // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
       getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {
