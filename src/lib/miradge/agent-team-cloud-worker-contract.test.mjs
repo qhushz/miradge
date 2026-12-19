@@ -24,6 +24,8 @@ test("always-on cloud worker is code-only and requires isolated test execution",
   assert.match(eventRuntime, /verifySignedEvent/);
   assert.match(eventRuntime, /approvalRequired: true/);
   assert.match(taskRoute, /auth\.deviceName !== "MIRADGE Cloud Code Worker"/);
+  assert.match(taskRoute, /cloudCodeWorker && kinds\.some\(\(kind\) => kind !== "code"\)/);
+  assert.match(taskRoute, /if \(cloudCodeWorker\) query = query\.eq\("kind", "code"\)/);
   assert.match(taskRoute, /Cloud code workers may create only approval-gated webhook tasks/);
   assert.match(taskRoute, /forceEventApproval \|\| requiresAgentApproval/);
   assert.match(taskRoute, /contains\("instructions", \{ eventTriggerId, eventId \}\)/);
