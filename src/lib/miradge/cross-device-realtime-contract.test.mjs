@@ -11,6 +11,8 @@ test("signed-in conversations and task state sync across devices in realtime", a
 
   assert.match(chat, /\.channel\(`miradge-thread-\$\{threadId\}`)/);
   assert.match(chat, /table: "messages"/);
+  assert.match(chat, /updateMessageContent\\(streamingMessage.id, acc\\)/);
+  assert.match(chat, /Date.now\\(\\) - lastRemoteWriteAt >= 500/);
   assert.match(chat, /event: "INSERT"/);
   assert.match(chat, /event: "UPDATE"/);
   assert.match(chat, /table: "threads"/);
