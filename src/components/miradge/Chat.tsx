@@ -1060,22 +1060,67 @@ export function Chat({
   }, [appendAssistant]);
 
   const pollCoworkTask = useCallback(async (taskId: string, title: string) => {
+    type CoworkTask = {
+      id: string;
+      kind?: "browser" | "desktop" | "code";
+      status: string;
+      result?: { summary?: string; observations?: string[] } | null;
+      error?: string | null;
+    };
+    let current: CoworkTask | null = null;
+    let wakeWaiter: (() => void) | null = null;
     let lastProgress = "";
-    for (let attempt = 0; attempt < 180; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      try {
-        const res = await apiFetch("/api/agent/tasks");
-        if (!res.ok) continue;
-        const body = await res.json() as { tasks?: Array<{ id: string; kind?: "browser" | "desktop" | "code"; status: string; result?: { summary?: string; observations?: string[] } | null; error?: string | null }> };
-        const task = body.tasks?.find((item) => item.id === taskId);
+    const channel = supabase
+      .channel(`miradge-agent-task-${taskId}`)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "agent_tasks",
+        filter: `id=eq.${taskId}`,
+      }, (payload) => {
+        current = payload.new as CoworkTask;
+        wakeWaiter?.();
+        wakeWaiter = null;
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("[MIRADGE realtime] Task updates unavailable:", status);
+        }
+      });
+
+    const refreshTask = async () => {
+      const res = await apiFetch("/api/agent/tasks");
+      if (!res.ok) return;
+      const body = await res.json() as { tasks?: CoworkTask[] };
+      current = body.tasks?.find((item) => item.id === taskId) ?? current;
+    };
+
+    try {
+      // Establish the subscription first, then read current state to close the
+      // gap between task creation and joining the realtime channel.
+      await refreshTask();
+      for (let attempt = 0; attempt < 18; attempt += 1) {
+        if (!current || ["pending", "planning", "executing"].includes(current.status)) {
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(() => {
+              wakeWaiter = null;
+              resolve();
+            }, 15_000);
+            wakeWaiter = () => {
+              window.clearTimeout(timeout);
+              resolve();
+            };
+          });
+          // Reconcile periodically if the realtime connection drops silently.
+          if (attempt % 2 === 1) await refreshTask();
+        }
+        const task = current;
         if (!task) continue;
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
           setStatus("MIRADGE Agent: " + lastProgress.slice(0, 120));
         }
-        // The MIRADGE content bridge wakes Chrome immediately; the 30-second
-        // alarm is only a recovery fallback if the wake message is missed.
-        if (task.status === "pending" && attempt >= 40) {
+        if (task.status === "pending" && attempt >= 4) {
           const executor = task.kind === "browser"
             ? "Chrome extension"
             : task.kind === "desktop"
@@ -1104,11 +1149,14 @@ export function Chat({
           await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Agent Tasks](/workspace) to review it.");
           return;
         }
-      } catch {
-        // Keep polling while the local agent works or is temporarily offline.
       }
+      await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
+    } catch {
+      await appendAssistant("MIRADGE could not receive the task's live status. Check Workspace → Agent Tasks for its current state.");
+    } finally {
+      wakeWaiter?.();
+      void supabase.removeChannel(channel);
     }
-    await appendAssistant("Cowork task queued: " + title + ". The local agent can continue when it is connected.");
   }, [appendAssistant, setStatus]);
 
   const runComputerGoal = useCallback(async (goal: string) => {
