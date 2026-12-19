@@ -186,6 +186,16 @@ export async function saveMessage(
   return data as Message;
 }
 
+export async function updateMessageContent(id: string, content: string): Promise<void> {
+  const user_id = await uid();
+  const { error } = await supabase
+    .from("messages")
+    .update({ content })
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
+}
+
 export async function deleteMessage(id: string) {
   const user_id = await uid();
   const { data: message, error: lookupError } = await supabase
