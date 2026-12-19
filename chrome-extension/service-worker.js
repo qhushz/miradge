@@ -1027,6 +1027,7 @@ async function replayRecordedWorkflow(base, token, task, workflow) {
   });
   task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: 0 };
   for (let i = 0; i < steps.length; i += 1) {
+    await assertTaskActive(base,token,task.id);
     const action = steps[i];
     const before = await runAction({ action: "inspect" }, activeTabId);
     const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || "");
@@ -1059,6 +1060,7 @@ async function replayRecordedWorkflow(base, token, task, workflow) {
     });
     task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: i + 1 };
   }
+  await assertTaskActive(base,token,task.id);
   const finalPage = await runAction({ action: "inspect" }, activeTabId);
   if (workflowUrl(finalPage?.url) !== expectedEndUrl) throw new Error("Saved workflow final page did not match its recorded verified destination.");
   observations.push("WORKFLOW FINAL VERIFICATION: " + JSON.stringify({ url: finalPage.url, title: finalPage.title }));
