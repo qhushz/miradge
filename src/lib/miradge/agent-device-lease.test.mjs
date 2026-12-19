@@ -35,6 +35,12 @@ test("task mutation and planner-step APIs enforce the paired-device owner", asyn
   const extension = await read("../../../chrome-extension/service-worker.js");
   assert.ok(worker.includes("heartbeat: true"));
   assert.ok(extension.includes("heartbeat: true"));
+  assert.ok(worker.includes("class TaskCancelledError"));
+  assert.ok(worker.includes("await assertTaskActive(task.id)"), "desktop and code workers must check cancellation at safe checkpoints");
+  assert.ok(worker.includes("cancelledTaskIds.has(task.id)"), "cancelled work must not be overwritten as failed");
+  assert.ok(extension.includes("MIRADGE_TASK_CANCELLED"));
+  assert.ok(extension.includes("await assertTaskActive(base,token,task.id)"), "browser worker must check cancellation before each action");
+  assert.ok(extension.includes('saveStatus("Cancelled: "+task.title,task.id)'), "browser cancellation should be reported without marking the task failed");
   assert.ok(tasks.includes("body.status === \"executing\" && currentStatus === \"executing\" && body.result === undefined"), "only duplicate bare claims should be rejected; same-owner progress updates carry a result");
   assert.ok(tasks.includes("currentStatus !== \"executing\""), "started_at must remain the original claim time during progress updates");
   assert.ok(tasks.includes('query.contains("result", { executorDeviceId: auth.deviceId })'));
