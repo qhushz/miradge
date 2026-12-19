@@ -92,7 +92,7 @@ export const Route = createFileRoute("/api/agent/team")({
           const generated = byo.kind === "active"
             ? await streamMiradgeWithUserKeys(byo.credentials, messages, "low")
             : await streamMiradge(messages, "low", { maxTokens: 700 });
-          if (generated.provider === "unavailable") throw providerUnavailableError(generated.unavailableReason);
+          if (generated.provider === "unavailable" && "unavailableReason" in generated) throw providerUnavailableError(generated.unavailableReason);
           return collect(generated.stream);
         }, { maxConcurrency: 3, signal: request.signal });
 
