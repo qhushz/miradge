@@ -81,7 +81,7 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
     if (name === "workspace_list") return action.path === undefined || isText(action.path, 1000);
     if (name === "workspace_read") return isText(action.path, 1000);
     if (name === "workspace_write") return isText(action.path, 1000) && typeof action.text === "string" && action.text.length <= 20000;
-    if (name === "run_tool") return ["git_status", "git_diff", "test_unit"].includes(String(action.tool)) &&
+    if (name === "delegate_team") return Array.isArray(action.tasks) && action.tasks.length >= 1 && action.tasks.length <= 4 && action.tasks.every((item) => item && typeof item === "object" && /^[a-z][a-z0-9_-]{1,39}$/i.test(String((item as Record<string, unknown>).id ?? "")) && typeof (item as Record<string, unknown>).role === "string" && String((item as Record<string, unknown>).role).length <= 60 && typeof (item as Record<string, unknown>).goal === "string" && String((item as Record<string, unknown>).goal).length <= 2000);\n    if (name === "run_tool") return ["git_status", "git_diff", "test_unit"].includes(String(action.tool)) &&
       (action.cwd === undefined || isText(action.cwd, 1000));
     return false;
   }
