@@ -21,6 +21,7 @@ export function pollTargetFor(deviceName: unknown, requested: string | null): Ta
 /** What a paired device may create: a phone sends work to the PC, the PC sends work to the phone. */
 export function deviceMayCreate(deviceName: unknown, kind: string | undefined, target: TaskTarget): boolean {
   if (isPhoneDevice(deviceName)) return kind === "desktop" && target === "pc";
+  if (deviceName === "MIRADGE Cloud Code Worker") return kind === "code" && target === "pc";
   if (kind === "browser") return target === "pc";
   return kind === "desktop" && target === "phone";
 }

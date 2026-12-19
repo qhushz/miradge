@@ -76,13 +76,14 @@ async function saveConnection(state, message) {
 }
 
 async function patchTask(base, token, taskId, status, extra = {}) {
-  const res = await fetch(base + "/api/agent/tasks", {
-    method: "PATCH",
-    headers: {"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},
-    body: JSON.stringify({taskId,status,...extra}),
-    redirect: "error",
-  });
-  if (!res.ok) throw new Error("Agent task status update failed (" + res.status + ").");
+  const res = await fetch(base + "/api/agent/tasks", {method:"PATCH",headers:{"Content-Type":"application/json","X-MIRADGE-AGENT-TOKEN":token},body:JSON.stringify({taskId,status,...extra}),redirect:"error"});
+  if (!res.ok) { const error=new Error("Agent task status update failed ("+res.status+")."); error.status=res.status; throw error; }
+}
+const cancelledTaskIds = new Set();
+async function assertTaskActive(base,token,taskId) {
+  if(cancelledTaskIds.has(taskId)) throw new Error("MIRADGE_TASK_CANCELLED");
+  try { await patchTask(base,token,taskId,"executing",{heartbeat:true}); }
+  catch(error) { if(error?.status===409){cancelledTaskIds.add(taskId);throw new Error("MIRADGE_TASK_CANCELLED");} throw error; }
 }
 
 async function claim(base, token, taskId) {
@@ -1026,6 +1027,7 @@ async function replayRecordedWorkflow(base, token, task, workflow) {
   });
   task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: 0 };
   for (let i = 0; i < steps.length; i += 1) {
+    await assertTaskActive(base,token,task.id);
     const action = steps[i];
     const before = await runAction({ action: "inspect" }, activeTabId);
     const expectedBeforeUrl = workflowUrl(workflow.steps[i]?.beforeUrl || "");
@@ -1058,6 +1060,7 @@ async function replayRecordedWorkflow(base, token, task, workflow) {
     });
     task.result = { ...(task.result || {}), observations, tabId: activeTabId, stepCount: i + 1 };
   }
+  await assertTaskActive(base,token,task.id);
   const finalPage = await runAction({ action: "inspect" }, activeTabId);
   if (workflowUrl(finalPage?.url) !== expectedEndUrl) throw new Error("Saved workflow final page did not match its recorded verified destination.");
   observations.push("WORKFLOW FINAL VERIFICATION: " + JSON.stringify({ url: finalPage.url, title: finalPage.title }));
@@ -1278,6 +1281,7 @@ async function runIterativeBrowser(base, token, task) {
   }
 
   for (let stepNumber = Math.max(startingStep, observations.length ? 1 : 0); stepNumber < 24; stepNumber += 1) {
+    await assertTaskActive(base,token,task.id);
     const payload = {
       taskId: task.id,
       goal,
@@ -1408,11 +1412,17 @@ async function executeTask(base, token, task) {
   if (!(await claim(base,token,task.id))) return;
   await badge("RUN");
   await saveStatus("Running: "+task.title,task.id);
+  cancelledTaskIds.delete(task.id);
+  const leaseHeartbeat=setInterval(()=>{void patchTask(base,token,task.id,"executing",{heartbeat:true}).catch(error=>{
+    if(error?.status===409) cancelledTaskIds.add(task.id);
+    else console.warn("[MIRADGE Agent] Task lease heartbeat failed",error);
+  });},5_000);
 
   const actions=Array.isArray(task.instructions?.actions)?task.instructions.actions.slice(0,40):[];
   const results=[];
   let activeTabId = Number.isInteger(task.result?.tabId) ? Number(task.result.tabId) : null;
   try{
+    await assertTaskActive(base,token,task.id);
     if (typeof task.instructions?.workflowId === "string" && task.instructions.workflowId) {
       const saved = await chrome.storage.local.get("savedWorkflows");
       const workflow = (Array.isArray(saved.savedWorkflows) ? saved.savedWorkflows : [])
@@ -1427,6 +1437,7 @@ async function executeTask(base, token, task) {
     }
     activeTabId = await ensureTaskTab(task);
     for(const action of actions){
+      await assertTaskActive(base,token,task.id);
       const result=await runAction(action,activeTabId);
       if(Number.isInteger(result?.tabId)) activeTabId=result.tabId;
       results.push(result);
@@ -1443,6 +1454,10 @@ async function executeTask(base, token, task) {
     await badge("OK","#4ade80");
     await saveStatus("Completed: "+task.title,task.id);
   }catch(error){
+    if(error?.message==="MIRADGE_TASK_CANCELLED" || error?.status===409 || cancelledTaskIds.has(task.id)) {
+      await finalizeWorkflowRecording(task.id,false).catch(()=>{});
+      await badge("STOP","#d97706"); await saveStatus("Cancelled: "+task.title,task.id); return;
+    }
     try {
       await finalizeWorkflowRecording(task.id, false);
       const detail = error instanceof Error ? error.message : "Execution failed";
@@ -1459,6 +1474,9 @@ async function executeTask(base, token, task) {
     }
     await badge("ERR","#ef4444");
     await saveStatus("Failed: "+task.title,task.id);
+  } finally {
+    clearInterval(leaseHeartbeat);
+    cancelledTaskIds.delete(task.id);
   }
 }
 

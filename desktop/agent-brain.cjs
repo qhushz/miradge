@@ -142,6 +142,7 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
         }
       }
 
+      onEvent({ state: "executing", tool: decision.tool, turn: turn + 1 });
       try {
         const result = await withTimeout(() => tool.execute(validated, { goal, context, signal }), lim.toolTimeoutMs, "Tool " + decision.tool, signal);
         // A call that changes the world (navigating, clicking) makes an identical later call meaningful again.

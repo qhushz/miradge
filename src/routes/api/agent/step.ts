@@ -81,6 +81,7 @@ function isAllowedAction(kind: AgentKind, action: Record<string, unknown>): bool
     if (name === "workspace_list") return action.path === undefined || isText(action.path, 1000);
     if (name === "workspace_read") return isText(action.path, 1000);
     if (name === "workspace_write") return isText(action.path, 1000) && typeof action.text === "string" && action.text.length <= 20000;
+    if (name === "delegate_team") return Array.isArray(action.tasks) && action.tasks.length >= 1 && action.tasks.length <= 4 && action.tasks.every((item) => item && typeof item === "object" && /^[a-z][a-z0-9_-]{1,39}$/i.test(String((item as Record<string, unknown>).id ?? "")) && typeof (item as Record<string, unknown>).role === "string" && String((item as Record<string, unknown>).role).length <= 60 && typeof (item as Record<string, unknown>).goal === "string" && String((item as Record<string, unknown>).goal).length <= 2000);
     if (name === "run_tool") return ["git_status", "git_diff", "test_unit"].includes(String(action.tool)) &&
       (action.cwd === undefined || isText(action.cwd, 1000));
     return false;
@@ -259,12 +260,14 @@ When finished:
 {"done":true,"summary":"what was completed and verified","actions":[]}
 
 Available actions:
+{"action":"delegate_team","tasks":[{"id":"security","role":"security reviewer","goal":"Analyze the proposed approach for security risks."},{"id":"tests","role":"test analyst","goal":"Identify missing test cases."}]}
 {"action":"workspace_list","path":"src"}
 {"action":"workspace_read","path":"src/server.ts"}
 {"action":"workspace_write","path":"src/server.ts","text":"approved replacement content"}
 {"action":"run_tool","tool":"git_status"}\n{"action":"run_tool","tool":"git_diff"}\n{"action":"run_tool","tool":"test_unit"}
 
 Rules:
+- For complex analysis, delegate up to four independent specialist reviews with delegate_team. Specialists are analysis-only: they cannot edit files, run tools, or take external actions. Incorporate their findings, then verify the work yourself.
 - Inspect before editing.
 - Use workspace_list and workspace_read for repository files. Use workspace_write only for a targeted change after MIRADGE displays the exact file path and complete proposed content to the user and receives explicit approval. These actions are confined to the project workspace, reject symlinks and credential paths, cap file size, and redact common secret formats.
 - Never use cat, find, grep, rg, or arbitrary file paths in shell commands to inspect files.

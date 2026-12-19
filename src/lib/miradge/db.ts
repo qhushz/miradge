@@ -186,14 +186,32 @@ export async function saveMessage(
   return data as Message;
 }
 
+export async function updateMessageContent(id: string, content: string): Promise<void> {
+  const user_id = await uid();
+  const { error } = await supabase
+    .from("messages")
+    .update({ content })
+    .eq("id", id)
+    .eq("user_id", user_id);
+  if (error) throw error;
+}
+
 export async function deleteMessage(id: string) {
   const user_id = await uid();
+  const { data: message, error: lookupError } = await supabase
+    .from("messages")
+    .select("thread_id")
+    .eq("id", id)
+    .eq("user_id", user_id)
+    .maybeSingle();
+  if (lookupError) throw lookupError;
   const { error } = await supabase
     .from("messages")
     .delete()
     .eq("id", id)
     .eq("user_id", user_id);
   if (error) throw error;
+  if (message?.thread_id) await touchThread(message.thread_id);
 }
 
 export async function deleteMessagesFrom(threadId: string, createdAt: string) {
@@ -205,4 +223,5 @@ export async function deleteMessagesFrom(threadId: string, createdAt: string) {
     .eq("user_id", user_id)
     .gte("created_at", createdAt);
   if (error) throw error;
+  await touchThread(threadId);
 }
