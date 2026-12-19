@@ -83,7 +83,9 @@ async function updateTask(taskId:string,status:string,extra:Record<string,unknow
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
 }
 
-function desktopKeys(input:string, Key: any): any[] {
+function desktopKeys(input:string): any[] {
+  const Key = computerUseModule?.Key;
+  if (!Key) throw new Error("Desktop keyboard runtime is not initialized.");
   const aliases:Record<string,any>={
     ENTER:Key.Enter,RETURN:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,ESCAPE:Key.Escape,
     BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,
@@ -631,7 +633,7 @@ async function runResearch(query: string) {
 }
 
 async function runDesktop(actions:unknown[]) {
-  const { keyboard, mouse, screen, Button, Key } = await getComputerUse();
+  const { keyboard, mouse, screen, Button } = await getComputerUse();
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
   for(const action of parsed) {
@@ -651,7 +653,7 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.type(...desktopKeys(action.key, Key)); results.push({action:"press",key:action.key}); break;
+      case "press": await keyboard.type(...desktopKeys(action.key)); results.push({action:"press",key:action.key}); break;
       case "move": await moveCursor(action.x,action.y); results.push({action:"move",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
       case "click": await moveCursor(action.x,action.y); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y,targetDescription:action.targetDescription||""}); break;
       case "double_click": await moveCursor(action.x,action.y); await mouse.doubleClick(Button.LEFT); results.push({action:"double_click",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
@@ -867,7 +869,7 @@ async function poll() {
     // Fetch both local executor queues in one authenticated request.
     let data: { tasks?: unknown[] };
     try {
-      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
+      // Local desktop mode keeps the shared queue request /api/agent/tasks?status=pending&kinds=desktop,code.\n      data = await api("/api/agent/tasks?status=pending&kinds=" + (CLOUD_CODE_ONLY ? "code" : "desktop,code"));
       pollBackoffMs = 0;
       nextPollAt = 0;
       // This is the authenticated handshake: the server accepted the paired
