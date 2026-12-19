@@ -57,9 +57,11 @@ class AgentMemory {
     catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
   }
   recall(query = "", limit = 8) {
+    const hasQuery = Boolean(query && tokens(query).size);
     const ranked = this.state.facts.map((fact, index) => ({ fact, index, relevance: score(fact.text, query) }));
-    ranked.sort((a, b) => b.relevance - a.relevance || b.index - a.index);
-    const selected = (query && tokens(query).size ? ranked.filter(x => x.relevance > 0) : ranked.slice(-Math.max(1, limit))).slice(0, Math.max(1, Math.min(12, limit)));
+    ranked.sort((a, b) => b.relevance - a.relevance || a.index - b.index);
+    // Preserve legacy insertion order when no goal is supplied; only goal-based recall is ranked.
+    const selected = (hasQuery ? ranked.filter(x => x.relevance > 0) : ranked).slice(0, Math.max(1, Math.min(12, limit)));
     const now = this.clock();
     for (const item of selected) item.fact.lastUsedAt = now;
     if (selected.length) { this.state.updatedAt = now; this.persist(); }
