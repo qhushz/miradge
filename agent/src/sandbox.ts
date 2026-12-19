@@ -46,7 +46,7 @@ export async function runSandboxedTool(options: SandboxOptions): Promise<Sandbox
     "--pids-limit", String(pidsLimit),
     "--memory", memory,
     "--cpus", cpus,
-    "--user", "1000:1000",
+    "--user", "0:0",
     "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=128m",
     "--workdir", "/workspace",
     "--mount", "type=bind,src=" + root + ",dst=/workspace,rw",
