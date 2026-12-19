@@ -104,12 +104,12 @@ export const Route = createFileRoute("/api/agent/tasks")({
           // Recover tasks whose paired executor disappeared while they were
           // executing. The conditional updated_at filter makes this a single
           // atomic transition; only the request that wins the update can refund.
-          const staleExecutionBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+          const staleExecutionBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
           const { data: staleExecutingTasks, error: staleExecutionError } = await (supabaseAdmin as any)
             .from("agent_tasks")
             .update({
               status: "failed",
-              error: "The paired agent stopped reporting progress for over 60 minutes. Retry this task to continue.",
+              error: "The paired agent stopped renewing its execution lease for over 2 minutes. Retry this task to continue.",
               completed_at: now,
               updated_at: now,
             })
@@ -296,7 +296,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-        let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
+        let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string; heartbeat?: boolean };
         try {
           body = (await request.json()) as typeof body;
         } catch {
@@ -339,6 +339,27 @@ export const Route = createFileRoute("/api/agent/tasks")({
 
         if (!currentStatus) {
           return Response.json({ error: "Task not found" }, { status: 404 });
+        }
+
+        // A paired executor renews its lease independently of model/tool progress.
+        // Heartbeats are owner-bound and cannot change task status or task output.
+        if (body.heartbeat === true) {
+          if (!auth.device || !auth.deviceId || currentStatus !== "executing" || !deviceOwnsTask(currentResult, auth.deviceId)) {
+            return Response.json({ error: "Only the active paired executor can renew this task lease." }, { status: 409 });
+          }
+          const leaseResult = { ...currentResult, leaseHeartbeatAt: new Date().toISOString() };
+          const { data: renewed, error: renewError } = await auth.client
+            .from("agent_tasks")
+            .update({ result: leaseResult as unknown as Json, updated_at: new Date().toISOString() })
+            .eq("id", body.taskId)
+            .eq("user_id", auth.userId)
+            .eq("status", "executing")
+            .contains("result", { executorDeviceId: auth.deviceId })
+            .select("id,status,updated_at")
+            .maybeSingle();
+          if (renewError) return Response.json({ error: "Could not renew task lease." }, { status: 503 });
+          if (!renewed) return Response.json({ error: "Task lease was lost or the task is no longer executing." }, { status: 409 });
+          return Response.json({ task: renewed, heartbeat: true });
         }
         if (
           auth.device &&
