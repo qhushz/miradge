@@ -146,6 +146,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Invalid task kind filter" }, { status: 400 });
         }
         const kinds = requestedKinds as TaskKind[];
+        const cloudCodeWorker = auth.device && auth.deviceName === "MIRADGE Cloud Code Worker";
+        if (cloudCodeWorker && kinds.some((kind) => kind !== "code")) {
+          return Response.json({ error: "Cloud code workers may poll code tasks only." }, { status: 403 });
+        }
         let query = auth.client
           .from("agent_tasks")
           .select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at")
@@ -160,6 +164,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
           query = query.order("created_at", { ascending: false });
         }
         query = query.limit(20);
+        if (cloudCodeWorker) query = query.eq("kind", "code");
         if (status) query = query.eq("status", status);
         if (kinds.length === 1) query = query.eq("kind", kinds[0]);
         else if (kinds.length > 1) query = query.in("kind", kinds);
