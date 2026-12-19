@@ -48,9 +48,10 @@ export const Route = createFileRoute("/api/agent/pair")({
         let wanted: { name?: unknown } = {};
         try { wanted = await request.json(); } catch { /* body is optional */ }
         const isPhone = wanted.name === "MIRADGE Phone";
-        const deviceName = isPhone ? "MIRADGE Phone" : "MIRADGE Agent";
-        // One phone token at a time: pairing again retires the previous one.
-        if (isPhone) await (supabaseAdmin as any).from("agent_devices").update({ revoked_at: new Date().toISOString() }).eq("user_id", uid).eq("name", deviceName).is("revoked_at", null);
+        const isCloudCodeWorker = wanted.name === "MIRADGE Cloud Code Worker";
+        const deviceName = isPhone ? "MIRADGE Phone" : isCloudCodeWorker ? "MIRADGE Cloud Code Worker" : "MIRADGE Agent";
+        // Keep one active phone and one active hosted code worker per account.
+        if (isPhone || isCloudCodeWorker) await (supabaseAdmin as any).from("agent_devices").update({ revoked_at: new Date().toISOString() }).eq("user_id", uid).eq("name", deviceName).is("revoked_at", null);
         const raw = randomBytes(32).toString("base64url");
         const db = supabaseAdmin as any;
         const { data, error } = await db
