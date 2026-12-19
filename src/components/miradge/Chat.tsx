@@ -1068,7 +1068,7 @@ export function Chat({
       error?: string | null;
     };
     const taskState: { current: CoworkTask | null } = { current: null };
-    let wakeWaiter: (() => void) | null = null;
+    const wakeWaiter: { current: (() => void) | null } = { current: null };
     let lastProgress = "";
     const channel = supabase
       .channel(`miradge-agent-task-${taskId}`)
@@ -1079,8 +1079,8 @@ export function Chat({
         filter: `id=eq.${taskId}`,
       }, (payload) => {
         taskState.current = payload.new as CoworkTask;
-        wakeWaiter?.();
-        wakeWaiter = null;
+        wakeWaiter.current?.();
+        wakeWaiter.current = null;
       })
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
@@ -1103,10 +1103,10 @@ export function Chat({
         if (!taskState.current || ["pending", "planning", "executing"].includes(taskState.current.status)) {
           await new Promise<void>((resolve) => {
             const timeout = window.setTimeout(() => {
-              wakeWaiter = null;
+              wakeWaiter.current = null;
               resolve();
             }, 15_000);
-            wakeWaiter = () => {
+            wakeWaiter.current = () => {
               window.clearTimeout(timeout);
               resolve();
             };
@@ -1154,7 +1154,7 @@ export function Chat({
     } catch {
       await appendAssistant("MIRADGE could not receive the task's live status. Check Workspace → Agent Tasks for its current state.");
     } finally {
-      wakeWaiter?.();
+      wakeWaiter.current?.();
       void supabase.removeChannel(channel);
     }
   }, [appendAssistant, setStatus]);
