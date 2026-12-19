@@ -8,7 +8,7 @@ import { createEventTriggerServer, parseEventTriggers, verifySignedEvent } from 
 
 test("event triggers require unique bounded config and strong secrets", () => {
   assert.throws(() => parseEventTriggers("not-json"), /valid JSON/);
-  assert.throws(() => parseEventTriggers(JSON.stringify([{ id: "x", eventType: "push", title: "x", goal: "y", secret: "short" }])), /32- to 256-character/);
+  assert.throws(() => parseEventTriggers(JSON.stringify([{ id: "bad-secret", eventType: "push", title: "x", goal: "y", secret: "short" }])), /32- to 256-character/);
   const result = parseEventTriggers(JSON.stringify([{ id: "github-main", eventType: "github.push", title: "Review push", goal: "Review the project after a push.", secret: "a".repeat(40) }]));
   assert.equal(result[0].enabled, true);
 });
