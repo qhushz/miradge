@@ -20,6 +20,7 @@ test("sandbox runs fixed commands with no network, no capabilities, and bounded 
   assert.equal(captured.command, "docker");
   assert.ok(captured.args.includes("--network") && captured.args.includes("none"));
   assert.ok(captured.args.includes("--read-only"));
+  assert.ok(captured.args.includes("--init") && captured.args.includes("--name"));
   assert.ok(captured.args.includes("--cap-drop") && captured.args.includes("ALL"));
   assert.ok(captured.args.includes("--security-opt") && captured.args.includes("no-new-privileges"));
   assert.ok(captured.args.includes("--memory") && captured.args.includes("1g"));
