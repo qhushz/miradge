@@ -599,7 +599,8 @@ async function runCode(task:Task) {
   throw new Error(`MIRADGE CODE stopped after ${maxSteps} execution steps without reaching a verified result.`);
 }
 
-async function runResearch(query: string) {
+async function runResearch(query: string, taskId: string) {
+  await assertTaskActive(taskId);
   const start = await api("/api/research", {
     method: "POST",
     body: JSON.stringify({ action: "start", query }),
@@ -619,6 +620,7 @@ async function runResearch(query: string) {
   const deadline = Date.now() + 4 * 60 * 1000;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 5000));
+    await assertTaskActive(taskId);
     const status = await api(
       "/api/research",
       {
@@ -844,7 +846,7 @@ async function execute(task:Task) {
         results.push({
           action: "research",
           query: action.query,
-          result: await runResearch(action.query),
+          result: await runResearch(action.query, task.id),
         });
         continue;
       }
