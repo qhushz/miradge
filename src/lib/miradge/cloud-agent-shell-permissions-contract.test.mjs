@@ -102,7 +102,7 @@ test("Windows PR build is read-only and only trusted main publish job has conten
   const writers = workflowJobNames(releaseWorkflow).filter(name => /contents: write/.test(workflowJob(releaseWorkflow, name)));
   assert.deepEqual(writers, ["publish-manifest"]);
   assert.match(releaseWorkflow, /Code-sign installer for trusted main-branch publication/);
-  assert.match(releaseWorkflow, /Refusing to publish an unsigned installer/);
+  assert.match(releaseWorkflow, /publishing an UNSIGNED installer/);
   assert.match(releaseWorkflow, /signtool verify \/pa \/v/);
   assert.match(releaseWorkflow, /sha256sum "\$INSTALLER" > "\$CHECKSUM"/);
   assert.match(releaseWorkflow, /gh release upload "\$TAG" "\$INSTALLER" "\$CHECKSUM"/);

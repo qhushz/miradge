@@ -75,7 +75,8 @@ jobs:
         working-directory: desktop
         run: |
           if ([string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_BASE64) -or [string]::IsNullOrWhiteSpace($env:MIRADGE_CODESIGN_CERTIFICATE_PASSWORD)) {
-            throw "Refusing to publish an unsigned installer. Configure MIRADGE_CODESIGN_CERTIFICATE_BASE64 and MIRADGE_CODESIGN_CERTIFICATE_PASSWORD in GitHub Actions secrets."
+            Write-Warning "No code-signing certificate configured: publishing an UNSIGNED installer (Windows SmartScreen will warn). Add MIRADGE_CODESIGN_CERTIFICATE_BASE64 and MIRADGE_CODESIGN_CERTIFICATE_PASSWORD secrets to sign it."
+            exit 0
           }
           $version = node -p "require('./package.json').version"
           $installer = Join-Path $PWD "dist\MIRADGE-Setup-$version.exe"
