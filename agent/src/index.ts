@@ -7,6 +7,7 @@ async function getComputerUse() {
 }
 import { z } from "zod";
 import { runSandboxedTool } from "./sandbox.ts";
+import { createEventTriggerServer, parseEventTriggers } from "./event-triggers.ts";
 
 const BASE_URL = process.env.MIRADGE_URL ?? "http://localhost:3000";
 const SESSION_TOKEN = process.env.MIRADGE_SESSION_TOKEN;
@@ -901,6 +902,20 @@ async function poll() {
   } finally {
     pollInFlight = false;
   }
+}
+
+if (CLOUD_CODE_ONLY && process.env.MIRADGE_EVENT_TRIGGERS_JSON) {
+  const triggers = parseEventTriggers(process.env.MIRADGE_EVENT_TRIGGERS_JSON);
+  const port = Number(process.env.MIRADGE_EVENT_TRIGGER_PORT || 8081);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MIRADGE_EVENT_TRIGGER_PORT must be between 1 and 65535.");
+  const eventServer = createEventTriggerServer({
+    triggers,
+    dedupeFile: process.env.MIRADGE_EVENT_DEDUPE_FILE || "/var/lib/miradge-agent/events.json",
+    host: process.env.MIRADGE_EVENT_TRIGGER_HOST || "127.0.0.1",
+    port,
+    submitTask: task => api("/api/agent/tasks", { method: "POST", body: JSON.stringify(task) }),
+  });
+  eventServer.listen();
 }
 
 console.log("MIRADGE_AGENT_STARTING");
