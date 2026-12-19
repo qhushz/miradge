@@ -805,6 +805,11 @@ async function runIterativeDesktop(task: Task) {
 
 async function execute(task:Task) {
   await updateTask(task.id,"executing");
+  const leaseHeartbeat = setInterval(() => {
+    void updateTask(task.id, "executing", { heartbeat: true }).catch((error) => {
+      console.error("[MIRADGE task lease]", error instanceof Error ? error.message : "Heartbeat failed");
+    });
+  }, 20_000);
   try {
     if (task.kind === "code") {
       await runCode(task);
@@ -841,6 +846,8 @@ async function execute(task:Task) {
     });
   } catch(error) {
     await updateTask(task.id,"failed",{error:error instanceof Error?error.message:"Agent execution failed"});
+  } finally {
+    clearInterval(leaseHeartbeat);
   }
 }
 
