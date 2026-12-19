@@ -397,8 +397,7 @@ export function Chat({
       if (allowed.includes(value)) setPersona(value);
     };
     const handleVoiceChange = (event: Event) => {
-      const value = (event as CustomEvent<MiradgeVoiceId>).detail;
-      if (isMiradgeVoiceId(value)) setDefaultVoice(value);
+      const value = (event as CustomEvent<MiradgeVoiceId>).detail;      if (isMiradgeVoiceId(value)) setDefaultVoice(value);
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === DEFAULT_VOICE_STORAGE_KEY) setDefaultVoice(readDefaultVoice());
@@ -797,8 +796,7 @@ export function Chat({
       return;
     }
     if (intent.action === "schedule_send") {
-      if (!intent.to) {
-        await appendAssistant("Please include a valid recipient address and retry. Nothing was scheduled.");
+      if (!intent.to) {        await appendAssistant("Please include a valid recipient address and retry. Nothing was scheduled.");
         return;
       }
       if (!intent.subject) {
@@ -1069,7 +1067,7 @@ export function Chat({
       result?: { summary?: string; observations?: string[] } | null;
       error?: string | null;
     };
-    let current: CoworkTask | null = null;
+    const taskState: { current: CoworkTask | null } = { current: null };
     let wakeWaiter: (() => void) | null = null;
     let lastProgress = "";
     const channel = supabase
@@ -1080,7 +1078,7 @@ export function Chat({
         table: "agent_tasks",
         filter: `id=eq.${taskId}`,
       }, (payload) => {
-        current = payload.new as CoworkTask;
+        taskState.current = payload.new as CoworkTask;
         wakeWaiter?.();
         wakeWaiter = null;
       })
@@ -1094,7 +1092,7 @@ export function Chat({
       const res = await apiFetch("/api/agent/tasks");
       if (!res.ok) return;
       const body = await res.json() as { tasks?: CoworkTask[] };
-      current = body.tasks?.find((item) => item.id === taskId) ?? current;
+      taskState.current = body.tasks?.find((item) => item.id === taskId) ?? taskState.current;
     };
 
     try {
@@ -1102,7 +1100,7 @@ export function Chat({
       // gap between task creation and joining the realtime channel.
       await refreshTask();
       for (let attempt = 0; attempt < 18; attempt += 1) {
-        if (!current || ["pending", "planning", "executing"].includes(current.status)) {
+        if (!taskState.current || ["pending", "planning", "executing"].includes(taskState.current.status)) {
           await new Promise<void>((resolve) => {
             const timeout = window.setTimeout(() => {
               wakeWaiter = null;
@@ -1116,7 +1114,7 @@ export function Chat({
           // Reconcile periodically if the realtime connection drops silently.
           if (attempt % 2 === 1) await refreshTask();
         }
-        const task = current;
+        const task = taskState.current;
         if (!task) continue;
         if (task.status === "executing" && task.result?.summary && task.result.summary !== lastProgress) {
           lastProgress = task.result.summary;
@@ -1197,8 +1195,7 @@ export function Chat({
       userMsg: Message,
       imageUrls: string[],
       ctrl: AbortController,
-    ) => {
-      // Build history for API: past messages as plain text; current turn as multimodal if images.
+    ) => {      // Build history for API: past messages as plain text; current turn as multimodal if images.
       const past = messages.map((m) => ({ role: m.role, content: m.content }));
       const currentContent =
         imageUrls.length > 0
@@ -1597,8 +1594,7 @@ export function Chat({
               channel.send(JSON.stringify({
                 type: "conversation.item.create",
                 item: {
-                  type: "function_call_output",
-                  call_id: message.call_id,
+                  type: "function_call_output",                  call_id: message.call_id,
                   output: JSON.stringify(result.ok
                     ? { handled: true, message: "MIRADGE Agent accepted the command." }
                     : { handled: false, error: payload.error ?? "Command could not be queued." }),
@@ -1997,8 +1993,7 @@ export function Chat({
                             }}
                             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-foreground hover:bg-secondary"
                           >
-                            <Download className="h-3.5 w-3.5" /> Export as PDF
-                          </button>
+                            <Download className="h-3.5 w-3.5" /> Export as PDF                          </button>
                           <button
                             type="button"
                             onClick={() => {
