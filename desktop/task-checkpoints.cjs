@@ -43,10 +43,10 @@ class TaskCheckpointStore {
   recover() {
     let changed = false;
     for (const task of this.state.tasks) {
-      if (ACTIVE.has(task.state) && task.state !== "awaiting-approval") {
+      if (ACTIVE.has(task.state)) {
         task.state = "needs-review";
         task.updatedAt = this.clock();
-        task.recoveryNote = "MIRADGE stopped before confirming the last action. Review before continuing; no action was replayed.";
+        task.recoveryNote = "MIRADGE stopped before the task was confirmed. Review the last action and any pending approval before continuing; nothing was replayed.";
         changed = true;
       }
     }
