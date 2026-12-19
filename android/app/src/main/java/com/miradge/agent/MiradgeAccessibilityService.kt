@@ -65,6 +65,11 @@ class MiradgeAccessibilityService : AccessibilityService() {
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
                 tts?.language = Locale("en", "IN")
+                tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onError(id: String?) { main.post { scheduleRestart(300) } }
+                    override fun onDone(id: String?) { main.post { scheduleRestart(300) } }
+                })
             }
         }
         showPill()
@@ -72,7 +77,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         registerCommandReceiver()
         main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
         always = Prefs.always(this)
-        if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
+        if (always) { KeepAliveService.start(this); main.postDelayed({ scheduleRestart(500) }, 1500) }
     }
 
     private var cmdReceiver: android.content.BroadcastReceiver? = null
@@ -102,6 +107,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Prefs.log(this, "service destroyed")
         if (instance === this) instance = null
         main.removeCallbacks(restartTask)
+        KeepAliveService.stop(this)
         try { cmdReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         cmdReceiver = null
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
@@ -187,6 +193,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     fun setAlwaysListening(on: Boolean) {
         always = on
         Prefs.setAlways(this, on)
+        if (on) KeepAliveService.start(this) else KeepAliveService.stop(this)
         main.post {
             if (on) { say("Always listening. Say Miradge, then what you want."); scheduleRestart(1500) }
             else { main.removeCallbacks(restartTask); recognizer?.cancel(); listening = false; say("Always listening is off") }
@@ -206,15 +213,6 @@ class MiradgeAccessibilityService : AccessibilityService() {
         startRecognizer(true)
     }
 
-    private fun muteBeeps(mute: Boolean) {
-        try {
-            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-            val dir = if (mute) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE
-            @Suppress("DEPRECATION") am.adjustStreamVolume(android.media.AudioManager.STREAM_NOTIFICATION, dir, 0)
-            @Suppress("DEPRECATION") am.adjustStreamVolume(android.media.AudioManager.STREAM_SYSTEM, dir, 0)
-        } catch (_: Exception) {}
-    }
-
     private fun startRecognizer(manual: Boolean) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             always = false
@@ -229,7 +227,6 @@ class MiradgeAccessibilityService : AccessibilityService() {
         recognizer?.destroy()
         val r = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = r
-        if (always && !manual) muteBeeps(true)
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { listening = true; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
@@ -239,7 +236,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             override fun onError(error: Int) {
                 listening = false
                 if (manual || inWindow()) setPill("MIRADGE")
-                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; muteBeeps(false); say("Allow the microphone in the MIRADGE app."); return }
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; say("Allow the microphone in the MIRADGE app."); return }
                 scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
             }
             override fun onPartialResults(p: Bundle?) {
@@ -264,7 +261,6 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
                 } finally {
                     if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 250)
-                    if (!always) muteBeeps(false)
                 }
             }
         })
@@ -279,6 +275,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
 
     fun say(text: String) {
         setPill(text.take(40))
+        // Never listen to our own voice: pause the recognizer while speaking; it restarts when speech ends.
+        if (always) main.post { main.removeCallbacks(restartTask); if (!manualSession) { recognizer?.cancel(); listening = false } }
         if (ttsReady) {
             tts?.language = if (Regex("[\\u0900-\\u097F]").containsMatchIn(text)) Locale("hi", "IN") else Locale("en", "IN")
             tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")

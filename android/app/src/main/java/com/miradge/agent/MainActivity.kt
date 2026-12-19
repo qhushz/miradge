@@ -29,6 +29,15 @@ import java.lang.ref.WeakReference
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var setup: Button
+    private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == FILE_REQUEST) {
+            fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCallback = null
+        } else super.onActivityResult(requestCode, resultCode, data)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,10 +66,19 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                     val host = request.url.host.orEmpty()
                     if (host == "miradge.in" || host.endsWith(".miradge.in") || host.endsWith(".supabase.co")) return false
-                    startActivity(Intent(Intent.ACTION_VIEW, request.url)); return true
+                    try { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } catch (_: Exception) {}
+                    return true
                 }
             }
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                // The paperclip in the composer: let the page pick files and photos.
+                override fun onShowFileChooser(w: WebView, cb: android.webkit.ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = cb
+                    return try { startActivityForResult(params.createIntent(), FILE_REQUEST); true } catch (_: Exception) { fileCallback = null; false }
+                }
+            }
+            setDownloadListener { url, _, _, _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {} }
             addJavascriptInterface(Bridge(), "MiradgeAndroid")
             loadUrl(REMOTE_URL)
         }
@@ -156,6 +174,7 @@ class MainActivity : Activity() {
         super.onResume()
         val running = serviceReachable()
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
+        if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -197,6 +216,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val FILE_REQUEST = 77
         const val REMOTE_URL = "https://miradge.in/"
         private var current: WeakReference<MainActivity>? = null
 
