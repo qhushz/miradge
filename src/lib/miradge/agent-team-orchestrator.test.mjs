@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateTeamPlan, runAgentTeam } from "../../agent/src/team-orchestrator.ts";
+import { validateTeamPlan, runAgentTeam } from "../../../agent/src/team-orchestrator.ts";
 
 test("team plan validates DAGs and rejects cycles and unknown dependencies", () => {
   assert.throws(() => validateTeamPlan([{ id: "a", role: "research", goal: "x", dependsOn: ["missing"] }]), /missing task/);
