@@ -759,6 +759,8 @@ ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentAc
 ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
+ipcMain.handle("brain:task-checkpoints", () => brainService.taskCheckpoints());
+ipcMain.handle("brain:task-discard", (_event, id) => brainService.discardTaskCheckpoint(keyText(id, 80)));
 const keyText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 async function addBrainKey(payload) {
   const saved = brainService.saveKey({ provider: keyText(payload?.provider, 40), apiKey: keyText(payload?.apiKey, 400), model: keyText(payload?.model, 80), label: keyText(payload?.label, 40), baseUrl: keyText(payload?.baseUrl, 300) });
