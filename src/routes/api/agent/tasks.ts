@@ -7,6 +7,7 @@ import { createUserSupabaseClient } from "@/lib/miradge/supabase-user.server";
 import { requiresAgentApproval } from "@/lib/miradge/agent-intent";
 import { consumeAgentCredit, refundCredit } from "@/lib/miradge/credits.server";
 import { quotaResponse } from "@/lib/miradge/quota.server";
+import { deviceMayCreate, isPhoneDevice, parseTarget, pollTargetFor } from "@/lib/miradge/agent-target";
 import { deviceOwnsTask, withDeviceOwner, withoutDeviceOwner } from "@/lib/miradge/agent-device-lease";
 
 type TaskStatus = "pending" | "planning" | "awaiting_user_approval" | "executing" | "completed" | "failed" | "cancelled";
@@ -38,6 +39,7 @@ async function authContext(request: Request): Promise<{
   client: SupabaseClient<Database>;
   device: boolean;
   deviceId?: string;
+  deviceName?: string;
 } | null> {
   const token = bearer(request);
   if (!token) return null;
@@ -51,7 +53,7 @@ async function authContext(request: Request): Promise<{
       .select("id,user_id,revoked_at,expires_at,name")
       .eq("token_hash", hash(token)).maybeSingle();
     if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
+    return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id, deviceName: device.name };
   }
 
   const client = authenticatedSupabase(request);
@@ -68,7 +70,7 @@ async function authContext(request: Request): Promise<{
     .select("id,user_id,revoked_at,expires_at,name")
     .eq("token_hash", hash(token)).maybeSingle();
   if (!device || device.revoked_at || device.name === "MIRADGE Desktop · pending" || (device.expires_at && new Date(device.expires_at) <= new Date())) return null;
-  return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id };
+  return { userId: device.user_id, client: supabaseAdmin, device: true, deviceId: device.id, deviceName: device.name };
 }
 
 export const Route = createFileRoute("/api/agent/tasks")({
@@ -161,6 +163,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
         if (status) query = query.eq("status", status);
         if (kinds.length === 1) query = query.eq("kind", kinds[0]);
         else if (kinds.length > 1) query = query.in("kind", kinds);
+        // Tasks carry a target device. Phones only see phone tasks; the PC and Chrome never see them.
+        const wantTarget = auth.device ? pollTargetFor(auth.deviceName, url.searchParams.get("target")) : (url.searchParams.get("target") === "phone" || url.searchParams.get("target") === "pc" ? url.searchParams.get("target") : null);
+        if (wantTarget === "phone") query = query.filter("instructions->>target", "eq", "phone");
+        else if (wantTarget === "pc") query = query.or("instructions->>target.is.null,instructions->>target.neq.phone");
 
         const { data, error } = await query;
         if (error) return Response.json({ error: "Could not load tasks" }, { status: 500 });
@@ -178,7 +184,9 @@ export const Route = createFileRoute("/api/agent/tasks")({
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
 
-        if (auth.device && body.kind !== "browser") return Response.json({ error: "Paired Chrome devices may create browser tasks only." }, { status: 403 });
+        const target = parseTarget((body.instructions as { target?: unknown } | undefined)?.target);
+        if (!target) return Response.json({ error: "Invalid task target" }, { status: 400 });
+        if (auth.device && !deviceMayCreate(auth.deviceName, body.kind, target)) return Response.json({ error: isPhoneDevice(auth.deviceName) ? "Phones may send desktop tasks to the PC only." : "Paired devices may create browser tasks, or desktop tasks for the phone." }, { status: 403 });
         if (!["browser", "desktop", "code"].includes(body.kind ?? "")) {
           return Response.json({ error: "Invalid task kind" }, { status: 400 });
         }
@@ -231,7 +239,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
         }
         if (auth.device) {
           if (typeof instructions.goal !== "string" || !instructions.goal.trim() || instructions.goal.length > 4000 || (instructions.actions?.length ?? 0) !== 0) {
-            return Response.json({ error: "Paired Chrome tasks require a goal of up to 4,000 characters and no direct actions." }, { status: 400 });
+            return Response.json({ error: "Paired device tasks require a goal of up to 4,000 characters and no direct actions." }, { status: 400 });
           }
           if (typeof instructions.pageContext === "string" && instructions.pageContext.length > 12000) return Response.json({ error: "Page context is too large." }, { status: 400 });
           if (instructions.tabId !== undefined && (!Number.isSafeInteger(instructions.tabId) || Number(instructions.tabId) <= 0)) return Response.json({ error: "Invalid active tab." }, { status: 400 });

@@ -45,13 +45,19 @@ export const Route = createFileRoute("/api/agent/pair")({
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401, ...noStore });
 
+        let wanted: { name?: unknown } = {};
+        try { wanted = await request.json(); } catch { /* body is optional */ }
+        const isPhone = wanted.name === "MIRADGE Phone";
+        const deviceName = isPhone ? "MIRADGE Phone" : "MIRADGE Agent";
+        // One phone token at a time: pairing again retires the previous one.
+        if (isPhone) await (supabaseAdmin as any).from("agent_devices").update({ revoked_at: new Date().toISOString() }).eq("user_id", uid).eq("name", deviceName).is("revoked_at", null);
         const raw = randomBytes(32).toString("base64url");
         const db = supabaseAdmin as any;
         const { data, error } = await db
           .from("agent_devices")
           .insert({
             user_id: uid,
-            name: "MIRADGE Agent",
+            name: deviceName,
             token_hash: hash(raw),
             expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
