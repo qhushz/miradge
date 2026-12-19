@@ -1,6 +1,10 @@
 import path from "node:path";
 import { readFile, readdir, stat, mkdir, writeFile, realpath, lstat } from "node:fs/promises";
-import { keyboard, mouse, screen, Button, Key } from "@computer-use/nut-js";
+let computerUseModule: typeof import("@computer-use/nut-js") | null = null;
+async function getComputerUse() {
+  if (!computerUseModule) computerUseModule = await import("@computer-use/nut-js");
+  return computerUseModule;
+}
 import { z } from "zod";
 import { runSandboxedTool } from "./sandbox.ts";
 
@@ -78,8 +82,8 @@ async function updateTask(taskId:string,status:string,extra:Record<string,unknow
   await api("/api/agent/tasks",{method:"PATCH",body:JSON.stringify({taskId,status,...extra})});
 }
 
-function desktopKeys(input:string):Key[] {
-  const aliases:Record<string,Key>={
+function desktopKeys(input:string, Key: any): any[] {
+  const aliases:Record<string,any>={
     ENTER:Key.Enter,RETURN:Key.Enter,TAB:Key.Tab,ESC:Key.Escape,ESCAPE:Key.Escape,
     BACKSPACE:Key.Backspace,DELETE:Key.Delete,SPACE:Key.Space,
     CTRL:Key.LeftControl,CONTROL:Key.LeftControl,ALT:Key.LeftAlt,SHIFT:Key.LeftShift,
@@ -95,6 +99,7 @@ function desktopKeys(input:string):Key[] {
 }
 
 async function moveCursor(x:number,y:number) {
+  const { screen, mouse } = await getComputerUse();
   const [width,height]=await Promise.all([screen.width(),screen.height()]);
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=width||y>=height) {
     throw new Error("Cursor coordinates are outside the current screen.");
@@ -625,6 +630,7 @@ async function runResearch(query: string) {
 }
 
 async function runDesktop(actions:unknown[]) {
+  const { keyboard, mouse, screen, Button, Key } = await getComputerUse();
   const parsed=actions.map((a)=>DesktopAction.parse(a));
   const results:unknown[]=[];
   for(const action of parsed) {
@@ -644,7 +650,7 @@ async function runDesktop(actions:unknown[]) {
         break;
       }
       case "type": await keyboard.type(action.text); results.push({action:"type",chars:action.text.length}); break;
-      case "press": await keyboard.type(...desktopKeys(action.key)); results.push({action:"press",key:action.key}); break;
+      case "press": await keyboard.type(...desktopKeys(action.key, Key)); results.push({action:"press",key:action.key}); break;
       case "move": await moveCursor(action.x,action.y); results.push({action:"move",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
       case "click": await moveCursor(action.x,action.y); await mouse.click(Button.LEFT); results.push({action:"click",x:action.x,y:action.y,targetDescription:action.targetDescription||""}); break;
       case "double_click": await moveCursor(action.x,action.y); await mouse.doubleClick(Button.LEFT); results.push({action:"double_click",x:action.x,y:action.y,targetDescription:action.targetDescription}); break;
