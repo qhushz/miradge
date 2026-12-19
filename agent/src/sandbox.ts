@@ -78,10 +78,13 @@ export async function runSandboxedTool(options: SandboxOptions): Promise<Sandbox
     };
     const timer = setTimeout(() => {
       try { child.kill("SIGKILL"); } catch {}
-      try { spawnProcess("docker", ["kill", containerName], { shell: false, windowsHide: true, stdio: "ignore", env: {
-        PATH: process.env.PATH || "", DOCKER_HOST: process.env.DOCKER_HOST || "",
-        DOCKER_TLS_VERIFY: process.env.DOCKER_TLS_VERIFY || "", DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH || "",
-      } }); } catch {}
+      try {
+        const cleanup = spawnProcess("docker", ["kill", containerName], { shell: false, windowsHide: true, stdio: "ignore", env: {
+          PATH: process.env.PATH || "", DOCKER_HOST: process.env.DOCKER_HOST || "",
+          DOCKER_TLS_VERIFY: process.env.DOCKER_TLS_VERIFY || "", DOCKER_CERT_PATH: process.env.DOCKER_CERT_PATH || "",
+        } });
+        cleanup.on("error", () => {});
+      } catch {}
       finish(reject, new Error("Sandboxed test command timed out."));
     }, timeoutMs);
     child.stdout?.on("data", chunk => {
