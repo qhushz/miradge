@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { validateTeamPlan, runAgentTeam } from "../../../agent/src/team-orchestrator.ts";
 
 test("team plan validates DAGs and rejects cycles and unknown dependencies", () => {
-  assert.throws(() => validateTeamPlan([{ id: "a", role: "research", goal: "x", dependsOn: ["missing"] }]), /missing task/);
+  assert.throws(() => validateTeamPlan([{ id: "a1", role: "research", goal: "x", dependsOn: ["missing"] }]), /missing task/);
   assert.throws(() => validateTeamPlan([
-    { id: "a", role: "research", goal: "x", dependsOn: ["b"] },
-    { id: "b", role: "review", goal: "y", dependsOn: ["a"] },
+    { id: "a1", role: "research", goal: "x", dependsOn: ["b1"] },
+    { id: "b1", role: "review", goal: "y", dependsOn: ["a1"] },
   ]), /cycle/);
   assert.throws(() => validateTeamPlan(Array.from({ length: 9 }, (_, i) => ({ id: "t" + i, role: "r", goal: "g" }))), /between 1 and 8/);
 });
