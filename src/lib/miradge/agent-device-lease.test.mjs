@@ -38,11 +38,13 @@ test("task mutation and planner-step APIs enforce the paired-device owner", asyn
   assert.ok(worker.includes("class TaskCancelledError"));
   assert.ok(worker.includes("await assertTaskActive(task.id)"), "desktop and code workers must check cancellation at safe checkpoints");
   assert.ok(worker.includes("cancelledTaskIds.has(task.id)"), "cancelled work must not be overwritten as failed");
+  assert.ok(worker.includes("?.status)===409"), "a cancellation race during the final write must remain cancelled");
   assert.ok(worker.includes("await assertTaskActive(taskId)"), "long-running research must observe cancellation");
   assert.ok(extension.includes("MIRADGE_TASK_CANCELLED"));
   assert.ok(extension.includes("await assertTaskActive(base,token,task.id)"), "browser worker must check cancellation before each action");
   assert.ok(extension.includes("for (let i = 0; i < steps.length; i += 1) {\n    await assertTaskActive(base,token,task.id);"), "saved workflows must check cancellation between steps");
   assert.ok(extension.includes('saveStatus("Cancelled: "+task.title,task.id)'), "browser cancellation should be reported without marking the task failed");
+  assert.ok(extension.includes("error?.status===409"), "a cancellation race during the final browser write must remain cancelled");
   assert.ok(tasks.includes("body.status === \"executing\" && currentStatus === \"executing\" && body.result === undefined"), "only duplicate bare claims should be rejected; same-owner progress updates carry a result");
   assert.ok(tasks.includes("currentStatus !== \"executing\""), "started_at must remain the original claim time during progress updates");
   assert.ok(tasks.includes('query.contains("result", { executorDeviceId: auth.deviceId })'));
