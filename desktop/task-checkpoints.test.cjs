@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -46,7 +47,7 @@ test("crash recovery marks in-flight work for review and never auto-replays", ()
     store.update(id, { state: "executing", tool: "update_setting", turn: 2, args: { secret: "never persist" } });
     const recovered = createTaskCheckpointStore(f.file, f).list()[0];
     assert.equal(recovered.state, "needs-review");
-    assert.match(recovered.recoveryNote, /no action was replayed/i);
+    assert.match(recovered.recoveryNote, /nothing was replayed/i);
     assert.equal(JSON.stringify(recovered).includes("secret"), false);
   } finally { f.cleanup(); }
 });
