@@ -1145,6 +1145,10 @@ export function Chat({
           await appendAssistant("Cowork could not finish: " + (task.error ?? "execution failed"));
           return;
         }
+        if (task.status === "cancelled") {
+          await appendAssistant("Cowork task cancelled. The agent will not continue this task.");
+          return;
+        }
         if (task.status === "awaiting_user_approval") {
           await appendAssistant("Cowork is waiting for your approval before the next consequential action. Open [Workspace → Agent Tasks](/workspace) to review it.");
           return;
