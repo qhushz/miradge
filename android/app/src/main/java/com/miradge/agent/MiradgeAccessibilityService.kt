@@ -45,7 +45,7 @@ import java.util.Locale
  * Never reads or types into password fields. Risky taps (send, buy, delete...) need "confirm" first.
  */
 class MiradgeAccessibilityService : AccessibilityService() {
-    private val main = Handler(Looper.getMainLooper())
+    val main = Handler(Looper.getMainLooper())
     private var pill: LinearLayout? = null
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
@@ -80,6 +80,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         Prefs.log(this, "service destroyed")
         if (instance === this) instance = null
+        MeshPoller.stop()
         main.removeCallbacks(restartTask)
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
         tts?.shutdown()
