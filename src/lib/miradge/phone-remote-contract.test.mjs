@@ -24,3 +24,10 @@ test("remote page subscribes to live task changes and the migration publishes ag
   const sql = await __rf(new URL("../../../supabase/migrations/20261219120000_agent_tasks_realtime.sql", import.meta.url), "utf8");
   assert.match(sql, /ADD TABLE public\.agent_tasks/);
 });
+
+test("tasks can only target the same user's devices at the database level", async () => {
+  const sql = await __rf(new URL("../../../supabase/migrations/20261219121000_agent_tasks_target_owner_guard.sql", import.meta.url), "utf8");
+  assert.match(sql, /d\.user_id = NEW\.user_id/);
+  assert.match(sql, /SET search_path = public, pg_temp/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION/);
+});
