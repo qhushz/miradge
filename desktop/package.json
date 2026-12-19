@@ -26,6 +26,7 @@
     "test:voice-task-router": "node --test voice-task-router.test.cjs",
     "test:agent-runtime": "node --test agent-runtime.test.cjs",
     "test:agent-memory": "node --test agent-memory.test.cjs",
+    "test:task-checkpoints": "node --test task-checkpoints.test.cjs",
     "test:task-checkpoints": "node --test task-checkpoints.test.cjs"
   },
   "dependencies": {
