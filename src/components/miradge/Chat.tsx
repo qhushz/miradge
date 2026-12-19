@@ -312,12 +312,75 @@ export function Chat({
     setStatus(null);
     setAttachments([]);
     setVoicePrompt(null);
-    if (persistent) {
-      listMessages(threadId).then(setMessages).catch(console.error);
-    } else {
-      setMessages([]);
-    }
-  }, [threadId, persistent]);
+    setMessages([]);
+    if (!persistent) return;
+
+    let active = true;
+    const mergeMessages = (incoming: Message[]) => {
+      setMessages((current) => {
+        const byId = new Map<string, Message>();
+        for (const message of [...current, ...incoming]) byId.set(message.id, message);
+        return Array.from(byId.values()).sort((a, b) =>
+          a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+        );
+      });
+    };
+
+    // Subscribe before the initial read so inserts that race the history fetch
+    // are merged instead of being lost. Supabase RLS scopes events to this user.
+    const channel = supabase
+      .channel(`miradge-thread-${threadId}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `thread_id=eq.${threadId}`,
+      }, (payload) => {
+        if (!active) return;
+        mergeMessages([payload.new as Message]);
+      })
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "messages",
+        filter: `thread_id=eq.${threadId}`,
+      }, (payload) => {
+        if (!active) return;
+        mergeMessages([payload.new as Message]);
+      })
+      .on("postgres_changes", {
+        event: "DELETE",
+        schema: "public",
+        table: "messages",
+        filter: `thread_id=eq.${threadId}`,
+      }, (payload) => {
+        if (!active) return;
+        const deletedId = (payload.old as { id?: string }).id;
+        if (deletedId) setMessages((current) => current.filter((message) => message.id !== deletedId));
+      })
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "threads",
+        filter: `id=eq.${threadId}`,
+      }, () => {
+        if (active) onThreadUpdated();
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("[MIRADGE realtime] Conversation sync unavailable:", status);
+        }
+      });
+
+    void listMessages(threadId)
+      .then((rows) => { if (active) mergeMessages(rows); })
+      .catch((error) => { if (active) console.error(error); });
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [threadId, persistent, onThreadUpdated]);
 
   useEffect(() => {
     window.localStorage.setItem("miradge-thinking", String(thinking));
