@@ -48,6 +48,7 @@ export async function runSandboxedTool(options: SandboxOptions): Promise<Sandbox
     "--cpus", cpus,
     "--user", "0:0",
     "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=128m",
+    "--tmpfs", "/root:rw,noexec,nosuid,nodev,size=64m",
     "--workdir", "/workspace",
     "--mount", "type=bind,src=" + root + ",dst=/workspace,rw",
     image,
