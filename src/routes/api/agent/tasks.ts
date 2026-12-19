@@ -247,6 +247,10 @@ export const Route = createFileRoute("/api/agent/tasks")({
         const eventTriggerId = typeof instructions.eventTriggerId === "string" ? instructions.eventTriggerId : "";
         const eventId = typeof instructions.eventId === "string" ? instructions.eventId : "";
         const forceEventApproval = instructions.forceApproval === true;
+        const isCloudCodeWorker = auth.device && auth.deviceName === "MIRADGE Cloud Code Worker";
+        if (isCloudCodeWorker && (!forceEventApproval || !eventTriggerId || !eventId)) {
+          return Response.json({ error: "Cloud code workers may create only approval-gated webhook tasks." }, { status: 403 });
+        }
         if (forceEventApproval || eventTriggerId || eventId) {
           if (!auth.device || auth.deviceName !== "MIRADGE Cloud Code Worker" || kind !== "code" ||
             !forceEventApproval || !/^[a-z0-9_-]{3,64}$/i.test(eventTriggerId) ||
