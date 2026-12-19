@@ -42,6 +42,7 @@ function Remote() {
   const [speakBack, setSpeakBack] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState<"pc" | "phone">("pc");
   const recRef = useRef<any>(null);
   const spoken = useRef<Set<string>>(new Set());
 
@@ -96,7 +97,7 @@ function Remote() {
       const res = await fetch("/api/agent/tasks", {
         method: "POST",
         headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "desktop", title: clean.slice(0, 120), instructions: { actions: [], goal: clean.slice(0, 4000), source: "phone" } }),
+        body: JSON.stringify({ kind: "desktop", title: clean.slice(0, 120), instructions: { actions: [], goal: clean.slice(0, 4000), source: "phone", target } }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? "Could not send that to your PC.");
@@ -175,7 +176,7 @@ function Remote() {
       </button>
 
       <form onSubmit={(e) => { e.preventDefault(); void send(goal); }} className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2">
-        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. open YouTube and play lofi on my PC" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={target === "pc" ? "e.g. open YouTube and play lofi on my PC" : "e.g. set a reminder on my phone"} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
         <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
       </form>
 
@@ -186,6 +187,7 @@ function Remote() {
             <option value="en-IN">English</option>
           </select>
         </label>
+        <label className="flex items-center gap-2">Send to <select value={target} onChange={(e) => setTarget(e.target.value === "phone" ? "phone" : "pc")} className="rounded border bg-transparent px-1 py-0.5"><option value="pc">My PC</option><option value="phone">My phone</option></select></label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={speakBack} onChange={(e) => setSpeakBack(e.target.checked)} /> Speak results</label>
       </div>
 
