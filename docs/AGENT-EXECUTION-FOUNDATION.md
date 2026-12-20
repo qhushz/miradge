@@ -23,7 +23,7 @@ MIRADGE already has an Electron desktop agent, Windows UI Automation, Chrome ext
    - Dependent steps run in order; state-changing and write operations are never placed in the read-only parallel batch.
    - Each step is validated immediately before execution.
    - Write-risk operations use MIRADGE's existing user approval flow.
-   - Drive, Dry run, and Guide modes are enforced at both the direct tool-call boundary and the structured execution engine, not merely represented in UI state.
+   - Drive, Dry run, and Guide modes are enforced at both the direct tool-call boundary and the structured execution engine, not merely represented in UI state. The selected mode persists across restarts; malformed mode settings fail closed to Guide.
 
 2. **Outcome accountability**
    - A local JSONL execution ledger records run identity, model/provider provenance, plan acceptance, validation, approvals, execution results, durations, observation fingerprints, failures, and final outcome.
