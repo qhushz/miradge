@@ -41,6 +41,7 @@ test("an approved write executes; tools without a risk level default to needing 
   assert.equal(result.completed, true);
   assert.equal(result.verified, false);
   assert.equal(result.steps[0].status, "unverified");
+  assert.match(result.reply, /outcome unverified/);
   assert.equal(ran, 1);
   const noApproval = createBrain({ llm: script({ type: "tool_call", tool: "write_note", args: { text: "hi" } }), tools: { write_note: { execute: async () => { throw new Error("must not run"); } } } });
   assert.equal((await noApproval.run("save a note")).cancelled, true);
@@ -141,6 +142,7 @@ test("execution modes gate direct tool calls as well as structured plans", async
     }).run("open a tab");
     assert.equal(executions, 0, mode);
     assert.equal(result.steps[0].status, expected, mode);
+    assert.match(result.reply, /No action was executed/, mode);
   }
   let executions = 0;
   const result = await createBrain({
@@ -151,4 +153,5 @@ test("execution modes gate direct tool calls as well as structured plans", async
   assert.equal(executions, 1);
   assert.equal(result.ok, false);
   assert.equal(result.steps[0].status, "unverified");
+  assert.match(result.reply, /outcome unverified/);
 });
