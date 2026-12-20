@@ -46,6 +46,8 @@ jobs:
           node --check desktop/local-agent.cjs
           node --check desktop/local-ai.cjs
           node --check desktop/main.cjs
+          node --check desktop/agent-memory.cjs
+          node --test desktop/agent-memory.test.cjs
           node --check desktop/preload.cjs
           node --test desktop/local-agent.test.cjs
           node --test desktop/local-ai.test.cjs
