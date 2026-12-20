@@ -66,7 +66,7 @@ test("desktop reuses the website's Google, password, and MFA login before return
   assert.ok(callback.includes("auth\\/desktop") && callback.includes("challenge="), "OAuth callback must allow only the validated desktop handoff path and PKCE challenge");
   assert.match(desktop, /supabase\.auth\.getSession/);
   assert.match(desktop, /api\/agent\/desktop-handoff/);
-  assert.match(desktop, /JSON\.stringify\(\{ codeChallenge \}\)/);
+  assert.match(desktop, /JSON\.stringify\(forApp \? \{ codeChallenge, state \} : \{ codeChallenge \}\)/);
   assert.match(desktop, /mfa\.challenge/);
   assert.match(desktop, /mfa\.verify/);
   assert.match(desktop, /factors\?\.phone\?\.find/);
