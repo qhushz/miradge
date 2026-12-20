@@ -346,3 +346,24 @@ test("service executes a structured plan and records a verifiable local executio
   assert.ok(events.some(row => row.event === "execution.plan.accepted"));
   assert.ok(events.some(row => row.event === "execution.step.read-complete"));
 });
+
+
+test("service refuses to execute when the persisted execution ledger is corrupt", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-ledger-corrupt-"));
+  const file = path.join(dir, "execution-ledger.jsonl");
+  const seed = require("./execution-ledger.cjs").createExecutionLedger({ file });
+  seed.startRun("seed");
+  seed.endRun({ ok: true });
+  fs.appendFileSync(file, '{"tampered":true}\\n');
+  const ledger = require("./execution-ledger.cjs").createExecutionLedger({ file });
+  let executed = false;
+  const service = createBrainService({
+    localAgent: { run: async () => { executed = true; return "should not run"; } },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionLedger: ledger,
+    getLocalGenerate: async () => async () => { throw new Error("model should not be called"); }
+  });
+  await assert.rejects(service.ask("open youtube"), /integrity check failed/);
+  assert.equal(executed, false);
+});
