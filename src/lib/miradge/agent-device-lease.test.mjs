@@ -33,8 +33,8 @@ test("task mutation and planner-step APIs enforce the paired-device owner", asyn
   assert.ok(tasks.includes("Date.now() - 2 * 60 * 1000"));
   const worker = await read("../../../agent/src/index.ts");
   const extension = await read("../../../chrome-extension/service-worker.js");
-  assert.ok(/heartbeat\\s*:\\s*true/.test(worker));
-  assert.ok(/heartbeat\\s*:\\s*true/.test(extension));
+  assert.ok(/heartbeat\s*:\s*true/.test(worker));
+  assert.ok(/heartbeat\s*:\s*true/.test(extension));
   assert.ok(worker.includes("class TaskCancelledError"));
   assert.ok(worker.includes("await assertTaskActive(task.id)"), "desktop and code workers must check cancellation at safe checkpoints");
   assert.ok(worker.includes("cancelledTaskIds.has(task.id)"), "cancelled work must not be overwritten as failed");
