@@ -47,6 +47,29 @@ test("forget and clear remove persisted facts", () => {
   } finally { f.cleanup(); }
 });
 
+
+test("encrypted memory persists facts without writing plaintext and reopens through the OS adapter", () => {
+  const f = fixture();
+  try {
+    const encryption = {
+      encrypt: value => Buffer.from(value, "utf8").toString("base64"),
+      decrypt: value => Buffer.from(value).toString("utf8")
+    };
+    const memory = createAgentMemory(f.file, encryption);
+    memory.remember("Prefers private local memory");
+    assert.equal(fs.readFileSync(f.file, "utf8").includes("Prefers private local memory"), false);
+    const reopened = createAgentMemory(f.file, encryption);
+    assert.deepEqual(reopened.recall("private local memory"), ["Prefers private local memory"]);
+  } finally { f.cleanup(); }
+});
+
+test("memory rejects a partial encryption adapter", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => createAgentMemory(f.file, { encrypt: value => value }), /both encrypt and decrypt/);
+  } finally { f.cleanup(); }
+});
+
 test("malformed storage is treated as empty and sensitive facts are rejected", () => {
   const f = fixture();
   try {
