@@ -295,3 +295,11 @@ test("browser-qualified and plain search commands are understood without the AI 
   assert.equal(parseLocalCommand("open chrome").app, "chrome");
   assert.equal(parseLocalCommand("open vs code").app, "vscode");
 });
+
+
+test("local agent refuses to start an action after cancellation", async () => {
+  const agent = new LocalAgent({ app: { getPath: () => os.tmpdir() }, shell: { openExternal: async () => { throw new Error("must not run"); } } });
+  const controller = new AbortController();
+  controller.abort(new Error("user stopped"));
+  await assert.rejects(agent.run("open youtube", { signal: controller.signal }), /Cancelled/);
+});
