@@ -121,3 +121,29 @@ test("Anthropic adapter maps tool_use blocks", async () => {
   const llm = createAnthropicLLM({ fetchImpl, apiKey: "k", model: "m" });
   assert.deepEqual(await llm({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] }), { type: "tool_call", tool: "search", args: { q: "y" }, say: "Checking." });
 });
+
+
+test("execution modes gate direct tool calls as well as structured plans", async () => {
+  for (const [mode, expected] of [["guide", "guided"], ["dry-run", "preview"]]) {
+    let executions = 0;
+    const llm = script(
+      { type: "tool_call", tool: "open_tab", args: {}, say: "Opening." },
+      { type: "final", say: "I did not execute that." }
+    );
+    const result = await createBrain({
+      llm,
+      tools: { open_tab: { risk: RISK.READ, changesState: true, execute: async () => { executions++; return "opened"; } } },
+      getExecutionMode: () => mode
+    }).run("open a tab");
+    assert.equal(executions, 0, mode);
+    assert.equal(result.steps[0].status, expected, mode);
+  }
+  let executions = 0;
+  const result = await createBrain({
+    llm: script({ type: "tool_call", tool: "open_tab", args: {} }, { type: "final", say: "Opened." }),
+    tools: { open_tab: { risk: RISK.READ, changesState: true, execute: async () => { executions++; return "opened"; } } },
+    getExecutionMode: () => "drive"
+  }).run("open a tab");
+  assert.equal(executions, 1);
+  assert.equal(result.ok, true);
+});
