@@ -83,3 +83,15 @@ test("cancellation releases held input and prevents subsequent steps", async () 
   assert.equal(released,1);
   assert.equal(ran,0);
 });
+
+
+test("ledger detects a removed tail while the current process still knows the previous head", () => {
+  const file = path.join(tmp(), "live-trace.jsonl");
+  const ledger = createExecutionLedger({ file });
+  ledger.startRun("task");
+  ledger.record("step.executed", { tool: "read" });
+  ledger.endRun({ ok: true });
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+  fs.writeFileSync(file, lines.slice(0, -1).join("\n") + "\n");
+  assert.equal(ledger.verify().ok, false);
+});
