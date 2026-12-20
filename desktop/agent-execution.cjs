@@ -176,7 +176,8 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       else await executeOne(first);
     }
 
-    if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");\n    const finalSteps = [...states.values()];
+    if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");
+    const finalSteps = [...states.values()];
     const failed = finalSteps.filter(s => ["failed", "denied", "rejected", "blocked", "guided", "preview", "cancelled"].includes(s.status));
     const unverified = finalSteps.filter(s => s.status === "unverified");
     const ok = failed.length === 0 && unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed");
