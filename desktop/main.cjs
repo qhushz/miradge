@@ -879,6 +879,7 @@ app.whenReady().then(() => {
       browserBridge,
       actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),
       executionLedger: createExecutionLedger({ file: path.join(brainDir, "execution-ledger.jsonl") }),
+      executionModeFile: path.join(brainDir, "execution-mode.json"),
       getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       getPersonaText: () => getPersona(personaPref).text,
