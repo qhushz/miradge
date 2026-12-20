@@ -95,3 +95,22 @@ test("ledger detects a removed tail while the current process still knows the pr
   fs.writeFileSync(file, lines.slice(0, -1).join("\n") + "\n");
   assert.equal(ledger.verify().ok, false);
 });
+
+
+test("scheduler runs ready independent reads before a write without parallelizing the write", async () => {
+  const order = [];
+  const tools = {
+    write: { risk: RISK.WRITE, execute: async () => { order.push("write"); return "changed"; }, verify: async () => true },
+    read_a: { risk: RISK.READ, execute: async () => { order.push("read_a"); return "a"; } },
+    read_b: { risk: RISK.READ, execute: async () => { order.push("read_b"); return "b"; } }
+  };
+  const engine = createExecutionEngine({ tools, requestApproval: async () => true });
+  const result = await engine.run({ summary: "parallel reads then write", steps: [
+    { id: "write", tool: "write", args: {} },
+    { id: "read_a", tool: "read_a", args: {} },
+    { id: "read_b", tool: "read_b", args: {} }
+  ] });
+  assert.deepEqual(order.slice(0, 2).sort(), ["read_a", "read_b"]);
+  assert.equal(order[2], "write");
+  assert.equal(result.ok, true);
+});
