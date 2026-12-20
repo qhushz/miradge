@@ -119,7 +119,9 @@ test("service end to end: offline model runs a multi-step task with approval", a
   assert.equal(service.status().hasKey, false);
   assert.equal(service.status().localReady, true);
   const result = await service.ask("make hello.py");
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.completed, true);
+  assert.equal(result.verified, false);
   assert.deepEqual(ran, ["workspace list files", "workspace create file hello.py with print(1)"]);
   assert.ok(events.includes("brain:approval") && events.includes("brain:mode"));
   assert.equal(service.status().mode, "offline");
