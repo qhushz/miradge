@@ -143,3 +143,10 @@ test("recognizer chimes are muted while listening and restored afterwards", asyn
   assert.match(svc, /Quiet\.mute\(this\)/);
   assert.match(svc, /Quiet\.unmute\(this\)/);
 });
+
+test("the APK is served from miradge.in with a package-archive type", async () => {
+  const manifest = JSON.parse(await read("../../../public/downloads/android-apk.json"));
+  assert.match(manifest.url, /^\/downloads\/MIRADGE-Android-[0-9.]+\.apk$/);
+  const vercel = JSON.parse(await read("../../../vercel.json"));
+  assert.ok(vercel.headers.some((h) => /apk/.test(h.source) && h.headers.some((x) => x.value === "application/vnd.android.package-archive")));
+});
