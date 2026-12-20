@@ -152,7 +152,18 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
         const result = await withTimeout(() => tool.execute(validated, { goal, context, signal }), lim.toolTimeoutMs, "Tool " + decision.tool, signal);
         // A call that changes the world (navigating, clicking) makes an identical later call meaningful again.
         if (tool.changesState === true) seen.clear();
-        respond("done", wrapUntrusted(decision.tool, result, lim.maxObservationChars));
+        let outcomeStatus = risk === RISK.WRITE || tool.changesState === true ? "unverified" : "done";
+        let observation = result;
+        if (outcomeStatus === "unverified" && typeof tool.verify === "function") {
+          try {
+            const verification = await withTimeout(() => tool.verify(validated, result, { goal, context, signal }), lim.toolTimeoutMs, "Verifying " + decision.tool, signal);
+            if (verification === true || verification?.ok === true) outcomeStatus = "verified";
+            observation = { result, verification };
+          } catch (error) { observation = { result, verificationError: String(error?.message || error) }; }
+        } else if (outcomeStatus === "unverified") {
+          observation = { result, verification: "unavailable: no independent post-action verifier is registered" };
+        }
+        respond(outcomeStatus, wrapUntrusted(decision.tool, observation, lim.maxObservationChars));
       } catch (error) {
         if (signal?.aborted) return finish({ ok: false, cancelled: true, reply: "Okay, stopped.", steps });
         respond("failed", wrapUntrusted("system", "The tool failed: " + String(error?.message || error).slice(0, 300), 500));
