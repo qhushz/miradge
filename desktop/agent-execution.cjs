@@ -165,15 +165,14 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
         }
         break;
       }
-      const first = ready[0];
-      const firstTool = registry[first.tool];
       const isSafeRead = (step) => {
         const tool = registry[step.tool];
         return (tool.risk || RISK.WRITE) === RISK.READ && tool.changesState !== true && tool.requiresApproval !== true;
       };
-      const batch = isSafeRead(first) ? ready.filter(isSafeRead).slice(0, maxParallelReads) : [first];
+      const independentReads = ready.filter(isSafeRead).slice(0, maxParallelReads);
+      const batch = independentReads.length ? independentReads : [ready[0]];
       if (batch.length > 1) await Promise.all(batch.map(executeOne));
-      else await executeOne(first);
+      else await executeOne(batch[0]);
     }
 
     if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");
