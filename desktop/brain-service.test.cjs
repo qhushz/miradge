@@ -77,7 +77,7 @@ test("switching: cloud when online with key, local when offline or on network er
 });
 
 test("key store keeps the key encrypted on disk and never in the metadata", () => {
-  const dir = tmp();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-exec-"));
   const store = createKeyStore({ dir, safeStorage: fakeSafe });
   assert.equal(store.load(), null);
   store.save({ provider: "groq", apiKey: "gsk_supersecretvalue", model: "m1" });
