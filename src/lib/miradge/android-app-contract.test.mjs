@@ -143,3 +143,18 @@ test("recognizer chimes are muted while listening and restored afterwards", asyn
   assert.match(svc, /Quiet\.mute\(this\)/);
   assert.match(svc, /Quiet\.unmute\(this\)/);
 });
+
+test("phone agent uses the phone's device token and uploads a redacted support trace", async () => {
+  const dir = "../../../android/app/src/main/java/com/miradge/agent/";
+  const agent = await read(dir + "PhoneAgent.kt");
+  assert.match(agent, /Prefs\.fabricToken\(service\)\?\.takeIf/);
+  const diag = await read(dir + "Diag.kt");
+  assert.match(diag, /api\/app-diag/);
+  assert.doesNotMatch(diag, /Prefs\.token/);
+  const route = await read("../../routes/api/app-diag.ts");
+  assert.match(route, /\[redacted\]/);
+  assert.match(route, />= 6/);
+  const sql = await read("../../../supabase/migrations/20261220120000_app_diagnostics.sql");
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /REVOKE ALL ON public\.app_diagnostics FROM PUBLIC, anon, authenticated/);
+});
