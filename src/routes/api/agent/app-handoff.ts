@@ -28,6 +28,8 @@ export const Route = createFileRoute("/api/agent/app-handoff")({
         if (typeof codeChallenge !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
           return Response.json({ error: "Invalid app sign-in challenge." }, { status: 400, ...noStore });
         }
+        const pollState = (body as { state?: unknown }).state;
+        const statePoll = typeof pollState === "string" && /^[A-Za-z0-9_-]{40,64}$/.test(pollState) ? pollState : null;
         const token = bearer(request);
         if (!token) return Response.json({ error: "Sign in to MIRADGE before signing in to the MIRADGE app." }, { status: 401, ...noStore });
         let user;
@@ -61,6 +63,9 @@ export const Route = createFileRoute("/api/agent/app-handoff")({
           name: "MIRADGE Android · pending",
           token_hash: hash(`${handoffCode}.${codeChallenge}`),
           expires_at: expiresAt,
+          // Lets the app that started this sign-in collect the code by polling, so it does not depend on the
+          // browser jumping back. The code is useless without the app's secret verifier and lives 5 minutes.
+          ...(statePoll ? { capabilities: { pollState: statePoll, pollCode: handoffCode } } : {}),
         }).select("id").single();
         if (error || !data?.id) return Response.json({ error: "Could not sign in to the app. Try again." }, { status: 500, ...noStore });
         return Response.json({ handoffCode, expiresAt }, noStore);

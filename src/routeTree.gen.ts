@@ -29,6 +29,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VaultRouteImport } from './routes/vault'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
+import { Route as ApiAppDiagRouteImport } from './routes/api/app-diag'
 import { Route as ApiAuthGuardRouteImport } from './routes/api/auth-guard'
 import { Route as ApiAutonomousTasksRouteImport } from './routes/api/autonomous-tasks'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
@@ -50,11 +51,13 @@ import { Route as AuthAppCompleteRouteImport } from './routes/auth/app-complete'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthDesktopRouteImport } from './routes/auth/desktop'
 import { Route as ApiAgentAppHandoffRouteImport } from './routes/api/agent/app-handoff'
+import { Route as ApiAgentAppPollRouteImport } from './routes/api/agent/app-poll'
 import { Route as ApiAgentAppSessionRouteImport } from './routes/api/agent/app-session'
 import { Route as ApiAgentCommandRouteImport } from './routes/api/agent/command'
 import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/desktop-activate'
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
 import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
+import { Route as ApiAgentFabricRouteImport } from './routes/api/agent/fabric'
 import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
 import { Route as ApiAgentPhoneStepRouteImport } from './routes/api/agent/phone-step'
 import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
@@ -168,6 +171,11 @@ const ApiAccountRoute = ApiAccountRouteImport.update({
   path: '/api/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAppDiagRoute = ApiAppDiagRouteImport.update({
+  id: '/api/app-diag',
+  path: '/api/app-diag',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthGuardRoute = ApiAuthGuardRouteImport.update({
   id: '/api/auth-guard',
   path: '/api/auth-guard',
@@ -273,6 +281,11 @@ const ApiAgentAppHandoffRoute = ApiAgentAppHandoffRouteImport.update({
   path: '/api/agent/app-handoff',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentAppPollRoute = ApiAgentAppPollRouteImport.update({
+  id: '/api/agent/app-poll',
+  path: '/api/agent/app-poll',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentAppSessionRoute = ApiAgentAppSessionRouteImport.update({
   id: '/api/agent/app-session',
   path: '/api/agent/app-session',
@@ -296,6 +309,11 @@ const ApiAgentDesktopHandoffRoute = ApiAgentDesktopHandoffRouteImport.update({
 const ApiAgentDesktopRevokeRoute = ApiAgentDesktopRevokeRouteImport.update({
   id: '/api/agent/desktop-revoke',
   path: '/api/agent/desktop-revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentFabricRoute = ApiAgentFabricRouteImport.update({
+  id: '/api/agent/fabric',
+  path: '/api/agent/fabric',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAgentPairRoute = ApiAgentPairRouteImport.update({
@@ -380,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/app-diag': typeof ApiAppDiagRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -401,11 +420,13 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
   '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-poll': typeof ApiAgentAppPollRoute
   '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -440,6 +461,7 @@ export interface FileRoutesByTo {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/app-diag': typeof ApiAppDiagRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -461,11 +483,13 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
   '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-poll': typeof ApiAgentAppPollRoute
   '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -501,6 +525,7 @@ export interface FileRoutesById {
   '/vault': typeof VaultRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/app-diag': typeof ApiAppDiagRoute
   '/api/auth-guard': typeof ApiAuthGuardRoute
   '/api/autonomous-tasks': typeof ApiAutonomousTasksRoute
   '/api/billing': typeof ApiBillingRoute
@@ -522,11 +547,13 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/desktop': typeof AuthDesktopRoute
   '/api/agent/app-handoff': typeof ApiAgentAppHandoffRoute
+  '/api/agent/app-poll': typeof ApiAgentAppPollRoute
   '/api/agent/app-session': typeof ApiAgentAppSessionRoute
   '/api/agent/command': typeof ApiAgentCommandRoute
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -563,6 +590,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/app-diag'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -584,11 +612,13 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/desktop'
     | '/api/agent/app-handoff'
+    | '/api/agent/app-poll'
     | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/fabric'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -623,6 +653,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/app-diag'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -644,11 +675,13 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/desktop'
     | '/api/agent/app-handoff'
+    | '/api/agent/app-poll'
     | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/fabric'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -683,6 +716,7 @@ export interface FileRouteTypes {
     | '/vault'
     | '/workspace'
     | '/api/account'
+    | '/api/app-diag'
     | '/api/auth-guard'
     | '/api/autonomous-tasks'
     | '/api/billing'
@@ -704,11 +738,13 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/desktop'
     | '/api/agent/app-handoff'
+    | '/api/agent/app-poll'
     | '/api/agent/app-session'
     | '/api/agent/command'
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/fabric'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -744,6 +780,7 @@ export interface RootRouteChildren {
   VaultRoute: typeof VaultRoute
   WorkspaceRoute: typeof WorkspaceRoute
   ApiAccountRoute: typeof ApiAccountRoute
+  ApiAppDiagRoute: typeof ApiAppDiagRoute
   ApiAuthGuardRoute: typeof ApiAuthGuardRoute
   ApiAutonomousTasksRoute: typeof ApiAutonomousTasksRoute
   ApiBillingRoute: typeof ApiBillingRoute
@@ -762,11 +799,13 @@ export interface RootRouteChildren {
   ApiUsageRoute: typeof ApiUsageRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   ApiAgentAppHandoffRoute: typeof ApiAgentAppHandoffRoute
+  ApiAgentAppPollRoute: typeof ApiAgentAppPollRoute
   ApiAgentAppSessionRoute: typeof ApiAgentAppSessionRoute
   ApiAgentCommandRoute: typeof ApiAgentCommandRoute
   ApiAgentDesktopActivateRoute: typeof ApiAgentDesktopActivateRoute
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
   ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
+  ApiAgentFabricRoute: typeof ApiAgentFabricRoute
   ApiAgentPairRoute: typeof ApiAgentPairRoute
   ApiAgentPhoneStepRoute: typeof ApiAgentPhoneStepRoute
   ApiAgentPlanRoute: typeof ApiAgentPlanRoute
@@ -923,6 +962,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/app-diag': {
+      id: '/api/app-diag'
+      path: '/api/app-diag'
+      fullPath: '/api/app-diag'
+      preLoaderRoute: typeof ApiAppDiagRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth-guard': {
       id: '/api/auth-guard'
       path: '/api/auth-guard'
@@ -1070,6 +1116,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentAppHandoffRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/app-poll': {
+      id: '/api/agent/app-poll'
+      path: '/api/agent/app-poll'
+      fullPath: '/api/agent/app-poll'
+      preLoaderRoute: typeof ApiAgentAppPollRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/app-session': {
       id: '/api/agent/app-session'
       path: '/api/agent/app-session'
@@ -1103,6 +1156,13 @@ declare module '@tanstack/react-router' {
       path: '/api/agent/desktop-revoke'
       fullPath: '/api/agent/desktop-revoke'
       preLoaderRoute: typeof ApiAgentDesktopRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/fabric': {
+      id: '/api/agent/fabric'
+      path: '/api/agent/fabric'
+      fullPath: '/api/agent/fabric'
+      preLoaderRoute: typeof ApiAgentFabricRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/agent/pair': {
@@ -1227,6 +1287,7 @@ const rootRouteChildren: RootRouteChildren = {
   VaultRoute: VaultRoute,
   WorkspaceRoute: WorkspaceRoute,
   ApiAccountRoute: ApiAccountRoute,
+  ApiAppDiagRoute: ApiAppDiagRoute,
   ApiAuthGuardRoute: ApiAuthGuardRoute,
   ApiAutonomousTasksRoute: ApiAutonomousTasksRoute,
   ApiBillingRoute: ApiBillingRoute,
@@ -1245,11 +1306,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiUsageRoute: ApiUsageRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
   ApiAgentAppHandoffRoute: ApiAgentAppHandoffRoute,
+  ApiAgentAppPollRoute: ApiAgentAppPollRoute,
   ApiAgentAppSessionRoute: ApiAgentAppSessionRoute,
   ApiAgentCommandRoute: ApiAgentCommandRoute,
   ApiAgentDesktopActivateRoute: ApiAgentDesktopActivateRoute,
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
   ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
+  ApiAgentFabricRoute: ApiAgentFabricRoute,
   ApiAgentPairRoute: ApiAgentPairRoute,
   ApiAgentPhoneStepRoute: ApiAgentPhoneStepRoute,
   ApiAgentPlanRoute: ApiAgentPlanRoute,
