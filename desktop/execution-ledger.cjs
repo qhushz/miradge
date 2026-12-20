@@ -58,6 +58,7 @@ function createExecutionLedger({ file, now = () => Date.now(), maxRecords = 1000
   }
 
   function append(event, details = {}) {
+    if (records.length >= maxRecords) throw new Error("Execution ledger reached its configured record limit.");
     if (!integrity) throw new Error("Execution ledger integrity check failed; refusing to append.");
     const body = {
       seq: records.length + 1,
@@ -73,19 +74,15 @@ function createExecutionLedger({ file, now = () => Date.now(), maxRecords = 1000
     try { fs.chmodSync(file, 0o600); } catch {}
     records.push(record);
     previousHash = record.hash;
-    if (records.length > maxRecords) {
-      // Preserve the complete chain: never truncate a signed history silently.
-      throw new Error("Execution ledger reached its configured record limit.");
-    }
     return record;
   }
 
   load();
 
   return {
-    startRun(goal, source = "text") {
+    startRun(goal, source = "text", metadata = {}) {
       runId = crypto.randomUUID();
-      append("run.started", { goal, source });
+      append("run.started", { goal, source, metadata });
       return runId;
     },
     record(event, details) { return append(event, details); },
