@@ -17,7 +17,23 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
 
 function createFileMemory(file, maxFacts = 40, options = {}) {
-  return createAgentMemory(file, { ...options, maxFacts });
+  const memory = createAgentMemory(file, { ...options, maxFacts });
+  // Migrate the earlier plaintext store only after encrypted persistence succeeds.
+  const legacyFile = file.endsWith(".enc") ? file.slice(0, -4) + ".json" : null;
+  if (options.encrypt && legacyFile && !fs.existsSync(file) && fs.existsSync(legacyFile)) {
+    try {
+      const legacy = JSON.parse(fs.readFileSync(legacyFile, "utf8"));
+      const facts = Array.isArray(legacy) ? legacy : Array.isArray(legacy?.facts)
+        ? legacy.facts.map(item => typeof item === "string" ? item : item?.text) : [];
+      if (facts.length) memory.remember(facts);
+      memory.persist();
+      fs.rmSync(legacyFile, { force: true });
+    } catch (error) {
+      // Preserve the original file if migration or encrypted persistence fails.
+      console.warn("Could not migrate legacy agent memory:", error?.message || error);
+    }
+  }
+  return memory;
 }
 
 function createFileMemory(file, maxFacts = 40) {
