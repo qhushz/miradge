@@ -67,7 +67,7 @@ function argsLookSensitive(args) {
   return SENSITIVE_TEXT.test(text);
 }
 
-function createBrain({ llm, tools, memory = null, requestApproval = async () => false, onEvent = () => {}, persona = DEFAULT_PERSONA, limits = {} }) {
+function createBrain({ llm, tools, memory = null, requestApproval = async () => false, onEvent = () => {}, persona = DEFAULT_PERSONA, getExecutionMode = () => "drive", limits = {} }) {
   if (typeof llm !== "function") throw new Error("An llm function is required.");
   const lim = { ...LIMITS, ...limits };
   const registry = new Map();
@@ -119,6 +119,10 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
 
       if (!tool) { respond("rejected", wrapUntrusted("system", "That tool does not exist. Use only the listed tools.", 500)); continue; }
       const risk = tool.risk || RISK.WRITE;
+      let executionMode = "guide";
+      try { const candidate = String(getExecutionMode() || "").toLowerCase(); executionMode = ["drive", "dry-run", "guide"].includes(candidate) ? candidate : "guide"; } catch { /* fail closed */ }
+      if (executionMode === "guide") { respond("guided", wrapUntrusted("system", "Guide mode is active. No tool action was executed.", 500)); continue; }
+      if (executionMode === "dry-run" && (risk !== RISK.READ || tool.changesState === true || tool.requiresApproval === true)) { respond("preview", wrapUntrusted("system", "Dry-run mode is active. This action was previewed but not executed.", 500)); continue; }
       if (risk === RISK.BLOCKED) { respond("blocked", wrapUntrusted("system", "That action is not allowed.", 500)); continue; }
       if (argsLookSensitive(args)) { respond("blocked", wrapUntrusted("system", "Refused: it involves passwords, codes, cards or keys, which I never handle.", 500)); continue; }
 
@@ -133,7 +137,7 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
         catch (error) { respond("rejected", wrapUntrusted("system", "Invalid arguments: " + String(error?.message || error).slice(0, 300), 500)); continue; }
       }
 
-      if (risk === RISK.WRITE) {
+      if (risk === RISK.WRITE || tool.requiresApproval === true) {
         onEvent({ state: "awaiting-approval", tool: decision.tool, say, args: validated });
         let approved = false;
         try { approved = await withTimeout(() => requestApproval({ goal, tool: decision.tool, say, args: validated, description: tool.description || "" }), lim.approvalTimeoutMs, "Approval", signal); }
