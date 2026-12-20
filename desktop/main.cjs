@@ -887,7 +887,11 @@ app.whenReady().then(() => {
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       getPersonaText: () => getPersona(personaPref).text,
       isOnline: () => require("electron").net.isOnline(),
-      memory: createFileMemory(path.join(brainDir, "memory.json")),
+      // Personal memory is disabled rather than written in plaintext when OS encryption is unavailable.
+      memory: safeStorage.isEncryptionAvailable() ? createFileMemory(path.join(brainDir, "memory.enc"), 40, {
+        encrypt: value => safeStorage.encryptString(value),
+        decrypt: value => safeStorage.decryptString(value)
+      }) : null,
       skillStore: safeStorage.isEncryptionAvailable() ? createAgentSkillStore(path.join(brainDir, "skills.enc"), {
         encrypt: value => safeStorage.encryptString(value),
         decrypt: value => safeStorage.decryptString(value)
