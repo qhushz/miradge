@@ -108,6 +108,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     llm,
     ...(getPersonaText ? { persona: () => getPersonaText() } : {}),
     tools,
+    getExecutionMode: () => executionMode,
     // Local models on a CPU can take minutes for the first reply (model load + generation).
     limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
     memory,
