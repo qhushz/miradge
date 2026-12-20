@@ -763,7 +763,7 @@ test("Chrome API calls use the canonical host, reject redirects, and keep resume
   const panel = await read("../../../chrome-extension/sidepanel.js");
   const tasks = await read("../../routes/api/agent/tasks.ts");
   assert.ok(worker.includes('const DEFAULT_URL = "https://www.miradge.in"'), "Chrome worker must use the canonical production host");
-  assert.equal((worker.match(/redirect: "error"/g) ?? []).length, 4, "all Chrome API calls must fail closed on cross-host redirects");
+  assert.equal((worker.match(/redirect\\s*:\\s*"error"/g) ?? []).length, 4, "all Chrome API calls must fail closed on cross-host redirects");
   assert.ok(panel.includes("const base=normalizeAgentBase(c.miradgeUrl)"), "side-panel API and approval links must normalize saved apex URLs");
   assert.ok(worker.includes("selectFreshBrowserTasks(data.tasks"), "browser pickup must use the tested queue selector");
   assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "paired-device queues must prioritize recently approved or updated tasks");
