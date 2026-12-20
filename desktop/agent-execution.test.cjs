@@ -116,3 +116,23 @@ test("scheduler runs ready independent reads before a write without parallelizin
   assert.equal(order[2], "write");
   assert.equal(result.ok, true);
 });
+
+
+test("engine stops later steps when the audit ledger fails during execution", async () => {
+  const ran = [];
+  const ledger = { record: event => { if (event === "execution.step.executed") throw new Error("disk full"); } };
+  const tools = {
+    first: { risk: RISK.READ, execute: async () => { ran.push("first"); return "read"; } },
+    second: { risk: RISK.READ, execute: async () => { ran.push("second"); return "read"; } }
+  };
+  const engine = createExecutionEngine({ tools, ledger });
+  const result = await engine.run({ summary: "stop on audit failure", steps: [
+    { id: "first", tool: "first", args: {} },
+    { id: "second", tool: "second", args: {}, dependsOn: ["first"] }
+  ] });
+  assert.deepEqual(ran, ["first"]);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps[0].status, "unverified");
+  assert.equal(result.steps[1].status, "blocked");
+  assert.match(result.ledgerError, /disk full/);
+});
