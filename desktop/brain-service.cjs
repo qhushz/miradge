@@ -30,9 +30,10 @@ function createFileMemory(file, maxFacts = 40) {
   };
 }
 
-function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, executionLedger = null }) {
+function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, executionLedger = null, executionModeFile = null }) {
   let mode = "idle";
   let executionMode = "drive";
+  if (executionModeFile) { try { executionMode = normalizeMode(JSON.parse(fs.readFileSync(executionModeFile, "utf8")).mode); } catch (error) { if (error.code !== "ENOENT") executionMode = "guide"; } }
   let running = null; // { controller }
   const pending = new Map();
   let nextId = 1;
@@ -140,7 +141,18 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
     recentExecution(limit) { return executionLedger ? executionLedger.recent(limit) : []; },
     verifyExecutionLedger() { return executionLedger?.verify?.() || { ok: true, records: 0 }; },
-    setExecutionMode(value) { executionMode = normalizeMode(value); send("brain:execution-mode", { executionMode }); return executionMode; },
+    setExecutionMode(value) {
+      const next = normalizeMode(value);
+      if (executionModeFile) {
+        fs.mkdirSync(path.dirname(executionModeFile), { recursive: true });
+        const temp = executionModeFile + ".tmp";
+        fs.writeFileSync(temp, JSON.stringify({ mode: next, updatedAt: Date.now() }), { mode: 0o600 });
+        fs.renameSync(temp, executionModeFile);
+      }
+      executionMode = next;
+      send("brain:execution-mode", { executionMode });
+      return executionMode;
+    },
     clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {
       const resolve = pending.get(String(id));
