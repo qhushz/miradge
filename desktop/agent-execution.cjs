@@ -132,10 +132,14 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
             state.verification = "failed"; state.status = "unverified"; state.error = "Verification failed: " + String(error.message || error);
           }
           emit("step." + state.status, { id: step.id, tool: step.tool, verification: state.verification, evidence: state.evidence || "", error: state.error || "" });
-        } else {
+        } else if (changesState || risk === RISK.WRITE) {
           state.status = "unverified";
           state.verification = "unavailable";
           emit("step.unverified", { id: step.id, tool: step.tool, reason: "No independent post-action verifier is registered." });
+        } else {
+          state.status = "executed";
+          state.verification = "not-required";
+          emit("step.read-complete", { id: step.id, tool: step.tool, durationMs: state.durationMs });
         }
       } catch (error) {
         state.durationMs = clock() - actionStarted;
@@ -176,7 +180,7 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
     const failed = finalSteps.filter(s => ["failed", "denied", "rejected", "blocked", "guided", "preview", "cancelled"].includes(s.status));
     const unverified = finalSteps.filter(s => s.status === "unverified");
     const ok = failed.length === 0 && unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed");
-    const result = { ok, completed: failed.length === 0, verified: unverified.length === 0 && finalSteps.every(s => s.status === "verified"), summary: plan.summary, steps: finalSteps.map(({ args, ...s }) => ({ ...s, args })), durationMs: clock() - started, failed: failed.length, unverified: unverified.length };
+    const result = { ok, completed: failed.length === 0, verified: unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed"), summary: plan.summary, steps: finalSteps.map(({ args, ...s }) => ({ ...s, args })), durationMs: clock() - started, failed: failed.length, unverified: unverified.length };
     emit("plan.finished", { ok, durationMs: result.durationMs, failed: failed.length, unverified: unverified.length });
     return result;
   }
