@@ -26,3 +26,11 @@ The desktop computer-use project referred to in this implementation is **Freefal
 - Dry run permits read-only tools but blocks state-changing tools before execution.
 - Guide mode blocks all tool execution.
 - These modes do not claim to provide Freefall's complete cross-platform screen-streaming, live voice interruption, or physical-input takeover behavior.
+
+
+## NVIDIA Nemotron API
+
+- NVIDIA model catalog: https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b
+- API reference: https://docs.api.nvidia.com/nim/reference/llm-apis
+- MIRADGE's NVIDIA NIM provider now defaults to `nvidia/nemotron-3.5-lightning-30b-a3b`, which NVIDIA lists as having a free endpoint and function-calling support.
+- "Free endpoint" means a developer trial/API endpoint, not an unlimited or guaranteed production service. Users still need their own NVIDIA API key, and rate limits/availability may change.
