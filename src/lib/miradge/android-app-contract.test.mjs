@@ -22,7 +22,7 @@ test("agent page links only the public downloads repo for the APK", async () => 
 
 test("android bridge only trusts miradge.in and never exposes passwords", async () => {
   const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
-  assert.match(main, /startsWith\("https:\/\/miradge\.in\/"\)/);
+  assert.match(main, /it\.scheme == "https" && \(it\.host == "miradge\.in"/);
   const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
   assert.match(svc, /isPassword/);
   assert.match(svc, /refused: password field/);

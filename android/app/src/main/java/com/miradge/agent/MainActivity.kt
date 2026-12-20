@@ -64,9 +64,10 @@ class MainActivity : Activity() {
             else @Suppress("DEPRECATION") if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                    pageTrusted = isOwnPage(url)
                     Diag.trace(this@MainActivity, "page " + safeUrl(url))
                 }
+                override fun onPageFinished(view: WebView, url: String?) { pageTrusted = isOwnPage(url) }
                 override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                     Diag.trace(this@MainActivity, "net-error " + error.errorCode + " " + error.description + " " + safeUrl(request.url.toString()) + if (request.isForMainFrame) " (main)" else "")
                     Diag.upload(this@MainActivity)
@@ -75,7 +76,7 @@ class MainActivity : Activity() {
                     if (response.statusCode >= 400) Diag.trace(this@MainActivity, "http " + response.statusCode + " " + safeUrl(request.url.toString()))
                 }
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                    pageTrusted = isOwnPage(url)
                 }
                 // Stay on miradge.in; anything else opens outside the app.
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -155,6 +156,8 @@ class MainActivity : Activity() {
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
     /** Opens the same MIRADGE sign-in page (Google or email) in the phone's browser; it returns via miradgeapp://. */
+    private fun isOwnPage(url: String?): Boolean = try { Uri.parse(url ?: "").let { it.scheme == "https" && (it.host == "miradge.in" || it.host == "www.miradge.in") } } catch (_: Exception) { false }
+
     /** Host and path only: query strings and fragments can carry one-time codes. */
     private fun safeUrl(url: String?): String = try { val u = Uri.parse(url ?: ""); (u.host ?: "") + (u.path ?: "") } catch (_: Exception) { "?" }
 
@@ -235,8 +238,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setAlwaysListening(on: Boolean) { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.setAlwaysListening(on) else Link.send(this@MainActivity, "always", on) } }
         @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.toggleListening() else Link.send(this@MainActivity, "listen", true) } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
+        // Opens a fixed miradge.in page in the browser with fresh one-time values; it exposes nothing, so it
+        // does not need the page-trust check that guards the token and control calls.
         @JavascriptInterface fun signInInBrowser(mode: String?) {
-            if (trusted()) runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
+            Diag.trace(this@MainActivity, "bridge: signInInBrowser called (trusted=" + trusted() + ")")
+            runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
         }
         @JavascriptInterface fun openControlSettings() { if (trusted()) runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
     }
