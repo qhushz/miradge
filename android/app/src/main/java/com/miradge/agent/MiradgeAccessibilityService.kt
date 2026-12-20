@@ -64,6 +64,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         Prefs.log(this, "service connected")
+        Quiet.unmute(this)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -113,6 +114,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
         main.removeCallbacks(restartTask)
         KeepAliveService.stop(this)
+        Quiet.unmute(this)
         try { cmdReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
         cmdReceiver = null
         main.post { removePill(); recognizer?.destroy(); recognizer = null }
@@ -239,6 +241,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { if (manual || inWindow()) setPill("Thinking…") }
             override fun onError(error: Int) {
+                main.postDelayed(unmuteTask, 900)
                 listening = false
                 speculativeAppForUtterance = null
                 lastSpeculativeLaunch = null
@@ -272,6 +275,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             }
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onResults(res: Bundle?) {
+                main.postDelayed(unmuteTask, 900)
                 listening = false
                 val speculativeApp = speculativeAppForUtterance
                 speculativeAppForUtterance = null
@@ -296,6 +300,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 }
             }
         })
+        main.removeCallbacks(unmuteTask)
+        Quiet.mute(this)
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
@@ -305,8 +311,12 @@ class MiradgeAccessibilityService : AccessibilityService() {
         })
     }
 
+    private val unmuteTask = Runnable { Quiet.unmute(this) }
+
     fun say(text: String) {
         setPill(text.take(40))
+        main.removeCallbacks(unmuteTask)
+        Quiet.unmute(this)
         // Never listen to our own voice: pause the recognizer while speaking; it restarts when speech ends.
         if (always) main.post { main.removeCallbacks(restartTask); if (!manualSession) { recognizer?.cancel(); listening = false } }
         if (ttsReady) {
