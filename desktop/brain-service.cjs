@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
+const { createAgentMemory } = require("./agent-memory.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
@@ -14,6 +15,10 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 
 // API keys live only in OS-encrypted storage on this PC (see brain-keys.cjs); the renderer never receives them back.
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
+
+function createFileMemory(file, maxFacts = 40, options = {}) {
+  return createAgentMemory(file, { ...options, maxFacts });
+}
 
 function createFileMemory(file, maxFacts = 40) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
