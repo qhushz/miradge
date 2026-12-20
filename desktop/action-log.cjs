@@ -40,13 +40,13 @@ function createActionLog({ file, maxRuns = 300, now = () => Date.now() }) {
     },
     event(event) {
       if (!current || !event || !event.state || event.state === "thinking" || event.state === "finished") return;
-      current.steps.push({ t: now() - current.at, state: String(event.state), tool: event.tool || "", args: event.args ? safeArgs(event.args) : undefined, say: String(event.say || "").slice(0, 160), detail: sanitize(String(event.detail || "").slice(0, 200)) });
+      current.steps.push({ t: now() - current.at, state: String(event.state), tool: event.tool || "", args: event.args ? safeArgs(event.args) : undefined, say: sanitize(String(event.say || "").slice(0, 160)), detail: sanitize(String(event.detail || "").slice(0, 200)) });
       if (current.steps.length > 60) current.steps.shift();
     },
     endRun(result) {
       if (!current) return;
       current.ok = result?.ok === true;
-      current.reply = String(result?.reply || result?.answer || "").slice(0, 400);
+      current.reply = sanitize(String(result?.reply || result?.answer || "").slice(0, 400));
       current.ms = now() - current.at;
       current = null;
       persist();
