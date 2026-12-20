@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("node:crypto");
 const { withTimeout, clipOutput } = require("./agent-runtime.cjs");
 const { RISK } = require("./agent-brain.cjs");
 
@@ -42,7 +43,7 @@ function validatePlan(plan, tools, { maxSteps = 12 } = {}) {
   return steps;
 }
 
-function createExecutionEngine({ tools, requestApproval = async () => false, ledger = null, onEvent = () => {}, releaseAll = () => {}, maxParallelReads = 3, stepTimeoutMs = 90000, clock = () => Date.now() }) {
+function createExecutionEngine({ tools, requestApproval = async () => false, ledger = null, onEvent = () => {}, observe = null, releaseAll = () => {}, maxParallelReads = 3, stepTimeoutMs = 90000, clock = () => Date.now() }) {
   const registry = { ...(tools || {}) };
   const emit = (event, details = {}) => {
     const payload = { event, at: clock(), ...details };
@@ -116,7 +117,7 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
         if (typeof tool.verify === "function") {
           state.status = "verifying";
           try {
-            const verification = await withTimeout(() => tool.verify(args, result, { ...context, signal, plan, step: step.id }), stepTimeoutMs, "Verification " + step.id, signal);
+            const verification = await withTimeout(() => tool.verify(args, result, { ...context, signal, plan, step: step.id, observation }), stepTimeoutMs, "Verification " + step.id, signal);
             state.verification = verification === true || verification?.ok === true ? "verified" : "failed";
             state.evidence = clipOutput(verification, 2000);
             if (state.verification === "verified") state.status = "verified";
@@ -165,7 +166,7 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       else await executeOne(first);
     }
 
-    const finalSteps = [...states.values()];
+    if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");\n    const finalSteps = [...states.values()];
     const failed = finalSteps.filter(s => ["failed", "denied", "rejected", "blocked", "guided", "preview", "cancelled"].includes(s.status));
     const unverified = finalSteps.filter(s => s.status === "unverified");
     const ok = failed.length === 0 && unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed");
