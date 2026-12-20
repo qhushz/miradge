@@ -45,9 +45,16 @@ function validatePlan(plan, tools, { maxSteps = 12 } = {}) {
 
 function createExecutionEngine({ tools, requestApproval = async () => false, ledger = null, onEvent = () => {}, observe = null, releaseAll = () => {}, maxParallelReads = 3, stepTimeoutMs = 90000, clock = () => Date.now() }) {
   const registry = { ...(tools || {}) };
+  let ledgerFailure = null;
   const emit = (event, details = {}) => {
     const payload = { event, at: clock(), ...details };
-    try { ledger?.record("execution." + event, payload); } catch (error) { payload.ledgerError = String(error.message || error); }
+    try { ledger?.record("execution." + event, payload); }
+    catch (error) {
+      ledgerFailure = error;
+      payload.ledgerError = String(error.message || error);
+      try { onEvent(payload); } catch {}
+      throw new Error("Execution ledger write failed: " + payload.ledgerError);
+    }
     try { onEvent(payload); } catch {}
   };
 
@@ -107,8 +114,10 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       if (signal?.aborted) return state;
       state.status = "executing";
       const actionStarted = clock();
-      emit("step.executing", { id: step.id, tool: step.tool, args });
+      let actionInvoked = false;
       try {
+        emit("step.executing", { id: step.id, tool: step.tool, args });
+        actionInvoked = true;
         const result = await withTimeout(() => tool.execute(args, { ...context, signal, plan, step: step.id }), stepTimeoutMs, "Execution " + step.id, signal);
         state.result = clipOutput(result, 4000);
         state.durationMs = clock() - actionStarted;
@@ -143,14 +152,23 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
         }
       } catch (error) {
         state.durationMs = clock() - actionStarted;
-        state.status = signal?.aborted ? "cancelled" : "failed";
-        state.error = String(error.message || error);
-        emit("step." + state.status, { id: step.id, tool: step.tool, durationMs: state.durationMs, error: state.error });
+        if (ledgerFailure) {
+          state.status = actionInvoked ? "unverified" : "blocked";
+          state.error = actionInvoked ? "Action may have executed, but the audit ledger failed to record its result." : "Action was prevented because the audit ledger could not record the execution event.";
+        } else {
+          state.status = signal?.aborted ? "cancelled" : "failed";
+          state.error = String(error.message || error);
+          emit("step." + state.status, { id: step.id, tool: step.tool, durationMs: state.durationMs, error: state.error });
+        }
       }
       return state;
     };
 
     while ([...states.values()].some(s => s.status === "queued")) {
+      if (ledgerFailure) {
+        for (const state of states.values()) if (state.status === "queued") { state.status = "blocked"; state.error = "Stopped because the execution ledger failed."; }
+        break;
+      }
       if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");
       const pending = [...states.values()].filter(s => s.status === "queued");
       const ready = pending.filter(s => s.dependsOn.every(id => ["verified", "unverified", "executed"].includes(states.get(id).status)));
@@ -181,7 +199,8 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
     const unverified = finalSteps.filter(s => s.status === "unverified");
     const ok = failed.length === 0 && unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed");
     const result = { ok, completed: failed.length === 0, verified: unverified.length === 0 && finalSteps.every(s => s.status === "verified" || s.status === "executed"), summary: plan.summary, steps: finalSteps.map(({ args, ...s }) => ({ ...s, args })), durationMs: clock() - started, failed: failed.length, unverified: unverified.length };
-    emit("plan.finished", { ok, durationMs: result.durationMs, failed: failed.length, unverified: unverified.length });
+    if (!ledgerFailure) emit("plan.finished", { ok, durationMs: result.durationMs, failed: failed.length, unverified: unverified.length });
+    else result.ledgerError = String(ledgerFailure.message || ledgerFailure);
     return result;
   }
 
