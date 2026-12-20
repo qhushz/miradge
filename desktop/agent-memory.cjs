@@ -31,12 +31,17 @@ class AgentMemory {
     this.file = file;
     this.maxFacts = Math.max(1, Math.min(MAX_FACTS, Number(options.maxFacts) || 80));
     this.clock = options.clock || (() => new Date().toISOString());
+    this.encrypt = typeof options.encrypt === "function" ? options.encrypt : null;
+    this.decrypt = typeof options.decrypt === "function" ? options.decrypt : null;
+    if (Boolean(this.encrypt) !== Boolean(this.decrypt)) throw new Error("Memory encryption requires both encrypt and decrypt functions.");
     this.state = this.load();
   }
   empty() { return { version: VERSION, updatedAt: this.clock(), facts: [] }; }
   load() {
     try {
-      const value = JSON.parse(fs.readFileSync(this.file, "utf8"));
+      const raw = fs.readFileSync(this.file);
+      const plaintext = this.decrypt ? this.decrypt(raw) : raw.toString("utf8");
+      const value = JSON.parse(plaintext);
       const source = Array.isArray(value) ? value.map(text => ({ text, createdAt: this.clock() })) : value.facts;
       if (!Array.isArray(source)) return this.empty();
       const seen = new Set(), facts = [];
@@ -52,7 +57,9 @@ class AgentMemory {
   persist() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const temp = this.file + "." + process.pid + ".tmp";
-    fs.writeFileSync(temp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+    const plaintext = JSON.stringify(this.state, null, 2);
+    const data = this.encrypt ? this.encrypt(plaintext) : plaintext;
+    fs.writeFileSync(temp, data, { mode: 0o600 });
     try { fs.renameSync(temp, this.file); }
     catch (error) { try { fs.rmSync(temp, { force: true }); } catch {} throw error; }
   }
