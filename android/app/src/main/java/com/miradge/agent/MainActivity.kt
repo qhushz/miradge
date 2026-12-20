@@ -181,6 +181,11 @@ class MainActivity : Activity() {
     /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
     private fun handleSignInReturn(intent: Intent?) {
         val data = intent?.data ?: return
+        if (data.scheme == "https" && data.host == "miradge.in" && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
+            Diag.trace(this, "email link opened in app: " + data.path)
+            web.loadUrl(data.toString())
+            return
+        }
         if (data.scheme != "miradgeapp" || data.host != "auth") return
         Diag.trace(this, "signin: returned to app")
         val prefs = getSharedPreferences("miradge", MODE_PRIVATE)

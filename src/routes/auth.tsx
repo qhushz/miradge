@@ -164,7 +164,7 @@ function AuthPage() {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : window.location.origin, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
+          options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : `${window.location.origin}/auth/callback`, data: { date_of_birth: dateOfBirth, legal_accepted_at: new Date().toISOString(), legal_documents_version: "2026-11-09" } },
         });
         if (error) throw error;
         setInfo("Check your inbox and verify your email — then sign in.");
@@ -208,7 +208,7 @@ function AuthPage() {
       const { error } = await supabase.auth.resend({
         type: "signup",
         email,
-        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : window.location.origin },
+        options: { emailRedirectTo: desktopSignIn ? `${window.location.origin}/auth/callback?next=${encodeURIComponent("/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix)}` : `${window.location.origin}/auth/callback` },
       });
       if (error) throw error;
       setInfo("Verification email sent again.");

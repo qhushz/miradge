@@ -158,3 +158,14 @@ test("phone agent uses the phone's device token and uploads a redacted support t
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /REVOKE ALL ON public\.app_diagnostics FROM PUBLIC, anon, authenticated/);
 });
+
+test("sign-in and reset emails open the app through verified app links", async () => {
+  const manifest = await read("../../../android/app/src/main/AndroidManifest.xml");
+  assert.match(manifest, /autoVerify="true"/);
+  assert.match(manifest, /pathPrefix="\/auth\/callback"/);
+  const links = JSON.parse(await read("../../../public/.well-known/assetlinks.json"));
+  assert.equal(links[0].target.package_name, "com.miradge.agent");
+  assert.match(links[0].target.sha256_cert_fingerprints[0], /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  const auth = await read("../../routes/auth.tsx");
+  assert.match(auth, /emailRedirectTo: `\$\{window\.location\.origin\}\/auth\/callback`|: `\$\{window\.location\.origin\}\/auth\/callback`/);
+});

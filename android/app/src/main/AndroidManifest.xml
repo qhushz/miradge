@@ -42,6 +42,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="miradgeapp" android:host="auth" />
             </intent-filter>
+            <!-- Sign-in and password-reset emails open here instead of the browser (verified through assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="miradge.in" android:pathPrefix="/auth/callback" />
+                <data android:scheme="https" android:host="miradge.in" android:pathPrefix="/reset-password" />
+            </intent-filter>
         </activity>
 
         <service
