@@ -100,10 +100,12 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
       if (!decision || typeof decision !== "object") return finish({ ok: false, reply: "I couldn't work out what to do next.", steps });
 
       if (decision.type === "final") {
-        const reply = speakable(decision.say) || "Done.";
+        const unverified = steps.filter(step => step.status === "unverified");
+        const modelReply = speakable(decision.say) || "Done.";
+        const reply = unverified.length ? speakable(modelReply + " I ran the action, but could not independently verify its result.", 2, 280) : modelReply;
         const learned = safeFacts(decision.remember);
         if (learned.length && memory?.remember) { try { await memory.remember(learned); } catch { /* memory is best-effort */ } }
-        return finish({ ok: true, reply, details: typeof decision.details === "string" ? decision.details.slice(0, 4000) : "", steps });
+        return finish({ ok: unverified.length === 0, completed: true, verified: unverified.length === 0, reply, details: typeof decision.details === "string" ? decision.details.slice(0, 4000) : "", steps });
       }
       if (decision.type !== "tool_call" || typeof decision.tool !== "string") return finish({ ok: false, reply: "I got confused about the next step, so I stopped.", steps });
 
@@ -152,15 +154,16 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
         const result = await withTimeout(() => tool.execute(validated, { goal, context, signal }), lim.toolTimeoutMs, "Tool " + decision.tool, signal);
         // A call that changes the world (navigating, clicking) makes an identical later call meaningful again.
         if (tool.changesState === true) seen.clear();
-        let outcomeStatus = risk === RISK.WRITE || tool.changesState === true ? "unverified" : "done";
+        const stateChanging = risk === RISK.WRITE || tool.changesState === true;
+        let outcomeStatus = stateChanging ? "unverified" : "done";
         let observation = result;
-        if (outcomeStatus === "unverified" && typeof tool.verify === "function") {
+        if (typeof tool.verify === "function") {
           try {
             const verification = await withTimeout(() => tool.verify(validated, result, { goal, context, signal }), lim.toolTimeoutMs, "Verifying " + decision.tool, signal);
-            if (verification === true || verification?.ok === true) outcomeStatus = "verified";
+            outcomeStatus = verification === true || verification?.ok === true ? "verified" : "unverified";
             observation = { result, verification };
-          } catch (error) { observation = { result, verificationError: String(error?.message || error) }; }
-        } else if (outcomeStatus === "unverified") {
+          } catch (error) { outcomeStatus = "unverified"; observation = { result, verificationError: String(error?.message || error) }; }
+        } else if (stateChanging) {
           observation = { result, verification: "unavailable: no independent post-action verifier is registered" };
         }
         respond(outcomeStatus, wrapUntrusted(decision.tool, observation, lim.maxObservationChars));
