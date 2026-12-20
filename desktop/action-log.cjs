@@ -3,6 +3,7 @@
 // exactly why something worked or failed. Stays on this PC. Typed text, passwords and keys are never stored.
 const fs = require("node:fs");
 const path = require("node:path");
+const { sanitize } = require("./execution-ledger.cjs");
 
 const SECRET_KEYS = /pass(word)?|secret|token|api.?key|card|cvv|otp|value|text_to_type|content|body/i;
 
@@ -11,7 +12,7 @@ function safeArgs(args) {
   const out = {};
   for (const [key, value] of Object.entries(args).slice(0, 8)) {
     if (SECRET_KEYS.test(key)) { out[key] = "(hidden)"; continue; }
-    out[key] = typeof value === "string" ? value.slice(0, 120) : typeof value === "number" || typeof value === "boolean" ? value : "(object)";
+    out[key] = sanitize(value, key);
   }
   return out;
 }
@@ -32,14 +33,14 @@ function createActionLog({ file, maxRuns = 300, now = () => Date.now() }) {
 
   return {
     startRun(goal, source = "text") {
-      current = { id: String(now()), at: now(), goal: String(goal || "").slice(0, 300), source, steps: [], ok: null, reply: "", ms: 0 };
+      current = { id: String(now()), at: now(), goal: sanitize(String(goal || "").slice(0, 300)), source, steps: [], ok: null, reply: "", ms: 0 };
       runs.push(current);
       if (runs.length > maxRuns) runs = runs.slice(-maxRuns);
       return current.id;
     },
     event(event) {
       if (!current || !event || !event.state || event.state === "thinking" || event.state === "finished") return;
-      current.steps.push({ t: now() - current.at, state: String(event.state), tool: event.tool || "", args: event.args ? safeArgs(event.args) : undefined, say: String(event.say || "").slice(0, 160), detail: String(event.detail || "").slice(0, 200) });
+      current.steps.push({ t: now() - current.at, state: String(event.state), tool: event.tool || "", args: event.args ? safeArgs(event.args) : undefined, say: String(event.say || "").slice(0, 160), detail: sanitize(String(event.detail || "").slice(0, 200)) });
       if (current.steps.length > 60) current.steps.shift();
     },
     endRun(result) {
