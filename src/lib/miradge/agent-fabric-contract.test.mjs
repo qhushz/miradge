@@ -50,7 +50,8 @@ test("Android pairs as a distinct executor, polls only assigned work, and preser
   assert.match(phoneAgent, /put\("deviceId", Prefs\.fabricDeviceId/);
   assert.match(phoneStep, /instructions\.dispatch\?\.targetPlatform === "android"/);
   assert.match(phoneStep, /executorDeviceId/);
-  assert.match(phoneStep, /if \(auth\.deviceId\) return Response\.json/);
-  assert.match(phoneStep, /auth\.deviceId \? !isRemotePhoneTask/);
+  // A paired phone may start a task its owner spoke to it, bound to that phone (target_device_id), so the app works with the sign-in token expired or the app closed.
+  assert.match(phoneStep, /\.\.\.\(auth\.deviceId \? \{ target_device_id: auth\.deviceId \} : \{\}\)/);
+  assert.match(phoneStep, /task\.target_device_id === auth\.deviceId/);
   assert.match(phoneSafety, /share\|call\|dial\|phone/);
 });

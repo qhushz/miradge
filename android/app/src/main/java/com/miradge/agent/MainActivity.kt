@@ -64,10 +64,19 @@ class MainActivity : Activity() {
             else @Suppress("DEPRECATION") if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                    pageTrusted = isOwnPage(url)
+                    Diag.trace(this@MainActivity, "page " + safeUrl(url))
+                }
+                override fun onPageFinished(view: WebView, url: String?) { pageTrusted = isOwnPage(url) }
+                override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                    Diag.trace(this@MainActivity, "net-error " + error.errorCode + " " + error.description + " " + safeUrl(request.url.toString()) + if (request.isForMainFrame) " (main)" else "")
+                    Diag.upload(this@MainActivity)
+                }
+                override fun onReceivedHttpError(view: WebView, request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                    if (response.statusCode >= 400) Diag.trace(this@MainActivity, "http " + response.statusCode + " " + safeUrl(request.url.toString()))
                 }
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                    pageTrusted = isOwnPage(url)
                 }
                 // Stay on miradge.in; anything else opens outside the app.
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -147,7 +156,13 @@ class MainActivity : Activity() {
     private fun b64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
     /** Opens the same MIRADGE sign-in page (Google or email) in the phone's browser; it returns via miradgeapp://. */
+    private fun isOwnPage(url: String?): Boolean = try { Uri.parse(url ?: "").let { it.scheme == "https" && (it.host == "miradge.in" || it.host == "www.miradge.in") } } catch (_: Exception) { false }
+
+    /** Host and path only: query strings and fragments can carry one-time codes. */
+    private fun safeUrl(url: String?): String = try { val u = Uri.parse(url ?: ""); (u.host ?: "") + (u.path ?: "") } catch (_: Exception) { "?" }
+
     private fun startBrowserSignIn(mode: String) {
+        Diag.trace(this, "signin: start " + mode)
         val rnd = SecureRandom()
         val state = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
         val verifier = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
@@ -159,28 +174,39 @@ class MainActivity : Activity() {
             .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
             .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
             .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
-        try { startActivity(Intent(Intent.ACTION_VIEW, url)) }
-        catch (_: Exception) { web.evaluateJavascript("alert('No browser found to sign in with Google. Use email instead.')", null) }
+        try { startActivity(Intent(Intent.ACTION_VIEW, url)); Diag.trace(this, "signin: browser opened"); Diag.upload(this, true) }
+        catch (e: Exception) { Diag.trace(this, "signin: browser failed " + e.javaClass.simpleName); web.evaluateJavascript("alert('No browser found to sign in with Google. Use email instead.')", null) }
     }
 
     /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
     private fun handleSignInReturn(intent: Intent?) {
         val data = intent?.data ?: return
+        if (data.scheme == "https" && data.host == "miradge.in" && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
+            Diag.trace(this, "email link opened in app: " + data.path)
+            web.loadUrl(data.toString())
+            return
+        }
         if (data.scheme != "miradgeapp" || data.host != "auth") return
+        Diag.trace(this, "signin: returned to app")
         val prefs = getSharedPreferences("miradge", MODE_PRIVATE)
         val state = prefs.getString("signin_state", null)
         val verifier = prefs.getString("signin_verifier", null)
         val fresh = System.currentTimeMillis() - prefs.getLong("signin_at", 0) < 10 * 60 * 1000
         prefs.edit().remove("signin_state").remove("signin_verifier").remove("signin_at").apply()
         val handoff = data.getQueryParameter("handoff").orEmpty()
-        if (state == null || verifier == null || !fresh || data.getQueryParameter("state") != state) return
-        if (!Regex("^[A-Za-z0-9_-]{40,64}$").matches(handoff)) return
+        if (state == null || verifier == null || !fresh || data.getQueryParameter("state") != state) {
+            Diag.trace(this, "signin: rejected (state=" + (state != null) + " verifier=" + (verifier != null) + " fresh=" + fresh + ")"); Diag.upload(this, true); return
+        }
+        if (!Regex("^[A-Za-z0-9_-]{40,64}$").matches(handoff)) { Diag.trace(this, "signin: bad handoff format"); Diag.upload(this, true); return }
+        Diag.trace(this, "signin: handoff accepted, finishing")
         web.loadUrl("https://miradge.in/auth/app-complete#handoff=$handoff&verifier=$verifier")
     }
 
     override fun onResume() {
         super.onResume()
         val running = serviceReachable()
+        Diag.trace(this, "resume: reachable=" + running + " enabled=" + MiradgeAccessibilityService.enabledInSettings(this) + " mic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " always=" + Prefs.always(this) + " appToken=" + !Prefs.token(this).isNullOrBlank() + " fabricToken=" + !Prefs.fabricToken(this).isNullOrBlank())
+        Diag.upload(this)
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
         if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
@@ -200,7 +226,10 @@ class MainActivity : Activity() {
         // so trust is tracked from page loads (UI thread) and only read here.
         private fun trusted() = pageTrusted
 
-        @JavascriptInterface fun setToken(token: String?) { if (trusted()) Prefs.setToken(this@MainActivity, token) }
+        @JavascriptInterface fun setToken(token: String?) {
+            if (trusted()) Prefs.setToken(this@MainActivity, token)
+            else Diag.trace(this@MainActivity, "bridge: setToken ignored (page not trusted)")
+        }
         @JavascriptInterface fun status(): String =
             JSONObject().put("app", true).put("control", serviceReachable()).put("enabled", MiradgeAccessibilityService.enabledInSettings(this@MainActivity))
                 .put("running", MiradgeAccessibilityService.instance?.agent?.isRunning() == true).toString()
@@ -214,8 +243,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setAlwaysListening(on: Boolean) { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.setAlwaysListening(on) else Link.send(this@MainActivity, "always", on) } }
         @JavascriptInterface fun listen() { if (trusted()) runOnUiThread { val s = MiradgeAccessibilityService.instance; if (s != null) s.toggleListening() else Link.send(this@MainActivity, "listen", true) } }
         @JavascriptInterface fun stopAgent() { if (trusted()) MiradgeAccessibilityService.instance?.agent?.stop() }
+        // Opens a fixed miradge.in page in the browser with fresh one-time values; it exposes nothing, so it
+        // does not need the page-trust check that guards the token and control calls.
         @JavascriptInterface fun signInInBrowser(mode: String?) {
-            if (trusted()) runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
+            Diag.trace(this@MainActivity, "bridge: signInInBrowser called (trusted=" + trusted() + ")")
+            runOnUiThread { startBrowserSignIn(if (mode == "signup") "signup" else "signin") }
         }
         @JavascriptInterface fun openControlSettings() { if (trusted()) runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
     }
