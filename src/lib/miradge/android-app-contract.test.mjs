@@ -144,12 +144,6 @@ test("recognizer chimes are muted while listening and restored afterwards", asyn
   assert.match(svc, /Quiet\.unmute\(this\)/);
 });
 
-test("the APK is served from miradge.in with a package-archive type", async () => {
-  const manifest = JSON.parse(await read("../../../public/downloads/android-apk.json"));
-  assert.match(manifest.url, /^\/downloads\/MIRADGE-Android-[0-9.]+\.apk$/);
-  const vercel = JSON.parse(await read("../../../vercel.json"));
-  assert.ok(vercel.headers.some((h) => /apk/.test(h.source) && h.headers.some((x) => x.value === "application/vnd.android.package-archive")));
-
 test("phone agent uses the phone's device token and uploads a redacted support trace", async () => {
   const dir = "../../../android/app/src/main/java/com/miradge/agent/";
   const agent = await read(dir + "PhoneAgent.kt");
@@ -174,4 +168,11 @@ test("sign-in and reset emails open the app through verified app links", async (
   assert.match(links[0].target.sha256_cert_fingerprints[0], /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   const auth = await read("../../routes/auth.tsx");
   assert.match(auth, /emailRedirectTo: `\$\{window\.location\.origin\}\/auth\/callback`|: `\$\{window\.location\.origin\}\/auth\/callback`/);
+});
+
+test("the APK is served from miradge.in with a package-archive type", async () => {
+  const manifest = JSON.parse(await read("../../../public/downloads/android-apk.json"));
+  assert.match(manifest.url, /^\/downloads\/MIRADGE-Android-[0-9.]+\.apk$/);
+  const vercel = JSON.parse(await read("../../../vercel.json"));
+  assert.ok(vercel.headers.some((h) => /apk/.test(h.source) && h.headers.some((x) => x.value === "application/vnd.android.package-archive")));
 });
