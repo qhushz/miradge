@@ -95,7 +95,9 @@ function createExecutionLedger({ file, now = () => Date.now(), maxRecords = 1000
     },
     verify() {
       const prev = previousHash;
+      const count = records.length;
       load();
+      if (count > records.length || (count > 0 && prev !== previousHash)) integrity = false;
       return { ok: integrity, records: records.length, head: previousHash, previousHead: prev, tampered: !integrity };
     },
     recent(limit = 50) { return records.slice(-Math.max(1, Math.min(200, limit))).reverse(); },
