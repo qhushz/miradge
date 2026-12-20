@@ -19,6 +19,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import java.net.HttpURLConnection
+import java.net.URL
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -174,8 +176,48 @@ class MainActivity : Activity() {
             .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
             .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
             .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
-        try { startActivity(Intent(Intent.ACTION_VIEW, url)); Diag.trace(this, "signin: browser opened"); Diag.upload(this, true) }
+        try { startActivity(Intent(Intent.ACTION_VIEW, url)); Diag.trace(this, "signin: browser opened"); Diag.upload(this, true); pollSignIn() }
         catch (e: Exception) { Diag.trace(this, "signin: browser failed " + e.javaClass.simpleName); web.evaluateJavascript("alert('No browser found to sign in with Google. Use email instead.')", null) }
+    }
+
+    @Volatile private var polling = false
+
+    /**
+     * Chrome often refuses to jump back into an app on its own, so the app also asks the server whether the
+     * sign-in it started has finished. It proves it is the same app with the secret verifier it generated.
+     */
+    private fun pollSignIn() {
+        if (polling) return
+        polling = true
+        Thread {
+            try {
+                val deadline = System.currentTimeMillis() + 5 * 60 * 1000
+                while (System.currentTimeMillis() < deadline) {
+                    val prefs = getSharedPreferences("miradge", MODE_PRIVATE)
+                    val state = prefs.getString("signin_state", null) ?: return@Thread
+                    val verifier = prefs.getString("signin_verifier", null) ?: return@Thread
+                    try {
+                        val c = URL("https://miradge.in/api/agent/app-poll").openConnection() as HttpURLConnection
+                        try {
+                            c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 10000; c.doOutput = true
+                            c.setRequestProperty("Content-Type", "application/json")
+                            c.outputStream.use { it.write(JSONObject().put("state", state).put("verifier", verifier).toString().toByteArray()) }
+                            if (c.responseCode == 200) {
+                                val code = JSONObject(c.inputStream.bufferedReader().readText()).optString("handoffCode")
+                                if (Regex("^[A-Za-z0-9_-]{40,64}$").matches(code)) {
+                                    prefs.edit().remove("signin_state").remove("signin_verifier").remove("signin_at").apply()
+                                    Diag.trace(this, "signin: finished via poll")
+                                    runOnUiThread { web.loadUrl("https://miradge.in/auth/app-complete#handoff=$code&verifier=$verifier") }
+                                    return@Thread
+                                }
+                            }
+                        } finally { c.disconnect() }
+                    } catch (_: Exception) {}
+                    Thread.sleep(2000)
+                }
+                Diag.trace(this, "signin: poll timed out"); Diag.upload(this, true)
+            } finally { polling = false }
+        }.start()
     }
 
     /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
@@ -207,6 +249,7 @@ class MainActivity : Activity() {
         val running = serviceReachable()
         Diag.trace(this, "resume: reachable=" + running + " enabled=" + MiradgeAccessibilityService.enabledInSettings(this) + " mic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " always=" + Prefs.always(this) + " appToken=" + !Prefs.token(this).isNullOrBlank() + " fabricToken=" + !Prefs.fabricToken(this).isNullOrBlank())
         Diag.upload(this)
+        if (getSharedPreferences("miradge", MODE_PRIVATE).getString("signin_state", null) != null) pollSignIn()
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
         if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE

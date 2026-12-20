@@ -176,3 +176,14 @@ test("the APK is served from miradge.in with a package-archive type", async () =
   const vercel = JSON.parse(await read("../../../vercel.json"));
   assert.ok(vercel.headers.some((h) => /apk/.test(h.source) && h.headers.some((x) => x.value === "application/vnd.android.package-archive")));
 });
+
+test("app sign-in finishes by polling, so it does not depend on the browser jumping back", async () => {
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /api\/agent\/app-poll/);
+  assert.match(main, /private fun pollSignIn/);
+  const poll = await read("../../routes/api/agent/app-poll.ts");
+  assert.match(poll, /createHash\("sha256"\)\.update\(p\.verifier\)/);
+  assert.match(poll, /capabilities: \{\}/);
+  const handoff = await read("../../routes/api/agent/app-handoff.ts");
+  assert.match(handoff, /pollState: statePoll/);
+});

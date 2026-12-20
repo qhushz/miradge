@@ -30,7 +30,7 @@ function DesktopAuthHandoff() {
         Authorization: "Bearer " + data.session.access_token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ codeChallenge }),
+      body: JSON.stringify(forApp ? { codeChallenge, state } : { codeChallenge }),
       cache: "no-store",
     });
     const result = await response.json() as { handoffCode?: string; error?: string };
