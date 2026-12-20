@@ -367,3 +367,23 @@ test("service refuses to execute when the persisted execution ledger is corrupt"
   await assert.rejects(service.ask("open youtube"), /integrity check failed/);
   assert.equal(executed, false);
 });
+
+
+test("execution mode persists and corrupt settings fail closed to Guide", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-mode-"));
+  const executionModeFile = path.join(dir, "execution-mode.json");
+  const options = {
+    localAgent: { run: async () => "unused" },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionModeFile
+  };
+  const first = createBrainService(options);
+  assert.equal(first.status().executionMode, "drive");
+  first.setExecutionMode("dry-run");
+  const second = createBrainService(options);
+  assert.equal(second.status().executionMode, "dry-run");
+  fs.writeFileSync(executionModeFile, "not-json");
+  const corrupted = createBrainService(options);
+  assert.equal(corrupted.status().executionMode, "guide");
+});
