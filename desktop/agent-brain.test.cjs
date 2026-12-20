@@ -37,7 +37,10 @@ test("an approved write executes; tools without a risk level default to needing 
   const llm = script({ type: "tool_call", tool: "write_note", args: { text: "hi" }, say: "Saving." }, { type: "final", say: "Saved." });
   const brain = createBrain({ llm, tools: { write_note: { description: "note", execute: async () => { ran += 1; return "ok"; } } }, requestApproval: async () => true });
   const result = await brain.run("save a note");
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.completed, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.steps[0].status, "unverified");
   assert.equal(ran, 1);
   const noApproval = createBrain({ llm: script({ type: "tool_call", tool: "write_note", args: { text: "hi" } }), tools: { write_note: { execute: async () => { throw new Error("must not run"); } } } });
   assert.equal((await noApproval.run("save a note")).cancelled, true);
@@ -86,7 +89,8 @@ test("stops on step limit, repeated calls, cancellation, and llm failure", async
 test("unknown tools are rejected and the model gets another chance", async () => {
   const llm = script({ type: "tool_call", tool: "nope", args: {} }, { type: "final", say: "Sorry, I can't do that." });
   const result = await createBrain({ llm, tools: {} }).run("x");
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.completed, false);
   assert.equal(result.steps[0].status, "rejected");
 });
 
@@ -145,5 +149,6 @@ test("execution modes gate direct tool calls as well as structured plans", async
     getExecutionMode: () => "drive"
   }).run("open a tab");
   assert.equal(executions, 1);
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps[0].status, "unverified");
 });
