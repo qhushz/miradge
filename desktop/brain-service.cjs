@@ -127,12 +127,15 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       const controller = new AbortController();
       running = { controller };
       actionLog?.startRun(goal, options.source || "text");
-      const activeConfig = keys.load();
-      executionLedger?.startRun(goal, options.source || "text", { provider: activeConfig?.provider || (localLLM ? "local" : "none"), model: activeConfig?.model || chooseLocalTier().id });
+      let ledgerStarted = false;
       let outcome = { ok: false, reply: "Stopped before finishing." };
-      try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
-      catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
-      finally { actionLog?.endRun(outcome); try { executionLedger?.endRun({ ...outcome, durationMs: outcome.durationMs }); } catch {} running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
+      try {
+        const activeConfig = keys.load();
+        if (executionLedger) { executionLedger.startRun(goal, options.source || "text", { provider: activeConfig?.provider || (localLLM ? "local" : "none"), model: activeConfig?.model || chooseLocalTier().id }); ledgerStarted = true; }
+        outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") });
+        return outcome;
+      } catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
+      finally { actionLog?.endRun(outcome); if (ledgerStarted) { try { executionLedger.endRun({ ...outcome, durationMs: outcome.durationMs }); } catch {} } running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
     recentExecution(limit) { return executionLedger ? executionLedger.recent(limit) : []; },
