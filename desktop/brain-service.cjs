@@ -16,8 +16,8 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 // API keys live only in OS-encrypted storage on this PC (see brain-keys.cjs); the renderer never receives them back.
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
 
-function createFileMemory(file, maxFacts = 40) {
-  return createAgentMemory(file, { maxFacts });
+function createFileMemory(file, maxFacts = 40, options = {}) {
+  return createAgentMemory(file, { ...options, maxFacts });
 }
 
 function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null, checkpointStore = null, skillStore = null }) {
