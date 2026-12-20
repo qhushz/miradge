@@ -315,3 +315,32 @@ test("provider errors explain what went wrong", async () => {
   const llm = createCloudLLM({ provider: "openai", apiKey: "sk-abc12345" }, fetchImpl);
   await assert.rejects(() => llm({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] }), /401.*rejected.*bad key/);
 });
+
+
+test("service executes a structured plan and records a verifiable local execution trace", async () => {
+  const { createExecutionLedger } = require("./execution-ledger.cjs");
+  const dir = tmp();
+  const ledger = createExecutionLedger({ file: path.join(dir, "execution-ledger.jsonl") });
+  const ran = [];
+  const replies = [
+    JSON.stringify({ type: "tool_call", tool: "execute_plan", args_json: JSON.stringify({
+      summary: "Read project files",
+      steps: [{ id: "list_files", tool: "list_project_files", args: {}, reason: "Inspect the workspace" }]
+    }), say: "Checking the workspace." }),
+    JSON.stringify({ type: "final", tool: "none", args_json: "", say: "I checked the workspace." })
+  ];
+  const service = createBrainService({
+    localAgent: { run: async command => { ran.push(command); return { ok: true, message: "README.md" }; } },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionLedger: ledger,
+    getLocalGenerate: async () => async () => replies.shift()
+  });
+  const result = await service.ask("Check my project files.");
+  assert.equal(result.ok, true);
+  assert.deepEqual(ran, ["workspace list files"]);
+  assert.equal(ledger.verify().ok, true);
+  const events = service.recentExecution(20);
+  assert.ok(events.some(row => row.event === "execution.plan.accepted"));
+  assert.ok(events.some(row => row.event === "execution.step.read-complete"));
+});
