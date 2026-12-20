@@ -27,7 +27,7 @@ MIRADGE already has an Electron desktop agent, Windows UI Automation, Chrome ext
 
 2. **Outcome accountability**
    - A local JSONL execution ledger records run identity, model/provider provenance, plan acceptance, validation, approvals, execution results, durations, observation fingerprints, failures, and final outcome.
-   - Each record includes the previous record's SHA-256 hash and its own hash. Startup verification detects modified, removed, reordered, or malformed records.
+   - Each record includes the previous record's SHA-256 hash and its own hash. Verification detects modified, reordered, malformed, or internally removed records. A truncated tail cannot be detected after a fresh restart without an external trusted head.
    - Secret-like fields and recognizable credential patterns are redacted before persistence.
    - Raw tool output is not written to the ledger; result fingerprints and output lengths are recorded instead.
    - The desktop assistant exposes recent ledger events, a hash-chain integrity check, and the execution-mode selector.
@@ -69,7 +69,7 @@ A run must expose:
 - whether the outcome was independently verified;
 - why the run stopped or failed.
 
-The hash chain is **tamper-evident, not tamper-proof**. It is stored locally and is not digitally signed or anchored to a remote trusted service. A user or administrator with filesystem access can replace the entire file and recompute the chain. Remote anchoring/signing is a separate security design decision.
+The hash chain is **tamper-evident, not tamper-proof**. It is stored locally and is not digitally signed or anchored to a remote trusted service. A user or administrator with filesystem access can truncate the tail after a restart, replace the entire file, or recompute the chain. A live process can compare its previously observed head with the file, but that protection does not survive restart. Remote anchoring/signing is a separate security design decision.
 
 ## Performance contract
 
