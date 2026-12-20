@@ -22,7 +22,7 @@ test("agent page links only the public downloads repo for the APK", async () => 
 
 test("android bridge only trusts miradge.in and never exposes passwords", async () => {
   const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
-  assert.match(main, /startsWith\("https:\/\/miradge\.in\/"\)/);
+  assert.match(main, /it\.scheme == "https" && \(it\.host == "miradge\.in"/);
   const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
   assert.match(svc, /isPassword/);
   assert.match(svc, /refused: password field/);
@@ -142,4 +142,30 @@ test("recognizer chimes are muted while listening and restored afterwards", asyn
   const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
   assert.match(svc, /Quiet\.mute\(this\)/);
   assert.match(svc, /Quiet\.unmute\(this\)/);
+});
+
+test("phone agent uses the phone's device token and uploads a redacted support trace", async () => {
+  const dir = "../../../android/app/src/main/java/com/miradge/agent/";
+  const agent = await read(dir + "PhoneAgent.kt");
+  assert.match(agent, /Prefs\.fabricToken\(service\)\?\.takeIf/);
+  const diag = await read(dir + "Diag.kt");
+  assert.match(diag, /api\/app-diag/);
+  assert.doesNotMatch(diag, /Prefs\.token/);
+  const route = await read("../../routes/api/app-diag.ts");
+  assert.match(route, /\[redacted\]/);
+  assert.match(route, />= 6/);
+  const sql = await read("../../../supabase/migrations/20261220120000_app_diagnostics.sql");
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /REVOKE ALL ON public\.app_diagnostics FROM PUBLIC, anon, authenticated/);
+});
+
+test("sign-in and reset emails open the app through verified app links", async () => {
+  const manifest = await read("../../../android/app/src/main/AndroidManifest.xml");
+  assert.match(manifest, /autoVerify="true"/);
+  assert.match(manifest, /pathPrefix="\/auth\/callback"/);
+  const links = JSON.parse(await read("../../../public/.well-known/assetlinks.json"));
+  assert.equal(links[0].target.package_name, "com.miradge.agent");
+  assert.match(links[0].target.sha256_cert_fingerprints[0], /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  const auth = await read("../../routes/auth.tsx");
+  assert.match(auth, /emailRedirectTo: `\$\{window\.location\.origin\}\/auth\/callback`|: `\$\{window\.location\.origin\}\/auth\/callback`/);
 });

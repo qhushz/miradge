@@ -77,6 +77,7 @@ const SERVER_ONLY_TABLES = new Set([
   "miradge_byo_rate_limits",
   "miradge_vault_verify_limits",
   "miradge_plan_payments",
+  "app_diagnostics",
 ]);
 
 test("every table created in public migrations has RLS enabled and final explicit policies", () => {

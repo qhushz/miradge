@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.miradge.agent",
+      "sha256_cert_fingerprints": [
+        "A8:13:4D:82:2B:0C:27:4E:26:FE:F8:2C:9A:F9:0E:26:54:58:F5:2F:DC:2C:FE:14:C9:67:0B:38:42:CF:34:AD"
+      ]
+    }
+  }
+]

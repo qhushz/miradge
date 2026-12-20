@@ -118,7 +118,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     private fun run(goal: String, remoteTaskId: String?) {
-        val token = Prefs.token(service)
+        // The sign-in token expires in about an hour; the phone's own device token keeps working with the app closed.
+        val token = Prefs.fabricToken(service)?.takeIf { it.isNotBlank() } ?: Prefs.token(service)
+        Prefs.log(service, "task start: auth=" + (if (token.isNullOrBlank()) "none" else if (token == Prefs.fabricToken(service)) "device" else "app") + " remote=" + (remoteTaskId != null))
         if (token.isNullOrBlank()) { finish(null, false, "Open the MIRADGE app and sign in first."); return }
         emit("start", goal)
 
@@ -181,7 +183,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     private fun finish(taskId: String?, ok: Boolean, message: String) {
-        val token = Prefs.token(service)
+        Prefs.log(service, "task " + (if (ok) "done: " else "FAILED: ") + message.take(160))
+        Diag.upload(service, true)
+        val token = Prefs.fabricToken(service)?.takeIf { it.isNotBlank() } ?: Prefs.token(service)
         if (taskId != null && token != null) {
             try {
                 val body = JSONObject().put("taskId", taskId).put("outcome", if (ok) "completed" else "failed")
@@ -269,6 +273,7 @@ object Prefs {
 
     /** Tiny lifecycle log so "it says on but does nothing" can be diagnosed from the app itself. */
     fun log(c: Context, line: String) {
+        Diag.trace(c, line)
         val sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
         val all = (sp.getString("diag", "") ?: "").lines().filter { it.isNotBlank() }.takeLast(7) + "$stamp $line"

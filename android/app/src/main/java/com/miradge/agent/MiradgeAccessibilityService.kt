@@ -231,9 +231,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
         // Do not listen to ourselves, and do not listen while the agent is working (the orb tap stops it).
         if (!manual && (tts?.isSpeaking == true || agent.isRunning() && pendingConfirm == null)) { scheduleRestart(1200); return }
         manualSession = manual
-        recognizer?.destroy()
-        val r = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer = r
+        // Reuse one recognizer between sessions: tearing it down and rebuilding it each time leaves a gap of a
+        // second or more in which the start of a sentence is lost. It is rebuilt after errors that need it.
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; lastSpeculativeLaunch = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
             override fun onBeginningOfSpeech() {}
@@ -247,7 +247,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 lastSpeculativeLaunch = null
                 if (manual || inWindow()) setPill("MIRADGE")
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { always = false; say("Allow the microphone in the MIRADGE app."); return }
-                scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 350)
+                val quietError = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                if (!quietError) { try { recognizer?.destroy() } catch (_: Exception) {}; recognizer = null; Prefs.log(this@MiradgeAccessibilityService, "recognizer error " + error) }
+                scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else if (quietError) 120 else 400)
             }
             override fun onPartialResults(p: Bundle?) {
                 if (pendingConfirm != null) return
@@ -296,7 +298,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     lastSpeculativeLaunch = null
                     if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
                 } finally {
-                    if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 250)
+                    if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 150)
                 }
             }
         })
