@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   brainDownloadModel: () => ipcRenderer.invoke("brain:download-model"),
   brainEditorServer: (enable) => ipcRenderer.invoke("brain:editor-server", enable),
   onBrainModel: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:brain-model", handler); return () => ipcRenderer.removeListener("assistant:brain-model", handler); },
+  onBrainExecution: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:brain-execution", handler); return () => ipcRenderer.removeListener("assistant:brain-execution", handler); },
   brainStatus: () => ipcRenderer.invoke("brain:status"),
   brainAsk: (message) => ipcRenderer.invoke("brain:ask", message),
   brainApprove: (id, approved) => ipcRenderer.invoke("brain:approve", { id, approved }),
