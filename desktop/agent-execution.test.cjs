@@ -22,7 +22,9 @@ test("ledger is append-only, reloadable, redacts secrets and detects tampering",
   assert.ok(!raw.includes("sk-verylongsecretvalue"));
   assert.equal(createExecutionLedger({ file }).verify().records, 3);
   fs.appendFileSync(file, '{"seq":999,"tampered":true}\n');
-  assert.equal(createExecutionLedger({ file }).verify().ok, false);
+  const broken = createExecutionLedger({ file });
+  assert.equal(broken.verify().ok, false);
+  assert.throws(() => broken.record("should.not.append"), /integrity check failed/);
 });
 
 test("validates dependencies and rejects cycles and unknown tools", () => {
