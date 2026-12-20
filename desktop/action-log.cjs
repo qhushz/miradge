@@ -46,6 +46,8 @@ function createActionLog({ file, maxRuns = 300, now = () => Date.now() }) {
     endRun(result) {
       if (!current) return;
       current.ok = result?.ok === true;
+      current.completed = result?.completed === true;
+      current.verified = result?.verified === true;
       current.reply = sanitize(String(result?.reply || result?.answer || "").slice(0, 400));
       current.ms = now() - current.at;
       current = null;
