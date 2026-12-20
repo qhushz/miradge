@@ -103,9 +103,9 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
         const unverified = steps.filter(step => step.status === "unverified");
         const incomplete = steps.filter(step => ["guided", "preview", "blocked", "rejected", "failed"].includes(step.status));
         const modelReply = speakable(decision.say) || "Done.";
-        const reply = unverified.length ? speakable(modelReply + " I ran the action, but could not independently verify its result.", 2, 280)
-          : incomplete.some(step => step.status === "preview" || step.status === "guided") ? speakable(modelReply + " No action was executed; the current mode only allows preview or guidance.", 2, 280)
-          : incomplete.length ? speakable(modelReply + " I could not complete every requested action.", 2, 280) : modelReply;
+        const reply = unverified.length ? speakable(modelReply, 1, 150) + " Action executed; outcome unverified."
+          : incomplete.some(step => step.status === "preview" || step.status === "guided") ? speakable(modelReply, 1, 150) + " No action was executed; this mode only allows preview or guidance."
+          : incomplete.length ? speakable(modelReply, 1, 150) + " I could not complete every requested action." : modelReply;
         const learned = safeFacts(decision.remember);
         if (learned.length && memory?.remember) { try { await memory.remember(learned); } catch { /* memory is best-effort */ } }
         return finish({ ok: unverified.length === 0 && incomplete.length === 0, completed: incomplete.length === 0, verified: unverified.length === 0 && incomplete.length === 0, reply, details: typeof decision.details === "string" ? decision.details.slice(0, 4000) : "", steps });
