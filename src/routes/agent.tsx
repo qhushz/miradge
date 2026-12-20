@@ -135,7 +135,8 @@ function AgentConnect() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const url = typeof data?.url === "string" ? data.url : null;
-        if (active && url && url.startsWith("https://github.com/qhushz/miradge-downloads/releases/download/") && url.endsWith(".apk")) setAndroidUrl(url);
+        // Served from miradge.in itself: some mobile networks stall on GitHub's release CDN.
+        if (active && url && (/^\/downloads\/MIRADGE-Android-[0-9.]+\.apk$/.test(url) || (url.startsWith("https://github.com/qhushz/miradge-downloads/releases/download/") && url.endsWith(".apk")))) setAndroidUrl(url);
       })
       .catch(() => {})
       .finally(() => { if (active) setAndroidLoading(false); });
