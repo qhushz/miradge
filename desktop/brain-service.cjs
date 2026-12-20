@@ -1,4 +1,5 @@
 "use strict";
+const crypto = require("node:crypto");
 // Wires the brain to the desktop: key storage (on-device), online/offline switching, approvals,
 // small on-disk memory, and an offline model loader. Electron/OS pieces are injected for tests.
 const fs = require("node:fs");
@@ -61,6 +62,13 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     tools: baseTools,
     requestApproval,
     ledger: executionLedger,
+    observe: localAgent.captureScreen ? async ({ signal }) => {
+      if (signal?.aborted) throw new Error("Cancelled before screen observation.");
+      const shot = await localAgent.captureScreen();
+      const data = typeof shot === "string" ? shot : shot?.toDataURL?.();
+      if (typeof data !== "string" || !data.startsWith("data:image/")) throw new Error("Screen observation was unavailable.");
+      return { kind: "screen-fingerprint", sha256: crypto.createHash("sha256").update(data).digest("hex"), capturedAt: Date.now() };
+    } : null,
     onEvent: event => { try { actionLog?.event({ state: event.event, ...event }); } catch {} send("brain:execution", event); },
     releaseAll: async () => { try { localAgent.releaseAll?.(); } catch {} }
   });
@@ -117,7 +125,8 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       const controller = new AbortController();
       running = { controller };
       actionLog?.startRun(goal, options.source || "text");
-      executionLedger?.startRun(goal, options.source || "text");
+      const activeConfig = keys.load();
+      executionLedger?.startRun(goal, options.source || "text", { provider: activeConfig?.provider || (localLLM ? "local" : "none"), model: activeConfig?.model || chooseLocalTier().id });
       let outcome = { ok: false, reply: "Stopped before finishing." };
       try { outcome = await brain.run(String(goal || ""), { signal: controller.signal, userName, extraSystem: [options.extraSystem || "", browserBridge ? BROWSER_GUIDANCE : "", desktopTools ? DESKTOP_GUIDANCE : ""].filter(Boolean).join("\n") }); return outcome; }
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
