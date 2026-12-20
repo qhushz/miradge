@@ -21,7 +21,7 @@ const PROVIDERS = Object.freeze({
   together: oa("Together AI", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo"),
   fireworks: oa("Fireworks AI", "https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/llama-v3p3-70b-instruct"),
   sambanova: oa("SambaNova", "https://api.sambanova.ai/v1", "Meta-Llama-3.3-70B-Instruct"),
-  nvidia: oa("NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct"),
+  nvidia: oa("NVIDIA Nemotron (NIM)", "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-lightning-30b-a3b"),
   hyperbolic: oa("Hyperbolic", "https://api.hyperbolic.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct"),
   cohere: oa("Cohere", "https://api.cohere.ai/compatibility/v1", "command-a-03-2025"),
   moonshot: oa("Moonshot (Kimi)", "https://api.moonshot.ai/v1", "kimi-k2-0905-preview"),
