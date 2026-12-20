@@ -126,3 +126,20 @@ test("app reaches the phone-control service through a heartbeat and keyed broadc
   const main = await read(dir + "MainActivity.kt");
   assert.match(main, /serviceReachable/);
 });
+
+test("the JS bridge never reads the WebView from its own thread", async () => {
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  assert.doesNotMatch(main, /private fun trusted\(\) = \(web\.url/);
+  assert.match(main, /@Volatile private var pageTrusted/);
+  assert.match(main, /onPageStarted/);
+});
+
+test("recognizer chimes are muted while listening and restored afterwards", async () => {
+  const quiet = await read("../../../android/app/src/main/java/com/miradge/agent/Quiet.kt");
+  assert.match(quiet, /ADJUST_MUTE/);
+  assert.match(quiet, /ADJUST_UNMUTE/);
+  assert.match(quiet, /isMusicActive/);
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /Quiet\.mute\(this\)/);
+  assert.match(svc, /Quiet\.unmute\(this\)/);
+});

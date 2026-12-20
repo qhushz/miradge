@@ -29,6 +29,7 @@ import java.lang.ref.WeakReference
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var setup: Button
+    @Volatile private var pageTrusted = false
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
 
     @Deprecated("Deprecated in Java")
@@ -62,6 +63,12 @@ class MainActivity : Activity() {
             if (android.os.Build.VERSION.SDK_INT >= 33) settings.isAlgorithmicDarkeningAllowed = false
             else @Suppress("DEPRECATION") if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                }
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    pageTrusted = (url ?: "").startsWith("https://miradge.in/")
+                }
                 // Stay on miradge.in; anything else opens outside the app.
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                     val host = request.url.host.orEmpty()
@@ -152,7 +159,8 @@ class MainActivity : Activity() {
             .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
             .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
             .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
-        startActivity(Intent(Intent.ACTION_VIEW, url))
+        try { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+        catch (_: Exception) { web.evaluateJavascript("alert('No browser found to sign in with Google. Use email instead.')", null) }
     }
 
     /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
@@ -188,7 +196,9 @@ class MainActivity : Activity() {
 
     /** What the MIRADGE page can ask the app to do. Only usable while miradge.in is showing. */
     inner class Bridge {
-        private fun trusted() = (web.url ?: "").startsWith("https://miradge.in/")
+        // The bridge runs on a background thread and a WebView may only be touched on the UI thread,
+        // so trust is tracked from page loads (UI thread) and only read here.
+        private fun trusted() = pageTrusted
 
         @JavascriptInterface fun setToken(token: String?) { if (trusted()) Prefs.setToken(this@MainActivity, token) }
         @JavascriptInterface fun status(): String =
