@@ -100,7 +100,8 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
         additionalProperties: false
       },
       validate: args => { executionEngine.validate(args); return args; },
-      execute: async (args, ctx) => JSON.stringify(await executionEngine.run(args, { signal: ctx?.signal, mode: executionMode, context: { goal: ctx?.goal || "" } }))
+      execute: async (args, ctx) => JSON.stringify(await executionEngine.run(args, { signal: ctx?.signal, mode: executionMode, context: { goal: ctx?.goal || "" } })),
+      verify: (_args, result) => { try { const outcome = JSON.parse(String(result)); return { ok: outcome.ok === true, completed: outcome.completed === true, verified: outcome.verified === true, unverified: outcome.unverified || 0 }; } catch { return false; } }
     }
   };
 
