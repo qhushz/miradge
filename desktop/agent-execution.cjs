@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const crypto = require("node:crypto");
 const { withTimeout, clipOutput } = require("./agent-runtime.cjs");
 const { RISK } = require("./agent-brain.cjs");
 
@@ -113,7 +114,13 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
         state.result = clipOutput(result, 4000);
         state.durationMs = clock() - actionStarted;
         state.status = "executed";
-        emit("step.executed", { id: step.id, tool: step.tool, durationMs: state.durationMs, result: state.result });
+        emit("step.executed", { id: step.id, tool: step.tool, durationMs: state.durationMs, resultHash: crypto.createHash("sha256").update(state.result).digest("hex"), resultChars: state.result.length });
+        let observation = null;
+        if (observe && (changesState || risk === RISK.WRITE)) {
+          try { observation = await withTimeout(() => observe({ id: step.id, tool: step.tool, args, result, signal, context }), stepTimeoutMs, "Observation " + step.id, signal); }
+          catch (error) { state.observationError = String(error.message || error); }
+          if (observation) { state.evidence = observation; emit("step.observed", { id: step.id, tool: step.tool, evidence: observation }); }
+        }
         if (typeof tool.verify === "function") {
           state.status = "verifying";
           try {
