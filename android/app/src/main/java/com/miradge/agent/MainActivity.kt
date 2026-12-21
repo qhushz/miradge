@@ -230,7 +230,7 @@ class MainActivity : Activity() {
                 Diag.trace(this, "google callback sent back to browser")
                 try {
                     val sel = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
-                    startActivity(Intent(Intent.ACTION_VIEW, data).setSelector(sel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    val out = Intent(Intent.ACTION_VIEW, data); out.selector = sel; out.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(out)
                 } catch (e: Exception) {
                     Diag.trace(this, "browser handoff failed " + e.javaClass.simpleName)
                     try { startActivity(Intent(Intent.ACTION_VIEW, data).setPackage("com.android.chrome").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
