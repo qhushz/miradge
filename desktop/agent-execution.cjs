@@ -171,8 +171,8 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       }
       if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");
       const pending = [...states.values()].filter(s => s.status === "queued");
-      const ready = pending.filter(s => s.dependsOn.every(id => ["verified", "unverified", "executed"].includes(states.get(id).status)));
-      const blocked = pending.filter(s => s.dependsOn.some(id => ["failed", "denied", "rejected", "blocked", "preview", "guided", "cancelled"].includes(states.get(id).status)));
+      const ready = pending.filter(s => s.dependsOn.every(id => ["verified", "executed"].includes(states.get(id).status)));
+      const blocked = pending.filter(s => s.dependsOn.some(id => ["failed", "unverified", "denied", "rejected", "blocked", "preview", "guided", "cancelled"].includes(states.get(id).status)));
       for (const state of blocked) {
         state.status = "blocked"; state.error = "A dependency did not execute.";
         emit("step.blocked", { id: state.id, tool: state.tool, error: state.error });
