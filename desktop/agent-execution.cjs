@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const { withTimeout, clipOutput } = require("./agent-runtime.cjs");
 const { RISK } = require("./agent-brain.cjs");
 
-const SAFE_ID = /^[a-z][a-z0-9_]{1,48}$/;
+const SAFE_ID = /^[a-z][a-z0-9_]{0,48}$/;
 const MODES = Object.freeze(["drive", "dry-run", "guide"]);
 
 function normalizeMode(value) {
@@ -171,8 +171,8 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       }
       if (signal?.aborted) return stop(signal.reason?.message || "Cancelled.");
       const pending = [...states.values()].filter(s => s.status === "queued");
-      const ready = pending.filter(s => s.dependsOn.every(id => ["verified", "unverified", "executed"].includes(states.get(id).status)));
-      const blocked = pending.filter(s => s.dependsOn.some(id => ["failed", "denied", "rejected", "blocked", "preview", "guided", "cancelled"].includes(states.get(id).status)));
+      const ready = pending.filter(s => s.dependsOn.every(id => ["verified", "executed"].includes(states.get(id).status)));
+      const blocked = pending.filter(s => s.dependsOn.some(id => ["failed", "unverified", "denied", "rejected", "blocked", "preview", "guided", "cancelled"].includes(states.get(id).status)));
       for (const state of blocked) {
         state.status = "blocked"; state.error = "A dependency did not execute.";
         emit("step.blocked", { id: state.id, tool: state.tool, error: state.error });

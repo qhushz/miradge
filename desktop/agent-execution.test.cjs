@@ -136,3 +136,21 @@ test("engine stops later steps when the audit ledger fails during execution", as
   assert.equal(result.steps[1].status, "blocked");
   assert.match(result.ledgerError, /disk full/);
 });
+
+
+test("dependent actions are blocked when a prerequisite side effect is unverified", async () => {
+  const ran = [];
+  const tools = {
+    click: { risk: RISK.READ, changesState: true, execute: async () => { ran.push("click"); return "clicked"; } },
+    submit: { risk: RISK.WRITE, execute: async () => { ran.push("submit"); return "submitted"; }, verify: async () => true }
+  };
+  const engine = createExecutionEngine({ tools, requestApproval: async () => true });
+  const result = await engine.run({ summary: "do not chain from uncertain state", steps: [
+    { id: "click", tool: "click", args: {} },
+    { id: "submit", tool: "submit", args: {}, dependsOn: ["click"] }
+  ] });
+  assert.deepEqual(ran, ["click"]);
+  assert.equal(result.ok, false);
+  assert.equal(result.unverified, 1);
+  assert.equal(result.steps.find(step => step.id === "submit").status, "blocked");
+});
