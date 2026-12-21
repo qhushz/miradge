@@ -176,7 +176,7 @@ class MainActivity : Activity() {
             .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
             .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
             .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
-        try { startActivity(Intent(Intent.ACTION_VIEW, url)); Diag.trace(this, "signin: browser opened"); Diag.upload(this, true); pollSignIn() }
+        try { android.widget.Toast.makeText(this, "Opening Google sign-in in your browser…", android.widget.Toast.LENGTH_LONG).show(); startActivity(Intent(Intent.ACTION_VIEW, url)); Diag.trace(this, "signin: browser opened"); Diag.upload(this, true); pollSignIn() }
         catch (e: Exception) { Diag.trace(this, "signin: browser failed " + e.javaClass.simpleName); web.evaluateJavascript("alert('No browser found to sign in with Google. Use email instead.')", null) }
     }
 
@@ -206,7 +206,7 @@ class MainActivity : Activity() {
                                 val code = JSONObject(c.inputStream.bufferedReader().readText()).optString("handoffCode")
                                 if (Regex("^[A-Za-z0-9_-]{40,64}$").matches(code)) {
                                     prefs.edit().remove("signin_state").remove("signin_verifier").remove("signin_at").apply()
-                                    Diag.trace(this, "signin: finished via poll")
+                                    Diag.trace(this, "signin: finished via poll"); runOnUiThread { android.widget.Toast.makeText(this, "Signed in to MIRADGE", android.widget.Toast.LENGTH_LONG).show() }
                                     runOnUiThread { web.loadUrl("https://miradge.in/auth/app-complete#handoff=$code&verifier=$verifier") }
                                     return@Thread
                                 }
@@ -224,6 +224,19 @@ class MainActivity : Activity() {
     private fun handleSignInReturn(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme == "https" && data.host == "miradge.in" && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
+            // A Google sign-in that was started in the browser must finish in the browser: its one-time
+            // secret lives there, not in this app. Hand such links straight back to the default browser.
+            if ((data.getQueryParameter("next") ?: "").startsWith("/auth/desktop")) {
+                Diag.trace(this, "google callback sent back to browser")
+                try {
+                    val sel = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+                    val out = Intent(Intent.ACTION_VIEW, data); out.selector = sel; out.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(out)
+                } catch (e: Exception) {
+                    Diag.trace(this, "browser handoff failed " + e.javaClass.simpleName)
+                    try { startActivity(Intent(Intent.ACTION_VIEW, data).setPackage("com.android.chrome").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }
+                return
+            }
             Diag.trace(this, "email link opened in app: " + data.path)
             web.loadUrl(data.toString())
             return
