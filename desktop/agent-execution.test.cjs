@@ -154,3 +154,29 @@ test("dependent actions are blocked when a prerequisite side effect is unverifie
   assert.equal(result.unverified, 1);
   assert.equal(result.steps.find(step => step.id === "submit").status, "blocked");
 });
+
+
+test("step deadline aborts the tool signal so cooperative actions can stop", async () => {
+  let observedAbort = false;
+  const engine = createExecutionEngine({
+    stepTimeoutMs: 15,
+    tools: {
+      wait: {
+        risk: RISK.READ,
+        execute: async (_args, { signal }) => new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            observedAbort = true;
+            reject(signal.reason || new Error("aborted"));
+          }, { once: true });
+        })
+      }
+    }
+  });
+  const result = await engine.run({
+    summary: "stop a timed-out operation",
+    steps: [{ id: "wait", tool: "wait", args: {} }]
+  });
+  assert.equal(observedAbort, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.steps[0].status, "failed");
+});
