@@ -187,3 +187,9 @@ test("app sign-in finishes by polling, so it does not depend on the browser jump
   const handoff = await read("../../routes/api/agent/app-handoff.ts");
   assert.match(handoff, /pollState: statePoll/);
 });
+
+test("a Google sign-in started in the browser is never swallowed by the app link", async () => {
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /startsWith\("\/auth\/desktop"\)/);
+  assert.match(main, /CATEGORY_APP_BROWSER/);
+});
