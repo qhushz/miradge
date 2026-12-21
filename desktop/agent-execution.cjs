@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const { withTimeout, clipOutput } = require("./agent-runtime.cjs");
 const { RISK } = require("./agent-brain.cjs");
 
-const SAFE_ID = /^[a-z][a-z0-9_]{1,48}$/;
+const SAFE_ID = /^[a-z][a-z0-9_]{0,48}$/;
 const MODES = Object.freeze(["drive", "dry-run", "guide"]);
 
 function normalizeMode(value) {
