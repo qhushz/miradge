@@ -3,8 +3,8 @@ import { normalizeAgentBase } from "./queue-utils.js";
 const el=(id)=>document.getElementById(id);
 const promptBox=el("prompt"),feedback=el("feedback"),list=el("task-list"),composer=document.querySelector(".composer-wrap");
 let busy=false,refreshing=false,connected=false,recognition=null,listening=false,voiceBaseText="",attachments=[];
-const DEFAULT_APPEARANCE={accent:"#C5A85A",chat:"#050505",surface:"#0D0D0D"};
-const PRESETS=["#050505","#0b1020","#171411","#111315"];
+const DEFAULT_APPEARANCE={accent:"#B8A1FF",chat:"#090912",surface:"#171629"};
+const PRESETS=["#090912","#101020","#151126","#101b22"];
 const fileById=(id)=>"agentFile_"+id;
 async function config(){return chrome.storage.local.get(["miradgeUrl","agentToken","connectionHealth","appearance","workflowRecording","savedWorkflows"]);}
 function note(message,error=false){feedback.textContent=message||"";feedback.classList.toggle("error",error);}
