@@ -90,30 +90,14 @@ function renderTasks(tasks){
  list.scrollTop=previous;
 }
 async function activePage(){
- const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true}),tab=tabs[0];
- if(!tab?.id){el("active-page").textContent="No active browser tab";return {pageContext:""};}
- const title=String(tab.title||tab.url||"New tab");el("active-page").textContent=title;
- if(!/^https?:\/\//i.test(tab.url||""))return {pageContext:"",tabId:tab.id};
- try{
-  const results=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
-   const visible=(e)=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"&&!e.closest("[aria-hidden=true]")};
-   const isSensitiveField=e=>{
-    const metadata=[e.type,e.name,e.id,e.getAttribute("autocomplete"),e.getAttribute("aria-label"),e.getAttribute("placeholder"),e.labels?[...e.labels].map(label=>label.innerText).join(" "):"",e.closest("label")?.innerText||""].join(" ");
-    return (e instanceof HTMLInputElement&&["password","hidden"].includes(e.type))||/password|passcode|token|secret|otp|one[ -]?time|verification|recovery|authenticator|cvv|cvc|card[ -]?number|security[ -]?code|bank[ -]?account/i.test(metadata);
-   };
-   const redactObservedUrl=value=>{
-    try{const url=new URL(String(value||""),location.href);url.username="";url.password="";
-     if(/reset|password|token|auth|oauth|session|magic|verify|invite|checkout|payment|order|credential/i.test(url.pathname))return url.origin+"/[redacted-sensitive-path]";
-     for(const key of [...url.searchParams.keys()])if(/token|secret|password|passcode|otp|code|state|signature|session|auth|credential|key|nonce|ticket|verification/i.test(key))url.searchParams.set(key,"[redacted]");
-     return url.href;
-    }catch{return "";}
-   };
-   const controls=[...document.querySelectorAll("button,input,textarea,select,[role=button],[role=link],[role=combobox],[role=option],[role=menuitem],[contenteditable=true]")].filter(visible).slice(0,120).map(e=>({tag:e.tagName,text:(e.innerText||e.textContent||"").trim().replace(/\s+/g," ").slice(0,100),ariaLabel:e.getAttribute("aria-label")||"",label:(e.labels?[...e.labels].map(x=>x.innerText).join(" "):"")||(e.closest("label")?.innerText||""),placeholder:e.getAttribute("placeholder")||"",type:e.getAttribute("type")||"",value:isSensitiveField(e)?"":(("value"in e)?String(e.value||"").slice(0,120):""),sensitiveValueRedacted:isSensitiveField(e),disabled:Boolean(e.disabled)}));
-   const links=[...document.querySelectorAll("a[href]")].filter(visible).slice(0,100).map(a=>({text:(a.innerText||a.getAttribute("aria-label")||"").trim().replace(/\s+/g," ").slice(0,100),href:redactObservedUrl(a.href),hrefRedacted:redactObservedUrl(a.href)!==a.href}));
-   return {url:redactObservedUrl(location.href),title:document.title,text:(document.body?.innerText||"").slice(0,9000),links,controls,scrollY:scrollY,viewport:{width:innerWidth,height:innerHeight}};
-  }});
-  return {pageContext:JSON.stringify(results?.[0]?.result||{}).slice(0,10000),tabId:tab.id};
- }catch{return {pageContext:"",tabId:tab.id};}
+ // Keep task submission off the page-scraping hot path. The background agent
+ // performs its own bounded live observation after it claims the task.
+ const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+ const tab=tabs[0];
+ if(!tab?.id){el("active-page").textContent="No active browser tab";return {pageContext:"",tabId:null};}
+ const title=String(tab.title||tab.url||"New tab");
+ el("active-page").textContent=title;
+ return {pageContext:"",tabId:tab.id};
 }
 async function readFile(file){
  if(file.size>5*1024*1024)throw new Error(file.name+" is larger than the 5 MB per-file limit.");
