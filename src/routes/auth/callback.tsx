@@ -65,6 +65,13 @@ function AuthCallback() {
         ? requestedNext
         : "/";
 
+  // The desktop/app handoff target carries a query string, which the router's `to` cannot hold:
+  // a full page load keeps it intact (this is what returned people to the chat instead of the app).
+  const goNext = () => {
+    if (next.startsWith("/auth/desktop?")) window.location.replace(next);
+    else navigate({ to: next, replace: true } as never);
+  };
+
   useEffect(() => {
     let cancelled = false;
 
@@ -88,7 +95,7 @@ function AuthCallback() {
           if (error) throw error;
           if (data.session) {
             await savePendingGoogleSignup(data.session.user);
-            if (!cancelled) navigate({ to: next, replace: true } as never);
+            if (!cancelled) goNext();
             return;
           }
         }
@@ -99,7 +106,7 @@ function AuthCallback() {
           if (error) throw error;
           if (data.session) {
             await savePendingGoogleSignup(data.session.user);
-            if (!cancelled) navigate({ to: next, replace: true } as never);
+            if (!cancelled) goNext();
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, 250));

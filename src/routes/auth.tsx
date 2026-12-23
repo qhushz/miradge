@@ -36,7 +36,8 @@ function AuthPage() {
       window.location.assign("/auth/desktop?state=" + encodeURIComponent(desktopState) + "&challenge=" + encodeURIComponent(desktopChallenge) + appSuffix);
       return;
     }
-    navigate({ to: "/pricing" });
+    const inApp = (window as unknown as { MiradgeAndroid?: unknown }).MiradgeAndroid;
+    navigate({ to: inApp ? "/remote" : "/pricing" });
   }
   const [accepted, setAccepted] = useState(() => {
     if (typeof window === "undefined") return false;

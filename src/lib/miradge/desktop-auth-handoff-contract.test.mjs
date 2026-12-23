@@ -94,3 +94,10 @@ test("desktop renderer has no manual pairing-token input and exposes account sig
   assert.match(main, /desktop-activate/);
   assert.match(main, /desktop-revoke/);
 });
+
+test("the Google callback keeps the desktop/app handoff query string with a full page load", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const cb = await readFile(new URL("../../routes/auth/callback.tsx", import.meta.url), "utf8");
+  assert.match(cb, /window\.location\.replace\(next\)/);
+  assert.doesNotMatch(cb, /navigate\(\{ to: next, replace: true \} as never\);\n\s+return;/);
+});
