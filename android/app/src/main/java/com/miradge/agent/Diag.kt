@@ -50,4 +50,27 @@ object Diag {
             } catch (_: Exception) {}
         }.start()
     }
+
+    fun tail(c: Context, n: Int): String =
+        c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("trace", "").orEmpty().lines().takeLast(n).joinToString("\n")
+
+    /** Manual send from the status bar: reports what the server answered, so a broken upload is visible. */
+    fun uploadNow(c: Context, done: (String) -> Unit) {
+        val app = c.applicationContext
+        val log = app.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("trace", "").orEmpty().ifBlank { "(empty)" }
+        Thread {
+            val result = try {
+                val body = JSONObject().put("install", install(app)).put("version", try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
+                    .put("device", Build.MANUFACTURER + " " + Build.MODEL + " Android " + Build.VERSION.RELEASE).put("log", log).toString()
+                val conn = URL("https://miradge.in/api/app-diag").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 10000; conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    "server answered " + conn.responseCode
+                } finally { conn.disconnect() }
+            } catch (e: Exception) { "could not reach server: " + e.javaClass.simpleName + " " + (e.message ?: "") }
+            done(result)
+        }.start()
+    }
 }

@@ -31,6 +31,7 @@ import java.lang.ref.WeakReference
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var setup: Button
+    private lateinit var status: android.widget.TextView
     @Volatile private var pageTrusted = false
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
 
@@ -54,6 +55,11 @@ class MainActivity : Activity() {
                 else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
+        status = android.widget.TextView(this).apply {
+            setTextColor(Color.WHITE); setBackgroundColor(0xFF1B2433.toInt()); textSize = 11f; setPadding(16, 10, 16, 10)
+            setOnClickListener { showStatusDialog() }
+        }
+        root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(setup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER })
 
         web = WebView(this).apply {
@@ -69,7 +75,7 @@ class MainActivity : Activity() {
                     pageTrusted = isOwnPage(url)
                     Diag.trace(this@MainActivity, "page " + safeUrl(url))
                 }
-                override fun onPageFinished(view: WebView, url: String?) { pageTrusted = isOwnPage(url) }
+                override fun onPageFinished(view: WebView, url: String?) { pageTrusted = isOwnPage(url); refreshStatus() }
                 override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                     Diag.trace(this@MainActivity, "net-error " + error.errorCode + " " + error.description + " " + safeUrl(request.url.toString()) + if (request.isForMainFrame) " (main)" else "")
                     Diag.upload(this@MainActivity)
@@ -257,11 +263,34 @@ class MainActivity : Activity() {
         web.loadUrl("https://miradge.in/auth/app-complete#handoff=$handoff&verifier=$verifier")
     }
 
+    private fun versionName() = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
+
+    private fun refreshStatus() {
+        val signedIn = !Prefs.token(this).isNullOrBlank()
+        val paired = !Prefs.fabricToken(this).isNullOrBlank()
+        val running = serviceReachable()
+        status.text = "MIRADGE " + versionName() + "  ·  signed in: " + (if (signedIn) "yes" else "NO") +
+            "  ·  device linked: " + (if (paired) "yes" else "NO") + "  ·  phone control: " + (if (running) "on" else "OFF") + "   (tap for details)"
+    }
+
+    private fun showStatusDialog() {
+        Diag.trace(this, "status opened")
+        val tail = Diag.tail(this, 14).ifBlank { "(no events yet)" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("MIRADGE " + versionName())
+            .setMessage("Signed in: " + !Prefs.token(this).isNullOrBlank() + "\nDevice linked: " + !Prefs.fabricToken(this).isNullOrBlank() + "\nPhone control running: " + serviceReachable() + "\n\nLast events:\n" + tail)
+            .setPositiveButton("Send to MIRADGE support") { _, _ ->
+                Diag.uploadNow(this) { r -> runOnUiThread { android.widget.Toast.makeText(this, "Report: " + r, android.widget.Toast.LENGTH_LONG).show() } }
+            }
+            .setNegativeButton("Close", null).show()
+    }
+
     override fun onResume() {
         super.onResume()
         val running = serviceReachable()
         Diag.trace(this, "resume: reachable=" + running + " enabled=" + MiradgeAccessibilityService.enabledInSettings(this) + " mic=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " always=" + Prefs.always(this) + " appToken=" + !Prefs.token(this).isNullOrBlank() + " fabricToken=" + !Prefs.fabricToken(this).isNullOrBlank())
         Diag.upload(this)
+        refreshStatus()
         if (getSharedPreferences("miradge", MODE_PRIVATE).getString("signin_state", null) != null) pollSignIn()
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
         if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
@@ -283,7 +312,7 @@ class MainActivity : Activity() {
         private fun trusted() = pageTrusted
 
         @JavascriptInterface fun setToken(token: String?) {
-            if (trusted()) Prefs.setToken(this@MainActivity, token)
+            if (trusted()) { Prefs.setToken(this@MainActivity, token); runOnUiThread { refreshStatus() } }
             else Diag.trace(this@MainActivity, "bridge: setToken ignored (page not trusted)")
         }
         @JavascriptInterface fun status(): String =

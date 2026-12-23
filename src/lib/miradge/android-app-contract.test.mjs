@@ -193,3 +193,11 @@ test("a Google sign-in started in the browser is never swallowed by the app link
   assert.match(main, /startsWith\("\/auth\/desktop"\)/);
   assert.match(main, /CATEGORY_APP_BROWSER/);
 });
+
+test("the app shows its version and sign-in state on screen and can send a report", async () => {
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /private fun refreshStatus/);
+  assert.match(main, /Send to MIRADGE support/);
+  const diag = await read("../../../android/app/src/main/java/com/miradge/agent/Diag.kt");
+  assert.match(diag, /fun uploadNow/);
+});
