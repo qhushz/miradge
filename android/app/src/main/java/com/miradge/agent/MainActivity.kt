@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         handleSignInReturn(intent)
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+            requestPermissions(if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
     }
 
@@ -232,7 +232,9 @@ class MainActivity : Activity() {
         if (data.scheme == "https" && data.host == "miradge.in" && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
             // A Google sign-in that was started in the browser must finish in the browser: its one-time
             // secret lives there, not in this app. Hand such links straight back to the default browser.
-            if ((data.getQueryParameter("next") ?: "").startsWith("/auth/desktop")) {
+            val browserSignInPending = (getSharedPreferences("miradge", MODE_PRIVATE).getString("signin_state", null) != null) &&
+                System.currentTimeMillis() - getSharedPreferences("miradge", MODE_PRIVATE).getLong("signin_at", 0) < 10 * 60 * 1000
+            if (browserSignInPending || (data.getQueryParameter("next") ?: "").startsWith("/auth/desktop")) {
                 Diag.trace(this, "google callback sent back to browser")
                 try {
                     val sel = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
@@ -293,7 +295,7 @@ class MainActivity : Activity() {
         refreshStatus()
         if (getSharedPreferences("miradge", MODE_PRIVATE).getString("signin_state", null) != null) pollSignIn()
         setup.text = if (!running && MiradgeAccessibilityService.enabledInSettings(this)) "Phone control is not running. Tap to fix" else "Turn on phone control"
-        if (running && Prefs.always(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) KeepAliveService.start(this)
+        if (running) KeepAliveService.start(this)
         setup.visibility = if (running) android.view.View.GONE else android.view.View.VISIBLE
     }
 

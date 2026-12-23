@@ -245,11 +245,16 @@ function AuthPage() {
       }
 
       await guardAuthAttempt(mode === "signup" ? "signup" : "signin", "google-oauth");
+      try {
+        if (desktopSignIn) localStorage.setItem("miradge-oauth-next", "/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix);
+        else localStorage.removeItem("miradge-oauth-next");
+      } catch { /* storage unavailable: falls back to the normal site sign-in */ }
       setLoading(true);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(desktopSignIn ? "/auth/desktop?state=" + desktopState + "&challenge=" + desktopChallenge + appSuffix : "/pricing")}`,
+          // Plain callback URL (always on the allow-list); the app/desktop target travels in this browser's storage.
+          redirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       if (error) throw error;
