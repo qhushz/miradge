@@ -201,3 +201,13 @@ test("the app shows its version and sign-in state on screen and can send a repor
   const diag = await read("../../../android/app/src/main/java/com/miradge/agent/Diag.kt");
   assert.match(diag, /fun uploadNow/);
 });
+
+test("phone control shows a foreground notification so phones cannot silently kill it, and Google keeps a plain callback URL", async () => {
+  const keep = await read("../../../android/app/src/main/java/com/miradge/agent/KeepAliveService.kt");
+  assert.match(keep, /FOREGROUND_SERVICE_TYPE_SPECIAL_USE/);
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /\n\s+KeepAliveService\.start\(this\)\n/);
+  const auth = await read("../../routes/auth.tsx");
+  assert.match(auth, /redirectTo: `\$\{window\.location\.origin\}\/auth\/callback`,/);
+  assert.match(auth, /miradge-oauth-next/);
+});

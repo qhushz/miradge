@@ -56,7 +56,8 @@ function AuthCallback() {
   const [message, setMessage] = useState("Finishing sign-in…");
   const requestedNext =
     typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("next") ?? ""
+      ? new URLSearchParams(window.location.search).get("next") ||
+        (() => { try { return localStorage.getItem("miradge-oauth-next") ?? ""; } catch { return ""; } })()
       : "";
   const next =
     requestedNext === "/pricing"
@@ -68,6 +69,7 @@ function AuthCallback() {
   // The desktop/app handoff target carries a query string, which the router's `to` cannot hold:
   // a full page load keeps it intact (this is what returned people to the chat instead of the app).
   const goNext = () => {
+    try { localStorage.removeItem("miradge-oauth-next"); } catch { /* ignore */ }
     if (next.startsWith("/auth/desktop?")) window.location.replace(next);
     else navigate({ to: next, replace: true } as never);
   };

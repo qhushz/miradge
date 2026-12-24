@@ -81,7 +81,8 @@ class MiradgeAccessibilityService : AccessibilityService() {
         registerCommandReceiver()
         main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
         always = Prefs.always(this)
-        if (always) { KeepAliveService.start(this); main.postDelayed({ scheduleRestart(500) }, 1500) }
+        KeepAliveService.start(this)
+        if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
         agent.startRemotePolling()
     }
 
@@ -200,7 +201,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     fun setAlwaysListening(on: Boolean) {
         always = on
         Prefs.setAlways(this, on)
-        if (on) KeepAliveService.start(this) else KeepAliveService.stop(this)
+        KeepAliveService.start(this)
         main.post {
             if (on) { say("Always listening. Say Miradge, then what you want."); scheduleRestart(1500) }
             else { main.removeCallbacks(restartTask); recognizer?.cancel(); listening = false; say("Always listening is off") }
