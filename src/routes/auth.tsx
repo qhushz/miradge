@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { guardAuthAttempt } from "@/lib/miradge/auth-guard";
@@ -8,8 +8,15 @@ import { checkPwnedPassword } from "@/lib/miradge/pwned-password";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  component: AuthPage,
+  component: AuthLayout,
 });
+
+// /auth/callback and /auth/desktop are children of this route: without an Outlet they rendered this login
+// page instead of running, so Google/app/PC sign-in never completed and only the site session was created.
+function AuthLayout() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return path.replace(/\/+$/, "") === "/auth" ? <AuthPage /> : <Outlet />;
+}
 
 const inputClass =
   "w-full rounded-md border border-border bg-background/60 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none";

@@ -101,3 +101,10 @@ test("the Google callback keeps the desktop/app handoff query string with a full
   assert.match(cb, /window\.location\.replace\(next\)/);
   assert.doesNotMatch(cb, /navigate\(\{ to: next, replace: true \} as never\);\n\s+return;/);
 });
+
+test("/auth renders an Outlet so /auth/callback and /auth/desktop actually run", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const auth = await readFile(new URL("../../routes/auth.tsx", import.meta.url), "utf8");
+  assert.match(auth, /<Outlet \/>/);
+  assert.match(auth, /component: AuthLayout/);
+});
