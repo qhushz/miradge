@@ -229,3 +229,12 @@ test("code sign-in exists on the server, the site and the app without needing a 
   assert.match(approve, /consume_auth_attempt_quota/);
   assert.match(approve, /listFactors/);
 });
+
+test("Android never sends PATCH (HttpURLConnection throws on it); the server accepts a POST override", async () => {
+  const agent = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
+  assert.doesNotMatch(agent, /requestMethod = "PATCH"/);
+  assert.match(agent, /X-HTTP-Method-Override/);
+  const { readFile } = await import("node:fs/promises");
+  const tasks = await readFile(new URL("../../routes/api/agent/tasks.ts", import.meta.url), "utf8");
+  assert.match(tasks, /x-http-method-override/);
+});

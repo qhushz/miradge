@@ -106,7 +106,7 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     private fun claimRemoteTask(taskId: String, fabricToken: String): Reply {
         val c = URL(TASKS_ENDPOINT).openConnection() as HttpURLConnection
         try {
-            c.requestMethod = "PATCH"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+            c.requestMethod = "POST"; c.setRequestProperty("X-HTTP-Method-Override", "PATCH"); c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
             c.setRequestProperty("X-MIRADGE-AGENT-TOKEN", fabricToken)
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(JSONObject().put("taskId", taskId).put("status", "executing").toString().toByteArray(Charsets.UTF_8)) }
