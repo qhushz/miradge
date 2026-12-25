@@ -744,6 +744,7 @@ ipcMain.handle("brain:editor-server", async (_event, enable) => {
   return localApiServer.info();
 });
 ipcMain.handle("brain:status", async () => ({ ...brainService.status(), browser: browserBridge ? browserBridge.status() : { running: false, connected: false } }));
+ipcMain.handle("brain:set-execution-mode", async (_event, value) => brainService.setExecutionMode(value));
 ipcMain.handle("brain:ask", async (_event, message) => brainService.ask(String(message || "")));
 ipcMain.handle("brain:health", async () => runHealthCheck({
   brainService, browserBridge, isOnline: () => require("electron").net.isOnline(),

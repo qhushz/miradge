@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
+const { EXECUTION_MODES, normalizeExecutionMode } = require("./agent-safety-mode.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
@@ -30,6 +31,7 @@ function createFileMemory(file, maxFacts = 40) {
 
 function createBrainService({ phoneTools = null, desktopTools = process.platform === "win32" ? createDesktopTools() : null, getPersonaText = null, localAgent, keys, isOnline, getScreenSize = null, getLocalGenerate = null, memory = null, send = () => {}, userName = "", browserBridge = null, actionLog = null }) {
   let mode = "idle";
+  let executionMode = "drive";
   let running = null; // { controller }
   const pending = new Map();
   let nextId = 1;
@@ -56,6 +58,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     // Local models on a CPU can take minutes for the first reply (model load + generation).
     limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
     memory,
+    getExecutionMode: () => executionMode,
     onEvent: event => { try { actionLog?.event(event); } catch {} send("brain:event", event); },
     requestApproval: (request) => new Promise(resolve => {
       const id = String(nextId++);
@@ -67,7 +70,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
   return {
     status() {
       const cfg = keys.load();
-      return { hasKey: Boolean(cfg), provider: cfg?.provider || null, keyCount: keys.count ? keys.count() : (cfg ? 1 : 0), localReady: Boolean(localLLM), mode, running: Boolean(running), recommendedLocal: chooseLocalTier() };
+      return { hasKey: Boolean(cfg), provider: cfg?.provider || null, keyCount: keys.count ? keys.count() : (cfg ? 1 : 0), localReady: Boolean(localLLM), mode, executionMode, executionModes: EXECUTION_MODES, running: Boolean(running), recommendedLocal: chooseLocalTier() };
     },
     async ask(goal, options = {}) {
       if (running) throw new Error("I'm still working on your last request. Cancel it first or wait a moment.");
@@ -79,6 +82,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
       catch (error) { outcome = { ok: false, reply: String(error?.message || error) }; throw error; }
       finally { actionLog?.endRun(outcome); running = null; for (const resolve of pending.values()) resolve(false); pending.clear(); }
     },
+    setExecutionMode(value) { executionMode = normalizeExecutionMode(value); send("brain:execution-mode", { executionMode }); return executionMode; },
     recentActions(limit) { return actionLog ? actionLog.recent(limit) : []; },
     clearActions() { actionLog?.clear(); return true; },
     approve(id, approved) {

@@ -3,6 +3,7 @@
 // Pure and dependency-injected (llm, tools, memory, approval) so it is fully testable offline.
 // It deliberately reuses the existing runtime helpers and never executes raw shell strings.
 const { clipOutput, withTimeout } = require("./agent-runtime.cjs");
+const { normalizeExecutionMode, gateToolExecution } = require("./agent-safety-mode.cjs");
 
 const RISK = Object.freeze({ READ: "read", WRITE: "write", BLOCKED: "blocked" });
 const LIMITS = Object.freeze({ maxSteps: 20, llmTimeoutMs: 45000, toolTimeoutMs: 30000, approvalTimeoutMs: 120000, maxObservationChars: 8000, maxRepeat: 2 });
@@ -65,7 +66,7 @@ function argsLookSensitive(args) {
   return SENSITIVE_TEXT.test(text);
 }
 
-function createBrain({ llm, tools, memory = null, requestApproval = async () => false, onEvent = () => {}, persona = DEFAULT_PERSONA, limits = {} }) {
+function createBrain({ llm, tools, memory = null, requestApproval = async () => false, onEvent = () => {}, persona = DEFAULT_PERSONA, getExecutionMode = () => "drive", limits = {} }) {
   if (typeof llm !== "function") throw new Error("An llm function is required.");
   const lim = { ...LIMITS, ...limits };
   const registry = new Map();
@@ -117,6 +118,13 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
 
       if (!tool) { respond("rejected", wrapUntrusted("system", "That tool does not exist. Use only the listed tools.", 500)); continue; }
       const risk = tool.risk || RISK.WRITE;
+      let executionMode = "guide";
+      try { executionMode = normalizeExecutionMode(getExecutionMode()); } catch { /* fail closed */ }
+      const gate = gateToolExecution(executionMode, risk);
+      if (!gate.allowed) {
+        respond(gate.status, wrapUntrusted("system", gate.reason + " Requested tool: " + decision.tool + ".", 500));
+        continue;
+      }
       if (risk === RISK.BLOCKED) { respond("blocked", wrapUntrusted("system", "That action is not allowed.", 500)); continue; }
       if (argsLookSensitive(args)) { respond("blocked", wrapUntrusted("system", "Refused: it involves passwords, codes, cards or keys, which I never handle.", 500)); continue; }
 
