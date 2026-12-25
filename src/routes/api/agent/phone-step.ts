@@ -48,6 +48,14 @@ async function authContext(request: Request): Promise<{ userId: string; deviceId
   }
 }
 
+/** Refund the cowork credit recorded on a task, once, unless it was a BYO task that spent none. */
+async function refundTaskCredit(request: Request, result: unknown) {
+  const billing = result && typeof result === "object" ? (result as Record<string, unknown>).billing : null;
+  if (!billing || typeof billing !== "object") return;
+  const b = billing as Record<string, unknown>;
+  if (b.coworkCharged === true && b.coworkPlan !== "byo") await refundCredit(request, "cowork");
+}
+
 /**
  * Drives the MIRADGE phone agent. The app sends what is on the screen; this returns the next action.
  * One cowork credit is spent when a task begins (BYO passes spend none and use the user's own keys).
@@ -83,7 +91,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
             title: ("Phone: " + goal).slice(0, 200),
             status: "executing",
             instructions: { goal, actions: [], source: "phone-native" } as Json,
-            result: { stepCount: 0, executor: "phone" } as Json,
+            result: { stepCount: 0, executor: "phone", billing: { coworkCharged: true, coworkPlan: quota.plan === "byo" ? "byo" : "normal" } } as Json,
           }).select("id").single();
           if (error || !data) {
             if (quota.plan !== "byo") await refundCredit(request, "cowork");
@@ -140,6 +148,8 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           if (!finishedTask) {
             return Response.json({ error: "This phone task already ended or is no longer owned by this executor." }, { status: 409 });
           }
+          // A task that did not finish gives its credit back. The status guard above makes this happen once.
+          if (!ok) await refundTaskCredit(request, task.result);
           return Response.json({ ok: true });
         }
 
@@ -147,7 +157,9 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const prior = (task.result ?? {}) as { stepCount?: number };
         const stepCount = Number(prior.stepCount ?? 0);
         if (stepCount >= MAX_STEPS) {
-          await db.from("agent_tasks").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", taskId).eq("user_id", uid);
+          const { data: stopped } = await db.from("agent_tasks").update({ status: "failed", updated_at: new Date().toISOString(), completed_at: new Date().toISOString() })
+            .eq("id", taskId).eq("user_id", uid).eq("status", "executing").select("id").maybeSingle();
+          if (stopped) await refundTaskCredit(request, task.result);
           return Response.json({ error: "MIRADGE reached the step limit for this task." }, { status: 409 });
         }
 
