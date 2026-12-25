@@ -49,7 +49,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="miradge.in" android:pathPrefix="/auth/callback" />
+                <data android:scheme="https" android:host="www.miradge.in" android:pathPrefix="/auth/callback" />
                 <data android:scheme="https" android:host="miradge.in" android:pathPrefix="/reset-password" />
+                <data android:scheme="https" android:host="www.miradge.in" android:pathPrefix="/reset-password" />
             </intent-filter>
         </activity>
 

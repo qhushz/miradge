@@ -96,7 +96,7 @@ test("Android Remote is the phone-to-PC control plane and dispatches only to an 
   const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
   const complete = await read("../../routes/auth/app-complete.tsx");
   const phone = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt");
-  assert.ok(main.includes('REMOTE_URL = "https://miradge.in/remote"'));
+  assert.ok(main.includes('REMOTE_URL = "https://www.miradge.in/remote"'));
   assert.ok(complete.includes('window.location.replace("/remote")'));
   assert.ok(remote.includes("(window as any).miradgeSend"));
   assert.match(remote, /setToken\(t \?\? ""\)/);
@@ -210,4 +210,11 @@ test("phone control shows a foreground notification so phones cannot silently ki
   const auth = await read("../../routes/auth.tsx");
   assert.match(auth, /redirectTo: `\$\{window\.location\.origin\}\/auth\/callback`,/);
   assert.match(auth, /miradge-oauth-next/);
+});
+
+test("native calls use www.miradge.in: the apex answers POSTs with a 308 redirect that Android does not follow", async () => {
+  for (const f of ["MainActivity.kt", "PhoneAgent.kt", "Diag.kt"]) {
+    const src = await read("../../../android/app/src/main/java/com/miradge/agent/" + f);
+    assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ""), /"https:\/\/miradge\.in\//, f);
+  }
 });
