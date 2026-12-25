@@ -223,9 +223,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
     }
 
     companion object {
-        const val ENDPOINT = "https://miradge.in/api/agent/phone-step"
-        const val TASKS_ENDPOINT = "https://miradge.in/api/agent/tasks"
-        const val PAIR_ENDPOINT = "https://miradge.in/api/agent/pair"
+        const val ENDPOINT = "https://www.miradge.in/api/agent/phone-step"
+        const val TASKS_ENDPOINT = "https://www.miradge.in/api/agent/tasks"
+        const val PAIR_ENDPOINT = "https://www.miradge.in/api/agent/pair"
         const val MAX_STEPS = 25
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */

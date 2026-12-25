@@ -40,7 +40,7 @@ object Diag {
             try {
                 val body = JSONObject().put("install", install(app)).put("version", try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
                     .put("device", Build.MANUFACTURER + " " + Build.MODEL + " Android " + Build.VERSION.RELEASE).put("log", log).toString()
-                val conn = URL("https://miradge.in/api/app-diag").openConnection() as HttpURLConnection
+                val conn = URL("https://www.miradge.in/api/app-diag").openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 10000; conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
@@ -62,7 +62,7 @@ object Diag {
             val result = try {
                 val body = JSONObject().put("install", install(app)).put("version", try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
                     .put("device", Build.MANUFACTURER + " " + Build.MODEL + " Android " + Build.VERSION.RELEASE).put("log", log).toString()
-                val conn = URL("https://miradge.in/api/app-diag").openConnection() as HttpURLConnection
+                val conn = URL("https://www.miradge.in/api/app-diag").openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 10000; conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")

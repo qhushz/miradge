@@ -25,7 +25,7 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
- * Shell around https://miradge.in/remote (sign-in, tasks, voice to your PC) plus the one-time setup of
+ * Shell around https://www.miradge.in/remote (sign-in, tasks, voice to your PC) plus the one-time setup of
  * phone control: allow the microphone and turn on the MIRADGE accessibility service.
  */
 class MainActivity : Activity() {
@@ -178,7 +178,7 @@ class MainActivity : Activity() {
         getSharedPreferences("miradge", MODE_PRIVATE).edit()
             .putString("signin_state", state).putString("signin_verifier", verifier)
             .putLong("signin_at", System.currentTimeMillis()).apply()
-        val url = Uri.parse("https://miradge.in/auth").buildUpon()
+        val url = Uri.parse("https://www.miradge.in/auth").buildUpon()
             .appendQueryParameter("desktop", "1").appendQueryParameter("app", "android")
             .appendQueryParameter("state", state).appendQueryParameter("challenge", challenge)
             .apply { if (mode == "signup") appendQueryParameter("mode", "signup") }.build()
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
                     val state = prefs.getString("signin_state", null) ?: return@Thread
                     val verifier = prefs.getString("signin_verifier", null) ?: return@Thread
                     try {
-                        val c = URL("https://miradge.in/api/agent/app-poll").openConnection() as HttpURLConnection
+                        val c = URL("https://www.miradge.in/api/agent/app-poll").openConnection() as HttpURLConnection
                         try {
                             c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 10000; c.doOutput = true
                             c.setRequestProperty("Content-Type", "application/json")
@@ -213,7 +213,7 @@ class MainActivity : Activity() {
                                 if (Regex("^[A-Za-z0-9_-]{40,64}$").matches(code)) {
                                     prefs.edit().remove("signin_state").remove("signin_verifier").remove("signin_at").apply()
                                     Diag.trace(this, "signin: finished via poll"); runOnUiThread { android.widget.Toast.makeText(this, "Signed in to MIRADGE", android.widget.Toast.LENGTH_LONG).show() }
-                                    runOnUiThread { web.loadUrl("https://miradge.in/auth/app-complete#handoff=$code&verifier=$verifier") }
+                                    runOnUiThread { web.loadUrl("https://www.miradge.in/auth/app-complete#handoff=$code&verifier=$verifier") }
                                     return@Thread
                                 }
                             }
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
     /** Comes back from the browser with a one-time handoff; the page inside the app turns it into a session. */
     private fun handleSignInReturn(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == "https" && data.host == "miradge.in" && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
+        if (data.scheme == "https" && (data.host == "miradge.in" || data.host == "www.miradge.in") && (data.path.orEmpty().startsWith("/auth/callback") || data.path.orEmpty().startsWith("/reset-password"))) {
             // A Google sign-in that was started in the browser must finish in the browser: its one-time
             // secret lives there, not in this app. Hand such links straight back to the default browser.
             val browserSignInPending = (getSharedPreferences("miradge", MODE_PRIVATE).getString("signin_state", null) != null) &&
@@ -262,7 +262,7 @@ class MainActivity : Activity() {
         }
         if (!Regex("^[A-Za-z0-9_-]{40,64}$").matches(handoff)) { Diag.trace(this, "signin: bad handoff format"); Diag.upload(this, true); return }
         Diag.trace(this, "signin: handoff accepted, finishing")
-        web.loadUrl("https://miradge.in/auth/app-complete#handoff=$handoff&verifier=$verifier")
+        web.loadUrl("https://www.miradge.in/auth/app-complete#handoff=$handoff&verifier=$verifier")
     }
 
     private fun versionName() = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
@@ -346,7 +346,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val FILE_REQUEST = 77
-        const val REMOTE_URL = "https://miradge.in/remote"
+        const val REMOTE_URL = "https://www.miradge.in/remote"
         private var current: WeakReference<MainActivity>? = null
 
         /** Sends a spoken goal to the user's PC through the signed-in page. False if the app is not open. */
