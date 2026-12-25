@@ -43,3 +43,11 @@ test("phone task terminal outcomes require a successful conditional state transi
   assert.match(src, /if \(finishError\)[\s\S]*status: 500/);
   assert.match(src, /if \(!finishedTask\)[\s\S]*status: 409/);
 });
+
+test("a failed or step-limited phone task refunds its credit exactly once", async () => {
+  const src = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(src, /billing: \{ coworkCharged: true/);
+  assert.match(src, /if \(!ok\) await refundTaskCredit\(request, task\.result\)/);
+  assert.match(src, /if \(stopped\) await refundTaskCredit/);
+  assert.match(src, /coworkPlan !== "byo"\) await refundCredit/);
+});
