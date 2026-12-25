@@ -29,8 +29,9 @@ function observation(result) {
 }
 
 function createLocalTools(localAgent, { onOutput } = {}) {
-  const run = async (command) => {
-    const result = await localAgent.run(command, { confirmed: true, onOutput });
+  const run = async (command, ctx = {}) => {
+    if (ctx.signal?.aborted) throw new Error("Cancelled.");
+    const result = await localAgent.run(command, { confirmed: true, onOutput, signal: ctx.signal });
     if (result && result.ok === false) throw new Error(String(result.message || "The action failed."));
     return observation(result);
   };
@@ -38,7 +39,7 @@ function createLocalTools(localAgent, { onOutput } = {}) {
     risk, description,
     parameters: { type: "object", properties, required, additionalProperties: false },
     validate: (args) => { build(args || {}); return args || {}; },
-    execute: (args) => run(build(args || {}))
+    execute: (args, ctx) => run(build(args || {}), ctx)
   });
 
   return {

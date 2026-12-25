@@ -69,3 +69,14 @@ test("a hung check cannot block the self-check", async () => {
   assert.equal(hung.results.find((r) => r.id === "keytest").status, "fail");
   assert.match(hung.results.find((r) => r.id === "keytest").message, /Timed out/);
 });
+
+
+test("action history redacts credentials included in the original request", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "alog-")), "l.jsonl");
+  const log = createActionLog({ file });
+  log.startRun("Sign in using password=supersecret123");
+  log.endRun({ ok: false, reply: "Stopped." });
+  const raw = fs.readFileSync(file, "utf8");
+  assert.ok(!raw.includes("supersecret123"));
+  assert.ok(raw.includes("[redacted]"));
+});
