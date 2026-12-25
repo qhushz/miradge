@@ -13,6 +13,7 @@ const { createLocalApiServer } = require("./local-api-server.cjs");
 const { createBrowserBridge } = require("./browser-bridge.cjs");
 const { createInAppBrowser, createBrowserRouter } = require("./browser-engine.cjs");
 const { createActionLog } = require("./action-log.cjs");
+const { createExecutionLedger } = require("./execution-ledger.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
@@ -753,6 +754,9 @@ ipcMain.handle("brain:health", async () => runHealthCheck({
   }
 }));
 ipcMain.handle("brain:actions", async (_event, payload) => brainService.recentActions(Number(payload?.limit) || 20));
+ipcMain.handle("brain:execution-trace", async (_event, payload) => brainService.recentExecution(Number(payload?.limit) || 50));
+ipcMain.handle("brain:execution-verify", async () => brainService.verifyExecutionLedger());
+ipcMain.handle("brain:set-execution-mode", async (_event, value) => brainService.setExecutionMode(value));
 ipcMain.handle("brain:actions-clear", async () => brainService.clearActions());
 ipcMain.handle("brain:approve", async (_event, payload) => brainService.approve(payload?.id, payload?.approved === true));
 ipcMain.handle("brain:cancel", async () => { brainService.cancel(); return true; });
@@ -874,6 +878,8 @@ app.whenReady().then(() => {
       localAgent,
       browserBridge,
       actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),
+      executionLedger: createExecutionLedger({ file: path.join(brainDir, "execution-ledger.jsonl") }),
+      executionModeFile: path.join(brainDir, "execution-mode.json"),
       getScreenSize: () => { const size = desktopScreen.getPrimaryDisplay().size; return { w: size.width, h: size.height }; },
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       getPersonaText: () => getPersona(personaPref).text,

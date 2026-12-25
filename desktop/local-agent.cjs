@@ -144,6 +144,18 @@ function parseFastIntent(input) {
   return null;
 }
 
+function checkCancelled(signal) { if (signal?.aborted) throw new Error("Cancelled."); }
+
+function waitWithSignal(ms, signal) {
+  checkCancelled(signal);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(done, ms);
+    function done() { signal?.removeEventListener("abort", abort); resolve(); }
+    function abort() { clearTimeout(timer); signal?.removeEventListener("abort", abort); reject(new Error("Cancelled.")); }
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
 class LocalAgent {
   constructor({ app, shell, computer = null, captureScreen = null }) {
     this.app = app;
@@ -205,6 +217,7 @@ class LocalAgent {
   }
 
   async run(input, options = {}) {
+    checkCancelled(options.signal);
     const sequence = parseLocalSequence(input);
     if (sequence) {
       if (sequence.some(task => task.requiresConfirmation) && options.confirmed !== true) {
@@ -212,12 +225,10 @@ class LocalAgent {
       }
       const results = [];
       for (const step of sequence) {
-        results.push(await this.run(step.raw, { confirmed: true }));
-        if (step.action === "open_app" || step.action === "open_url") {
-          await new Promise(resolve => setTimeout(resolve, 1200));
-        } else if (step !== sequence[sequence.length - 1]) {
-          await new Promise(resolve => setTimeout(resolve, 250));
-        }
+        checkCancelled(options.signal);
+        results.push(await this.run(step.raw, { ...options, confirmed: true }));
+        if (step.action === "open_app" || step.action === "open_url") await waitWithSignal(1200, options.signal);
+        else if (step !== sequence[sequence.length - 1]) await waitWithSignal(250, options.signal);
       }
       return {
         ok: results.every(result => result.ok),
@@ -233,9 +244,10 @@ class LocalAgent {
     }
     if (task.action === "run_python") {
       await fs.mkdir(this.projectWorkspace, { recursive: true });
-      const result = await runPython({ workspace: this.projectWorkspace, file: task.file, onOutput: event => options.onOutput?.(event) });
+      const result = await runPython({ workspace: this.projectWorkspace, file: task.file, onOutput: event => options.onOutput?.(event), signal: options.signal });
       return { ...result, action: task.action, message: result.ok ? "Python finished successfully (exit code 0)." : "Python exited with code " + result.exitCode + ". Review stderr/output below." };
     }
+    checkCancelled(options.signal);
     if (task.action === "open_app") {
       const windowsRoot = process.env.WINDIR || "C:\\Windows";
       const chromeCandidates = [
@@ -326,10 +338,11 @@ class LocalAgent {
     if (["type_text", "press_key", "click", "double_click", "scroll", "screenshot"].includes(task.action)) {
       const { keyboard, mouse, screen, Button, Key } = await this.getComputer();
       if (task.action === "type_text") {
-        await keyboard.type(task.text);
+        for (let i = 0; i < task.text.length; i += 32) { checkCancelled(options.signal); await keyboard.type(task.text.slice(i, i + 32)); }
         return { ok: true, message: "Typed " + task.text.length + " characters into the focused application.", action: task.action };
       }
       if (task.action === "press_key") {
+        checkCancelled(options.signal);
         const aliases = { CTRL: "LeftControl", CONTROL: "LeftControl", ALT: "LeftAlt", SHIFT: "LeftShift", WIN: "LeftSuper", WINDOWS: "LeftSuper", CMD: "LeftSuper", ENTER: "Enter", RETURN: "Enter", TAB: "Tab", ESC: "Escape", ESCAPE: "Escape", SPACE: "Space", BACKSPACE: "Backspace", DELETE: "Delete", LEFT: "Left", RIGHT: "Right", UP: "Up", DOWN: "Down", HOME: "Home", END: "End", PAGEUP: "PageUp", PAGEDOWN: "PageDown" };
         const keys = task.key.split("+").map(part => {
           const name = part.trim().toUpperCase();
@@ -350,6 +363,7 @@ class LocalAgent {
         return { ok: true, message: "Pressed " + task.key + ".", action: task.action };
       }
       if (task.action === "click" || task.action === "double_click") {
+        checkCancelled(options.signal);
         const [width, height] = await Promise.all([screen.width(), screen.height()]);
         if (task.x >= width || task.y >= height) throw new Error("That position is outside the current screen.");
         await mouse.setPosition({ x: task.x, y: task.y });
@@ -358,6 +372,7 @@ class LocalAgent {
         return { ok: true, message: (task.action === "double_click" ? "Double-clicked " : "Clicked ") + task.x + ", " + task.y + ".", action: task.action };
       }
       if (task.action === "scroll") {
+        checkCancelled(options.signal);
         if (task.direction === "down") await mouse.scrollDown(task.amount);
         else await mouse.scrollUp(task.amount);
         return { ok: true, message: "Scrolled " + task.direction + ".", action: task.action };

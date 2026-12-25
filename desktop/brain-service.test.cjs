@@ -77,7 +77,7 @@ test("switching: cloud when online with key, local when offline or on network er
 });
 
 test("key store keeps the key encrypted on disk and never in the metadata", () => {
-  const dir = tmp();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-exec-"));
   const store = createKeyStore({ dir, safeStorage: fakeSafe });
   assert.equal(store.load(), null);
   store.save({ provider: "groq", apiKey: "gsk_supersecretvalue", model: "m1" });
@@ -119,7 +119,9 @@ test("service end to end: offline model runs a multi-step task with approval", a
   assert.equal(service.status().hasKey, false);
   assert.equal(service.status().localReady, true);
   const result = await service.ask("make hello.py");
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.completed, true);
+  assert.equal(result.verified, false);
   assert.deepEqual(ran, ["workspace list files", "workspace create file hello.py with print(1)"]);
   assert.ok(events.includes("brain:approval") && events.includes("brain:mode"));
   assert.equal(service.status().mode, "offline");
@@ -314,4 +316,74 @@ test("provider errors explain what went wrong", async () => {
   const fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: "bad key" } }) });
   const llm = createCloudLLM({ provider: "openai", apiKey: "sk-abc12345" }, fetchImpl);
   await assert.rejects(() => llm({ system: "s", messages: [{ role: "user", content: "hi" }], tools: [] }), /401.*rejected.*bad key/);
+});
+
+
+test("service executes a structured plan and records a verifiable local execution trace", async () => {
+  const { createExecutionLedger } = require("./execution-ledger.cjs");
+  const dir = tmp();
+  const ledger = createExecutionLedger({ file: path.join(dir, "execution-ledger.jsonl") });
+  const ran = [];
+  const replies = [
+    JSON.stringify({ type: "tool_call", tool: "execute_plan", args_json: JSON.stringify({
+      summary: "Read project files",
+      steps: [{ id: "list_files", tool: "list_project_files", args: {}, reason: "Inspect the workspace" }]
+    }), say: "Checking the workspace." }),
+    JSON.stringify({ type: "final", tool: "none", args_json: "", say: "I checked the workspace." })
+  ];
+  const service = createBrainService({
+    localAgent: { run: async command => { ran.push(command); return { ok: true, message: "README.md" }; } },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionLedger: ledger,
+    getLocalGenerate: async () => async () => replies.shift()
+  });
+  const result = await service.ask("Check my project files.");
+  assert.equal(result.ok, true);
+  assert.deepEqual(ran, ["workspace list files"]);
+  assert.equal(ledger.verify().ok, true);
+  const events = service.recentExecution(20);
+  assert.ok(events.some(row => row.event === "execution.plan.accepted"));
+  assert.ok(events.some(row => row.event === "execution.step.read-complete"));
+});
+
+
+test("service refuses to execute when the persisted execution ledger is corrupt", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-ledger-corrupt-"));
+  const file = path.join(dir, "execution-ledger.jsonl");
+  const seed = require("./execution-ledger.cjs").createExecutionLedger({ file });
+  seed.startRun("seed");
+  seed.endRun({ ok: true });
+  fs.appendFileSync(file, '{"tampered":true}\\n');
+  const ledger = require("./execution-ledger.cjs").createExecutionLedger({ file });
+  let executed = false;
+  const service = createBrainService({
+    localAgent: { run: async () => { executed = true; return "should not run"; } },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionLedger: ledger,
+    getLocalGenerate: async () => async () => { throw new Error("model should not be called"); }
+  });
+  await assert.rejects(service.ask("open youtube"), /integrity check failed/);
+  assert.equal(executed, false);
+});
+
+
+test("execution mode persists and corrupt settings fail closed to Guide", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "miradge-mode-"));
+  const executionModeFile = path.join(dir, "execution-mode.json");
+  const options = {
+    localAgent: { run: async () => "unused" },
+    keys: { load: () => null },
+    isOnline: () => false,
+    executionModeFile
+  };
+  const first = createBrainService(options);
+  assert.equal(first.status().executionMode, "drive");
+  first.setExecutionMode("dry-run");
+  const second = createBrainService(options);
+  assert.equal(second.status().executionMode, "dry-run");
+  fs.writeFileSync(executionModeFile, "not-json");
+  const corrupted = createBrainService(options);
+  assert.equal(corrupted.status().executionMode, "guide");
 });
