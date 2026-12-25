@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 // No look-alike characters (0/O, 1/I/L) so a code is easy to read off a phone and type on a computer.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/** The app asks for a short code to type at miradge.in/link. It holds the PKCE challenge + poll state for it. */
+/** Codes are stored only as SHA-256 hashes, so reading the table never reveals a usable code. The app asks for a short code to type at miradge.in/link. It holds the PKCE challenge + poll state for it. */
 export const Route = createFileRoute("/api/agent/link-start")({
   server: {
     handlers: {
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/agent/link-start")({
         for (let attempt = 0; attempt < 5; attempt++) {
           let code = "";
           for (let i = 0; i < 8; i++) code += ALPHABET[randomInt(ALPHABET.length)];
-          const { error } = await db.from("app_link_requests").insert({ code, challenge: p.challenge, state: p.state });
+          const { error } = await db.from("app_link_requests").insert({ code: createHash("sha256").update(code).digest("hex"), challenge: p.challenge, state: p.state });
           if (!error) return Response.json({ code: code.slice(0, 4) + "-" + code.slice(4), expiresInSeconds: 600 }, noStore);
         }
         return Response.json({ error: "Could not create a code. Try again." }, { status: 500, ...noStore });

@@ -36,8 +36,13 @@ export const Route = createFileRoute("/api/agent/link-approve")({
         }
 
         const db = supabaseAdmin as any;
+        // Guessing limit per account: 10 tries a minute, then locked for 5 minutes.
+        const quota = await db.rpc("consume_auth_attempt_quota", { _subject: "link:" + hash(userId), _per_minute: 10, _free_limit: 10, _lock_seconds: 300 });
+        if (quota.error || (quota.data as { allowed?: boolean } | null)?.allowed !== true) {
+          return Response.json({ error: "Too many attempts. Wait 5 minutes and get a new code in the app." }, { status: 429, ...noStore });
+        }
         // Claim the code exactly once: delete returns the row only to the request that removed it.
-        const { data: row } = await db.from("app_link_requests").delete().eq("code", code).gt("expires_at", new Date().toISOString()).select("challenge,state").maybeSingle();
+        const { data: row } = await db.from("app_link_requests").delete().eq("code", hash(code)).gt("expires_at", new Date().toISOString()).select("challenge,state").maybeSingle();
         if (!row) return Response.json({ error: "That code is wrong or expired. Get a new one in the app." }, { status: 404, ...noStore });
 
         const handoffCode = randomBytes(32).toString("base64url");

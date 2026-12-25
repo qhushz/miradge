@@ -225,6 +225,7 @@ test("code sign-in exists on the server, the site and the app without needing a 
   assert.match(main, /api\/agent\/link-start/);
   const { readFile } = await import("node:fs/promises");
   const approve = await readFile(new URL("../../routes/api/agent/link-approve.ts", import.meta.url), "utf8");
-  assert.match(approve, /\.delete\(\)\.eq\("code", code\)/);
+  assert.match(approve, /\.delete\(\)\.eq\("code", hash\(code\)\)/);
+  assert.match(approve, /consume_auth_attempt_quota/);
   assert.match(approve, /listFactors/);
 });
