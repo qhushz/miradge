@@ -878,7 +878,11 @@ app.whenReady().then(() => {
       keys: createKeyStore({ dir: brainDir, safeStorage }),
       getPersonaText: () => getPersona(personaPref).text,
       isOnline: () => require("electron").net.isOnline(),
-      memory: createFileMemory(path.join(brainDir, "memory.json")),
+      // Personal memory is disabled rather than written in plaintext when OS encryption is unavailable.
+      memory: safeStorage.isEncryptionAvailable() ? createFileMemory(path.join(brainDir, "memory.enc"), 40, {
+        encrypt: value => safeStorage.encryptString(value),
+        decrypt: value => safeStorage.decryptString(value)
+      }) : null,
       // Offline brain uses the best installed model this PC's RAM allows (falls back to the built-in 0.5B).
       getLocalGenerate: localGenerateGetter,
       send: (channel, payload) => {

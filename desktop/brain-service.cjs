@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createBrain } = require("./agent-brain.cjs");
+const { createAgentMemory } = require("./agent-memory.cjs");
 const { createLocalTools } = require("./brain-tools.cjs");
 const { createProjectTools, createVisionTool, createDevTools } = require("./brain-pro-tools.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
@@ -14,6 +15,26 @@ const { PROVIDERS, detectProvider, createCloudLLM, createSwitchingLLM, createLoc
 
 // API keys live only in OS-encrypted storage on this PC (see brain-keys.cjs); the renderer never receives them back.
 function createKeyStore({ dir, safeStorage }) { return createVaultStore({ dir, safeStorage, providers: PROVIDERS }); }
+
+function createFileMemory(file, maxFacts = 40, options = {}) {
+  const memory = createAgentMemory(file, { ...options, maxFacts });
+  // Migrate the earlier plaintext store only after encrypted persistence succeeds.
+  const legacyFile = file.endsWith(".enc") ? file.slice(0, -4) + ".json" : null;
+  if (options.encrypt && legacyFile && !fs.existsSync(file) && fs.existsSync(legacyFile)) {
+    try {
+      const legacy = JSON.parse(fs.readFileSync(legacyFile, "utf8"));
+      const facts = Array.isArray(legacy) ? legacy : Array.isArray(legacy?.facts)
+        ? legacy.facts.map(item => typeof item === "string" ? item : item?.text) : [];
+      if (facts.length) memory.remember(facts);
+      memory.persist();
+      fs.rmSync(legacyFile, { force: true });
+    } catch (error) {
+      // Preserve the original file if migration or encrypted persistence fails.
+      console.warn("Could not migrate legacy agent memory:", error?.message || error);
+    }
+  }
+  return memory;
+}
 
 function createFileMemory(file, maxFacts = 40) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
