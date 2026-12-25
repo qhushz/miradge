@@ -275,6 +275,48 @@ class MainActivity : Activity() {
             "  ·  device linked: " + (if (paired) "yes" else "NO") + "  ·  phone control: " + (if (running) "on" else "OFF") + "   (tap for details)"
     }
 
+    /** Sign in without any browser jump-back: the app shows a code, the user types it at miradge.in/link. */
+    private fun startCodeSignIn() {
+        Diag.trace(this, "signin: code requested")
+        val rnd = SecureRandom()
+        val state = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
+        val verifier = ByteArray(32).also { rnd.nextBytes(it) }.let(::b64)
+        val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+        getSharedPreferences("miradge", MODE_PRIVATE).edit()
+            .putString("signin_state", state).putString("signin_verifier", verifier)
+            .putLong("signin_at", System.currentTimeMillis()).apply()
+        Thread {
+            var code: String? = null
+            var problem = ""
+            try {
+                val c = URL("https://www.miradge.in/api/agent/link-start").openConnection() as HttpURLConnection
+                try {
+                    c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 10000; c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(JSONObject().put("challenge", challenge).put("state", state).toString().toByteArray()) }
+                    if (c.responseCode == 200) code = JSONObject(c.inputStream.bufferedReader().readText()).optString("code")
+                    else problem = "server answered " + c.responseCode
+                } finally { c.disconnect() }
+            } catch (e: Exception) { problem = "no connection to MIRADGE (" + e.javaClass.simpleName + ")" }
+            runOnUiThread {
+                if (code.isNullOrBlank()) {
+                    Diag.trace(this, "signin: code failed " + problem)
+                    android.widget.Toast.makeText(this, "Could not get a code: " + problem, android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    Diag.trace(this, "signin: code shown")
+                    pollSignIn()
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Your code: " + code)
+                        .setMessage("1. Tap Open MIRADGE (or go to miradge.in/link in Chrome).\n2. Sign in if asked.\n3. Type this code and tap Connect.\n\nThen come back here. This app signs in by itself.")
+                        .setPositiveButton("Open MIRADGE") { _, _ ->
+                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.miradge.in/link"))) } catch (_: Exception) {}
+                        }
+                        .setNegativeButton("Close", null).show()
+                }
+            }
+        }.start()
+    }
+
     private fun showStatusDialog() {
         Diag.trace(this, "status opened")
         val tail = Diag.tail(this, 14).ifBlank { "(no events yet)" }
@@ -284,6 +326,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Send to MIRADGE support") { _, _ ->
                 Diag.uploadNow(this) { r -> runOnUiThread { android.widget.Toast.makeText(this, "Report: " + r, android.widget.Toast.LENGTH_LONG).show() } }
             }
+            .setNeutralButton(if (Prefs.token(this).isNullOrBlank()) "Sign in with a code" else "Close") { _, _ -> if (Prefs.token(this).isNullOrBlank()) startCodeSignIn() }
             .setNegativeButton("Close", null).show()
     }
 

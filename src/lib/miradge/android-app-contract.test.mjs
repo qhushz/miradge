@@ -218,3 +218,13 @@ test("native calls use www.miradge.in: the apex answers POSTs with a 308 redirec
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ""), /"https:\/\/miradge\.in\//, f);
   }
 });
+
+test("code sign-in exists on the server, the site and the app without needing a browser jump-back", async () => {
+  const main = await read("../../../android/app/src/main/java/com/miradge/agent/MainActivity.kt");
+  assert.match(main, /private fun startCodeSignIn/);
+  assert.match(main, /api\/agent\/link-start/);
+  const { readFile } = await import("node:fs/promises");
+  const approve = await readFile(new URL("../../routes/api/agent/link-approve.ts", import.meta.url), "utf8");
+  assert.match(approve, /\.delete\(\)\.eq\("code", code\)/);
+  assert.match(approve, /listFactors/);
+});

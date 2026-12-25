@@ -15,6 +15,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AgentRouteImport } from './routes/agent'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CodeRouteImport } from './routes/code'
+import { Route as LinkRouteImport } from './routes/link'
 import { Route as MapsRouteImport } from './routes/maps'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -58,6 +59,8 @@ import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
 import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
 import { Route as ApiAgentFabricRouteImport } from './routes/api/agent/fabric'
+import { Route as ApiAgentLinkApproveRouteImport } from './routes/api/agent/link-approve'
+import { Route as ApiAgentLinkStartRouteImport } from './routes/api/agent/link-start'
 import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
 import { Route as ApiAgentPhoneStepRouteImport } from './routes/api/agent/phone-step'
 import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
@@ -99,6 +102,11 @@ const AuthRoute = AuthRouteImport.update({
 const CodeRoute = CodeRouteImport.update({
   id: '/code',
   path: '/code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LinkRoute = LinkRouteImport.update({
+  id: '/link',
+  path: '/link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MapsRoute = MapsRouteImport.update({
@@ -316,6 +324,16 @@ const ApiAgentFabricRoute = ApiAgentFabricRouteImport.update({
   path: '/api/agent/fabric',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentLinkApproveRoute = ApiAgentLinkApproveRouteImport.update({
+  id: '/api/agent/link-approve',
+  path: '/api/agent/link-approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentLinkStartRoute = ApiAgentLinkStartRouteImport.update({
+  id: '/api/agent/link-start',
+  path: '/api/agent/link-start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentPairRoute = ApiAgentPairRouteImport.update({
   id: '/api/agent/pair',
   path: '/api/agent/pair',
@@ -384,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -427,6 +446,8 @@ export interface FileRoutesByFullPath {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
+  '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
+  '/api/agent/link-start': typeof ApiAgentLinkStartRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -447,6 +468,7 @@ export interface FileRoutesByTo {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -490,6 +512,8 @@ export interface FileRoutesByTo {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
+  '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
+  '/api/agent/link-start': typeof ApiAgentLinkStartRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -511,6 +535,7 @@ export interface FileRoutesById {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -554,6 +579,8 @@ export interface FileRoutesById {
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
+  '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
+  '/api/agent/link-start': typeof ApiAgentLinkStartRoute
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
@@ -576,6 +603,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/link'
     | '/maps'
     | '/pricing'
     | '/privacy'
@@ -619,6 +647,8 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/fabric'
+    | '/api/agent/link-approve'
+    | '/api/agent/link-start'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -639,6 +669,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/link'
     | '/maps'
     | '/pricing'
     | '/privacy'
@@ -682,6 +713,8 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/fabric'
+    | '/api/agent/link-approve'
+    | '/api/agent/link-start'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -702,6 +735,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/link'
     | '/maps'
     | '/pricing'
     | '/privacy'
@@ -745,6 +779,8 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
     | '/api/agent/fabric'
+    | '/api/agent/link-approve'
+    | '/api/agent/link-start'
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
@@ -766,6 +802,7 @@ export interface RootRouteChildren {
   AgentRoute: typeof AgentRoute
   AuthRoute: typeof AuthRouteWithChildren
   CodeRoute: typeof CodeRoute
+  LinkRoute: typeof LinkRoute
   MapsRoute: typeof MapsRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -806,6 +843,8 @@ export interface RootRouteChildren {
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
   ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
   ApiAgentFabricRoute: typeof ApiAgentFabricRoute
+  ApiAgentLinkApproveRoute: typeof ApiAgentLinkApproveRoute
+  ApiAgentLinkStartRoute: typeof ApiAgentLinkStartRoute
   ApiAgentPairRoute: typeof ApiAgentPairRoute
   ApiAgentPhoneStepRoute: typeof ApiAgentPhoneStepRoute
   ApiAgentPlanRoute: typeof ApiAgentPlanRoute
@@ -862,6 +901,13 @@ declare module '@tanstack/react-router' {
       path: '/code'
       fullPath: '/code'
       preLoaderRoute: typeof CodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/link': {
+      id: '/link'
+      path: '/link'
+      fullPath: '/link'
+      preLoaderRoute: typeof LinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/maps': {
@@ -1165,6 +1211,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentFabricRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/link-approve': {
+      id: '/api/agent/link-approve'
+      path: '/api/agent/link-approve'
+      fullPath: '/api/agent/link-approve'
+      preLoaderRoute: typeof ApiAgentLinkApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/link-start': {
+      id: '/api/agent/link-start'
+      path: '/api/agent/link-start'
+      fullPath: '/api/agent/link-start'
+      preLoaderRoute: typeof ApiAgentLinkStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/pair': {
       id: '/api/agent/pair'
       path: '/api/agent/pair'
@@ -1273,6 +1333,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentRoute: AgentRoute,
   AuthRoute: AuthRouteWithChildren,
   CodeRoute: CodeRoute,
+  LinkRoute: LinkRoute,
   MapsRoute: MapsRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
@@ -1313,6 +1374,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
   ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
   ApiAgentFabricRoute: ApiAgentFabricRoute,
+  ApiAgentLinkApproveRoute: ApiAgentLinkApproveRoute,
+  ApiAgentLinkStartRoute: ApiAgentLinkStartRoute,
   ApiAgentPairRoute: ApiAgentPairRoute,
   ApiAgentPhoneStepRoute: ApiAgentPhoneStepRoute,
   ApiAgentPlanRoute: ApiAgentPlanRoute,
