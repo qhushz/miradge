@@ -43,6 +43,25 @@ function validatePlan(plan, tools, { maxSteps = 12 } = {}) {
   return steps;
 }
 
+async function executeWithDeadline(tool, args, context, timeoutMs, parentSignal) {
+  const controller = new AbortController();
+  const relayAbort = () => controller.abort(parentSignal.reason || new Error("Task cancelled."));
+  if (parentSignal?.aborted) relayAbort();
+  else parentSignal?.addEventListener("abort", relayAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error("Tool execution timed out after " + timeoutMs + "ms.")), timeoutMs);
+  try {
+    return await withTimeout(
+      () => tool.execute(args, { ...context, signal: controller.signal }),
+      timeoutMs + 50,
+      "Execution",
+      controller.signal
+    );
+  } finally {
+    clearTimeout(timer);
+    parentSignal?.removeEventListener("abort", relayAbort);
+  }
+}
+
 function createExecutionEngine({ tools, requestApproval = async () => false, ledger = null, onEvent = () => {}, observe = null, releaseAll = () => {}, maxParallelReads = 3, stepTimeoutMs = 90000, clock = () => Date.now() }) {
   const registry = { ...(tools || {}) };
   let ledgerFailure = null;
@@ -118,7 +137,7 @@ function createExecutionEngine({ tools, requestApproval = async () => false, led
       try {
         emit("step.executing", { id: step.id, tool: step.tool, args });
         actionInvoked = true;
-        const result = await withTimeout(() => tool.execute(args, { ...context, signal, plan, step: step.id }), stepTimeoutMs, "Execution " + step.id, signal);
+        const result = await executeWithDeadline(tool, args, { ...context, plan, step: step.id }, stepTimeoutMs, signal);
         state.result = clipOutput(result, 4000);
         state.durationMs = clock() - actionStarted;
         state.status = "executed";
