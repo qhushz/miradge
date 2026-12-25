@@ -173,6 +173,7 @@ export const Route = createFileRoute("/api/agent/tasks")({
       },
 
       POST: async ({ request }) => {
+        if (request.headers.get("x-http-method-override")?.toUpperCase() === "PATCH") return patchTask(request);
         const auth = await authContext(request);
         if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -261,208 +262,211 @@ export const Route = createFileRoute("/api/agent/tasks")({
         return Response.json({ task: data }, { status: 201 });
       },
 
-      PATCH: async ({ request }) => {
-        const auth = await authContext(request);
-        if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
-
-        let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
-        try {
-          body = (await request.json()) as typeof body;
-        } catch {
-          return Response.json({ error: "Invalid JSON" }, { status: 400 });
-        }
-
-        const validStatuses: TaskStatus[] = [
-          "pending",
-          "planning",
-          "awaiting_user_approval",
-          "executing",
-          "completed",
-          "failed",
-          "cancelled",
-        ];
-        if (!body.taskId || !body.status || !validStatuses.includes(body.status)) {
-          return Response.json({ error: "Valid taskId and status required" }, { status: 400 });
-        }
-
-        const currentResultQuery = (auth.client as any)
-          .from("agent_tasks")
-          .select("status,result,updated_at,target_device_id")
-          .eq("id", body.taskId)
-          .eq("user_id", auth.userId)
-          .maybeSingle();
-        const { data: currentTask } = await currentResultQuery;
-
-        const currentResult =
-          currentTask?.result && typeof currentTask.result === "object"
-            ? (currentTask.result as Record<string, unknown>)
-            : {};
-        const billing =
-          currentResult.billing && typeof currentResult.billing === "object"
-            ? (currentResult.billing as Record<string, unknown>)
-            : {};
-        const coworkCharged = billing.coworkCharged === true;
-        const coworkByo = billing.coworkPlan === "byo";
-        let coworkPlan = "normal";
-        const currentStatus = currentTask?.status as TaskStatus | undefined;
-
-        if (!currentStatus) {
-          return Response.json({ error: "Task not found" }, { status: 404 });
-        }
-        if (
-          auth.device &&
-          (!auth.deviceId || (currentTask?.target_device_id && currentTask.target_device_id !== auth.deviceId) || (currentStatus === "executing" && !deviceOwnsTask(currentResult, auth.deviceId)))
-        ) {
-          return Response.json(
-            { error: "This task is assigned to a different paired device. Re-queue it from MIRADGE to transfer execution." },
-            { status: 409 },
-          );
-        }
-
-        // Never let a newly paired browser execute a task left pending from an
-        // earlier session. Old tasks require the user to submit them again.
-        if (
-          auth.device &&
-          currentTask?.updated_at &&
-          Date.now() - new Date(currentTask.updated_at).getTime() > 15 * 60 * 1000
-        ) {
-          return Response.json(
-            { error: "This task expired. Please submit it again from MIRADGE." },
-            { status: 410 },
-          );
-        }
-
-        const allowedTransitions: Record<TaskStatus, TaskStatus[]> = {
-          pending: ["executing", "cancelled"],
-          planning: ["pending", "executing", "awaiting_user_approval", "failed", "cancelled"],
-          awaiting_user_approval: ["pending", "cancelled"],
-          executing: ["executing", "completed", "failed", "cancelled"],
-          completed: [],
-          failed: [],
-          cancelled: [],
-        };
-
-        if (!allowedTransitions[currentStatus].includes(body.status)) {
-          return Response.json(
-            { error: "Invalid task state transition" },
-            { status: 409 },
-          );
-        }
-
-        // A claim is the first executing transition and has no result payload.
-        // Once a task is executing, only the active executor may write progress
-        // (which always includes a result). Reject a second bare claim so a
-        // second paired device cannot execute the same desktop task concurrently.
-        if (body.status === "executing" && currentStatus === "executing" && body.result === undefined) {
-          return Response.json({ error: "Task is already being executed by a paired agent." }, { status: 409 });
-        }
-
-        if (
-          body.status === "executing" &&
-          !coworkCharged &&
-          (currentTask?.status === "pending" || currentTask?.status === "planning")
-        ) {
-          const cowork = await consumeAgentCredit(request, "cowork");
-          if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
-          coworkPlan = cowork.plan === "byo" ? "byo" : "normal";
-        }
-
-        const update: Database["public"]["Tables"]["agent_tasks"]["Update"] = {
-          status: body.status,
-          updated_at: new Date().toISOString(),
-        };
-
-        if (body.status === "executing" && currentStatus !== "executing") {
-          update.started_at = new Date().toISOString();
-        }
-        if (["completed", "failed", "cancelled"].includes(body.status)) {
-          update.completed_at = new Date().toISOString();
-        }
-        const nextBilling =
-          body.status === "executing" && !coworkCharged
-            ? { ...billing, coworkCharged: true, coworkPlan }
-            : billing;
-
-        const incomingResult = body.result && typeof body.result === "object" && !Array.isArray(body.result)
-          ? body.result as Record<string, unknown>
-          : null;
-        if (body.status === "pending" && currentStatus === "awaiting_user_approval" && !auth.device) {
-          // Approval releases the previous device lease so another currently
-          // paired executor can safely resume the task.
-          update.result = withoutDeviceOwner(currentResult) as unknown as Json;
-        } else if (incomingResult) {
-          const nextResult = { ...incomingResult, billing: nextBilling };
-          update.result = (auth.device && auth.deviceId
-            ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult) as unknown as Json;
-        } else if (body.status === "executing" && !coworkCharged) {
-          const nextResult = { ...currentResult, billing: nextBilling };
-          update.result = (auth.device && auth.deviceId
-            ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult) as unknown as Json;
-        } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
-          const nextResult = { ...currentResult, billing };
-          update.result = (auth.device && auth.deviceId
-            ? withDeviceOwner(nextResult, auth.deviceId)
-            : nextResult) as unknown as Json;
-        }
-        if (body.error !== undefined) update.error = body.error.slice(0, 2000);
-
-        let query = auth.client
-          .from("agent_tasks")
-          .update(update)
-          .eq("id", body.taskId)
-          .eq("user_id", auth.userId);
-
-        if (body.status === "executing") {
-          // A pending/planning -> executing update claims work; executing ->
-          // executing writes an observed step result from the same executor.
-          query = currentStatus === "executing"
-            ? query.eq("status", "executing")
-            : query.in("status", ["pending", "planning"]);
-          if (auth.device && auth.deviceId && currentStatus === "executing") {
-            query = query.contains("result", { executorDeviceId: auth.deviceId });
-          }
-        } else if (body.status === "pending") {
-          if (auth.device) {
-            return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
-          }
-          query = query.eq("status", "awaiting_user_approval");
-        } else if (auth.device) {
-          query = query.in("status", ["executing"]);
-          if (auth.deviceId) query = query.contains("result", { executorDeviceId: auth.deviceId });
-        } else if (["completed", "failed"].includes(body.status)) {
-          return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
-        }
-
-        const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
-
-        if (error) {
-          if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
-            await refundCredit(request, "cowork");
-          }
-          return Response.json(
-            { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Could not update task" },
-            { status: body.status === "executing" ? 409 : 500 },
-          );
-        }
-
-        if (!data) {
-          if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
-            await refundCredit(request, "cowork");
-          }
-          return Response.json(
-            { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Task state did not match the requested transition" },
-            { status: 409 },
-          );
-        }
-
-        if (["failed", "cancelled"].includes(body.status) && coworkCharged && !coworkByo) {
-          await refundCredit(request, "cowork");
-        }
-
-        return Response.json({ task: data });
-      },
+      PATCH: ({ request }) => patchTask(request),
     },
   },
 });
+
+// Android's HttpURLConnection cannot send PATCH; it sends POST with X-HTTP-Method-Override: PATCH instead.
+async function patchTask(request: Request): Promise<Response> {
+        const auth = await authContext(request);
+  if (!auth) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+  let body: { taskId?: string; status?: TaskStatus; result?: unknown; error?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const validStatuses: TaskStatus[] = [
+    "pending",
+    "planning",
+    "awaiting_user_approval",
+    "executing",
+    "completed",
+    "failed",
+    "cancelled",
+  ];
+  if (!body.taskId || !body.status || !validStatuses.includes(body.status)) {
+    return Response.json({ error: "Valid taskId and status required" }, { status: 400 });
+  }
+
+  const currentResultQuery = (auth.client as any)
+    .from("agent_tasks")
+    .select("status,result,updated_at,target_device_id")
+    .eq("id", body.taskId)
+    .eq("user_id", auth.userId)
+    .maybeSingle();
+  const { data: currentTask } = await currentResultQuery;
+
+  const currentResult =
+    currentTask?.result && typeof currentTask.result === "object"
+      ? (currentTask.result as Record<string, unknown>)
+      : {};
+  const billing =
+    currentResult.billing && typeof currentResult.billing === "object"
+      ? (currentResult.billing as Record<string, unknown>)
+      : {};
+  const coworkCharged = billing.coworkCharged === true;
+  const coworkByo = billing.coworkPlan === "byo";
+  let coworkPlan = "normal";
+  const currentStatus = currentTask?.status as TaskStatus | undefined;
+
+  if (!currentStatus) {
+    return Response.json({ error: "Task not found" }, { status: 404 });
+  }
+  if (
+    auth.device &&
+    (!auth.deviceId || (currentTask?.target_device_id && currentTask.target_device_id !== auth.deviceId) || (currentStatus === "executing" && !deviceOwnsTask(currentResult, auth.deviceId)))
+  ) {
+    return Response.json(
+      { error: "This task is assigned to a different paired device. Re-queue it from MIRADGE to transfer execution." },
+      { status: 409 },
+    );
+  }
+
+  // Never let a newly paired browser execute a task left pending from an
+  // earlier session. Old tasks require the user to submit them again.
+  if (
+    auth.device &&
+    currentTask?.updated_at &&
+    Date.now() - new Date(currentTask.updated_at).getTime() > 15 * 60 * 1000
+  ) {
+    return Response.json(
+      { error: "This task expired. Please submit it again from MIRADGE." },
+      { status: 410 },
+    );
+  }
+
+  const allowedTransitions: Record<TaskStatus, TaskStatus[]> = {
+    pending: ["executing", "cancelled"],
+    planning: ["pending", "executing", "awaiting_user_approval", "failed", "cancelled"],
+    awaiting_user_approval: ["pending", "cancelled"],
+    executing: ["executing", "completed", "failed", "cancelled"],
+    completed: [],
+    failed: [],
+    cancelled: [],
+  };
+
+  if (!allowedTransitions[currentStatus].includes(body.status)) {
+    return Response.json(
+      { error: "Invalid task state transition" },
+      { status: 409 },
+    );
+  }
+
+  // A claim is the first executing transition and has no result payload.
+  // Once a task is executing, only the active executor may write progress
+  // (which always includes a result). Reject a second bare claim so a
+  // second paired device cannot execute the same desktop task concurrently.
+  if (body.status === "executing" && currentStatus === "executing" && body.result === undefined) {
+    return Response.json({ error: "Task is already being executed by a paired agent." }, { status: 409 });
+  }
+
+  if (
+    body.status === "executing" &&
+    !coworkCharged &&
+    (currentTask?.status === "pending" || currentTask?.status === "planning")
+  ) {
+    const cowork = await consumeAgentCredit(request, "cowork");
+    if (!cowork.allowed) return quotaResponse({ ...cowork, resource: "cowork" });
+    coworkPlan = cowork.plan === "byo" ? "byo" : "normal";
+  }
+
+  const update: Database["public"]["Tables"]["agent_tasks"]["Update"] = {
+    status: body.status,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (body.status === "executing" && currentStatus !== "executing") {
+    update.started_at = new Date().toISOString();
+  }
+  if (["completed", "failed", "cancelled"].includes(body.status)) {
+    update.completed_at = new Date().toISOString();
+  }
+  const nextBilling =
+    body.status === "executing" && !coworkCharged
+      ? { ...billing, coworkCharged: true, coworkPlan }
+      : billing;
+
+  const incomingResult = body.result && typeof body.result === "object" && !Array.isArray(body.result)
+    ? body.result as Record<string, unknown>
+    : null;
+  if (body.status === "pending" && currentStatus === "awaiting_user_approval" && !auth.device) {
+    // Approval releases the previous device lease so another currently
+    // paired executor can safely resume the task.
+    update.result = withoutDeviceOwner(currentResult) as unknown as Json;
+  } else if (incomingResult) {
+    const nextResult = { ...incomingResult, billing: nextBilling };
+    update.result = (auth.device && auth.deviceId
+      ? withDeviceOwner(nextResult, auth.deviceId)
+      : nextResult) as unknown as Json;
+  } else if (body.status === "executing" && !coworkCharged) {
+    const nextResult = { ...currentResult, billing: nextBilling };
+    update.result = (auth.device && auth.deviceId
+      ? withDeviceOwner(nextResult, auth.deviceId)
+      : nextResult) as unknown as Json;
+  } else if (coworkCharged && ["awaiting_user_approval", "executing", "completed"].includes(body.status)) {
+    const nextResult = { ...currentResult, billing };
+    update.result = (auth.device && auth.deviceId
+      ? withDeviceOwner(nextResult, auth.deviceId)
+      : nextResult) as unknown as Json;
+  }
+  if (body.error !== undefined) update.error = body.error.slice(0, 2000);
+
+  let query = auth.client
+    .from("agent_tasks")
+    .update(update)
+    .eq("id", body.taskId)
+    .eq("user_id", auth.userId);
+
+  if (body.status === "executing") {
+    // A pending/planning -> executing update claims work; executing ->
+    // executing writes an observed step result from the same executor.
+    query = currentStatus === "executing"
+      ? query.eq("status", "executing")
+      : query.in("status", ["pending", "planning"]);
+    if (auth.device && auth.deviceId && currentStatus === "executing") {
+      query = query.contains("result", { executorDeviceId: auth.deviceId });
+    }
+  } else if (body.status === "pending") {
+    if (auth.device) {
+      return Response.json({ error: "Only the user can approve a task." }, { status: 403 });
+    }
+    query = query.eq("status", "awaiting_user_approval");
+  } else if (auth.device) {
+    query = query.in("status", ["executing"]);
+    if (auth.deviceId) query = query.contains("result", { executorDeviceId: auth.deviceId });
+  } else if (["completed", "failed"].includes(body.status)) {
+    return Response.json({ error: "Only the local agent can finish execution." }, { status: 403 });
+  }
+
+  const { data, error } = await query.select("id,kind,status,title,instructions,result,error,created_at,started_at,completed_at,updated_at").maybeSingle();
+
+  if (error) {
+    if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
+      await refundCredit(request, "cowork");
+    }
+    return Response.json(
+      { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Could not update task" },
+      { status: body.status === "executing" ? 409 : 500 },
+    );
+  }
+
+  if (!data) {
+    if (body.status === "executing" && !coworkCharged && coworkPlan !== "byo") {
+      await refundCredit(request, "cowork");
+    }
+    return Response.json(
+      { error: body.status === "executing" ? "Task was already claimed or requires approval" : "Task state did not match the requested transition" },
+      { status: 409 },
+    );
+  }
+
+  if (["failed", "cancelled"].includes(body.status) && coworkCharged && !coworkByo) {
+    await refundCredit(request, "cowork");
+  }
+
+  return Response.json({ task: data });
+}

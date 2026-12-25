@@ -505,7 +505,7 @@ test("User approval refreshes an agent task pickup window without rewriting crea
   assert.ok(tasks.includes('.order("updated_at", { ascending: false })'), "recently approved tasks must be prioritized in the device queue");
   assert.ok(tasks.includes('.select("status,result,updated_at,target_device_id")'), "the claim guard must use the last refreshed state timestamp");
   assert.ok(tasks.includes("currentTask?.updated_at &&"), "paired-device claim must reject tasks whose last state update is stale");
-  const patch = tasks.slice(tasks.indexOf("PATCH: async"), tasks.indexOf("return Response.json({ task: data })", tasks.indexOf("PATCH: async")));
+  const patch = tasks.slice(tasks.indexOf("async function patchTask"), tasks.indexOf("return Response.json({ task: data })", tasks.indexOf("async function patchTask")));
   assert.ok(patch.includes("updated_at: new Date().toISOString()"), "user approval must refresh the timestamp used by device pickup");
   assert.ok(!patch.includes("update.created_at ="), "approval must preserve original task creation history");
 });
