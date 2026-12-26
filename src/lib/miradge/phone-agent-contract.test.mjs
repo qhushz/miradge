@@ -62,3 +62,10 @@ test("one planner step can chain index-free actions, but stale indexes never run
   assert.equal(sanitizePhoneActions(Array.from({ length: 9 }, () => ({ action: "back" }))).length, 4);
   assert.equal(sanitizePhoneActions([{ action: "read" }, { action: "back" }]).length, 1);
 });
+
+test("the phone planner escalates to a reasoning model when struggling", async () => {
+  const src = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(src, /const effort = struggling \|\| stepCount >= 6 \? "medium" : "low"/);
+  assert.match(src, /streamMiradge\(messages, effort/);
+  assert.match(src, /history\.slice\(-14\)/);
+});

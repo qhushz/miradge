@@ -165,7 +165,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
 
         const goal = String(instructions.goal ?? task.title).slice(0, LIMITS.messageChars);
         const screen = typeof body.screen === "string" ? body.screen.slice(0, 9000) : "";
-        const history = Array.isArray(body.history) ? body.history.slice(-8).map((h) => String(h).slice(0, 300)) : [];
+        const history = Array.isArray(body.history) ? body.history.slice(-14).map((h) => String(h).slice(0, 300)) : [];
         const screenshotData =
           typeof body.screenshotData === "string" && body.screenshotData.length <= LIMITS.imageDataUrl &&
           /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.screenshotData)
@@ -186,6 +186,10 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           { role: "user", content: userContent },
         ];
 
+        // Fast model while things go well; a reasoning model once the agent is struggling or the task runs long.
+        const struggling = history.slice(-3).some((h) => /(failed|no such element|not found|no field|nothing to scroll|\(no action\)|Looking at the screen again)/i.test(h));
+        const effort = struggling || stepCount >= 6 ? "medium" : "low";
+
         let output = "";
         try {
           const byoAccess = await resolveByoAccess(request);
@@ -196,10 +200,10 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           let provider: string;
           let unavailableReason: Awaited<ReturnType<typeof streamMiradge>>["unavailableReason"];
           if (byoAccess.kind === "active") {
-            const r = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, "low");
+            const r = await streamMiradgeWithUserKeys(byoAccess.credentials, messages, effort);
             stream = r.stream; provider = r.provider;
           } else {
-            const r = await streamMiradge(messages, "low", { maxTokens: 400 });
+            const r = await streamMiradge(messages, effort, { maxTokens: effort === "medium" ? 700 : 450 });
             stream = r.stream; provider = r.provider; unavailableReason = r.unavailableReason;
           }
           if (provider === "unavailable") {
