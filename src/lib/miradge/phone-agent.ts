@@ -97,3 +97,38 @@ function isPwdElement(screen: string, i?: number): boolean {
     return !!el?.pwd;
   } catch { return false; }
 }
+
+export const MAX_SCREEN_CANDIDATES = 60;
+
+/**
+ * Candidate filtering: the planner chooses by number, so it only needs the elements it can act on or must read.
+ * Indexes (`i`) are kept exactly as the phone sent them, so a chosen number still points at the right node.
+ * Fewer, cleaner candidates mean fewer tokens, faster answers and fewer wrong taps.
+ */
+export function compactScreen(screen: string, max = MAX_SCREEN_CANDIDATES): string {
+  let parsed: { app?: unknown; elements?: unknown };
+  try { parsed = JSON.parse(screen); } catch { return screen; }
+  if (!parsed || !Array.isArray(parsed.elements)) return screen;
+  const all = parsed.elements as Array<Record<string, unknown>>;
+  const keep: Array<Record<string, unknown>> = [];
+  let last = "";
+  for (const el of all) {
+    if (!el || typeof el !== "object") continue;
+    const actionable = el.c === true || el.e === true || el.f === true || el.on === true;
+    const named = typeof el.n === "string" && el.n.trim().length > 0;
+    if (!actionable && !named) continue;
+    const key = String(el.t) + "|" + String(el.n) + "|" + String(el.c);
+    if (!actionable && key === last) continue;
+    last = key;
+    keep.push(el);
+  }
+  let chosen = keep;
+  if (keep.length > max) {
+    const actionable = keep.filter((e) => e.c === true || e.e === true || e.f === true);
+    const readable = keep.filter((e) => !(e.c === true || e.e === true || e.f === true));
+    const picked = new Set<Record<string, unknown>>([...actionable.slice(0, max), ...readable.slice(0, Math.max(0, max - actionable.length))]);
+    chosen = keep.filter((e) => picked.has(e));
+  }
+  const omitted = all.length - chosen.length;
+  return JSON.stringify({ app: parsed.app, elements: chosen, ...(omitted > 0 ? { omitted } : {}) });
+}
