@@ -11,7 +11,7 @@ test("planner output is parsed from prose and fences, and malformed output is re
 });
 
 test("only one known, well-formed action survives", () => {
-  assert.deepEqual(sanitizePhoneActions([{ action: "rm_rf" }, { action: "click", i: 3, label: "Search", extra: 1 }, { action: "back" }]), [{ action: "click", i: 3, label: "Search" }]);
+  assert.deepEqual(sanitizePhoneActions([{ action: "rm_rf" }, { action: "click", i: 3, label: "Search", extra: 1 }, { action: "back" }]), [{ action: "click", i: 3, label: "Search" }, { action: "back" }]);
   assert.deepEqual(sanitizePhoneActions([{ action: "click", i: -1 }]), []);
   assert.deepEqual(sanitizePhoneActions([{ action: "scroll", dir: "sideways" }]), []);
   assert.deepEqual(sanitizePhoneActions([{ action: "wait", ms: 999999 }]), [{ action: "wait", ms: 5000 }]);
@@ -50,4 +50,15 @@ test("a failed or step-limited phone task refunds its credit exactly once", asyn
   assert.match(src, /if \(!ok\) await refundTaskCredit\(request, task\.result\)/);
   assert.match(src, /if \(stopped\) await refundTaskCredit/);
   assert.match(src, /coworkPlan !== "byo"\) await refundCredit/);
+});
+
+test("one planner step can chain index-free actions, but stale indexes never run", () => {
+  assert.deepEqual(
+    sanitizePhoneActions([{ action: "click", i: 2, label: "Search" }, { action: "type", text: "lofi" }, { action: "wait", ms: 600 }]),
+    [{ action: "click", i: 2, label: "Search" }, { action: "type", i: undefined, text: "lofi", label: undefined }, { action: "wait", ms: 600 }],
+  );
+  assert.equal(sanitizePhoneActions([{ action: "click", i: 2 }, { action: "click", i: 5 }]).length, 1);
+  assert.equal(sanitizePhoneActions([{ action: "click", i: 2 }, { action: "type", i: 4, text: "x" }]).length, 1);
+  assert.equal(sanitizePhoneActions(Array.from({ length: 9 }, () => ({ action: "back" }))).length, 4);
+  assert.equal(sanitizePhoneActions([{ action: "read" }, { action: "back" }]).length, 1);
 });

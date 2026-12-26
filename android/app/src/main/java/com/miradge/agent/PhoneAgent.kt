@@ -151,15 +151,29 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
             service.showStep(summary)
             if (step.optBoolean("done")) { finish(taskId, true, summary); return }
 
-            val action = step.optJSONArray("actions")?.optJSONObject(0)
-            if (action == null) { history.add("(no action) $summary"); continue }
-            if (step.optBoolean("requiresApproval") && !confirm(describe(action))) { finish(taskId, false, "Okay, I stopped before that."); return }
-            if (cancelled) { finish(taskId, false, "Stopped."); return }
-            val result = service.perform(action, obs)
-            history.add(summary + " -> " + result)
-            Thread.sleep(if (action.optString("action") == "wait") 100 else 650)
+            val list = step.optJSONArray("actions")
+            val first = list?.optJSONObject(0)
+            if (first == null) { history.add("(no action) $summary"); continue }
+            // A risky action always arrives alone, so approval covers exactly what runs.
+            if (step.optBoolean("requiresApproval") && !confirm(describe(first))) { finish(taskId, false, "Okay, I stopped before that."); return }
+            for (k in 0 until (list?.length() ?: 0)) {
+                if (cancelled) { finish(taskId, false, "Stopped."); return }
+                val action = list!!.optJSONObject(k) ?: break
+                val result = service.perform(action, obs)
+                history.add((if (k == 0) summary else "…") + " " + action.optString("action") + " -> " + result)
+                if (result.startsWith("refused") || result.startsWith("no ") || result.contains("failed") || result.contains("not found")) break
+                // Wait only as long as the screen usually needs to react, then look again.
+                Thread.sleep(settleMs(action.optString("action")))
+            }
         }
         finish(taskId, false, "I reached the step limit. Tell me what to do next.")
+    }
+
+    private fun settleMs(action: String): Long = when (action) {
+        "wait", "read" -> 50
+        "open_app" -> 900
+        "click" -> 380
+        else -> 220
     }
 
     /** Photos, videos and text drawn as pixels are invisible to the element list, so send a screenshot then. */
