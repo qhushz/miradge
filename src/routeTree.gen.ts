@@ -65,6 +65,7 @@ import { Route as ApiAgentLinkStartRouteImport } from './routes/api/agent/link-s
 import { Route as ApiAgentPairRouteImport } from './routes/api/agent/pair'
 import { Route as ApiAgentPhoneStepRouteImport } from './routes/api/agent/phone-step'
 import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
+import { Route as ApiAgentSkillsExportRouteImport } from './routes/api/agent/skills-export'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiAgentTasksRouteImport } from './routes/api/agent/tasks'
 import { Route as ApiByoCheckoutRouteImport } from './routes/api/byo.checkout'
@@ -355,6 +356,11 @@ const ApiAgentPlanRoute = ApiAgentPlanRouteImport.update({
   path: '/api/agent/plan',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentSkillsExportRoute = ApiAgentSkillsExportRouteImport.update({
+  id: '/api/agent/skills-export',
+  path: '/api/agent/skills-export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
   id: '/api/agent/step',
   path: '/api/agent/step',
@@ -458,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
@@ -525,6 +532,7 @@ export interface FileRoutesByTo {
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
@@ -593,6 +601,7 @@ export interface FileRoutesById {
   '/api/agent/pair': typeof ApiAgentPairRoute
   '/api/agent/phone-step': typeof ApiAgentPhoneStepRoute
   '/api/agent/plan': typeof ApiAgentPlanRoute
+  '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
@@ -662,6 +671,7 @@ export interface FileRouteTypes {
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
+    | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
     | '/api/byo/checkout'
@@ -729,6 +739,7 @@ export interface FileRouteTypes {
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
+    | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
     | '/api/byo/checkout'
@@ -796,6 +807,7 @@ export interface FileRouteTypes {
     | '/api/agent/pair'
     | '/api/agent/phone-step'
     | '/api/agent/plan'
+    | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
     | '/api/byo/checkout'
@@ -861,6 +873,7 @@ export interface RootRouteChildren {
   ApiAgentPairRoute: typeof ApiAgentPairRoute
   ApiAgentPhoneStepRoute: typeof ApiAgentPhoneStepRoute
   ApiAgentPlanRoute: typeof ApiAgentPlanRoute
+  ApiAgentSkillsExportRoute: typeof ApiAgentSkillsExportRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiAgentTasksRoute: typeof ApiAgentTasksRoute
   ApiByoCheckoutRoute: typeof ApiByoCheckoutRoute
@@ -1266,6 +1279,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentPlanRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/skills-export': {
+      id: '/api/agent/skills-export'
+      path: '/api/agent/skills-export'
+      fullPath: '/api/agent/skills-export'
+      preLoaderRoute: typeof ApiAgentSkillsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/step': {
       id: '/api/agent/step'
       path: '/api/agent/step'
@@ -1400,6 +1420,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentPairRoute: ApiAgentPairRoute,
   ApiAgentPhoneStepRoute: ApiAgentPhoneStepRoute,
   ApiAgentPlanRoute: ApiAgentPlanRoute,
+  ApiAgentSkillsExportRoute: ApiAgentSkillsExportRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiAgentTasksRoute: ApiAgentTasksRoute,
   ApiByoCheckoutRoute: ApiByoCheckoutRoute,

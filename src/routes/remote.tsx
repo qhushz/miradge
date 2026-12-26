@@ -209,6 +209,18 @@ function Remote() {
     }
   }
 
+  async function downloadSkills() {
+    setError(null);
+    const t = await access();
+    if (!t) return;
+    const res = await fetch("/api/agent/skills-export", { headers: { Authorization: "Bearer " + t }, cache: "no-store" });
+    if (!res.ok) { setError("Could not download your skills."); return; }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = "miradge-skills.md"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function schedule() {
     const clean = goal.trim();
     const target = devices.find((d) => d.id === selectedDeviceId) ?? devices.find((d) => d.online);
@@ -366,6 +378,7 @@ function Remote() {
         <label className="flex items-center gap-2"><input type="checkbox" checked={speakBack} onChange={(e) => setSpeakBack(e.target.checked)} /> Speak results</label>
       </div>
 
+      <button type="button" onClick={() => void downloadSkills()} className="self-start text-xs text-muted-foreground underline">Download the skills MIRADGE learned for me</button>
       {error && <p role="alert" className="rounded-2xl border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
       {!online && <p className="text-sm text-muted-foreground">Open MIRADGE on a linked device and sign in with the same account. It appears here when connected.</p>}
 
