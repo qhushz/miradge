@@ -32,6 +32,66 @@ function summary(task: Task): string {
   return task.status === "completed" ? "Finished." : "";
 }
 
+type Ev = { id: number; kind: string; data: any; created_at: string };
+
+/** What the agent planned and did, step by step. Loads only when opened; refreshes while the task is running. */
+function TaskDetails({ task, access }: { task: Task; access: () => Promise<string | null> }) {
+  const [open, setOpen] = useState(false);
+  const [events, setEvents] = useState<Ev[] | null>(null);
+  const active = ACTIVE.has(task.status);
+  useEffect(() => {
+    if (!open) return;
+    let stop = false;
+    const load = async () => {
+      const t = await access();
+      if (!t || stop) return;
+      try {
+        const r = await fetch("/api/agent/events?taskId=" + encodeURIComponent(task.id), { headers: { Authorization: "Bearer " + t }, cache: "no-store" });
+        if (r.ok && !stop) setEvents((await r.json()).events ?? []);
+      } catch { /* offline: keep what we have */ }
+    };
+    void load();
+    const id = active ? window.setInterval(() => void load(), 3000) : 0;
+    return () => { stop = true; if (id) window.clearInterval(id); };
+  }, [open, active, task.id, task.status, access]);
+
+  const plan: string[] = (events ?? []).filter((e) => e.kind === "plan").flatMap((e) => (Array.isArray(e.data?.steps) ? e.data.steps : []));
+  const steps = (events ?? []).filter((e) => e.kind === "action");
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="text-xs text-muted-foreground underline">{open ? "Hide details" : "What did it do?"}</button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-2xl border border-border bg-background/60 p-3 text-xs">
+          {events === null && <p className="text-muted-foreground">Loading…</p>}
+          {events !== null && events.length === 0 && <p className="text-muted-foreground">No steps recorded for this task.</p>}
+          {plan.length > 0 && (
+            <div>
+              <p className="font-semibold">Plan</p>
+              <ol className="ml-4 list-decimal space-y-0.5 text-muted-foreground">{plan.map((p, i) => <li key={i}>{p}</li>)}</ol>
+            </div>
+          )}
+          {steps.length > 0 && (
+            <div>
+              <p className="font-semibold">Steps</p>
+              <ol className="ml-4 list-decimal space-y-1 text-muted-foreground">
+                {steps.map((e) => (
+                  <li key={e.id}>
+                    {String(e.data?.summary ?? "").slice(0, 200)}
+                    {Array.isArray(e.data?.actions) && e.data.actions.length > 0 && <span className="block opacity-70">{e.data.actions.join(" → ")}</span>}
+                    {e.data?.approval && <span className="block text-amber-500">Needed your approval</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          {events?.some((e) => e.kind === "error") && <p className="text-destructive">It stopped before finishing.</p>}
+          {events?.some((e) => e.kind === "done") && <p className="text-emerald-500">Finished.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Remote() {
   const [goal, setGoal] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -43,6 +103,7 @@ function Remote() {
   const [speakBack, setSpeakBack] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"auto" | "ask" | "preview">("auto");
   const recRef = useRef<any>(null);
   const spoken = useRef<Set<string>>(new Set());
   const nativeTokenRef = useRef("");
@@ -131,7 +192,7 @@ function Remote() {
       const dispatch = await fetch("/api/agent/fabric", {
         method: "POST",
         headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" },
-        body: JSON.stringify({ goal: clean.slice(0, 4000), title: clean.slice(0, 120), targetDeviceId: target.id }),
+        body: JSON.stringify({ goal: clean.slice(0, 4000), title: clean.slice(0, 120), targetDeviceId: target.id, mode }),
         cache: "no-store",
       });
       const dispatched = await dispatch.json().catch(() => ({}));
@@ -246,6 +307,14 @@ function Remote() {
         <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
       </form>
 
+      <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>How much freedom?</span>
+        <select value={mode} onChange={(e) => setMode(e.target.value as "auto" | "ask" | "preview")} className="rounded-lg border border-border bg-background px-2 py-1 text-foreground">
+          <option value="auto">Act (asks only for risky things)</option>
+          <option value="ask">Ask me before every action</option>
+          <option value="preview">Preview only (do nothing)</option>
+        </select>
+      </label>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <label className="flex items-center gap-2">Language
           <select value={lang} onChange={(e) => setLang(e.target.value as "hi-IN" | "en-IN")} className="rounded-lg border border-border bg-background px-2 py-1">
@@ -267,6 +336,7 @@ function Remote() {
               <span className={"shrink-0 text-xs " + (t.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{STATUS_TEXT[t.status] ?? t.status}</span>
             </div>
             {summary(t) && <p className="mt-1 break-words text-xs text-muted-foreground">{summary(t).slice(0, 300)}</p>}
+            <TaskDetails task={t} access={access} />
             {t.status === "awaiting_user_approval" && (
               <div className="mt-2 flex gap-2">
                 <button onClick={() => void patch(t.id, "pending")} className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">Approve</button>

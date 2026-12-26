@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/agent/fabric")({
       POST: async ({ request }) => {
         const uid = await userId(request);
         if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401, ...noStore });
-        let body: { taskId?: unknown; targetDeviceId?: unknown; goal?: unknown; title?: unknown };
+        let body: { taskId?: unknown; targetDeviceId?: unknown; goal?: unknown; title?: unknown; mode?: unknown };
         try { body = await request.json(); }
         catch { return Response.json({ error: "Invalid JSON" }, { status: 400, ...noStore }); }
         if (typeof body.targetDeviceId !== "string" || !UUID.test(body.targetDeviceId)) {
@@ -105,12 +105,14 @@ export const Route = createFileRoute("/api/agent/fabric")({
           const title = typeof body.title === "string" && body.title.trim()
             ? body.title.trim().slice(0, 200)
             : goal.slice(0, 200);
+          // How much freedom the agent gets: preview = plan only, ask = confirm every action, auto = normal rules.
+          const mode = body.mode === "preview" || body.mode === "ask" ? body.mode : "auto";
           const { data: created, error: createError } = await db.from("agent_tasks")
             .insert({
               user_id: uid,
               kind: compatibleKind,
               title,
-              instructions: { goal, actions: [], dispatch },
+              instructions: { goal, actions: [], dispatch, mode },
               status: "pending",
               target_device_id: device.id,
             })

@@ -93,3 +93,42 @@ test("tasks keep a shared event stream that only the owner can read", async () =
   const api = await readFile(new URL("../../routes/api/agent/events.ts", import.meta.url), "utf8");
   assert.match(api, /\.eq\("user_id", uid\)/);
 });
+
+test("the Link page shows the plan and step timeline from the event stream", async () => {
+  const page = await readFile(new URL("../../routes/remote.tsx", import.meta.url), "utf8");
+  assert.match(page, /\/api\/agent\/events\?taskId=/);
+  assert.match(page, /What did it do\?/);
+  assert.match(page, /e\.kind === "plan"/);
+  assert.match(page, /Needed your approval/);
+});
+
+import { compactScreen } from "./phone-agent.ts";
+
+test("candidate filtering keeps indexes, drops empty noise and caps the list", () => {
+  const screen = JSON.stringify({ app: "x", elements: [
+    { i: 0, t: "other", n: "" },
+    { i: 1, t: "text", n: "Chats" },
+    { i: 2, t: "text", n: "Chats" },
+    { i: 3, t: "button", n: "Search", c: true },
+    { i: 4, t: "edit", n: "", e: true },
+    { i: 5, t: "other", n: "", c: true },
+  ] });
+  const out = JSON.parse(compactScreen(screen));
+  assert.deepEqual(out.elements.map((e) => e.i), [1, 3, 4, 5]);
+  assert.equal(out.omitted, 2);
+  const many = JSON.stringify({ elements: Array.from({ length: 200 }, (_, i) => ({ i, t: "button", n: "b" + i, c: true })) });
+  const capped = JSON.parse(compactScreen(many, 60));
+  assert.equal(capped.elements.length, 60);
+  assert.equal(capped.elements[5].i, 5);
+  assert.equal(compactScreen("not json"), "not json");
+});
+
+test("modes: preview refunds and changes nothing, ask confirms each action", async () => {
+  const route = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(route, /mode === "preview"/);
+  assert.match(route, /Preview only, nothing was done/);
+  assert.match(route, /await refundTaskCredit\(request, task\.result\)[\s\S]{0,80}preview: true|preview: true/);
+  assert.match(route, /needsAsk/);
+  const fabric = await readFile(new URL("../../routes/api/agent/fabric.ts", import.meta.url), "utf8");
+  assert.match(fabric, /body\.mode === "preview" \|\| body\.mode === "ask" \? body\.mode : "auto"/);
+});
