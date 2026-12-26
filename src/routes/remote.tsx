@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/remote")({
   ssr: false,
-  head: () => ({ meta: [{ title: "MIRADGE Remote — control your PC by voice" }] }),
+  head: () => ({ meta: [{ title: "MIRADGE Link — your PC and phone, one brain" }] }),
   component: Remote,
 });
 
@@ -12,9 +12,9 @@ type Task = { id: string; title: string; status: string; result?: any; error?: s
 type Device = { id: string; name: string | null; platform: string; last_seen_at: string | null; revoked_at: string | null; online: boolean };
 
 const STATUS_TEXT: Record<string, string> = {
-  pending: "Waiting for your PC…",
+  pending: "Waiting for the device…",
   planning: "Thinking…",
-  executing: "Working on your PC…",
+  executing: "Working on the device…",
   awaiting_user_approval: "Needs your OK",
   completed: "Done",
   failed: "Failed",
@@ -66,7 +66,7 @@ function Remote() {
       ]);
       if (tr.ok) setTasks(((await tr.json()).tasks ?? []).slice(0, 8));
       if (dr.ok) {
-        const nextDevices = ((await dr.json()).devices ?? []).filter((d: Device) => !d.revoked_at && d.platform === "desktop");
+        const nextDevices = ((await dr.json()).devices ?? []).filter((d: Device) => !d.revoked_at && (d.platform === "desktop" || d.platform === "android"));
         setDevices(nextDevices);
         if (!selectedDeviceId && nextDevices.filter((d: Device) => d.online).length === 1) {
           setSelectedDeviceId(nextDevices.find((d: Device) => d.online)?.id ?? "");
@@ -125,8 +125,8 @@ function Remote() {
       const target = onlineDevices.find((device) => device.id === selectedDeviceId) ??
         (onlineDevices.length === 1 ? onlineDevices[0] : null);
       if (!target) {
-        if (onlineDevices.length > 1) throw new Error("Choose which PC should receive this task.");
-        throw new Error("No paired Windows PC is online. Open MIRADGE Desktop and keep it connected.");
+        if (onlineDevices.length > 1) throw new Error("Choose which device should receive this task.");
+        throw new Error("No device is online. Open MIRADGE on your PC or phone and keep it connected.");
       }
       const dispatch = await fetch("/api/agent/fabric", {
         method: "POST",
@@ -182,12 +182,15 @@ function Remote() {
   }, []);
 
   const online = devices.some((d) => d.online);
+  const pcs = devices.filter((d) => d.platform === "desktop");
+  const phones = devices.filter((d) => d.platform === "android");
+  const label = (d: Device) => (d.platform === "android" ? "Phone" : "PC") + " · " + (d.name || (d.platform === "android" ? "Android phone" : "Windows PC"));
 
   if (signedIn === false) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-2xl font-semibold">MIRADGE Remote</h1>
-        <p className="text-sm text-muted-foreground">Sign in with the same account as your PC agent to control your computer from this phone.</p>
+        <p className="text-sm text-muted-foreground">Sign in with the same account on every device. Then your PC and phone can control each other.</p>
         <a href="/auth" className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground">Sign in</a>
       </main>
     );
@@ -196,9 +199,9 @@ function Remote() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">MIRADGE Remote</h1>
+        <h1 className="text-xl font-semibold">MIRADGE Link</h1>
         <span className={"rounded-full px-3 py-1 text-xs " + (online ? "bg-emerald-500/15 text-emerald-500" : "bg-secondary text-muted-foreground")}>
-          {online ? "PC online" : devices.length ? "PC offline" : "No PC paired"}
+          {online ? devices.filter((d) => d.online).length + " online" : devices.length ? "All offline" : "Nothing linked"}
         </span>
       </header>
 
@@ -210,16 +213,36 @@ function Remote() {
         {listening ? "Listening…" : "Tap & speak"}
       </button>
 
-      {devices.filter((device) => device.online).length > 1 && (
-        <label className="text-xs text-muted-foreground">Send to
-          <select value={selectedDeviceId} onChange={(e) => setSelectedDeviceId(e.target.value)} className="ml-2 rounded-lg border border-border bg-background px-2 py-1 text-foreground">
-            <option value="">Choose your PC</option>
-            {devices.filter((device) => device.online).map((device) => <option key={device.id} value={device.id}>{device.name || "Windows PC"}</option>)}
-          </select>
-        </label>
+      <section aria-label="Your devices" className="space-y-2 rounded-3xl border border-border bg-card/55 p-3 text-sm">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your devices</h2>
+        {devices.length === 0 && <p className="text-xs text-muted-foreground">Nothing is linked yet. Follow the two steps below.</p>}
+        <ul className="space-y-1">
+          {devices.map((d) => (
+            <li key={d.id}>
+              <button
+                type="button"
+                onClick={() => d.online && setSelectedDeviceId(d.id)}
+                disabled={!d.online}
+                className={"flex w-full items-center justify-between rounded-2xl border px-3 py-2 text-left " + (selectedDeviceId === d.id ? "border-primary bg-primary/10" : "border-border") + (d.online ? "" : " opacity-50")}
+              >
+                <span>{label(d)}</span>
+                <span className={"text-xs " + (d.online ? "text-emerald-500" : "text-muted-foreground")}>{d.online ? (selectedDeviceId === d.id ? "Selected" : "Online") : "Offline"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">Commands go to the selected device. With one device online, it is picked for you.</p>
+      </section>
+
+      {(pcs.length === 0 || phones.length === 0) && (
+        <section aria-label="Link another device" className="space-y-2 rounded-3xl border border-border bg-card/55 p-3 text-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Link a device</h2>
+          {pcs.length === 0 && <p className="text-xs"><strong>PC:</strong> install MIRADGE for Windows from <a className="underline" href="/#download">the download section</a>, open it and sign in with this same account.</p>}
+          {phones.length === 0 && <p className="text-xs"><strong>Phone:</strong> install the MIRADGE Android app, tap the status bar, choose “Sign in with a code”, then type that code at <a className="underline" href="/link">miradge.in/link</a>.</p>}
+        </section>
       )}
       <form onSubmit={(e) => { e.preventDefault(); void send(goal); }} className="flex gap-2 rounded-3xl border border-border bg-card/55 p-2">
-        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. open YouTube and play lofi on my PC" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. open YouTube and play lofi" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" maxLength={4000} />
         <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
       </form>
 
@@ -234,7 +257,7 @@ function Remote() {
       </div>
 
       {error && <p role="alert" className="rounded-2xl border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
-      {!online && <p className="text-sm text-muted-foreground">Open MIRADGE Desktop on your PC and sign in with the same account. It will appear here when connected.</p>}
+      {!online && <p className="text-sm text-muted-foreground">Open MIRADGE on a linked device and sign in with the same account. It appears here when connected.</p>}
 
       <ul className="space-y-2">
         {tasks.map((t) => (
