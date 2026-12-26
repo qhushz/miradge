@@ -1034,6 +1034,7 @@ export type Database = {
           schedule_timezone: string
           schedule_type: string
           task_kind: string
+          target_platform: string | null
           updated_at: string
           user_id: string
         }
@@ -1052,6 +1053,7 @@ export type Database = {
           schedule_timezone?: string
           schedule_type?: string
           task_kind?: string
+          target_platform?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1070,6 +1072,7 @@ export type Database = {
           schedule_timezone?: string
           schedule_type?: string
           task_kind?: string
+          target_platform?: string | null
           updated_at?: string
           user_id?: string
         }

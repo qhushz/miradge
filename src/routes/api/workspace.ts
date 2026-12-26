@@ -7,6 +7,7 @@ import { nextScheduledRun, type ScheduleFrequency } from "@/lib/miradge/scheduli
 type Body = {
   action?: unknown;
   taskKind?: unknown;
+  targetPlatform?: unknown;
   id?: unknown;
   projectId?: unknown;
   name?: unknown;
@@ -375,7 +376,9 @@ export const Route = createFileRoute("/api/workspace")({
         if (action === "schedule") {
           const name = text(body.name, 120);
           const goal = text(body.goal, LIMITS.messageChars);
-          const taskKind = body.taskKind === "reminder" ? "reminder" : "schedule";
+          const taskKind = body.taskKind === "reminder" ? "reminder" : body.taskKind === "device" ? "device" : "schedule";
+          const targetPlatform = taskKind === "device" ? (body.targetPlatform === "android" ? "android" : body.targetPlatform === "desktop" ? "desktop" : null) : null;
+          if (taskKind === "device" && !targetPlatform) return Response.json({ error: "Choose the phone or the PC for a device schedule." }, { status: 400 });
           const rawScheduleType = text(body.scheduleType, 20);
           if (!["once", "hourly", "daily", "weekly"].includes(rawScheduleType)) {
             return Response.json({ error: "Choose once, hourly, daily, or weekly scheduling." }, { status: 400 });
@@ -412,6 +415,7 @@ export const Route = createFileRoute("/api/workspace")({
             name,
             goal,
             task_kind: taskKind,
+            target_platform: targetPlatform,
             schedule_type: scheduleType,
             schedule_time: scheduleTime,
             schedule_timezone: scheduleTimezone,
@@ -420,7 +424,7 @@ export const Route = createFileRoute("/api/workspace")({
             next_run_at: nextRunAt,
             last_run_status: "never",
             last_run_error: null,
-          }).select("id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
+          }).select("id,name,goal,task_kind,target_platform,schedule_type,schedule_time,schedule_timezone,schedule_day,enabled,last_run_at,last_run_status,last_run_error,next_run_at,created_at,updated_at").single();
           if (error || !data) return Response.json({ error: "Could not create schedule" }, { status: 500 });
           await logActivity(uid, "schedule", "created", `Scheduled ${name}`, {
             scheduleType,

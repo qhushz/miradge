@@ -16,6 +16,7 @@ type ScheduledAgentRow = {
   name: string;
   goal: string;
   task_kind: string;
+  target_platform?: string | null;
   schedule_type: string;
   schedule_time: string | null;
   schedule_timezone: string | null;
@@ -197,7 +198,7 @@ export const Route = createFileRoute("/api/cron")({
 
         const { data: schedules, error } = await supabaseAdmin
           .from("scheduled_agents")
-          .select("id,user_id,name,goal,task_kind,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
+          .select("id,user_id,name,goal,task_kind,target_platform,schedule_type,schedule_time,schedule_timezone,schedule_day,next_run_at")
           .eq("enabled", true)
           .lte("next_run_at", now.toISOString())
           .order("next_run_at", { ascending: true })
@@ -254,6 +255,45 @@ export const Route = createFileRoute("/api/cron")({
                 action: "reminder_delivered",
                 summary: "Scheduled reminder delivered: " + schedule.name,
                 metadata: { scheduleId: schedule.id },
+              });
+              completed += 1;
+              continue;
+            }
+
+            // Device schedules hand the command to the phone or PC. The credit is charged when the device
+            // claims the task (same as a command sent by hand), so nothing is reserved here.
+            if (schedule.task_kind === "device") {
+              const platform = schedule.target_platform === "android" ? "android" : "desktop";
+              const { data: devices } = await supabaseAdmin.from("agent_devices")
+                .select("id,platform,last_seen_at,expires_at,revoked_at")
+                .eq("user_id", schedule.user_id).eq("platform", platform).is("revoked_at", null)
+                .order("last_seen_at", { ascending: false, nullsFirst: false }).limit(5);
+              const device = (devices ?? []).find((d) => d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < 90_000 && (!d.expires_at || Date.parse(d.expires_at) > now.getTime()));
+              if (!device) {
+                await supabaseAdmin.from("scheduled_agents").update({
+                  last_run_at: now.toISOString(), last_run_status: "skipped",
+                  last_run_error: "Your " + (platform === "android" ? "phone" : "PC") + " was offline, so this run was skipped.",
+                  updated_at: now.toISOString(),
+                }).eq("id", schedule.id).eq("user_id", schedule.user_id);
+                await notifyScheduledRun(schedule, "skipped", "Your " + (platform === "android" ? "phone" : "PC") + " was offline.");
+                continue;
+              }
+              const { error: dispatchError } = await supabaseAdmin.from("agent_tasks").insert({
+                user_id: schedule.user_id,
+                kind: "desktop",
+                title: ("Scheduled: " + schedule.name).slice(0, 200),
+                status: "pending",
+                target_device_id: device.id,
+                instructions: { goal: schedule.goal.slice(0, 4000), actions: [], mode: "auto", dispatch: { mode: "paired_device", targetDeviceId: device.id, targetPlatform: platform, dispatchedAt: now.toISOString(), scheduleId: schedule.id } },
+              });
+              if (dispatchError) throw new Error("Could not hand the task to your device.");
+              await supabaseAdmin.from("scheduled_agents").update({
+                last_run_at: now.toISOString(), last_run_status: "completed", last_run_error: null, updated_at: now.toISOString(),
+              }).eq("id", schedule.id).eq("user_id", schedule.user_id);
+              await supabaseAdmin.from("activity_log").insert({
+                user_id: schedule.user_id, category: "schedule", action: "dispatched",
+                summary: "Scheduled command sent to your " + (platform === "android" ? "phone" : "PC") + ": " + schedule.name,
+                metadata: { scheduleId: schedule.id, deviceId: device.id },
               });
               completed += 1;
               continue;
