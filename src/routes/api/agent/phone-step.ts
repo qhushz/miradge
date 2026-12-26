@@ -48,6 +48,12 @@ async function authContext(request: Request): Promise<{ userId: string; deviceId
   }
 }
 
+/** A bare "Payments" tab is navigation, not a payment; "Pay now" and "Confirm payment" still trip the approval rules. */
+function navLabel(label: unknown): string {
+  const text = String(label ?? "");
+  return /^\s*(my\s+)?payments?(\s+(history|methods?|settings|options))?\s*$/i.test(text) ? "open section" : text;
+}
+
 /** Refund the cowork credit recorded on a task, once, unless it was a BYO task that spent none. */
 async function refundTaskCredit(request: Request, result: unknown) {
   const billing = result && typeof result === "object" ? (result as Record<string, unknown>).billing : null;
@@ -231,10 +237,10 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const step = parsed ?? { done: false, summary: "Looking at the screen again.", actions: [{ action: "wait", ms: 800 }] };
         const actions = sanitizePhoneActions(step.actions);
         // A risky or secret-touching action is never batched: it runs alone so the user can approve exactly it.
-        const riskyAt = actions.findIndex((a) => requiresPhoneApproval([a], screen) || requiresAgentApproval({ actions: [{ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") }] }));
+        const riskyAt = actions.findIndex((a) => requiresPhoneApproval([a], screen) || requiresAgentApproval({ actions: [{ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) }] }));
         if (riskyAt > 0) actions.length = riskyAt;
         else if (riskyAt === 0) actions.length = 1;
-        const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") })) });
+        const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) })) });
 
         await db.from("agent_tasks").update({
           result: { ...((task.result && typeof task.result === "object" && !Array.isArray(task.result)) ? task.result as Record<string, unknown> : {}), stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
