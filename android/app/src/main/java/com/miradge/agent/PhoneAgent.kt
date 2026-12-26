@@ -137,9 +137,15 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         }
 
         val history = ArrayList<String>()
+        var lastSig = ""
+        var acted = false
         for (n in 1..MAX_STEPS) {
             if (cancelled) { finish(taskId, false, "Stopped."); return }
             val obs = service.observeScreen()
+            // Verify the last step: if we acted and the screen is identical, say so, so the planner changes approach.
+            val sig = obs.json.hashCode().toString()
+            if (acted && sig == lastSig) history.add("(screen did not change after the last step; try a different approach)")
+            lastSig = sig
             val body = JSONObject().put("taskId", taskId).put("screen", obs.json).put("history", JSONArray(history.takeLast(8)))
             if (activeRemoteTaskId == taskId) body.put("deviceId", Prefs.fabricDeviceId(service))
             if (needsVision(goal, obs.json)) service.screenshotDataUrl()?.let { body.put("screenshotData", it) }
@@ -153,9 +159,10 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
 
             val list = step.optJSONArray("actions")
             val first = list?.optJSONObject(0)
-            if (first == null) { history.add("(no action) $summary"); continue }
+            if (first == null) { history.add("(no action) $summary"); acted = false; continue }
             // A risky action always arrives alone, so approval covers exactly what runs.
             if (step.optBoolean("requiresApproval") && !confirm(describe(first))) { finish(taskId, false, "Okay, I stopped before that."); return }
+            acted = (0 until (list?.length() ?: 0)).any { list!!.optJSONObject(it)?.optString("action") !in listOf("wait", "read") }
             for (k in 0 until (list?.length() ?: 0)) {
                 if (cancelled) { finish(taskId, false, "Stopped."); return }
                 val action = list!!.optJSONObject(k) ?: break
