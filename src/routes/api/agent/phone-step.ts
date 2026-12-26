@@ -226,6 +226,10 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         // Malformed output never becomes a guessed action: just look at the screen again.
         const step = parsed ?? { done: false, summary: "Looking at the screen again.", actions: [{ action: "wait", ms: 800 }] };
         const actions = sanitizePhoneActions(step.actions);
+        // A risky or secret-touching action is never batched: it runs alone so the user can approve exactly it.
+        const riskyAt = actions.findIndex((a) => requiresPhoneApproval([a], screen) || requiresAgentApproval({ actions: [{ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") }] }));
+        if (riskyAt > 0) actions.length = riskyAt;
+        else if (riskyAt === 0) actions.length = 1;
         const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: String(a.label ?? ""), selector: String(a.label ?? "") })) });
 
         await db.from("agent_tasks").update({

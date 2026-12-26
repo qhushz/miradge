@@ -5,7 +5,8 @@ export const PHONE_AGENT_PROMPT = [
   'Reply with JSON only: {"done":false,"summary":"what you do next and why","actions":[{"action":"click","i":4,"label":"Search"}]}',
   'When the whole goal is finished and the screen proves it: {"done":true,"summary":"what you observed that proves it","actions":[]}',
   "The screen is a numbered list of elements: i (index), t (type: button, edit, text, check, switch, list, image, other), n (visible text or description), plus flags c=clickable, e=editable, f=focused, on=checked, pwd=password field (value hidden).",
-  "Actions (choose exactly ONE per step): open_app(name), click(i,label), type(i,text,label) [fills an editable field; i optional when a field is focused], scroll(dir: up|down), back, home, wait(ms 200-5000), read.",
+  "Actions (you may chain up to 4 per step): open_app(name), click(i,label), type(i,text,label) [fills an editable field; i optional when a field is focused], scroll(dir: up|down), back, home, wait(ms 200-5000), read.",
+  "Chaining: only the FIRST action may use an index (indexes go stale after any action). Later actions in the same step must be index-free: open_app, wait, back, home, scroll, or type with no i into the field the previous tap focused. Example: [click the search box, type text, wait 600]. After a tap that opens a new screen, stop the chain and look again. Put any risky tap (send, pay, delete) alone as the only action.",
   "label must be copied from the element's n. Only use indexes from the latest screen; they change after every action.",
   "Plan like a person: open the app, find the field or button by what is visible, fill forms field by field and read the screen again to verify each value, scroll if the target is not visible.",
   "Never type into pwd fields, and never enter OTPs, card numbers, UPI PINs or other secrets: stop and say the user must do it. Do not send messages, pay, buy, delete, post or submit unless the goal explicitly asks; the app will ask the user to confirm those taps.",
@@ -40,24 +41,40 @@ export function extractPhoneStep(text: string): PhoneStep | null {
 
 const isText = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
 
-/** Keeps at most one valid action, with only known fields. Anything else is dropped. */
+export const MAX_PHONE_BATCH = 4;
+
+function sanitizeOne(a: Record<string, unknown>): PhoneActionOut | null {
+  const idx = Number.isInteger(a.i) && (a.i as number) >= 0 && (a.i as number) < 1000 ? (a.i as number) : undefined;
+  const label = typeof a.label === "string" ? a.label.slice(0, 120) : undefined;
+  switch (a.action) {
+    case "open_app": return isText(a.name, 60) ? { action: "open_app", name: String(a.name).trim() } : null;
+    case "click": return idx !== undefined ? { action: "click", i: idx, label } : null;
+    case "type": return typeof a.text === "string" && a.text.length <= 2000 && (idx !== undefined || a.i === undefined) ? { action: "type", i: idx, text: a.text, label } : null;
+    case "scroll": return a.dir === "up" || a.dir === "down" ? { action: "scroll", dir: a.dir } : null;
+    case "back": case "home": case "read": return { action: String(a.action) };
+    case "wait": return { action: "wait", ms: Number.isFinite(a.ms) ? Math.min(5000, Math.max(200, Number(a.ms))) : 800 };
+  }
+  return null;
+}
+
+/**
+ * Keeps up to MAX_PHONE_BATCH valid actions so one planner call can do several things.
+ * Element indexes go stale after any action, so only the FIRST action may use an index from
+ * the screen the planner saw; later ones must not point at elements (typing into the focused field is fine).
+ */
 export function sanitizePhoneActions(raw: unknown): PhoneActionOut[] {
   if (!Array.isArray(raw)) return [];
+  const out: PhoneActionOut[] = [];
   for (const item of raw) {
+    if (out.length >= MAX_PHONE_BATCH) break;
     if (!item || typeof item !== "object") continue;
-    const a = item as Record<string, unknown>;
-    const idx = Number.isInteger(a.i) && (a.i as number) >= 0 && (a.i as number) < 1000 ? (a.i as number) : undefined;
-    const label = typeof a.label === "string" ? a.label.slice(0, 120) : undefined;
-    switch (a.action) {
-      case "open_app": if (isText(a.name, 60)) return [{ action: "open_app", name: String(a.name).trim() }]; break;
-      case "click": if (idx !== undefined) return [{ action: "click", i: idx, label }]; break;
-      case "type": if (typeof a.text === "string" && a.text.length <= 2000 && (idx !== undefined || a.i === undefined)) return [{ action: "type", i: idx, text: a.text, label }]; break;
-      case "scroll": if (a.dir === "up" || a.dir === "down") return [{ action: "scroll", dir: a.dir }]; break;
-      case "back": case "home": case "read": return [{ action: String(a.action) }];
-      case "wait": return [{ action: "wait", ms: Number.isFinite(a.ms) ? Math.min(5000, Math.max(200, Number(a.ms))) : 800 }];
-    }
+    const act = sanitizeOne(item as Record<string, unknown>);
+    if (!act) continue;
+    if (out.length > 0 && (act.action === "click" || act.i !== undefined)) break;
+    out.push(act);
+    if (act.action === "read") break;
   }
-  return [];
+  return out;
 }
 
 const RISKY = /\b(send|submit|pay|payment|purchase|buy|order|checkout|delete|remove|publish|post|book|confirm|transfer|withdraw|install|uninstall|log ?out|sign out|share|call|dial|phone)\b/i;
