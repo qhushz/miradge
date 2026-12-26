@@ -103,6 +103,9 @@ function Remote() {
   const [speakBack, setSpeakBack] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [repeat, setRepeat] = useState<"" | "once" | "daily" | "weekly">("");
+  const [repeatTime, setRepeatTime] = useState("09:00");
+  const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<"auto" | "ask" | "preview">("auto");
   const recRef = useRef<any>(null);
   const spoken = useRef<Set<string>>(new Set());
@@ -206,6 +209,32 @@ function Remote() {
     }
   }
 
+  async function schedule() {
+    const clean = goal.trim();
+    const target = devices.find((d) => d.id === selectedDeviceId) ?? devices.find((d) => d.online);
+    if (!clean || !repeat || !target) { setError("Type a command, pick a device and choose when."); return; }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const t = await access();
+      if (!t) throw new Error("Sign in first.");
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const today = new Date();
+      const body: Record<string, unknown> = {
+        action: "schedule", taskKind: "device", targetPlatform: target.platform === "android" ? "android" : "desktop",
+        name: clean.slice(0, 60), goal: clean.slice(0, 4000), scheduleType: repeat, scheduleTime: repeatTime, scheduleTimezone: tz,
+      };
+      if (repeat === "once") body.scheduleDate = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+      if (repeat === "weekly") body.scheduleDay = today.getDay();
+      const res = await fetch("/api/workspace", { method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error ?? "Could not schedule that.");
+      setNotice("Scheduled. It will run on your " + (target.platform === "android" ? "phone" : "PC") + " when it is online.");
+      setGoal("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not schedule that.");
+    } finally { setBusy(false); }
+  }
+
   async function patch(taskId: string, status: "pending" | "cancelled") {
     const t = await access();
     if (!t) return;
@@ -307,6 +336,18 @@ function Remote() {
         <button disabled={busy || !goal.trim()} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-40">Send</button>
       </form>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>Or run it later:</span>
+        <select value={repeat} onChange={(e) => setRepeat(e.target.value as "" | "once" | "daily" | "weekly")} className="rounded-lg border border-border bg-background px-2 py-1 text-foreground">
+          <option value="">Not scheduled</option>
+          <option value="once">Once today</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Every week</option>
+        </select>
+        {repeat && <input type="time" value={repeatTime} onChange={(e) => setRepeatTime(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1 text-foreground" aria-label="Time" />}
+        {repeat && <button type="button" disabled={busy || !goal.trim()} onClick={() => void schedule()} className="rounded-full border border-border px-3 py-1 text-foreground disabled:opacity-40">Schedule</button>}
+      </div>
+      {notice && <p role="status" className="rounded-2xl border border-emerald-500/40 p-3 text-sm text-emerald-500">{notice}</p>}
       <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>How much freedom?</span>
         <select value={mode} onChange={(e) => setMode(e.target.value as "auto" | "ask" | "preview")} className="rounded-lg border border-border bg-background px-2 py-1 text-foreground">
