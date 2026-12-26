@@ -43,7 +43,7 @@ test("identical read calls are allowed again after a state-changing step", async
   const llm = async () => { n += 1; return n < 6 ? { type: "tool_call", tool: n % 2 ? "read" : "go", args: {}, say: "" } : { type: "final", say: "done" }; };
   const tools = {
     read: { risk: RISK.READ, description: "r", execute: async () => "page" },
-    go: { risk: RISK.READ, changesState: true, description: "g", execute: async () => "moved" }
+    go: { risk: RISK.READ, changesState: true, description: "g", execute: async () => "moved", verify: async () => ({ ok: true }) }
   };
   const out = await createBrain({ llm, tools }).run("browse");
   assert.equal(out.ok, true, out.reply);

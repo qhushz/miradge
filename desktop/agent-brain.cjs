@@ -67,6 +67,30 @@ function argsLookSensitive(args) {
   return SENSITIVE_TEXT.test(text);
 }
 
+const PLAN_CONNECTORS = /\b(and|then|after that|also|aur|phir|fir|uske baad|&)\b/gi;
+/** Long or multi-part goals get a written plan first; short single jobs go straight to action. */
+function isHeavyGoal(goal) {
+  const g = String(goal || "").trim();
+  return g.length >= 90 || (g.match(PLAN_CONNECTORS)?.length ?? 0) >= 2;
+}
+const PLAN_SYSTEM = [
+  "You plan tasks for MIRADGE, an assistant that operates the user's computer with tools.",
+  'Reply with a final answer whose text is JSON only: {"plan":["step 1","step 2"]}.',
+  "Write 3 to 8 short ordered checkpoints (each under 140 characters) that finish the goal when done in order.",
+  "Put anything risky (sending, paying, deleting, posting, installing) as its own checkpoint that says it needs the user's approval.",
+  "Never plan to type passwords, OTPs, card numbers or PINs; add a checkpoint asking the user to do that part."
+].join("\n");
+function parsePlan(text) {
+  const a = String(text || "").indexOf("{"), b = String(text || "").lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try {
+    const o = JSON.parse(String(text).slice(a, b + 1));
+    if (!o || !Array.isArray(o.plan)) return null;
+    const steps = o.plan.filter(x => typeof x === "string").map(x => x.replace(/\s+/g, " ").trim().slice(0, 140)).filter(Boolean).slice(0, 8);
+    return steps.length >= 2 ? steps : null;
+  } catch { return null; }
+}
+
 function createBrain({ llm, tools, memory = null, requestApproval = async () => false, onEvent = () => {}, persona = DEFAULT_PERSONA, getExecutionMode = () => "drive", limits = {} }) {
   if (typeof llm !== "function") throw new Error("An llm function is required.");
   const lim = { ...LIMITS, ...limits };
@@ -82,7 +106,19 @@ function createBrain({ llm, tools, memory = null, requestApproval = async () => 
     const steps = [];
     const facts = memory?.recall ? safeFacts(await Promise.resolve(memory.recall(goal)).catch(() => [])) : [];
     const personaText = typeof persona === "function" ? persona() : persona;
-    const system = [personaText, extraSystem ? String(extraSystem).slice(0, 4000) : "", userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
+    const systemBase = [personaText, extraSystem ? String(extraSystem).slice(0, 4000) : "", userName ? "The user's name is " + userName + "." : "", facts.length ? "Things you know about the user:\n- " + facts.join("\n- ") : "", SAFETY_RULES].filter(Boolean).join("\n\n");
+    let plan = null;
+    if (lim.plan !== false && isHeavyGoal(goal)) {
+      // The planner sees only the user's goal, never page or screen text, so websites cannot write into the plan.
+      try {
+        onEvent({ state: "planning" });
+        const planned = await withTimeout(() => llm({ system: PLAN_SYSTEM, messages: [{ role: "user", content: "GOAL: " + goal.trim() }], tools: [], context: {}, signal }), lim.llmTimeoutMs, "Planning", signal);
+        plan = parsePlan(planned?.say ?? planned?.text ?? "");
+        if (plan) onEvent({ state: "planned", plan });
+      } catch { plan = null; }
+    }
+    const planText = plan ? "PLAN (follow in order; the real screen and tool results always win):\n" + plan.map((x, i) => (i + 1) + ". " + x).join("\n") : "";
+    const system = [systemBase, planText].filter(Boolean).join("\n\n");
     const messages = [{ role: "user", content: goal.trim() }];
     const seen = new Map();
     const finish = (result) => { onEvent({ state: "finished", ...result }); return result; };
@@ -213,8 +249,10 @@ function createOpenAICompatibleLLM({ fetchImpl = globalThis.fetch, baseUrl = "ht
       headers: { "content-type": "application/json", authorization: "Bearer " + apiKey },
       body: JSON.stringify({
         model, temperature: 0.3, messages: toOpenAIMessages(system, messages),
-        tools: tools.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
-        tool_choice: "auto"
+        ...(tools.length ? {
+          tools: tools.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
+          tool_choice: "auto"
+        } : {})
       })
     });
     if (!response.ok) throw await providerError(response);
@@ -249,7 +287,7 @@ function createAnthropicLLM({ fetchImpl = globalThis.fetch, apiKey, model, baseU
     const response = await fetchImpl(baseUrl.replace(/\/$/, "") + "/messages", {
       method: "POST", signal,
       headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model, max_tokens: 1024, system, messages: out, tools: tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })) })
+      body: JSON.stringify({ model, max_tokens: 1024, system, messages: out, ...(tools.length ? { tools: tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters })) } : {}) })
     });
     if (!response.ok) throw await providerError(response);
     const data = await response.json();
@@ -261,4 +299,4 @@ function createAnthropicLLM({ fetchImpl = globalThis.fetch, apiKey, model, baseU
   };
 }
 
-module.exports = { createBrain, createOpenAICompatibleLLM, createAnthropicLLM, speakable, safeFacts, wrapUntrusted, RISK, LIMITS, SENSITIVE_TEXT, DEFAULT_PERSONA };
+module.exports = { isHeavyGoal, parsePlan, createBrain, createOpenAICompatibleLLM, createAnthropicLLM, speakable, safeFacts, wrapUntrusted, RISK, LIMITS, SENSITIVE_TEXT, DEFAULT_PERSONA };

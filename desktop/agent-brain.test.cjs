@@ -155,3 +155,27 @@ test("execution modes gate direct tool calls as well as structured plans", async
   assert.equal(result.steps[0].status, "unverified");
   assert.match(result.reply, /outcome unverified/);
 });
+
+test("heavy goals get a goal-only plan, short goals do not", async () => {
+  const { isHeavyGoal, parsePlan } = require("./agent-brain.cjs");
+  assert.equal(isHeavyGoal("open notepad"), false);
+  assert.equal(isHeavyGoal("open chrome and search flights then compare prices and also email me the best one"), true);
+  assert.deepEqual(parsePlan('{"plan":["Open Chrome","Search flights"]}'), ["Open Chrome", "Search flights"]);
+  assert.equal(parsePlan("nope"), null);
+  const calls = [];
+  const llm = async ({ system, messages, tools }) => {
+    calls.push({ system, user: messages[0].content, tools: tools.length });
+    if (!tools.length) return { type: "final", say: '{"plan":["Open the browser","Search for flights","Compare prices"]}' };
+    return { type: "final", say: "done" };
+  };
+  const out = await createBrain({ llm, tools: {} }).run("open chrome and search flights then compare prices and also email me the best one");
+  assert.equal(out.ok, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].tools, 0);
+  assert.equal(calls[0].user.startsWith("GOAL: "), true);
+  assert.match(calls[1].system, /PLAN \(follow in order/);
+  assert.match(calls[1].system, /2\. Search for flights/);
+  const short = [];
+  await createBrain({ llm: async (a) => { short.push(a.tools.length); return { type: "final", say: "ok" }; }, tools: {} }).run("open notepad");
+  assert.equal(short.length, 1);
+});
