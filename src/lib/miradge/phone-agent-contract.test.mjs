@@ -81,3 +81,15 @@ test("the phone route does not treat a bare Payments label as a payment", async 
   assert.match(src, /function navLabel/);
   assert.doesNotMatch(src, /targetDescription: String\(a\.label/);
 });
+
+test("tasks keep a shared event stream that only the owner can read", async () => {
+  const route = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(route, /logEvent\(db, data\.id, uid, "goal"/);
+  assert.match(route, /logEvent\(db, taskId, uid, "action"/);
+  const sql = await readFile(new URL("../../../supabase/migrations/20261226130000_agent_task_events.sql", import.meta.url), "utf8");
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /user_id = \(SELECT auth\.uid\(\)\)/);
+  assert.doesNotMatch(sql, /GRANT (INSERT|UPDATE|DELETE|ALL)[^;]*TO authenticated/i);
+  const api = await readFile(new URL("../../routes/api/agent/events.ts", import.meta.url), "utf8");
+  assert.match(api, /\.eq\("user_id", uid\)/);
+});

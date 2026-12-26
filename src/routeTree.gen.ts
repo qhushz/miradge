@@ -58,6 +58,7 @@ import { Route as ApiAgentCommandRouteImport } from './routes/api/agent/command'
 import { Route as ApiAgentDesktopActivateRouteImport } from './routes/api/agent/desktop-activate'
 import { Route as ApiAgentDesktopHandoffRouteImport } from './routes/api/agent/desktop-handoff'
 import { Route as ApiAgentDesktopRevokeRouteImport } from './routes/api/agent/desktop-revoke'
+import { Route as ApiAgentEventsRouteImport } from './routes/api/agent/events'
 import { Route as ApiAgentFabricRouteImport } from './routes/api/agent/fabric'
 import { Route as ApiAgentLinkApproveRouteImport } from './routes/api/agent/link-approve'
 import { Route as ApiAgentLinkStartRouteImport } from './routes/api/agent/link-start'
@@ -319,6 +320,11 @@ const ApiAgentDesktopRevokeRoute = ApiAgentDesktopRevokeRouteImport.update({
   path: '/api/agent/desktop-revoke',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentEventsRoute = ApiAgentEventsRouteImport.update({
+  id: '/api/agent/events',
+  path: '/api/agent/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentFabricRoute = ApiAgentFabricRouteImport.update({
   id: '/api/agent/fabric',
   path: '/api/agent/fabric',
@@ -445,6 +451,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/events': typeof ApiAgentEventsRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
   '/api/agent/link-start': typeof ApiAgentLinkStartRoute
@@ -511,6 +518,7 @@ export interface FileRoutesByTo {
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/events': typeof ApiAgentEventsRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
   '/api/agent/link-start': typeof ApiAgentLinkStartRoute
@@ -578,6 +586,7 @@ export interface FileRoutesById {
   '/api/agent/desktop-activate': typeof ApiAgentDesktopActivateRoute
   '/api/agent/desktop-handoff': typeof ApiAgentDesktopHandoffRoute
   '/api/agent/desktop-revoke': typeof ApiAgentDesktopRevokeRoute
+  '/api/agent/events': typeof ApiAgentEventsRoute
   '/api/agent/fabric': typeof ApiAgentFabricRoute
   '/api/agent/link-approve': typeof ApiAgentLinkApproveRoute
   '/api/agent/link-start': typeof ApiAgentLinkStartRoute
@@ -646,6 +655,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/events'
     | '/api/agent/fabric'
     | '/api/agent/link-approve'
     | '/api/agent/link-start'
@@ -712,6 +722,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/events'
     | '/api/agent/fabric'
     | '/api/agent/link-approve'
     | '/api/agent/link-start'
@@ -778,6 +789,7 @@ export interface FileRouteTypes {
     | '/api/agent/desktop-activate'
     | '/api/agent/desktop-handoff'
     | '/api/agent/desktop-revoke'
+    | '/api/agent/events'
     | '/api/agent/fabric'
     | '/api/agent/link-approve'
     | '/api/agent/link-start'
@@ -842,6 +854,7 @@ export interface RootRouteChildren {
   ApiAgentDesktopActivateRoute: typeof ApiAgentDesktopActivateRoute
   ApiAgentDesktopHandoffRoute: typeof ApiAgentDesktopHandoffRoute
   ApiAgentDesktopRevokeRoute: typeof ApiAgentDesktopRevokeRoute
+  ApiAgentEventsRoute: typeof ApiAgentEventsRoute
   ApiAgentFabricRoute: typeof ApiAgentFabricRoute
   ApiAgentLinkApproveRoute: typeof ApiAgentLinkApproveRoute
   ApiAgentLinkStartRoute: typeof ApiAgentLinkStartRoute
@@ -1204,6 +1217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentDesktopRevokeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/events': {
+      id: '/api/agent/events'
+      path: '/api/agent/events'
+      fullPath: '/api/agent/events'
+      preLoaderRoute: typeof ApiAgentEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/fabric': {
       id: '/api/agent/fabric'
       path: '/api/agent/fabric'
@@ -1373,6 +1393,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentDesktopActivateRoute: ApiAgentDesktopActivateRoute,
   ApiAgentDesktopHandoffRoute: ApiAgentDesktopHandoffRoute,
   ApiAgentDesktopRevokeRoute: ApiAgentDesktopRevokeRoute,
+  ApiAgentEventsRoute: ApiAgentEventsRoute,
   ApiAgentFabricRoute: ApiAgentFabricRoute,
   ApiAgentLinkApproveRoute: ApiAgentLinkApproveRoute,
   ApiAgentLinkStartRoute: ApiAgentLinkStartRoute,

@@ -55,6 +55,11 @@ function navLabel(label: unknown): string {
   return /^\s*(my\s+)?payments?(\s+(history|methods?|settings|options))?\s*$/i.test(text) ? "open section" : text;
 }
 
+/** Append to the task's shared event stream. Best effort: a logging failure never breaks the task. */
+async function logEvent(db: any, taskId: string, userId: string, kind: string, data: Record<string, unknown>) {
+  try { await db.from("agent_task_events").insert({ task_id: taskId, user_id: userId, kind, data: data as Json }); } catch { /* ignore */ }
+}
+
 /** Refund the cowork credit recorded on a task, once, unless it was a BYO task that spent none. */
 async function refundTaskCredit(request: Request, result: unknown) {
   const billing = result && typeof result === "object" ? (result as Record<string, unknown>).billing : null;
@@ -104,6 +109,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
             if (quota.plan !== "byo") await refundCredit(request, "cowork");
             return Response.json({ error: "Could not start the phone task." }, { status: 500 });
           }
+          await logEvent(db, data.id, uid, "goal", { goal, executor: "phone" });
           return Response.json({ taskId: data.id, plan: quota.plan }, { status: 201, headers: { "Cache-Control": "no-store" } });
         }
 
@@ -157,6 +163,7 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           }
           // A task that did not finish gives its credit back. The status guard above makes this happen once.
           if (!ok) await refundTaskCredit(request, task.result);
+          await logEvent(db, taskId, uid, ok ? "done" : "error", { outcome: body.outcome });
           return Response.json({ ok: true });
         }
 
@@ -249,6 +256,9 @@ export const Route = createFileRoute("/api/agent/phone-step")({
           result: { ...((task.result && typeof task.result === "object" && !Array.isArray(task.result)) ? task.result as Record<string, unknown> : {}), stepCount: stepCount + 1, executor: "phone", summary: step.summary } as Json,
           updated_at: new Date().toISOString(),
         }).eq("id", taskId).eq("user_id", uid).eq("status", "executing");
+
+        await logEvent(db, taskId, uid, "observation", { elements: (screen.match(/"i":/g) ?? []).length, vision: Boolean(screenshotData) });
+        await logEvent(db, taskId, uid, "action", { n: stepCount + 1, summary: step.summary.slice(0, 300), actions: actions.map((a) => a.action + (a.label ? ":" + a.label : "")), done: step.done, approval, effort, skill: skill?.id ?? null });
 
         return Response.json(
           { step: { done: step.done, summary: step.summary.slice(0, 700), actions, requiresApproval: approval } },
