@@ -77,7 +77,7 @@ export function sanitizePhoneActions(raw: unknown): PhoneActionOut[] {
   return out;
 }
 
-const RISKY = /\b(send|submit|pay|payment|purchase|buy|order|checkout|delete|remove|publish|post|book|confirm|transfer|withdraw|install|uninstall|log ?out|sign out|share|call|dial|phone)\b/i;
+const RISKY = /\b(send|submit|pay|purchase|buy|order|checkout|delete|remove|publish|post|book|confirm|transfer|withdraw|install|uninstall|log ?out|sign out|share|call|dial|phone)\b/i;
 const SECRET = /password|passcode|\botp\b|one[- ]time|cvv|card number|upi pin|atm pin|seed phrase|private key/i;
 
 /** True when the user must approve this step: risky taps, or anything touching secrets. */

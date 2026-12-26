@@ -69,3 +69,15 @@ test("the phone planner escalates to a reasoning model when struggling", async (
   assert.match(src, /streamMiradge\(messages, effort/);
   assert.match(src, /history\.slice\(-14\)/);
 });
+
+test("opening a Payments screen is navigation, but paying and confirming still need approval", () => {
+  assert.equal(requiresPhoneApproval([{ action: "click", i: 1, label: "Payments" }], "{}"), false);
+  assert.equal(requiresPhoneApproval([{ action: "click", i: 1, label: "Pay now" }], "{}"), true);
+  assert.equal(requiresPhoneApproval([{ action: "click", i: 1, label: "Confirm payment" }], "{}"), true);
+});
+
+test("the phone route does not treat a bare Payments label as a payment", async () => {
+  const src = await readFile(new URL("../../routes/api/agent/phone-step.ts", import.meta.url), "utf8");
+  assert.match(src, /function navLabel/);
+  assert.doesNotMatch(src, /targetDescription: String\(a\.label/);
+});
