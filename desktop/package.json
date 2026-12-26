@@ -1,6 +1,6 @@
 {
   "name": "miradge-desktop",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "MIRADGE for Windows — secure local desktop agent",
   "productName": "MIRADGE",
   "private": true,
