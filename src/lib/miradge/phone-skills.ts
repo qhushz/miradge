@@ -53,3 +53,59 @@ export function matchPhoneSkill(goal: string): PhoneSkill | null {
 
 /** Struggling = the last few steps failed, found nothing, or did not change the screen. */
 export const STRUGGLE = /(failed|no such element|not found|no field|nothing to scroll|\(no action\)|Looking at the screen again|screen did not change)/i;
+
+// ---- Skills learned from this user's own successful tasks ------------------------------------------------
+
+const STOP = new Set(["the", "a", "an", "to", "on", "in", "my", "me", "please", "and", "then", "for", "of", "is", "it", "karo", "kar", "do", "ko", "pe", "par", "mein", "ka", "ki", "ke"]);
+
+export function goalTokens(goal: string): string[] {
+  return goal.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t));
+}
+
+export function normalizeGoal(goal: string): string {
+  return goalTokens(goal).sort().join(" ").slice(0, 200);
+}
+
+export function goalSimilarity(a: string, b: string): number {
+  const x = new Set(goalTokens(a)), y = new Set(goalTokens(b));
+  if (!x.size || !y.size) return 0;
+  let both = 0;
+  for (const t of x) if (y.has(t)) both++;
+  return both / (x.size + y.size - both);
+}
+
+export type LearnedSkill = { goal_text: string; steps: string[]; uses?: number };
+
+export function bestLearnedSkill(goal: string, skills: LearnedSkill[], min = 0.6): LearnedSkill | null {
+  let best: LearnedSkill | null = null, bestScore = 0;
+  for (const s of skills) {
+    const score = goalSimilarity(goal, s.goal_text);
+    if (score >= min && (score > bestScore || (score === bestScore && (s.uses ?? 0) > (best?.uses ?? 0)))) { best = s; bestScore = score; }
+  }
+  return best;
+}
+
+/** Turns the logged action events of a SUCCESSFUL task into short step lines: names and labels only, never typed text. */
+export function stepsFromEvents(events: Array<{ kind?: string; data?: unknown }>): string[] {
+  const steps: string[] = [];
+  for (const e of events) {
+    if (e.kind !== "action" || !e.data || typeof e.data !== "object") continue;
+    const acts = (e.data as { actions?: unknown }).actions;
+    if (!Array.isArray(acts)) continue;
+    for (const a of acts) {
+      if (typeof a !== "string") continue;
+      const name = a.split(":")[0];
+      if (name === "wait" || name === "read") continue;
+      const line = a.replace(/\s+/g, " ").slice(0, 80);
+      if (steps[steps.length - 1] !== line) steps.push(line);
+    }
+  }
+  return steps.slice(0, 12);
+}
+
+export function formatLearnedSkill(s: LearnedSkill): string {
+  return "YOUR PAST SUCCESS for a similar goal (\"" + s.goal_text.slice(0, 100) + "\"): " + s.steps.join(" -> ") + ". Use it as a guide only; indexes and screens may differ.";
+}
+
+/** Goals that touch secrets or money are never learned from. */
+export const NEVER_LEARN = /password|passcode|\botp\b|one[- ]time|cvv|card number|upi|\bpin\b|seed phrase|private key|pay(ment)?\b|transfer|bank/i;
