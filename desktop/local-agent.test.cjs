@@ -303,3 +303,10 @@ test("local agent refuses to start an action after cancellation", async () => {
   controller.abort(new Error("user stopped"));
   await assert.rejects(agent.run("open youtube", { signal: controller.signal }), /Cancelled/);
 });
+
+test("apps opened for the user are launched with a visible window", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "local-agent.cjs"), "utf8");
+  const launch = src.split("\n").find(line => line.includes("spawn(command, args"));
+  assert.ok(launch, "open_app launch line exists");
+  assert.match(launch, /windowsHide: false/, "windowsHide:true makes Notepad and other GUI apps start invisible on Windows");
+});

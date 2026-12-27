@@ -318,7 +318,7 @@ class LocalAgent {
       if (!selected) throw new Error("I couldn't find an installed app named " + task.app + ". Check its Start Menu name or install it first.");
       const [command, args] = Array.isArray(selected) ? selected : [selected, []];
       await new Promise((resolve, reject) => {
-        const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+        const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: false });
         child.once("error", reject);
         child.once("spawn", () => { child.unref(); resolve(); });
       });
