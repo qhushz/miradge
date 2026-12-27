@@ -856,6 +856,23 @@ ipcMain.handle("voice:start-teleprompter", (_event, script) => sendVoiceCommand(
 ipcMain.handle("voice:stop-teleprompter", () => sendVoiceCommand({ type: "stop-teleprompter" }));
 
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
+// Natural-sounding replies: the PC asks MIRADGE's voice service, using this PC's own device token. Null means "use the system voice".
+ipcMain.handle("voice:speak", async (_event, text) => {
+  const token = loadToken();
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!token || !clean) return null;
+  try {
+    const response = await fetch(BASE_URL + "/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ text: clean, voice: "george" }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    return typeof data?.audio === "string" && data.audio.startsWith("data:audio/") ? data.audio : null;
+  } catch { return null; }
+});
 ipcMain.handle("agent:signInCode", () => startDesktopCodeSignIn());
 ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {

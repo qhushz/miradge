@@ -238,3 +238,19 @@ test("Android never sends PATCH (HttpURLConnection throws on it); the server acc
   const tasks = await readFile(new URL("../../routes/api/agent/tasks.ts", import.meta.url), "utf8");
   assert.match(tasks, /x-http-method-override/);
 });
+
+test("replies use the natural voice with a system-voice fallback, and hands-free listening is gated", async () => {
+  const voice = await read("../../../android/app/src/main/java/com/miradge/agent/Voice.kt");
+  assert.match(voice, /https:\/\/www\.miradge\.in\/api\/tts/);
+  assert.match(voice, /object CommandGate/);
+  assert.match(voice, /words\[0\] in verbs/);
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /NaturalVoice\.speak\(this, text, onFail = \{ systemSay\(text\) \}/);
+  assert.match(svc, /CommandGate\.looksLikeCommand\(text\)/);
+  assert.match(svc, /always && Prefs\.handsFree/);
+  const main = await read("../../../desktop/main.cjs");
+  assert.match(main, /ipcMain\.handle\("voice:speak"/);
+  const notch = await read("../../../desktop/notch.html");
+  assert.match(notch, /speakNatural/);
+  assert.match(notch, /function systemSpeak/);
+});

@@ -290,6 +290,11 @@ object Prefs {
     private const val FABRIC_TOKEN_KEY = "secure_fabric_token"
 
     fun always(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("always", true)
+    /** Hands-free: with always-listening on, instructions are acted on without a wake word (CommandGate filters chatter). */
+    fun handsFree(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("handsfree", true)
+    fun naturalVoice(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("naturalvoice", true)
+    fun voiceName(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("voicename", "george") ?: "george"
+
     fun setAlways(c: Context, on: Boolean) { c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("always", on).apply() }
 
     /** Tiny lifecycle log so "it says on but does nothing" can be diagnosed from the app itself. */
