@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   runLocalTask: (task, confirmed = false) => ipcRenderer.invoke("local-agent:run", { task, confirmed }),
   onLocalEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("local-ai:event", handler); return () => ipcRenderer.removeListener("local-ai:event", handler); },
   signIn: () => ipcRenderer.invoke("agent:signIn"),
+  signInCode: () => ipcRenderer.invoke("agent:signInCode"),
   signOut: () => ipcRenderer.invoke("agent:signOut"),
   start: () => ipcRenderer.invoke("agent:start"),
   stop: () => ipcRenderer.invoke("agent:stop"),

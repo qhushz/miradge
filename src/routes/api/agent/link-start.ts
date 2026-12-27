@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/agent/link-start")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        let p: { challenge?: unknown; state?: unknown };
+        let p: { challenge?: unknown; state?: unknown; kind?: unknown };
         try { p = await request.json(); } catch { return Response.json({ error: "Invalid request." }, { status: 400, ...noStore }); }
         if (typeof p.challenge !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(p.challenge) ||
             typeof p.state !== "string" || !/^[A-Za-z0-9_-]{40,64}$/.test(p.state)) {
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/agent/link-start")({
         for (let attempt = 0; attempt < 5; attempt++) {
           let code = "";
           for (let i = 0; i < 8; i++) code += ALPHABET[randomInt(ALPHABET.length)];
-          const { error } = await db.from("app_link_requests").insert({ code: createHash("sha256").update(code).digest("hex"), challenge: p.challenge, state: p.state });
+          const { error } = await db.from("app_link_requests").insert({ code: createHash("sha256").update(code).digest("hex"), challenge: p.challenge, state: p.state, kind: p.kind === "desktop" ? "desktop" : "android" });
           if (!error) return Response.json({ code: code.slice(0, 4) + "-" + code.slice(4), expiresInSeconds: 600 }, noStore);
         }
         return Response.json({ error: "Could not create a code. Try again." }, { status: 500, ...noStore });
