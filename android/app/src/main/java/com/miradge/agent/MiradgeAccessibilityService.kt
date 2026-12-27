@@ -354,7 +354,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
         PhoneAction.ReadScreen -> readScreen()
         is PhoneAction.Agent -> { agent.start(a.goal); "" }
         is PhoneAction.SendToPc -> {
-            if (MainActivity.sendToPc(a.goal)) "Sent to your computer" else "Open the MIRADGE app to send this to your computer"
+            // Direct to the cloud with this phone's token: works in the background, no app window needed.
+            PcLink.send(applicationContext, a.goal) { reply -> main.post { say(reply) } }
+            "Sending to your computer"
         }
     }
 

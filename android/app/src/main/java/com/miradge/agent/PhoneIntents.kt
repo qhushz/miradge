@@ -22,7 +22,8 @@ object PhoneIntents {
     private val risky = Regex("\\b(send|submit|buy|pay|purchase|order|checkout|delete|remove|post|publish|confirm|transfer|subscribe|log ?out|sign out|uninstall|install|share)\\b")
     private val sensitive = Regex("\\b(password|passcode|otp|one[- ]time|cvv|card number|upi pin|atm pin|seed phrase|private key)\\b")
     private val openWords = listOf("open", "launch", "start", "kholo", "khol do", "khol", "chalu karo", "chalao")
-    private val pcWords = listOf("on my pc", "on my computer", "on my laptop", "pc pe", "pc par", "laptop pe", "laptop par", "computer pe", "computer par")
+    /** "on my pc", "in the laptop", "to desktop", "pc pe", "laptop mein" and similar. */
+    private val pcPhrase = Regex("\\b(on|in|to|at)\\s+(my\\s+|the\\s+)(pc|computer|laptop|desktop)\\b|\\b(on|to)\\s+(pc|computer|laptop)\\b|\\b(pc|computer|laptop|desktop)\\s+(pe|par|me|mein|men|mai|ko)\\b")
 
     fun isSensitive(text: String) = sensitive.containsMatchIn(text.lowercase())
     fun isRisky(label: String) = risky.containsMatchIn(label.lowercase())
@@ -49,9 +50,8 @@ object PhoneIntents {
             "notifications", "notification", "show notifications" -> return PhoneAction.Notifications
         }
         if (t.isEmpty()) return PhoneAction.Agent(raw.trim())
-        if (pcWords.any { t.contains(it) } || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
-            var goal = t
-            for (w in pcWords) goal = goal.replace(w, " ")
+        if (pcPhrase.containsMatchIn(t) || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
+            var goal = pcPhrase.replace(t, " ")
             goal = goal.replace(Regex("^(pc|computer|laptop)\\s+"), "").replace(Regex("\\s+"), " ").trim()
             return PhoneAction.SendToPc(if (goal.isEmpty()) raw.trim() else goal)
         }
