@@ -41,3 +41,11 @@ test("desktop callback state comparison is timing-safe and rejects mismatches", 
   assert.equal(matchesAuthState(state, "short"), false);
   assert.equal(matchesAuthState(null, state), false);
 });
+
+test("main process registers each IPC channel only once", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "main.cjs"), "utf8");
+  const seen = new Map();
+  for (const m of src.matchAll(/ipcMain\.handle\(\s*"([^"]+)"/g)) seen.set(m[1], (seen.get(m[1]) || 0) + 1);
+  const dupes = [...seen].filter(([, n]) => n > 1).map(([c]) => c);
+  assert.deepEqual(dupes, [], "duplicate ipcMain.handle channels crash Electron at startup");
+});

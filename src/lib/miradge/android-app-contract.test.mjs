@@ -249,7 +249,7 @@ test("replies use the natural voice with a system-voice fallback, and hands-free
   assert.match(svc, /CommandGate\.looksLikeCommand\(text\)/);
   assert.match(svc, /always && Prefs\.handsFree/);
   const main = await read("../../../desktop/main.cjs");
-  assert.match(main, /ipcMain\.handle\("voice:speak"/);
+  assert.match(main, /ipcMain\.handle\("voice:speakNatural"/);
   const notch = await read("../../../desktop/notch.html");
   assert.match(notch, /speakNatural/);
   assert.match(notch, /function systemSpeak/);
