@@ -108,3 +108,17 @@ test("/auth renders an Outlet so /auth/callback and /auth/desktop actually run",
   assert.match(auth, /<Outlet \/>/);
   assert.match(auth, /component: AuthLayout/);
 });
+
+test("the Windows app can sign in with a typed code, using the same one-time PKCE handoff", async () => {
+  const main = await readFile(new URL("../../../desktop/main.cjs", import.meta.url), "utf8");
+  assert.match(main, /async function startDesktopCodeSignIn/);
+  assert.match(main, /kind: "desktop"/);
+  assert.match(main, /\/api\/agent\/app-poll/);
+  assert.match(main, /activateDesktop\(handoffCode, verifier\)/);
+  const approve = await readFile(new URL("../../routes/api/agent/link-approve.ts", import.meta.url), "utf8");
+  assert.match(approve, /MIRADGE Desktop · pending/);
+  const poll = await readFile(new URL("../../routes/api/agent/app-poll.ts", import.meta.url), "utf8");
+  assert.match(poll, /MIRADGE Desktop · pending/);
+  const preload = await readFile(new URL("../../../desktop/preload.cjs", import.meta.url), "utf8");
+  assert.match(preload, /signInCode/);
+});

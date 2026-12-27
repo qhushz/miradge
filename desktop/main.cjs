@@ -161,6 +161,64 @@ async function startDesktopSignIn() {
   await shell.openExternal(buildDesktopSignInUrl(BASE_URL, state, challenge));
   return { status: agentStatus };
 }
+/** Finish sign-in: trade the one-time handoff code (and our private verifier) for this PC's own token. */
+async function activateDesktop(handoffCode, verifier) {
+  const response = await fetch(BASE_URL + "/api/agent/desktop-activate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ handoffCode, verifier }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.token !== "string" || result.token.length < 40) {
+    throw new Error(result.error || "MIRADGE could not finish desktop authorization. Sign in again.");
+  }
+  saveToken(result.token);
+  lastError = "";
+  startAgent(result.token);
+}
+
+let codeSignInRun = 0;
+/** Sign in without a browser hand-off: show a short code, the user types it at miradge.in/link while signed in. */
+async function startDesktopCodeSignIn() {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows secure credential storage is unavailable on this device.");
+  const state = require("node:crypto").randomBytes(32).toString("base64url");
+  const verifier = createPkceVerifier();
+  const challenge = createPkceChallenge(verifier);
+  const response = await fetch(BASE_URL + "/api/agent/link-start", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ challenge, state, kind: "desktop" }), signal: AbortSignal.timeout(15000),
+  });
+  const started = await response.json().catch(() => ({}));
+  if (!response.ok || typeof started.code !== "string") throw new Error(started.error || "Could not get a sign-in code. Try again.");
+  const run = ++codeSignInRun;
+  agentStatus = "signing-in";
+  lastError = "";
+  sendStatus();
+  void (async () => {
+    const deadline = Date.now() + 10 * 60 * 1000;
+    while (run === codeSignInRun && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (run !== codeSignInRun) return;
+      try {
+        const poll = await fetch(BASE_URL + "/api/agent/app-poll", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state, verifier }), signal: AbortSignal.timeout(10000),
+        });
+        if (poll.status === 200) {
+          const { handoffCode } = await poll.json();
+          await activateDesktop(handoffCode, verifier);
+          return;
+        }
+      } catch (error) {
+        if (String(error?.message || error).includes("authorization")) { agentStatus = "error"; lastError = String(error.message).slice(0, 300); sendStatus(); return; }
+      }
+    }
+    if (run === codeSignInRun) { agentStatus = "signed-out"; lastError = "That code expired. Press “Sign in with a code” again."; sendStatus(); }
+  })();
+  return { code: started.code, expiresInSeconds: started.expiresInSeconds || 600 };
+}
+
 async function handleDesktopAuthCallback(rawUrl) {
   const callback = parseDesktopAuthCallback(rawUrl);
   if (!callback) return false;
@@ -798,6 +856,24 @@ ipcMain.handle("voice:start-teleprompter", (_event, script) => sendVoiceCommand(
 ipcMain.handle("voice:stop-teleprompter", () => sendVoiceCommand({ type: "stop-teleprompter" }));
 
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
+// Natural-sounding replies: the PC asks MIRADGE's voice service, using this PC's own device token. Null means "use the system voice".
+ipcMain.handle("voice:speak", async (_event, text) => {
+  const token = loadToken();
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!token || !clean) return null;
+  try {
+    const response = await fetch(BASE_URL + "/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ text: clean, voice: "george" }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    return typeof data?.audio === "string" && data.audio.startsWith("data:audio/") ? data.audio : null;
+  } catch { return null; }
+});
+ipcMain.handle("agent:signInCode", () => startDesktopCodeSignIn());
 ipcMain.handle("agent:signOut", () => signOutDesktop());
 ipcMain.handle("agent:start", () => {
   const token = loadToken();

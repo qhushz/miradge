@@ -256,7 +256,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 if (pendingConfirm != null) return
                 val partial = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (partial.isBlank()) return
-                val awake = manual || inWindow() || wakeWord.containsMatchIn(partial)
+                val awake = manual || inWindow() || wakeWord.containsMatchIn(partial) || (always && Prefs.handsFree(this@MiradgeAccessibilityService) && CommandGate.looksLikeCommand(partial))
                 if (!awake) return
                 setPill(partial.take(40))
                 val commandPartial = if (wakeWord.containsMatchIn(partial)) wakeWord.replaceFirst(partial, "") else partial
@@ -288,7 +288,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     if (text.isEmpty()) { if (manual) setPill("MIRADGE"); return }
                     val cb = pendingConfirm
                     if (cb != null) { pendingConfirm = null; setPill("MIRADGE"); cb(isYes(text)); return }
-                    val awake = manual || inWindow()
+                    val awake = manual || inWindow() || (always && Prefs.handsFree(this@MiradgeAccessibilityService) && CommandGate.looksLikeCommand(text))
                     val hasWake = wakeWord.containsMatchIn(text)
                     if (!awake && !hasWake) return
                     val command = (if (hasWake) wakeWord.replaceFirst(text, "") else text).trim().trimStart(',', '.', ' ')
@@ -299,7 +299,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                     lastSpeculativeLaunch = null
                     if (reply.isNotEmpty()) say(reply) else if (!agent.isRunning()) setPill("MIRADGE")
                 } finally {
-                    if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true) 1800 else 150)
+                    if (!(manual && !always)) scheduleRestart(if (tts?.isSpeaking == true || NaturalVoice.isPlaying()) 1800 else 150)
                 }
             }
         })
@@ -322,11 +322,16 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Quiet.unmute(this)
         // Never listen to our own voice: pause the recognizer while speaking; it restarts when speech ends.
         if (always) main.post { main.removeCallbacks(restartTask); if (!manualSession) { recognizer?.cancel(); listening = false } }
-        if (ttsReady) {
-            tts?.language = if (Regex("[\\u0900-\\u097F]").containsMatchIn(text)) Locale("hi", "IN") else Locale("en", "IN")
-            tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
-        }
+        // Natural voice first; the phone's own voice if it is offline, out of credits or not signed in.
+        tts?.stop()
+        NaturalVoice.speak(this, text, onFail = { systemSay(text) }, onEnd = { if (always) scheduleRestart(200) })
         main.postDelayed({ if (!listening) setPill("MIRADGE") }, 4000)
+    }
+
+    private fun systemSay(text: String) {
+        if (!ttsReady) return
+        tts?.language = if (Regex("[\\u0900-\\u097F]").containsMatchIn(text)) Locale("hi", "IN") else Locale("en", "IN")
+        tts?.speak(text.take(900), TextToSpeech.QUEUE_FLUSH, null, "miradge")
     }
 
     // ---- commands -----------------------------------------------------------------------------

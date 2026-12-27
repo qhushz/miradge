@@ -42,13 +42,13 @@ export const Route = createFileRoute("/api/agent/link-approve")({
           return Response.json({ error: "Too many attempts. Wait 5 minutes and get a new code in the app." }, { status: 429, ...noStore });
         }
         // Claim the code exactly once: delete returns the row only to the request that removed it.
-        const { data: row } = await db.from("app_link_requests").delete().eq("code", hash(code)).gt("expires_at", new Date().toISOString()).select("challenge,state").maybeSingle();
+        const { data: row } = await db.from("app_link_requests").delete().eq("code", hash(code)).gt("expires_at", new Date().toISOString()).select("challenge,state,kind").maybeSingle();
         if (!row) return Response.json({ error: "That code is wrong or expired. Get a new one in the app." }, { status: 404, ...noStore });
 
         const handoffCode = randomBytes(32).toString("base64url");
         const { error } = await db.from("agent_devices").insert({
           user_id: userId,
-          name: "MIRADGE Android · pending",
+          name: row.kind === "desktop" ? "MIRADGE Desktop · pending" : "MIRADGE Android · pending",
           token_hash: hash(`${handoffCode}.${row.challenge}`),
           expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
           capabilities: { pollState: row.state, pollCode: handoffCode },

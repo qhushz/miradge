@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/agent/app-poll")({
         const db = supabaseAdmin as any;
         const { data: rows } = await db.from("agent_devices")
           .select("id,token_hash,capabilities")
-          .eq("name", "MIRADGE Android · pending").is("revoked_at", null)
+          .in("name", ["MIRADGE Android · pending", "MIRADGE Desktop · pending"]).is("revoked_at", null)
           .gt("expires_at", new Date().toISOString())
           .contains("capabilities", { pollState: p.state })
           .order("created_at", { ascending: false }).limit(3);
