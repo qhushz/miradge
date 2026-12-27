@@ -254,3 +254,17 @@ test("replies use the natural voice with a system-voice fallback, and hands-free
   assert.match(notch, /speakNatural/);
   assert.match(notch, /function systemSpeak/);
 });
+
+test("phone sends goals straight to the linked PC with its own device token", async () => {
+  const dir = "../../../android/app/src/main/java/com/miradge/agent/";
+  const link = await read(dir + "PcLink.kt");
+  assert.match(link, /api\/agent\/fabric/);
+  assert.match(link, /Prefs\.fabricToken/);
+  assert.match(link, /platform"\) != "desktop"/);
+  assert.match(link, /targetDeviceId/);
+  const svc = await read(dir + "MiradgeAccessibilityService.kt");
+  assert.match(svc, /PcLink\.send\(/);
+  assert.doesNotMatch(svc, /MainActivity\.sendToPc/, "sending to the PC must not depend on the app window being open");
+  const intents = await read(dir + "PhoneIntents.kt");
+  assert.match(intents, /pcPhrase/);
+});
