@@ -857,7 +857,7 @@ ipcMain.handle("voice:stop-teleprompter", () => sendVoiceCommand({ type: "stop-t
 
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
 // Natural-sounding replies: the PC asks MIRADGE's voice service, using this PC's own device token. Null means "use the system voice".
-ipcMain.handle("voice:speak", async (_event, text) => {
+ipcMain.handle("voice:speakNatural", async (_event, text) => {
   const token = loadToken();
   const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 600);
   if (!token || !clean) return null;
