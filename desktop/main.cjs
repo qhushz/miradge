@@ -97,6 +97,25 @@ lockDownInspection();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
+// Startup must never fail silently: every optional service starts inside guard(), problems are written to
+// startup.log in the app data folder and shown once in a dialog, and the windows always open.
+const startupProblems = [];
+let crashReported = false;
+function logStartup(stage, error) {
+  startupProblems.push(stage + ": " + String(error?.message || error).slice(0, 160));
+  try { fs.appendFileSync(path.join(app.getPath("userData"), "startup.log"), new Date().toISOString() + " [" + stage + "] " + String(error?.stack || error?.message || error) + "\n"); } catch {}
+}
+function guard(stage, fn) { try { fn(); } catch (error) { logStartup(stage, error); } }
+process.on("uncaughtException", (error) => {
+  logStartup("uncaught", error);
+  if (crashReported) return;
+  crashReported = true;
+  try { dialog.showErrorBox("MIRADGE hit a problem", String(error?.message || error).slice(0, 400) + "\n\nDetails were saved to " + path.join(app.getPath("userData"), "startup.log")); } catch {}
+});
+process.on("unhandledRejection", (error) => logStartup("rejection", error));
+// Started by Windows at login: stay quietly in the tray. Started by the user: always show the window.
+const startedHidden = (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin === true || process.argv.includes("--hidden"); } catch { return false; } })();
+
 async function capturePrimaryScreen() {
   const display = desktopScreen.getPrimaryDisplay();
   const { width, height } = display.size;
@@ -668,6 +687,12 @@ function createTray() {
   tray.on("double-click", toggleAssistant);
 }
 
+function showMainWindow() {
+  if (!windowRef || windowRef.isDestroyed()) createWindow();
+  if (windowRef.isMinimized()) windowRef.restore();
+  windowRef.show();
+  windowRef.focus();
+}
 function createWindow() {
   windowRef = new BrowserWindow({
     show: false,
@@ -688,6 +713,11 @@ function createWindow() {
     }
   });
   windowRef.loadFile(path.join(__dirname, "index.html"));
+  let revealed = false;
+  const reveal = () => { if (revealed || startedHidden || !windowRef || windowRef.isDestroyed()) return; revealed = true; windowRef.show(); windowRef.focus(); };
+  windowRef.once("ready-to-show", reveal);
+  windowRef.webContents.once("did-fail-load", reveal);
+  setTimeout(reveal, 5000);
   windowRef.webContents.setWindowOpenHandler(({ url }) => {
     if (isTrustedExternalUrl(url)) shell.openExternal(url);
     return { action: "deny" };
@@ -896,6 +926,7 @@ if (hasSingleInstanceLock) {
   app.on("second-instance", (_event, commandLine) => {
     const url = commandLine.find(value => String(value).toLowerCase().startsWith("miradge://"));
     if (url) receiveProtocolUrl(url);
+    showMainWindow();
     if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow();
     if (!notchWindow.isVisible()) notchWindow.showInactive();
     setAssistantExpanded(true);
@@ -914,21 +945,21 @@ app.whenReady().then(() => {
   });
   // Initialize the local model service before the renderer can invoke its IPC handlers.
   // Local chat events are delivered only to the local desktop window; no cloud API is involved.
-  localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen });
-  assistantUtilities = new AssistantUtilities({
+  guard("local-agent", () => { localAgent = new LocalAgent({ app, shell, captureScreen: capturePrimaryScreen }); });
+  guard("utilities", () => { assistantUtilities = new AssistantUtilities({
     userDataPath: app.getPath("userData"),
     notify: (title, body) => {
       if (Notification.isSupported()) new Notification({ title, body }).show();
       sendAssistantEvent("assistant:notification", { title, body });
     }
-  });
-  localAI = new LocalAI({
+  }); });
+  guard("local-ai", () => { localAI = new LocalAI({
     app,
     send: (event) => {
       sendAssistantEvent("local-ai:event", event);
     }
-  });
-  {
+  }); });
+  guard("models", () => {
     const modelsDir = path.join(app.getPath("userData"), "models");
     modelManager = createModelManager({
       modelsDir, totalRam: require("node:os").totalmem(),
@@ -943,8 +974,8 @@ app.whenReady().then(() => {
       token: (() => { const f = path.join(app.getPath("userData"), "brain", "local-api-token.txt"); try { return fs.readFileSync(f, "utf8").trim() || undefined; } catch { const t = require("node:crypto").randomBytes(24).toString("hex"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); return t; } })(),
       getGenerate: localGenerateGetter
     });
-  }
-  {
+  });
+  guard("brain", () => {
     const brainDir = path.join(app.getPath("userData"), "brain");
     const extensionBridge = createBrowserBridge();
     extensionBridge.start().catch((error) => console.warn("Browser bridge unavailable:", error?.message || error));
@@ -969,9 +1000,9 @@ app.whenReady().then(() => {
         if (channel === "brain:approval" && voiceOutput) { try { voiceOutput.speak((payload.say ? String(payload.say).slice(0, 160) + " " : "") + "Say yes or no, or tap approve.", speakOpts()); } catch {} }
       }
     });
-  }
+  });
   loadVoicePrefs();
-  voiceTaskRouter = createVoiceTaskRouter({
+  guard("voice-router", () => { voiceTaskRouter = createVoiceTaskRouter({
     useBrain: () => Boolean(brainService && brainService.hasOnlineBrain()),
     fast: (text) => localAgent.fastCommand(text),
     preview: (task) => localAgent.preview(task),
@@ -987,10 +1018,14 @@ app.whenReady().then(() => {
     wakeResumePending = false;
     setTimeout(() => { try { sendVoiceCommand({ type: "start-wakeword" }); } catch {} }, 350);
   } });
-  startVoiceWorker();
-  createWindow();
-  createNotchWindow();
-  createTray();
+  });
+  guard("voice-worker", () => startVoiceWorker());
+  guard("window", () => createWindow());
+  guard("assistant", () => createNotchWindow());
+  guard("tray", () => createTray());
+  if (startupProblems.length && !startedHidden) {
+    dialog.showMessageBox({ type: "warning", title: "MIRADGE", message: "MIRADGE opened, but some parts could not start.", detail: startupProblems.join("\n") + "\n\nDetails: " + path.join(app.getPath("userData"), "startup.log") }).catch(() => {});
+  }
   // First run only: look at the PC (names and counts only) and greet in the chosen persona's voice.
   if (!greetedPref) setTimeout(() => {
     try {

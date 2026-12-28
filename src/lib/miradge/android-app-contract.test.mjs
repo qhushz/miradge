@@ -284,3 +284,12 @@ test("phone treats 'back to home' style phrases as one Home press and never assu
   const phone = await read("../../lib/miradge/phone-agent.ts");
   assert.match(phone, /Never say a goal is done on an assumption/);
 });
+
+test("listening watchdog restarts a recogniser that hangs on a partial sentence", async () => {
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /private fun recognizerWatchdog\(\)/);
+  assert.match(svc, /lastPartialAt/);
+  assert.match(svc, /recognizer\?\.stopListening\(\)/);
+  assert.match(svc, /recognizerWatchdog\(\); if \(instance != null\) main\.postDelayed\(this, 2000\)/);
+  assert.match(svc, /ellipsize = android\.text\.TextUtils\.TruncateAt\.END/);
+});
