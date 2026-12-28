@@ -49,3 +49,13 @@ test("main process registers each IPC channel only once", () => {
   const dupes = [...seen].filter(([, n]) => n > 1).map(([c]) => c);
   assert.deepEqual(dupes, [], "duplicate ipcMain.handle channels crash Electron at startup");
 });
+
+test("desktop app always shows its window and never fails startup silently", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "main.cjs"), "utf8");
+  assert.match(src, /function showMainWindow\(/);
+  assert.match(src, /windowRef\.once\("ready-to-show", reveal\)/);
+  assert.match(src, /app\.on\("second-instance"[\s\S]{0,300}showMainWindow\(\)/, "clicking the icon again must show the window");
+  for (const stage of ["local-agent", "local-ai", "models", "brain", "voice-router", "voice-worker", "window", "assistant", "tray"]) assert.match(src, new RegExp('guard\\("' + stage + '"'), stage);
+  assert.match(src, /startup\.log/);
+  assert.match(src, /process\.on\("uncaughtException"/);
+});

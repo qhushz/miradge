@@ -80,6 +80,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
         Link.key(this)
         registerCommandReceiver()
         main.post(object : Runnable { override fun run() { Link.beat(this@MiradgeAccessibilityService); if (instance != null) main.postDelayed(this, 5000) } })
+        main.post(object : Runnable { override fun run() { recognizerWatchdog(); if (instance != null) main.postDelayed(this, 2000) } })
         always = Prefs.always(this)
         KeepAliveService.start(this)
         if (always) main.postDelayed({ scheduleRestart(500) }, 1500)
@@ -141,7 +142,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             elevation = dp(6).toFloat()
         }
         val cap = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 12f; maxWidth = dp(240); visibility = View.GONE
+            setTextColor(Color.WHITE); textSize = 12f; maxWidth = minOf(dp(240), (resources.displayMetrics.widthPixels * 0.45).toInt()); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#E6000000")) }
         }
@@ -209,6 +210,28 @@ class MiradgeAccessibilityService : AccessibilityService() {
     }
 
     private val restartTask = Runnable { startRecognizer(false) }
+
+    // Watchdog for a recogniser that hangs mid-sentence (it shows a partial caption, then never reports a result
+    // or an error). After 2.5 s without new words we ask it to finish; if it still says nothing we rebuild it.
+    @Volatile private var lastRecEvent = 0L
+    @Volatile private var lastPartialAt = 0L
+    @Volatile private var forcedStopAt = 0L
+    private fun recognizerWatchdog() {
+        if (!always || !listening) return
+        val now = System.currentTimeMillis()
+        if (lastPartialAt != 0L && forcedStopAt == 0L && now - lastPartialAt > 2500) {
+            forcedStopAt = now
+            try { recognizer?.stopListening() } catch (_: Exception) {}
+            return
+        }
+        val since = if (forcedStopAt != 0L) forcedStopAt else lastRecEvent
+        if (since != 0L && now - since > (if (forcedStopAt != 0L) 4000L else 20000L)) {
+            try { recognizer?.destroy() } catch (_: Exception) {}
+            recognizer = null; listening = false; lastPartialAt = 0L; forcedStopAt = 0L
+            Prefs.log(this, "recognizer watchdog restart")
+            scheduleRestart(200)
+        }
+    }
     private fun scheduleRestart(ms: Long) { main.removeCallbacks(restartTask); if (always) main.postDelayed(restartTask, ms) }
     private fun openWindow() { windowUntil = System.currentTimeMillis() + 9000 }
     private fun inWindow() = System.currentTimeMillis() < windowUntil
@@ -236,12 +259,13 @@ class MiradgeAccessibilityService : AccessibilityService() {
         // second or more in which the start of a sentence is lost. It is rebuilt after errors that need it.
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true; speculativeAppForUtterance = null; lastSpeculativeLaunch = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) {}
+            override fun onReadyForSpeech(p: Bundle?) { lastRecEvent = System.currentTimeMillis(); lastPartialAt = 0L; forcedStopAt = 0L; listening = true; speculativeAppForUtterance = null; lastSpeculativeLaunch = null; if (manual || inWindow() || pendingConfirm != null) setPill("Listening…") }
+            override fun onBeginningOfSpeech() { lastRecEvent = System.currentTimeMillis() }
+            override fun onRmsChanged(v: Float) { lastRecEvent = System.currentTimeMillis() }
             override fun onBufferReceived(b: ByteArray?) {}
             override fun onEndOfSpeech() { if (manual || inWindow()) setPill("Thinking…") }
             override fun onError(error: Int) {
+                lastPartialAt = 0L; forcedStopAt = 0L; lastRecEvent = System.currentTimeMillis()
                 main.postDelayed(unmuteTask, 900)
                 listening = false
                 speculativeAppForUtterance = null
@@ -256,6 +280,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 if (pendingConfirm != null) return
                 val partial = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (partial.isBlank()) return
+                lastPartialAt = System.currentTimeMillis(); lastRecEvent = lastPartialAt
                 val awake = manual || inWindow() || wakeWord.containsMatchIn(partial) || (always && Prefs.handsFree(this@MiradgeAccessibilityService) && CommandGate.looksLikeCommand(partial))
                 if (!awake) return
                 setPill(partial.take(40))
@@ -278,6 +303,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
             }
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onResults(res: Bundle?) {
+                lastPartialAt = 0L; forcedStopAt = 0L; lastRecEvent = System.currentTimeMillis()
                 main.postDelayed(unmuteTask, 900)
                 listening = false
                 val speculativeApp = speculativeAppForUtterance
