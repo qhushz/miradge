@@ -51,4 +51,6 @@ const { LocalAI } = require("./local-ai.cjs");
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {}
     try { fs.rmSync(dataDir + "-timeout", { recursive: true, force: true }); } catch {}
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+// The checks above already passed and the model was disposed. Exit explicitly so the native llama runtime's
+// intermittent heap corruption during process teardown on Windows (exit -1073740940) cannot fail the build.
+})().then(() => process.exit(0), error => { console.error(error); process.exit(1); });
