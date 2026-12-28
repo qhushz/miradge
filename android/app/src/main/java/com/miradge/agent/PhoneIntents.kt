@@ -55,6 +55,8 @@ object PhoneIntents {
             goal = goal.replace(Regex("^(pc|computer|laptop)\\s+"), "").replace(Regex("\\s+"), " ").trim()
             return PhoneAction.SendToPc(if (goal.isEmpty()) raw.trim() else goal)
         }
+        // "back to home", "go to the home screen", "take me home", "return to homescreen" and similar are one button press, not an AI task.
+        if (Regex("^(?:please\\s+)?(?:go |come |get |take me |bring me |return |back )*(?:back )?(?:to )?(?:the |my )?home ?(?:screen|page)?(?: now)?$").matches(t)) return PhoneAction.Home
         when (t) {
             "back", "go back", "wapas", "peeche", "piche", "wapas jao" -> return PhoneAction.Back
             "home", "go home", "home screen", "ghar", "home jao" -> return PhoneAction.Home

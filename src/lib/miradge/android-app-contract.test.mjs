@@ -276,3 +276,11 @@ test("phone and PC replies share the witty, honest Stark tone", async () => {
   const personas = await read("../../../desktop/personas.cjs");
   assert.match(personas, /DEFAULT_PERSONA_ID = "stark"/);
 });
+
+test("phone treats 'back to home' style phrases as one Home press and never assumes success", async () => {
+  const intents = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneIntents.kt");
+  assert.match(intents, /take me \|bring me \|return \|back/);
+  assert.match(intents, /return PhoneAction\.Home/);
+  const phone = await read("../../lib/miradge/phone-agent.ts");
+  assert.match(phone, /Never say a goal is done on an assumption/);
+});
