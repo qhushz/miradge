@@ -8,10 +8,10 @@ const { normalizePersonaId, getPersona, listPersonas } = require("./personas.cjs
 const { scanPc, buildGreeting } = require("./pc-scan.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
 
-test("two personas, unknown ids fall back to the calm male voice", () => {
-  assert.equal(listPersonas().length, 2);
+test("three personas, unknown ids fall back to the Stark voice", () => {
+  assert.equal(listPersonas().length, 3);
   assert.equal(normalizePersonaId("MIRA"), "mira");
-  assert.equal(normalizePersonaId("nope"), "aarav");
+  assert.equal(normalizePersonaId("nope"), "stark");
   assert.equal(getPersona("aarav").gender, "male");
   assert.equal(getPersona("mira").gender, "female");
   assert.match(getPersona("mira").text, /never jealous or controlling/);
@@ -41,4 +41,13 @@ test("pc scan reads only names and counts, and greets in Hinglish", () => {
   const g = buildGreeting(scan, { name: "Khush", persona: "mira" });
   assert.match(g, /Khush/); assert.match(g, /Mira/); assert.match(g, /30 files/); assert.match(g, /Aaj kya karna hai/);
   assert.doesNotMatch(buildGreeting(scan, { persona: "aarav" }), /Mira/);
+});
+
+test("Stark persona is sarcastic and warm but stays kind and honest", () => {
+  const text = getPersona("stark").text;
+  assert.match(text, /sarcastic/);
+  assert.match(text, /never the user's worth/);
+  assert.match(text, /Drop the jokes completely/);
+  assert.match(text, /never guilt-trip/);
+  assert.match(text, /reported honestly/);
 });
