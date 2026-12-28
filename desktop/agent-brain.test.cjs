@@ -179,3 +179,8 @@ test("heavy goals get a goal-only plan, short goals do not", async () => {
   await createBrain({ llm: async (a) => { short.push(a.tools.length); return { type: "final", say: "ok" }; }, tools: {} }).run("open notepad");
   assert.equal(short.length, 1);
 });
+
+test("brain is told never to use web search instead of doing a task", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "agent-brain.cjs"), "utf8");
+  assert.match(src, /Never use them to stand in for doing a task/);
+});

@@ -310,3 +310,13 @@ test("apps opened for the user are launched with a visible window", () => {
   assert.ok(launch, "open_app launch line exists");
   assert.match(launch, /windowsHide: false/, "windowsHide:true makes Notepad and other GUI apps start invisible on Windows");
 });
+
+test("multi-step tasks are not mistaken for app names or web searches", () => {
+  for (const task of ["open notepad and write hello", "open minecraft creative and build a home", "go to blender and create a cube", "play minecraft in browser", "show me the weather in the web"]) {
+    assert.throws(() => parseLocalCommand(task), /offline tasks/, task);
+  }
+  assert.deepEqual(parseLocalCommand("open notepad"), { action: "open_app", app: "notepad" });
+  assert.equal(parseLocalCommand("play lofi on youtube").action, "open_url");
+  assert.equal(parseLocalCommand("search for flights on google").action, "open_url");
+  assert.equal(parseLocalCommand("open Plants vs Zombies").action, "open_app");
+});
