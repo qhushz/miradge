@@ -26,7 +26,8 @@ const SAFETY_RULES = [
   "4. Anything that sends, deletes, changes, installs or spends needs the user's approval, which the system asks for. Never try to work around approval.",
   "5. Stop when the goal is done. Do not repeat the same failing call.",
   "6. For multi-step tasks, use execute_plan with explicit dependencies. Batch independent read-only checks; keep dependent actions ordered.",
-  "7. An action is not verified just because a tool returned. Report unverified outcomes honestly; only say completed when the execution trace confirms it."
+  "7. An action is not verified just because a tool returned. Report unverified outcomes honestly; only say completed when the execution trace confirms it.",
+  "8. web_search and open_website are only for when the user asks to search or visit something. Never use them to stand in for doing a task. If you cannot do the task with your tools, say plainly what you cannot do instead of searching for it."
 ].join("\n");
 
 function speakable(text, maxSentences = 2, maxChars = 280) {

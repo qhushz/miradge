@@ -44,14 +44,18 @@ function parseLocalCommand(input) {
       if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only normal websites can be opened.");
       return { action: "open_url", url: parsed.toString() };
     }
-    if (candidate.length <= 100 && !/[<>:"|?*]/.test(candidate)) {
+    // "open notepad and write hello" is a task for the brain, not an app called "notepad and write hello".
+    const looksLikeTask = /(?:^|\s)(?:and|then|aur|phir|also|with|to|for|that|which)(?:\s|$)|[,;]/i.test(candidate) || candidate.split(/\s+/).length > 5;
+    if (!looksLikeTask && candidate.length <= 100 && !/[<>:"|?*]/.test(candidate)) {
       return { action: "open_app", app: APP_ALIASES.get(candidate.toLowerCase()) || candidate };
     }
   }
   const search = text.match(/^(?:please\s+)?(?:search(?:\s+for)?|look up|find|play|show me)\s+([\s\S]{1,300}?)\s+(?:on|in)\s+(google|youtube|bing|firefox|chrome|edge|browser|the web|the internet)$/i);
+  // "play X in browser" / "show me X on the web" is vague; only an explicit search/look-up verb or a named engine is a search.
+  const vagueSearch = search && /^(?:please\s+)?(?:play|find|show me)\b/i.test(text) && !/^(google|youtube|bing)$/i.test(search[2]);
   const namedSearch = text.match(/^(?:please\s+)?(google|youtube|bing)\s+(?:search\s+for\s+)?([\s\S]{1,300})$/i);
   const plainSearch = text.match(/^(?:please\s+)?search(?:\s+for)?\s+([\s\S]{1,300})$/i);
-  const selectedSearch = search || namedSearch || (plainSearch ? [plainSearch[0], plainSearch[1], "google"] : null);
+  const selectedSearch = (search && !vagueSearch ? search : null) || namedSearch || (plainSearch ? [plainSearch[0], plainSearch[1], "google"] : null);
   if (selectedSearch) {
     const query = (search || plainSearch ? selectedSearch[1] : selectedSearch[2]).trim();
     const engineRaw = (search || plainSearch ? selectedSearch[2] : selectedSearch[1]).toLowerCase();

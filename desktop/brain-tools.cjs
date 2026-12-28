@@ -47,7 +47,7 @@ function createLocalTools(localAgent, { onOutput } = {}) {
       { app: str(60) }, ["app"], a => "open " + need(a.app, "app", 60)),
     open_website: tool(RISK.WRITE, "Open an http(s) website or domain in the browser.",
       { url: str(300) }, ["url"], a => "open " + need(a.url, "url", 300)),
-    web_search: tool(RISK.WRITE, "Search Google, YouTube or Bing in the browser.",
+    web_search: tool(RISK.WRITE, "Search Google, YouTube or Bing in the browser. Only when the user asked to search for something; never as a substitute for doing a task.",
       { query: str(200), engine: { type: "string", enum: ["google", "youtube", "bing"] } }, ["query"],
       a => "search " + need(a.query, "query", 200) + " on " + (["google", "youtube", "bing"].includes(a.engine) ? a.engine : "google")),
     take_screenshot: tool(RISK.READ, "Capture the screen (the image stays on this PC).", {}, [], () => "screenshot"),
