@@ -19,7 +19,7 @@ const { createPhoneTools } = require("./phone-tools.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
-const { getPersona, listPersonas, normalizePersonaId } = require("./personas.cjs");
+const { getPersona, listPersonas, normalizePersonaId, DEFAULT_PERSONA_ID } = require("./personas.cjs");
 const { scanPc, buildGreeting } = require("./pc-scan.cjs");
 const { createVoiceTaskRouter } = require("./voice-task-router.cjs");
 const { createEarlyIntent } = require("./early-intent.cjs");
@@ -53,10 +53,11 @@ let alwaysPending = false;
 let friendMode = createFriendMode({ fast: (t) => (localAgent && localAgent.fastCommand ? localAgent.fastCommand(t) : null) });
 let alwaysListenPref = false;
 const voicePrefsFile = () => path.join(app.getPath("userData"), "voice-prefs.json");
-let personaPref = "aarav";
+let personaPref = DEFAULT_PERSONA_ID;
+let personaChosen = false;
 let greetedPref = false;
-function loadVoicePrefs() { try { const p = JSON.parse(fs.readFileSync(voicePrefsFile(), "utf8")); alwaysListenPref = p.alwaysListen === true; personaPref = normalizePersonaId(p.persona); greetedPref = p.greeted === true; } catch { alwaysListenPref = false; } }
-function saveVoicePrefs() { try { fs.writeFileSync(voicePrefsFile(), JSON.stringify({ alwaysListen: alwaysListenPref, persona: personaPref, greeted: greetedPref })); } catch {} }
+function loadVoicePrefs() { try { const p = JSON.parse(fs.readFileSync(voicePrefsFile(), "utf8")); alwaysListenPref = p.alwaysListen === true; personaChosen = p.personaChosen === true; personaPref = personaChosen ? normalizePersonaId(p.persona) : DEFAULT_PERSONA_ID; greetedPref = p.greeted === true; } catch { alwaysListenPref = false; } }
+function saveVoicePrefs() { try { fs.writeFileSync(voicePrefsFile(), JSON.stringify({ alwaysListen: alwaysListenPref, persona: personaPref, personaChosen, greeted: greetedPref })); } catch {} }
 const speakOpts = () => { const p = getPersona(personaPref); return { gender: p.gender, rate: p.rate }; };
 function setAlwaysListen(enabled, persist = true) {
   alwaysListenPref = Boolean(enabled);
@@ -841,7 +842,7 @@ ipcMain.handle("assistant:workspace", () => { if (!windowRef || windowRef.isDest
 ipcMain.handle("voice:status", () => ({ ...voiceWorkerStatus, output: voiceOutput ? voiceOutput.status() : { speaking: false } }));
 ipcMain.handle("voice:speak", (_event, text) => voiceOutput.speak(String(text || ""), speakOpts()));
 ipcMain.handle("voice:get-persona", () => ({ persona: personaPref, options: listPersonas() }));
-ipcMain.handle("voice:set-persona", (_event, id) => { personaPref = normalizePersonaId(id); saveVoicePrefs(); return { persona: personaPref }; });
+ipcMain.handle("voice:set-persona", (_event, id) => { personaPref = normalizePersonaId(id); personaChosen = true; saveVoicePrefs(); return { persona: personaPref }; });
 ipcMain.handle("voice:stop-speaking", () => voiceOutput.stop());
 ipcMain.handle("voice:download", () => sendVoiceCommand({ type: "download" }));
 ipcMain.handle("voice:enable-hotkeys", () => sendVoiceCommand({ type: "enable-hotkeys" }));

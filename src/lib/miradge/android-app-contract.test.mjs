@@ -268,3 +268,11 @@ test("phone sends goals straight to the linked PC with its own device token", as
   const intents = await read(dir + "PhoneIntents.kt");
   assert.match(intents, /pcPhrase/);
 });
+
+test("phone and PC replies share the witty, honest Stark tone", async () => {
+  const phone = await read("../../lib/miradge/phone-agent.ts");
+  assert.match(phone, /dry, witty friend with a big heart/);
+  assert.match(phone, /report honestly what really happened/);
+  const personas = await read("../../../desktop/personas.cjs");
+  assert.match(personas, /DEFAULT_PERSONA_ID = "stark"/);
+});
