@@ -32,7 +32,7 @@ test("the phone step route is metered per task, bound to a server task, and capp
   assert.match(src, /consumeAgentCredit\(request, "cowork"\)/);
   assert.match(src, /quotaResponse\(quota\)/);
   assert.match(src, /phone-native/);
-  assert.match(src, /MAX_STEPS = 25/);
+  assert.match(src, /MAX_STEPS = 60/);
   assert.match(src, /resolveByoAccess\(request\)/);
   assert.doesNotMatch(src, /service[_-]?role/i);
 });
@@ -131,4 +131,13 @@ test("modes: preview refunds and changes nothing, ask confirms each action", asy
   assert.match(route, /needsAsk/);
   const fabric = await readFile(new URL("../../routes/api/agent/fabric.ts", import.meta.url), "utf8");
   assert.match(fabric, /body\.mode === "preview" \|\| body\.mode === "ask" \? body\.mode : "auto"/);
+});
+
+test("phone agent runs long tasks safely: bigger budget, stuck detection, person handles OTP/captcha", async () => {
+  const kt = await readFile(new URL("../../../android/app/src/main/java/com/miradge/agent/PhoneAgent.kt", import.meta.url), "utf8");
+  assert.match(kt, /MAX_STEPS = 60/);
+  assert.match(kt, /MAX_MILLIS/);
+  assert.match(kt, /sameRepeats >= 3/);
+  assert.match(kt, /handBackReason/);
+  assert.match(kt, /Your turn: please enter the/);
 });

@@ -17,7 +17,7 @@ import { PHONE_AGENT_PROMPT, sanitizePhoneActions, extractPhoneStep, requiresPho
 type TaskMode = "auto" | "ask" | "preview";
 type Body = { goal?: unknown; begin?: unknown; taskId?: unknown; screen?: unknown; history?: unknown; screenshotData?: unknown; outcome?: unknown; deviceId?: unknown };
 
-const MAX_STEPS = 25;
+const MAX_STEPS = 60;
 
 function bearer(request: Request): string | null {
   return /^Bearer\s+(.+)$/i.exec((request.headers.get("authorization") ?? "").trim())?.[1] ?? null;
