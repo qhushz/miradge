@@ -68,6 +68,7 @@ import { Route as ApiAgentPlanRouteImport } from './routes/api/agent/plan'
 import { Route as ApiAgentSkillsExportRouteImport } from './routes/api/agent/skills-export'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiAgentTasksRouteImport } from './routes/api/agent/tasks'
+import { Route as ApiAgentTransferRouteImport } from './routes/api/agent/transfer'
 import { Route as ApiByoCheckoutRouteImport } from './routes/api/byo.checkout'
 import { Route as ApiIntegrationsGoogleRouteImport } from './routes/api/integrations/google'
 import { Route as ApiPlanCheckoutRouteImport } from './routes/api/plan.checkout'
@@ -371,6 +372,11 @@ const ApiAgentTasksRoute = ApiAgentTasksRouteImport.update({
   path: '/api/agent/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgentTransferRoute = ApiAgentTransferRouteImport.update({
+  id: '/api/agent/transfer',
+  path: '/api/agent/transfer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiByoCheckoutRoute = ApiByoCheckoutRouteImport.update({
   id: '/api/byo/checkout',
   path: '/api/byo/checkout',
@@ -467,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/agent/transfer': typeof ApiAgentTransferRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
   '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
   '/api/plan/checkout': typeof ApiPlanCheckoutRoute
@@ -535,6 +542,7 @@ export interface FileRoutesByTo {
   '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/agent/transfer': typeof ApiAgentTransferRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
   '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
   '/api/plan/checkout': typeof ApiPlanCheckoutRoute
@@ -604,6 +612,7 @@ export interface FileRoutesById {
   '/api/agent/skills-export': typeof ApiAgentSkillsExportRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/agent/tasks': typeof ApiAgentTasksRoute
+  '/api/agent/transfer': typeof ApiAgentTransferRoute
   '/api/byo/checkout': typeof ApiByoCheckoutRoute
   '/api/integrations/google': typeof ApiIntegrationsGoogleRoute
   '/api/plan/checkout': typeof ApiPlanCheckoutRoute
@@ -674,6 +683,7 @@ export interface FileRouteTypes {
     | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
+    | '/api/agent/transfer'
     | '/api/byo/checkout'
     | '/api/integrations/google'
     | '/api/plan/checkout'
@@ -742,6 +752,7 @@ export interface FileRouteTypes {
     | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
+    | '/api/agent/transfer'
     | '/api/byo/checkout'
     | '/api/integrations/google'
     | '/api/plan/checkout'
@@ -810,6 +821,7 @@ export interface FileRouteTypes {
     | '/api/agent/skills-export'
     | '/api/agent/step'
     | '/api/agent/tasks'
+    | '/api/agent/transfer'
     | '/api/byo/checkout'
     | '/api/integrations/google'
     | '/api/plan/checkout'
@@ -876,6 +888,7 @@ export interface RootRouteChildren {
   ApiAgentSkillsExportRoute: typeof ApiAgentSkillsExportRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiAgentTasksRoute: typeof ApiAgentTasksRoute
+  ApiAgentTransferRoute: typeof ApiAgentTransferRoute
   ApiByoCheckoutRoute: typeof ApiByoCheckoutRoute
   ApiIntegrationsGoogleRoute: typeof ApiIntegrationsGoogleRoute
   ApiPlanCheckoutRoute: typeof ApiPlanCheckoutRoute
@@ -1300,6 +1313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentTasksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agent/transfer': {
+      id: '/api/agent/transfer'
+      path: '/api/agent/transfer'
+      fullPath: '/api/agent/transfer'
+      preLoaderRoute: typeof ApiAgentTransferRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/byo/checkout': {
       id: '/api/byo/checkout'
       path: '/api/byo/checkout'
@@ -1423,6 +1443,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentSkillsExportRoute: ApiAgentSkillsExportRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiAgentTasksRoute: ApiAgentTasksRoute,
+  ApiAgentTransferRoute: ApiAgentTransferRoute,
   ApiByoCheckoutRoute: ApiByoCheckoutRoute,
   ApiIntegrationsGoogleRoute: ApiIntegrationsGoogleRoute,
   ApiPlanCheckoutRoute: ApiPlanCheckoutRoute,

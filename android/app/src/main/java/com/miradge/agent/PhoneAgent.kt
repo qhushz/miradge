@@ -44,6 +44,8 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
                 try {
                     ensureFabricPairing()
                     if (!running) pollRemoteTask()
+                    val got = FileTransfer.receive(service)
+                    if (got.isNotEmpty()) service.say(if (got.size == 1) "Got " + got[0] + " from your computer. It is in Downloads, MIRADGE." else "Got " + got.size + " files from your computer.")
                 } catch (e: Exception) {
                     Prefs.log(service, "remote task poll: " + (e.message ?: "error"))
                 }
