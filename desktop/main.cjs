@@ -685,6 +685,17 @@ function createNotchWindow() {
   notchWindow.on("closed", () => { notchWindow = null; assistantExpanded = false; });
   return notchWindow;
 }
+async function sendFileDialog() {
+  try {
+    if (!fileTransfer) return { ok: false, message: "File send is not ready yet." };
+    const picked = await dialog.showOpenDialog({ title: "Send a file to your phone", properties: ["openFile"] });
+    if (picked.canceled || !picked.filePaths[0]) return { ok: true, message: "" };
+    const sent = await fileTransfer.sendToPhone(picked.filePaths[0]);
+    return { ok: true, message: sent.name + " is on its way to " + sent.to + "." };
+  } catch (error) { return { ok: false, message: String(error?.message || error) }; }
+}
+ipcMain.handle("transfer:send-dialog", () => sendFileDialog());
+
 function createTray() {
   if (tray) return;
   const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoBAwogscXRH1H58G64hlKHrgHEIacRnERIombICJHNuR9bAgCzonrIOz9y4IwtCETR6nF5AV4xNM14DkDXh0kzQAEKaGRgGQ0qkODNRDABCCS4FHDC7bgAAAABJRU5ErkJggg==");  tray = new Tray(icon);
@@ -693,14 +704,7 @@ function createTray() {
     { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
     { label: "Open Studio (build & preview)", click: () => { void createStudioWindow(); } },
     { label: "Open Desktop Workspace", click: () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } } },
-    { label: "Send a file to my phone…", click: async () => {
-      try {
-        const picked = await dialog.showOpenDialog({ title: "Send a file to your phone", properties: ["openFile"] });
-        if (picked.canceled || !picked.filePaths[0] || !fileTransfer) return;
-        const sent = await fileTransfer.sendToPhone(picked.filePaths[0]);
-        if (Notification.isSupported()) new Notification({ title: "Sent", body: sent.name + " is on its way to " + sent.to }).show();
-      } catch (error) { dialog.showErrorBox("Could not send the file", String(error?.message || error)); }
-    } },
+    { label: "Send a file to my phone…", click: async () => { const r = await sendFileDialog(); if (r.message && !r.ok) dialog.showErrorBox("Could not send the file", r.message); else if (r.message && Notification.isSupported()) new Notification({ title: "MIRADGE", body: r.message }).show(); } },
     { type: "separator" }, { label: "Quit MIRADGE", click: () => app.quit() }
   ]));
   tray.on("double-click", toggleAssistant);
@@ -1010,7 +1014,7 @@ app.whenReady().then(() => {
     // The agent has its own built-in browser; the Chrome extension is optional and used only when connected.
     browserBridge = createBrowserRouter({ extension: extensionBridge, inApp: createInAppBrowser({ BrowserWindow, session }) });
     brainService = createBrainService({
-      phoneTools: createPhoneTools({ getToken: () => loadToken(), baseUrl: BASE_URL }),
+      phoneTools: createPhoneTools({ getToken: () => loadToken(), baseUrl: BASE_URL, getFileTransfer: () => fileTransfer }),
       localAgent,
       browserBridge,
       actionLog: createActionLog({ file: path.join(brainDir, "action-log.jsonl") }),

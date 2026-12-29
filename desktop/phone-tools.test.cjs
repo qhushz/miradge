@@ -11,3 +11,21 @@ test("phone_do sends a phone-targeted task and returns the phone's answer", asyn
   assert.match(calls[1][2], /"targetDeviceId":"d1"/);
   assert.throws(() => t.phone_do.validate({ goal: "  " }));
 });
+
+test("phone_send_file finds files by name inside the user folder and refuses secrets and outside paths", async () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const { resolveSendTarget, filesToSend } = require("./phone-tools.cjs");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "home-"));
+  fs.mkdirSync(path.join(home, "Pictures", "Trip"), { recursive: true });
+  fs.mkdirSync(path.join(home, ".ssh"), { recursive: true });
+  fs.writeFileSync(path.join(home, "Pictures", "Trip", "ship.jpg"), "x");
+  fs.writeFileSync(path.join(home, "Pictures", "Trip", "passwords.txt"), "x");
+  fs.writeFileSync(path.join(home, "Pictures", "Trip", "setup.exe"), "x");
+  fs.writeFileSync(path.join(home, ".ssh", "id_rsa"), "x");
+  assert.equal(resolveSendTarget("ship", home), path.join(home, "Pictures", "Trip", "ship.jpg"));
+  assert.throws(() => resolveSendTarget(path.join(home, ".ssh", "id_rsa"), home), /private/);
+  assert.throws(() => resolveSendTarget("/etc/passwd", home), /user folder/);
+  assert.throws(() => resolveSendTarget("nothing-here", home), /could not find/);
+  const sendable = filesToSend(path.join(home, "Pictures", "Trip")).map(f => path.basename(f));
+  assert.ok(sendable.includes("ship.jpg") && !sendable.includes("passwords.txt"));
+});
