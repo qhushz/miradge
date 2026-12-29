@@ -16,6 +16,7 @@ const { createActionLog } = require("./action-log.cjs");
 const { createExecutionLedger } = require("./execution-ledger.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
+const { createFileTransfer } = require("./file-transfer.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -37,6 +38,7 @@ let logBuffer = "";
 let localAI;
 let localAgent;
 let brainService;
+let fileTransfer;
 let studioWindow = null;
 let studioPreview = null;
 let modelManager;
@@ -691,6 +693,14 @@ function createTray() {
     { label: "Open MIRADGE Assistant", click: () => { if (!notchWindow || notchWindow.isDestroyed()) createNotchWindow(); notchWindow.show(); setAssistantExpanded(true); } },
     { label: "Open Studio (build & preview)", click: () => { void createStudioWindow(); } },
     { label: "Open Desktop Workspace", click: () => { if (windowRef && !windowRef.isDestroyed()) { windowRef.show(); windowRef.focus(); } } },
+    { label: "Send a file to my phone…", click: async () => {
+      try {
+        const picked = await dialog.showOpenDialog({ title: "Send a file to your phone", properties: ["openFile"] });
+        if (picked.canceled || !picked.filePaths[0] || !fileTransfer) return;
+        const sent = await fileTransfer.sendToPhone(picked.filePaths[0]);
+        if (Notification.isSupported()) new Notification({ title: "Sent", body: sent.name + " is on its way to " + sent.to }).show();
+      } catch (error) { dialog.showErrorBox("Could not send the file", String(error?.message || error)); }
+    } },
     { type: "separator" }, { label: "Quit MIRADGE", click: () => app.quit() }
   ]));
   tray.on("double-click", toggleAssistant);
@@ -962,6 +972,15 @@ app.whenReady().then(() => {
       sendAssistantEvent("assistant:notification", { title, body });
     }
   }); });
+  guard("file-transfer", () => {
+    fileTransfer = createFileTransfer({
+      getToken: () => loadToken(), baseUrl: BASE_URL, downloadDir: path.join(app.getPath("downloads"), "MIRADGE"),
+      onReceived: (file, name) => {
+        if (Notification.isSupported()) { const n = new Notification({ title: "File from your phone", body: name + " saved to Downloads/MIRADGE" }); n.on("click", () => shell.showItemInFolder(file)); n.show(); }
+      },
+    });
+    fileTransfer.start();
+  });
   guard("local-ai", () => { localAI = new LocalAI({
     app,
     send: (event) => {

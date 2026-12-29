@@ -67,10 +67,10 @@ test("app sign-in: Google/email in the browser, back to the app through a one-ti
 test("android orb uses the MIRADGE mark, light mode is not force-darkened, service state is detected", async () => {
   const dir = "../../../android/app/src/main/";
   const svc = await read(dir + "java/com/miradge/agent/MiradgeAccessibilityService.kt");
-  assert.match(svc, /ic_orb_mark/);
+  assert.match(svc, /ic_orb_face/);
   assert.match(svc, /enabledInSettings/);
   assert.match(svc, /"en-IN"/);
-  await read(dir + "res/drawable/ic_orb_mark.xml");
+  await read(dir + "res/drawable/ic_orb_face.xml");
   const main = await read(dir + "java/com/miradge/agent/MainActivity.kt");
   assert.match(main, /isAlgorithmicDarkeningAllowed = false/);
   assert.match(main, /FORCE_DARK_OFF/);
@@ -294,8 +294,23 @@ test("listening watchdog restarts a recogniser that hangs on a partial sentence"
   assert.match(svc, /ellipsize = android\.text\.TextUtils\.TruncateAt\.END/);
 });
 
-test("phone orb moves quietly: breathes while listening, turns slowly while working", async () => {
+test("phone orb moves quietly: breathes while listening, pulses with a thin edge glow while working", async () => {
   const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
   assert.match(svc, /private fun animateOrb\(mode: Int\)/);
-  assert.match(svc, /View\.ROTATION/);
+  assert.match(svc, /glow\.show\(\)/);
+  assert.match(svc, /ic_orb_face/);
+});
+
+test("file send: share sheet entry, private cloud route, device-token only, programs refused", async () => {
+  const manifest = await read("../../../android/app/src/main/AndroidManifest.xml");
+  assert.match(manifest, /ShareToPcActivity/);
+  assert.match(manifest, /android.intent.action.SEND"/);
+  const route = await read("../../routes/api/agent/transfer.ts");
+  assert.match(route, /miradge-transfers/);
+  assert.match(route, /token\.split\("\."\)\.length === 3\) return null/);
+  assert.match(route, /BLOCKED_EXT/);
+  assert.match(route, /createSignedUrl\(.*600\)/);
+  const sql = await read("../../../supabase/migrations/20261229120000_file_transfers.sql");
+  assert.match(sql, /public = false/);
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
 });

@@ -136,7 +136,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private fun showPill() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val orbView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_orb_mark)
+            setImageResource(R.drawable.ic_orb_face)
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#F2050505")); setStroke(dp(2), Color.parseColor("#55FFFFFF")) }
             elevation = dp(6).toFloat()
@@ -178,7 +178,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private fun removePill() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        orbPulse?.cancel(); orbSpin?.cancel(); orbMode = -1
+        orbPulse?.cancel(); orbSpin?.cancel(); orbMode = -1; glow.hide()
         pill = null; orb = null; caption = null
     }
 
@@ -195,7 +195,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private var orbPulse: android.animation.ObjectAnimator? = null
     private var orbSpin: android.animation.ObjectAnimator? = null
 
-    /** Quiet motion only: 0 idle (still), 1 listening (slow breathing), 2 working (the mark turns slowly). */
+    /** Quiet motion only: 0 idle (still), 1 listening (slow breathing), 2 working (faster pulse and a thin glow round the screen edge). */
     private fun animateOrb(mode: Int) {
         val v = orb ?: return
         if (mode == orbMode) return
@@ -210,10 +210,16 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.08f)
             ).apply { duration = 900; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE; interpolator = android.view.animation.AccelerateDecelerateInterpolator(); start() }
         } else if (mode == 2) {
-            orbSpin = android.animation.ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f).apply {
-                duration = 3200; repeatCount = android.animation.ValueAnimator.INFINITE; interpolator = android.view.animation.LinearInterpolator(); start() }
+            orbPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                v,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.14f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.14f)
+            ).apply { duration = 550; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE; interpolator = android.view.animation.AccelerateDecelerateInterpolator(); start() }
         }
+        if (mode == 2) glow.show() else glow.hide()
     }
+
+    private val glow by lazy { EdgeGlow(applicationContext) }
 
     // ---- voice --------------------------------------------------------------------------------
 

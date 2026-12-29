@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A friendly face for the floating orb: two eyes, a small smile and the MIRADGE spark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="40" android:viewportHeight="40">
+    <path android:fillColor="#FFFFFF" android:pathData="M13,15 a2.6,3.4 0 1,0 5.2,0 a2.6,3.4 0 1,0 -5.2,0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M21.8,15 a2.6,3.4 0 1,0 5.2,0 a2.6,3.4 0 1,0 -5.2,0" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M14,25 Q20,30 26,25" />
+    <path android:fillColor="#C5A85A"
+        android:pathData="M32,4 C32.4,6.4 32.6,6.6 35,7 C32.6,7.4 32.4,7.6 32,10 C31.6,7.6 31.4,7.4 29,7 C31.4,6.6 31.6,6.4 32,4Z" />
+</vector>
