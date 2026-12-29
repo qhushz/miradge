@@ -15,7 +15,7 @@ export const Route = createFileRoute("/terms")({
 
 function Terms() {
   return (
-    <LegalShell title="Terms of Service" updated="Last updated: 9 November 2026">
+    <LegalShell title="Terms of Service" updated="Last updated: 29 December 2026">
       <Section title="1. Operator and contact">
         <p>MIRADGE (miradge.in) is an individually operated online service operated by Khush, based in North Rajasthan, India. Support and grievance contact: <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a>. This regional description is not a postal service address.</p>
       </Section>
@@ -26,7 +26,7 @@ function Terms() {
         <p>You are responsible for keeping your credentials and API keys secure and for activity under your account. Provide accurate account information and promptly notify support of suspected unauthorized access. Guest chats may not be saved to cloud history.</p>
       </Section>
       <Section title="4. Service and feature availability">
-        <p>MIRADGE provides AI chat, image generation, browser and desktop agent capabilities, local chat, connected integrations, memory, projects, artifacts and task/scheduling features as made available in the product. Features may depend on device compatibility, third-party services, permissions, model/provider availability, plan limits and network connectivity. We may modify, suspend or discontinue features where reasonably necessary, subject to applicable law.</p>
+        <p>MIRADGE provides AI chat, image generation, a phone agent and a Windows desktop agent that can see the screen and operate apps for you by voice or text, a link between your phone and your PC (sending tasks and files in either direction), local chat, connected integrations, memory, projects, artifacts and task/scheduling features as made available in the product. Features may depend on device compatibility, third-party services, permissions, model/provider availability, plan limits and network connectivity. We may modify, suspend or discontinue features where reasonably necessary, subject to applicable law.</p>
       </Section>
       <Section title="5. Acceptable use">
         <ul>
@@ -37,6 +37,15 @@ function Terms() {
           <li>You are responsible for reviewing agent actions before allowing consequential actions such as sending messages, changing files, making purchases or modifying external accounts.</li>
         </ul>
         <p>We may restrict or suspend access for abuse or security reasons, subject to applicable law and any rights you may have.</p>
+      </Section>
+      <Section title="5A. Agents act in your name">
+        <p>When you ask an agent to do something on your phone or PC, it acts with your permissions and in your name. You must be allowed to do what you ask on that device and in those apps and accounts, and you must follow the terms of the services the agent uses. Do not use agents to bypass captchas, one-time passwords, security checks or rate limits, to enter other people's accounts, to automate spam, scraping or fraud, or to do anything unlawful. MIRADGE is designed to stop and ask you before risky steps (sending, paying, deleting, installing, posting) and to leave passwords, OTPs, card numbers and PINs for you to enter. Automation can still make mistakes. Watch important tasks, keep backups of important data and stop the agent if it does something unexpected.</p>
+      </Section>
+      <Section title="5B. Sending files between your devices">
+        <p>You may send files only between your own paired devices, up to 25 MB each, and only files you have the right to send. Programs and scripts cannot be sent. Files are held briefly in private storage and deleted once received or after 24 hours. Do not send unlawful, infringing or harmful content. We may block transfers that look abusive.</p>
+      </Section>
+      <Section title="5C. Android permissions">
+        <p>The phone agent needs Android's Accessibility service, microphone and display-over-apps permissions. We use them only to carry out tasks you request, as described in the Privacy Policy. You can revoke them in your phone settings at any time.</p>
       </Section>
       <Section title="6. Plans, credits and usage">
         <p>Available plans, prices, included credits, duration and limits are displayed on the Pricing page or at checkout. Usage may be subject to rate limits, provider limits, fair-use controls and technical safeguards. BYO plans require your own supported provider key; the provider may charge you separately for its API usage. A MIRADGE BYO access fee does not pay the provider's charges.</p>
@@ -60,10 +69,10 @@ function Terms() {
         <p>MIRADGE is provided on an “as available” basis. To the extent permitted by law, we do not warrant uninterrupted or error-free operation or that AI output will be correct. Nothing in these Terms excludes liability or consumer remedies that cannot legally be excluded. To the extent permitted by law, MIRADGE will not be liable for indirect or consequential losses; any limitation of liability applies only to the extent enforceable under applicable law.</p>
       </Section>
       <Section title="13. Changes and termination">
-        <p>We may update these Terms and will update the date above. Where a change materially affects your rights or requires renewed consent, we will provide notice and request acceptance before you continue with the affected activity. You may stop using MIRADGE and cancel future renewals at any time.</p>
+        <p>These Terms are governed by the laws of India. Subject to any consumer rights you have to bring a claim elsewhere, the courts in India with jurisdiction will decide disputes. We may update these Terms and will update the date above. Where a change materially affects your rights or requires renewed consent, we will provide notice and request acceptance before you continue with the affected activity. You may stop using MIRADGE and cancel future renewals at any time.</p>
       </Section>
       <Section title="14. Contact and grievances">
-        <p>Contact <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a> for support or complaints. We aim to acknowledge grievances within 48 hours and address them within the period required by applicable law.</p>
+        <p>Contact <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a> for support or complaints. We aim to acknowledge grievances within 48 hours and resolve them within 15 days, and in any case within the period required by applicable law. Khush acts as Grievance Officer.</p>
       </Section>
     </LegalShell>
   );
