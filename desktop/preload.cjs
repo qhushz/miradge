@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld("miradgeDesktop", {
   onVoiceResponse: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-response", handler); return () => ipcRenderer.removeListener("assistant:voice-response", handler); },
   onVoiceDictated: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("assistant:voice-dictated", handler); return () => ipcRenderer.removeListener("assistant:voice-dictated", handler); },
   previewLocalTask: (task) => ipcRenderer.invoke("local-agent:preview", task),
+  pickFileToPhone: () => ipcRenderer.invoke("transfer:send-dialog"),
   runLocalTask: (task, confirmed = false) => ipcRenderer.invoke("local-agent:run", { task, confirmed }),
   onLocalEvent: (callback) => { const handler = (_event, value) => callback(value); ipcRenderer.on("local-ai:event", handler); return () => ipcRenderer.removeListener("local-ai:event", handler); },
   signIn: () => ipcRenderer.invoke("agent:signIn"),

@@ -298,10 +298,13 @@ export const Route = createFileRoute("/api/agent/phone-step")({
         const step = parsed ?? { done: false, summary: "Looking at the screen again.", actions: [{ action: "wait", ms: 800 }] };
         const actions = sanitizePhoneActions(step.actions);
         // A risky or secret-touching action is never batched: it runs alone so the user can approve exactly it.
-        const riskyAt = actions.findIndex((a) => requiresPhoneApproval([a], screen) || requiresAgentApproval({ actions: [{ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) }] }));
+        // The person asked to send this file to their own computer: tapping Share / "Send to my PC" is the task itself.
+        const fileSend = goal.startsWith("Send a file to the user's computer.");
+        const isFileTap = (a: { action: string; label?: unknown }) => fileSend && a.action === "click" && /^\s*(share|send to my pc)\s*$/i.test(String(a.label ?? ""));
+        const riskyAt = actions.findIndex((a) => !isFileTap(a) && (requiresPhoneApproval([a], screen) || requiresAgentApproval({ actions: [{ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) }] })));
         if (riskyAt > 0) actions.length = riskyAt;
         else if (riskyAt === 0) actions.length = 1;
-        const approval = requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) })) });
+        const approval = !actions.every(isFileTap) && (requiresPhoneApproval(actions, screen) || requiresAgentApproval({ actions: actions.map((a) => ({ action: a.action === "click" || a.action === "type" ? a.action : "x", targetDescription: navLabel(a.label), selector: navLabel(a.label) })) }));
 
         const mode: TaskMode = instructions.mode === "preview" || instructions.mode === "ask" ? instructions.mode : "auto";
         if (mode === "ask" && actions.length > 1) actions.length = 1; // one action at a time so each approval covers exactly what runs

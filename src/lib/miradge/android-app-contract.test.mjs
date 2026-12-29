@@ -314,3 +314,11 @@ test("file send: share sheet entry, private cloud route, device-token only, prog
   assert.match(sql, /public = false/);
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
 });
+
+test("saying 'send the photo to my pc' becomes a share-to-MIRADGE job, and that share tap needs no extra approval", async () => {
+  const intents = await read("../../../android/app/src/main/java/com/miradge/agent/PhoneIntents.kt");
+  assert.match(intents, /fileSendPhrase/);
+  assert.match(intents, /choose 'Send to my PC'/);
+  const step = await read("../../routes/api/agent/phone-step.ts");
+  assert.match(step, /isFileTap/);
+});

@@ -25,6 +25,8 @@ object PhoneIntents {
     /** "on my pc", "in the laptop", "to desktop", "pc pe", "laptop mein" and similar. */
     private val pcPhrase = Regex("\\b(on|in|to|at)\\s+(my\\s+|the\\s+)(pc|computer|laptop|desktop)\\b|\\b(on|to)\\s+(pc|computer|laptop)\\b|\\b(pc|computer|laptop|desktop)\\s+(pe|par|me|mein|men|mai|ko)\\b")
 
+    private val fileSendPhrase = Regex("\\b(send|share|bhej|bhejo|bhej do|transfer|move)\\b.*\\b(photo|photos|pic|pics|picture|pictures|image|images|video|videos|file|files|document|doc|pdf|screenshot|song|audio|recording)\\b")
+
     fun isSensitive(text: String) = sensitive.containsMatchIn(text.lowercase())
     fun isRisky(label: String) = risky.containsMatchIn(label.lowercase())
 
@@ -50,6 +52,10 @@ object PhoneIntents {
             "notifications", "notification", "show notifications" -> return PhoneAction.Notifications
         }
         if (t.isEmpty()) return PhoneAction.Agent(raw.trim())
+        // "send the ship photo to my pc": a file job for the phone agent (open it, Share, pick "Send to my PC").
+        if (fileSendPhrase.containsMatchIn(t) && (pcPhrase.containsMatchIn(t) || Regex("\\b(pc|computer|laptop)\\b").containsMatchIn(t))) {
+            return PhoneAction.Agent("Send a file to the user's computer. Request: \"" + raw.trim() + "\". Find that file or photo (Gallery, Photos or Files; search for it by name or look at recent items), open it, tap Share, then choose 'Send to my PC' in the share sheet. Do nothing else with it.")
+        }
         if (pcPhrase.containsMatchIn(t) || t.startsWith("pc ") || t.startsWith("computer ") || t.startsWith("laptop ")) {
             var goal = pcPhrase.replace(t, " ")
             goal = goal.replace(Regex("^(pc|computer|laptop)\\s+"), "").replace(Regex("\\s+"), " ").trim()
