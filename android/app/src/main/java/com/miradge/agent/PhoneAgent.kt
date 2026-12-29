@@ -139,9 +139,22 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         val history = ArrayList<String>()
         var lastSig = ""
         var acted = false
+        val startedAt = System.currentTimeMillis()
+        var handBacks = 0
+        var sameRepeats = 0
+        var lastAction = ""
         for (n in 1..MAX_STEPS) {
             if (cancelled) { finish(taskId, false, "Stopped."); return }
-            val obs = service.observeScreen()
+            if (System.currentTimeMillis() - startedAt > MAX_MILLIS) { finish(taskId, false, "This is taking too long, so I stopped. Tell me what to do next."); return }
+            var obs = service.observeScreen()
+            // Captcha, OTP or a password box: the person does that part, then we carry on.
+            val needs = handBackReason(obs.json)
+            if (needs != null && handBacks < 3) {
+                handBacks++
+                if (!handBack(needs)) { finish(taskId, false, "Okay, I stopped there."); return }
+                history.add("(the person handled the $needs themselves and said they are done)")
+                obs = service.observeScreen()
+            }
             // Verify the last step: if we acted and the screen is identical, say so, so the planner changes approach.
             val sig = obs.json.hashCode().toString()
             if (acted && sig == lastSig) history.add("(screen did not change after the last step; try a different approach)")
@@ -162,6 +175,11 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
             if (first == null) { history.add("(no action) $summary"); acted = false; continue }
             // A risky action always arrives alone, so approval covers exactly what runs.
             if (step.optBoolean("requiresApproval") && !confirm(describe(first))) { finish(taskId, false, "Okay, I stopped before that."); return }
+            // The same action on the same screen again and again means we are stuck: stop instead of burning steps.
+            val actionSig = first.toString() + "@" + sig
+            sameRepeats = if (actionSig == lastAction) sameRepeats + 1 else 0
+            lastAction = actionSig
+            if (sameRepeats >= 3) { finish(taskId, false, "I am stuck repeating the same step, so I stopped. Tell me what to do next."); return }
             acted = (0 until (list?.length() ?: 0)).any { list!!.optJSONObject(it)?.optString("action") !in listOf("wait", "read") }
             for (k in 0 until (list?.length() ?: 0)) {
                 if (cancelled) { finish(taskId, false, "Stopped."); return }
@@ -194,6 +212,28 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         "click" -> "tap " + a.optString("label", "this button")
         "type" -> "type into " + a.optString("label", "the field")
         else -> a.optString("action")
+    }
+
+    /** Returns "OTP", "captcha" or "password" when the screen is waiting for something only the person may enter. */
+    private fun handBackReason(screenJson: String): String? {
+        return try {
+            val arr = JSONObject(screenJson).optJSONArray("elements") ?: return null
+            for (i in 0 until arr.length()) {
+                val e = arr.optJSONObject(i) ?: continue
+                if (!e.optBoolean("e")) continue
+                if (e.optBoolean("pwd")) return "password"
+                val m = HAND_BACK.find(e.optString("n")) ?: continue
+                return if (m.value.contains("captcha", true)) "captcha" else "OTP"
+            }
+            null
+        } catch (_: Exception) { null }
+    }
+
+    private fun handBack(what: String): Boolean {
+        val latch = CountDownLatch(1)
+        var done = false
+        service.askYesNo("Your turn: please enter the $what yourself. Say done when you are finished.") { done = it; latch.countDown() }
+        return latch.await(180, TimeUnit.SECONDS) && done
     }
 
     private fun confirm(what: String): Boolean {
@@ -247,7 +287,9 @@ class PhoneAgent(private val service: MiradgeAccessibilityService) {
         const val ENDPOINT = "https://www.miradge.in/api/agent/phone-step"
         const val TASKS_ENDPOINT = "https://www.miradge.in/api/agent/tasks"
         const val PAIR_ENDPOINT = "https://www.miradge.in/api/agent/pair"
-        const val MAX_STEPS = 25
+        const val MAX_STEPS = 60
+        const val MAX_MILLIS = 10 * 60 * 1000L
+        val HAND_BACK = Regex("otp|captcha|verification code|one[- ]time|security code", RegexOption.IGNORE_CASE)
         private val VISUAL = Regex("(photo|picture|image|video|screen|dekh|dikh|kya hai|what is|what's|whats|read|padh|likha|written|mean|matlab|show|play|song|logo|color|colour)", RegexOption.IGNORE_CASE)
         /** Set by the app so the chat page can show live progress. */
         @Volatile var listener: ((String) -> Unit)? = null

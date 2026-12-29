@@ -112,7 +112,7 @@ function createBrainService({ phoneTools = null, desktopTools = process.platform
     tools,
     getExecutionMode: () => executionMode,
     // Local models on a CPU can take minutes for the first reply (model load + generation).
-    limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 30 },
+    limits: { llmTimeoutMs: 240000, toolTimeoutMs: 90000, maxSteps: 60 },
     memory,
     onEvent: event => { try { actionLog?.event(event); } catch {} send("brain:event", event); },
     requestApproval

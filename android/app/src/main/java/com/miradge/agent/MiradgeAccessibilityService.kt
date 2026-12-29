@@ -422,7 +422,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private fun isYes(text: String): Boolean {
         val t = text.lowercase()
         if (Regex("\\b(no|nahi|nahin|mat|cancel|stop|ruko|ruk)\\b").containsMatchIn(t)) return false
-        return Regex("\\b(yes|yeah|yep|haan|han|ha|ok|okay|kar do|karo|theek|thik|sure|confirm|go ahead)\\b").containsMatchIn(t)
+        return Regex("\\b(yes|yeah|yep|haan|han|ha|ok|okay|kar do|karo|theek|thik|sure|confirm|go ahead|done|ho gaya|ho gya|continue)\\b").containsMatchIn(t)
     }
 
     /** Asks the user by voice before a risky step. Anything but a clear yes counts as no. */
