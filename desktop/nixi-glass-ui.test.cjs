@@ -5,11 +5,12 @@ const path = require("node:path");
 const html = fs.readFileSync(path.join(__dirname, "notch.html"), "utf8");
 const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
 
-test("collapsed assistant is a compact animated two-eye pill", () => {
+test("collapsed assistant is a compact, quiet pill with waveform bars (no glowing eyes)", () => {
   assert.match(html, /class="assistant-eyes"/);
-  assert.match(html, /class="assistant-eye"/);
+  assert.match(html, /class="bar"/);
+  assert.doesNotMatch(html, /class="assistant-eye"/);
+  assert.match(html, /@keyframes barWave/);
   assert.match(html, /\.shell:not\(\.expanded\).*?border-radius:999px/s);
-  assert.match(html, /@keyframes eyeBlink/);
   assert.match(main, /placeNotch\(assistantExpanded \? 440 : 220, assistantExpanded \? 560 : 58\)/);
 });
 
@@ -21,18 +22,6 @@ test("expanded assistant keeps the glass chat workspace and three interaction mo
 });
 
 
-test("assistant pupils follow the OS cursor anywhere on the desktop", () => {
-  const preload = fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8");
-  assert.match(html, /class="assistant-pupil"/);
-  assert.match(html, /api\.onAssistantCursor\(followDesktopCursor\)/);
-  assert.match(html, /const cursorX=\(point\.x-point\.bounds\.x\)\*sx/);
-  assert.match(html, /pupil\.style\.transform/);
-  assert.match(main, /desktopScreen\.getCursorScreenPoint\(\)/);
-  assert.match(main, /assistant:cursor-position/);
-  assert.match(preload, /onAssistantCursor/);
-  assert.doesNotMatch(main, /assistantExpanded\) return/);
-  assert.match(html, /\.assistant-eye\{position:relative/);
-});
 
 test("MIRADGE eye color communicates listening, thinking, working and speaking states", () => {
   assert.match(html, /data-state="idle"/);

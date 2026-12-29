@@ -293,3 +293,9 @@ test("listening watchdog restarts a recogniser that hangs on a partial sentence"
   assert.match(svc, /recognizerWatchdog\(\); if \(instance != null\) main\.postDelayed\(this, 2000\)/);
   assert.match(svc, /ellipsize = android\.text\.TextUtils\.TruncateAt\.END/);
 });
+
+test("phone orb moves quietly: breathes while listening, turns slowly while working", async () => {
+  const svc = await read("../../../android/app/src/main/java/com/miradge/agent/MiradgeAccessibilityService.kt");
+  assert.match(svc, /private fun animateOrb\(mode: Int\)/);
+  assert.match(svc, /View\.ROTATION/);
+});

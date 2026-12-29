@@ -575,6 +575,11 @@ async function brainOrLocalChat(message) {
   return localAI.chat(message);
 }
 
+/** True for imperative requests ("send a mail to ...", "book a cab") that offline chat can't actually carry out. */
+function looksLikeDoThis(text) {
+  return /^(?:please\s+)?(?:open|play|search|find|send|book|order|download|install|create|write|edit|make|post|reply|message|call|buy|pay|add|set|turn|go|click|type|fill|check|schedule|upload|share|remind)\b/i.test(String(text).trim()) && String(text).trim().split(/\s+/).length > 3;
+}
+
 async function ipcAssistantSubmit(rawMessage) {
   const message = String(rawMessage || "").trim();
   if (!message || message.length > 4000) throw new Error("Enter a message up to 4,000 characters.");
@@ -599,6 +604,10 @@ async function ipcAssistantSubmit(rawMessage) {
   }
   try { return { kind: "action", task: message, preview: localAgent.preview(message) }; }
   catch {
+    // A real multi-step task with no online brain: say so plainly instead of chatting about it.
+    if (looksLikeDoThis(message)) {
+      return { kind: "chat", answer: "I can open apps and sites, search, type and press keys offline. For multi-step tasks like this one I need my online brain: add your AI key under Brain, or sign in with a code at miradge.in/link and send the task from your phone.", durationMs: 0, instant: true };
+    }
     const result = await brainOrLocalChat(message);
     return { kind: "chat", answer: result.answer, durationMs: result.durationMs, instant: result.instant === true };
   }
