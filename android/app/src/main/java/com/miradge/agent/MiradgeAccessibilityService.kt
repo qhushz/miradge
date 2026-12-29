@@ -178,6 +178,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     private fun removePill() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         pill?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        orbPulse?.cancel(); orbSpin?.cancel(); orbMode = -1
         pill = null; orb = null; caption = null
     }
 
@@ -187,6 +188,31 @@ class MiradgeAccessibilityService : AccessibilityService() {
         caption?.apply { this.text = text; visibility = if (idle) View.GONE else View.VISIBLE }
         (orb?.background as? GradientDrawable)?.setStroke(dp(2), Color.parseColor(
             if (text.startsWith("Listening")) "#FF2DD4BF" else if (idle) "#55FFFFFF" else "#FFC5A85A"))
+        animateOrb(if (text.startsWith("Listening")) 1 else if (idle) 0 else 2)
+    }
+
+    private var orbMode = -1
+    private var orbPulse: android.animation.ObjectAnimator? = null
+    private var orbSpin: android.animation.ObjectAnimator? = null
+
+    /** Quiet motion only: 0 idle (still), 1 listening (slow breathing), 2 working (the mark turns slowly). */
+    private fun animateOrb(mode: Int) {
+        val v = orb ?: return
+        if (mode == orbMode) return
+        orbMode = mode
+        orbPulse?.cancel(); orbSpin?.cancel(); orbPulse = null; orbSpin = null
+        v.animate().cancel()
+        v.scaleX = 1f; v.scaleY = 1f; v.rotation = 0f; v.alpha = 1f
+        if (mode == 1) {
+            orbPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                v,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.08f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.08f)
+            ).apply { duration = 900; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE; interpolator = android.view.animation.AccelerateDecelerateInterpolator(); start() }
+        } else if (mode == 2) {
+            orbSpin = android.animation.ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f).apply {
+                duration = 3200; repeatCount = android.animation.ValueAnimator.INFINITE; interpolator = android.view.animation.LinearInterpolator(); start() }
+        }
     }
 
     // ---- voice --------------------------------------------------------------------------------
