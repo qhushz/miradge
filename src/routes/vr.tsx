@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-// MIRADGE VR: your camera becomes a passthrough "headset" with floating windows you control by pinching.
-// Everything runs in your browser. The camera picture and your hand positions never leave your device;
-// only the video search text you type is sent to MIRADGE (to find YouTube videos).
+// MIRADGE VR: your camera is the passthrough. Windows float in the room around you (pinned in 3D, they stay
+// put when you turn your head — gyroscope on phones, drag-to-look on PC). You control them with hand pinches
+// or, on weak phones, by just looking at a button for a second (gaze). Everything runs in your browser.
+// The camera picture and hand positions never leave your device; only YouTube search text is sent to MIRADGE.
 // Hand tracking: Google MediaPipe Hands (Apache-2.0), self-hosted under /vr/hands.
 
 export const Route = createFileRoute("/vr")({
@@ -14,14 +15,55 @@ export const Route = createFileRoute("/vr")({
 });
 
 type Kind = "video" | "memory" | "keyboard" | "help";
-type Win = { id: string; kind: Kind; x: number; y: number; w: number };
+type Win = { id: string; kind: Kind; az: number; el: number; w: number };
 type Lm = { x: number; y: number }[];
-type Hand = { id: number; fx: number; fy: number; pinch: boolean; lm: Lm };
+type HandView = { id: number; fx: number; fy: number; pinch: boolean; lm: Lm };
 type VideoHit = { id: string; title: string };
+type Mat = number[][];
 
+const P = 1000; // CSS perspective (logical px)
+const R = 820; // distance of windows from you (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
 const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const DEG = Math.PI / 180;
+
+// ---------- small math helpers (3x3 rotations, three.js-style world: x right, y up, camera looks down -z) ----------
+const matMul = (a: Mat, b: Mat): Mat => a.map((_, r) => b[0].map((__, c) => a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c]));
+const rotY = (t: number): Mat => [[Math.cos(t), 0, Math.sin(t)], [0, 1, 0], [-Math.sin(t), 0, Math.cos(t)]];
+const rotX = (t: number): Mat => [[1, 0, 0], [0, Math.cos(t), -Math.sin(t)], [0, Math.sin(t), Math.cos(t)]];
+const IDENT: Mat = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+type Q = [number, number, number, number];
+function qMul(a: Q, b: Q): Q {
+  return [
+    a[0] * b[3] + a[3] * b[0] + a[1] * b[2] - a[2] * b[1],
+    a[1] * b[3] + a[3] * b[1] + a[2] * b[0] - a[0] * b[2],
+    a[2] * b[3] + a[3] * b[2] + a[0] * b[1] - a[1] * b[0],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+function qFromDevice(alpha: number, beta: number, gamma: number, orient: number): Q {
+  const x = beta * DEG, y = alpha * DEG, z = -gamma * DEG;
+  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
+  const s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+  let q: Q = [
+    s1 * c2 * c3 + c1 * s2 * s3,
+    c1 * s2 * c3 - s1 * c2 * s3,
+    c1 * c2 * s3 - s1 * s2 * c3,
+    c1 * c2 * c3 + s1 * s2 * s3,
+  ];
+  q = qMul(q, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+  const h = (-orient * DEG) / 2;
+  return qMul(q, [0, 0, Math.sin(h), Math.cos(h)]);
+}
+function qToMat([x, y, z, w]: Q): Mat {
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+  ];
+}
 
 function loadMemory(): string[] {
   try { const v = JSON.parse(localStorage.getItem(MEM_KEY) || "[]"); return Array.isArray(v) ? v.filter((s) => typeof s === "string").slice(0, 200) : []; } catch { return []; }
@@ -45,35 +87,57 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
+function detectLowEnd(): boolean {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = nav.deviceMemory ?? 4;
+  return mobile ? cores <= 6 || mem <= 4 : cores <= 4 || mem <= 2;
+}
+
 function VrPage() {
   const [phase, setPhase] = useState<"intro" | "starting" | "live">("intro");
   const [facing, setFacing] = useState<"user" | "environment">("environment");
   const [stereo, setStereo] = useState(false);
   const [error, setError] = useState("");
-  const [handsOn, setHandsOn] = useState(true);
-  const [wins, setWins] = useState<Win[]>([
-    { id: "w-help", kind: "help", x: 0.06, y: 0.12, w: 0.34 },
-  ]);
-  const [hands, setHands] = useState<Hand[]>([]);
+  const [lite, setLite] = useState(true);
+  const [handsOn, setHandsOn] = useState(false);
+  const [gaze, setGaze] = useState(true);
+  const [gyro, setGyro] = useState(false);
+  const [wins, setWins] = useState<Win[]>([]);
   const [memory, setMemory] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const [toast, setToast] = useState("");
   const [videoHits, setVideoHits] = useState<VideoHit[]>([]);
-  const [playing, setPlaying] = useState<string>("");
+  const [playing, setPlaying] = useState("");
   const [videoBusy, setVideoBusy] = useState(false);
+  const [box, setBox] = useState({ w: 800, h: 400 });
 
   const streamRef = useRef<MediaStream | null>(null);
   const videosRef = useRef<HTMLVideoElement[]>([]);
-  const sceneRef = useRef<HTMLDivElement | null>(null);
-  const handsRef = useRef<{ send: (i: { image: HTMLVideoElement }) => Promise<void>; close?: () => void } | null>(null);
-  const runningRef = useRef(false);
+  const eyeRef = useRef<HTMLDivElement | null>(null);
+  const sceneEls = useRef<HTMLDivElement[]>([]);
+  const canvasEls = useRef<HTMLCanvasElement[]>([]);
+  const reticleEls = useRef<HTMLDivElement[]>([]);
+  const handsRef = useRef<{ send: (i: { image: CanvasImageSource }) => Promise<void>; close?: () => void } | null>(null);
+  const handViews = useRef<HandView[]>([]);
   const winsRef = useRef(wins); winsRef.current = wins;
   const facingRef = useRef(facing); facingRef.current = facing;
+  const stereoRef = useRef(stereo); stereoRef.current = stereo;
+  const kRef = useRef(1);
   const recogRef = useRef<{ stop: () => void } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
-  const grabs = useRef<Map<number, { kind: "drag" | "scroll"; id?: string; ox: number; oy: number; el?: HTMLElement; lastY: number }>>(new Map());
+  const grabs = useRef<Map<number, { kind: "drag" | "scroll"; id?: string; el?: HTMLElement; lastY: number }>>(new Map());
   const pinchPrev = useRef<Map<number, boolean>>(new Map());
+  const smooth = useRef<Map<number, { x: number; y: number }>>(new Map());
   const scaleRef = useRef<{ id: string; dist: number; w: number } | null>(null);
+  // look direction
+  const devQ = useRef<Q | null>(null);
+  const man = useRef({ yaw: 0, pitch: 0, yaw0: 0 });
+  const look = useRef({ yaw: 0, pitch: 0, rc: IDENT as Mat });
+
+  const k = Math.min(1.5, Math.max(0.6, box.h / 560));
+  kRef.current = k;
 
   useEffect(() => { setMemory(loadMemory()); }, []);
 
@@ -90,22 +154,44 @@ function VrPage() {
     say("Remembered");
   }, [say]);
 
-  const openWin = useCallback((kind: Kind) => {
-    setWins((prev) => {
-      const existing = prev.find((w) => w.kind === kind);
-      if (existing) return prev.filter((w) => w.id !== existing.id);
-      const n = prev.length;
-      const base: Record<Kind, { x: number; y: number; w: number }> = {
-        video: { x: 0.28, y: 0.1, w: 0.44 }, memory: { x: 0.66, y: 0.14, w: 0.28 },
-        keyboard: { x: 0.2, y: 0.58, w: 0.52 }, help: { x: 0.06, y: 0.12, w: 0.34 },
-      };
-      const b = base[kind];
-      return [...prev, { id: `w-${kind}-${Date.now()}`, kind, x: b.x + (n % 3) * 0.01, y: b.y, w: b.w }];
-    });
+  // ---- windows live at a spot in the room (az = left/right degrees, el = up/down degrees) ----
+  const spawn = useCallback((kind: Kind) => {
+    const { yaw, pitch } = look.current;
+    const set: Record<Kind, { da: number; de: number; w: number }> = {
+      video: { da: 0, de: 2, w: 480 }, memory: { da: 34, de: 4, w: 300 },
+      keyboard: { da: 0, de: -26, w: 560 }, help: { da: -32, de: 4, w: 320 },
+    };
+    const s = set[kind];
+    return { id: `w-${kind}-${Date.now()}`, kind, az: yaw + s.da, el: Math.max(-70, Math.min(70, pitch + s.de)), w: s.w } as Win;
   }, []);
 
+  const openWin = useCallback((kind: Kind) => {
+    setWins((prev) => {
+      const ex = prev.find((w) => w.kind === kind);
+      return ex ? prev.filter((w) => w.id !== ex.id) : [...prev, spawn(kind)];
+    });
+  }, [spawn]);
+  const ensureWin = useCallback((kind: Kind) => setWins((p) => (p.some((w) => w.kind === kind) ? p : [...p, spawn(kind)])), [spawn]);
   const closeWin = useCallback((id: string) => setWins((p) => p.filter((w) => w.id !== id)), []);
-  const bringFront = useCallback((id: string) => setWins((p) => { const w = p.find((x) => x.id === id); return w ? [...p.filter((x) => x.id !== id), w] : p; }), []);
+  const bringFront = useCallback((id: string) => setWins((p) => { const w = p.find((x) => x.id === id); return w && p[p.length - 1] !== w ? [...p.filter((x) => x.id !== id), w] : p; }), []);
+
+  // screen point (fractions of an eye) -> direction in the room
+  const rayAt = useCallback((fx: number, fy: number) => {
+    const kk = kRef.current;
+    const el = eyeRef.current;
+    const W = el?.clientWidth ?? 800, H = el?.clientHeight ?? 400;
+    const dx = ((fx - 0.5) * W) / kk, dy = ((fy - 0.5) * H) / kk;
+    const v = [dx, -dy, -P];
+    const rc = look.current.rc;
+    const d = [0, 1, 2].map((r) => rc[r][0] * v[0] + rc[r][1] * v[1] + rc[r][2] * v[2]);
+    const len = Math.hypot(d[0], d[1], d[2]) || 1;
+    return { az: Math.atan2(d[0], -d[2]) / DEG, el: Math.asin(d[1] / len) / DEG };
+  }, []);
+
+  const dragTo = useCallback((id: string, fx: number, fy: number) => {
+    const r = rayAt(fx, fy);
+    setWins((p) => p.map((w) => (w.id === id ? { ...w, az: r.az, el: Math.max(-75, Math.min(75, r.el)) } : w)));
+  }, [rayAt]);
 
   // ---- YouTube ----
   const searchVideos = useCallback(async (q: string) => {
@@ -121,86 +207,185 @@ function VrPage() {
       if (!res.ok) { say(json?.error || "Video search is unavailable right now"); return; }
       const hits: VideoHit[] = Array.isArray(json.results) ? json.results : [];
       setVideoHits(hits);
-      if (!hits.length) say("No videos found");
+      if (hits[0]) setPlaying(hits[0].id);
+      else say("No videos found");
     } catch { say("Video search failed"); } finally { setVideoBusy(false); }
   }, [say]);
 
   const playUrlOrId = useCallback((input: string): boolean => {
     const m = input.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([A-Za-z0-9_-]{11})/) || input.match(/^([A-Za-z0-9_-]{11})$/);
     if (!m) return false;
-    setPlaying(m[1]);
-    setWins((p) => (p.some((w) => w.kind === "video") ? p : [...p, { id: `w-video-${Date.now()}`, kind: "video", x: 0.28, y: 0.1, w: 0.44 }]));
+    setPlaying(m[1]); ensureWin("video");
     return true;
-  }, []);
+  }, [ensureWin]);
 
   // ---- camera ----
   const attachStream = useCallback(() => {
     const stream = streamRef.current;
     if (!stream) return;
-    for (const v of videosRef.current) {
-      if (v && v.srcObject !== stream) { v.srcObject = stream; void v.play().catch(() => {}); }
-    }
+    for (const v of videosRef.current) if (v && v.srcObject !== stream) { v.srcObject = stream; void v.play().catch(() => {}); }
   }, []);
 
-  const startCamera = useCallback(async (face: "user" | "environment") => {
+  const startCamera = useCallback(async (face: "user" | "environment", low: boolean) => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: face }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: { ideal: face }, width: { ideal: low ? 640 : 1280 }, height: { ideal: low ? 480 : 720 }, frameRate: { ideal: low ? 24 : 30 } },
     });
     streamRef.current = stream;
     setFacing(face);
     attachStream();
   }, [attachStream]);
 
+  // ---- gyroscope ----
+  const startGyro = useCallback(async () => {
+    const DO = (window as any).DeviceOrientationEvent;
+    if (!DO) return false;
+    try { if (typeof DO.requestPermission === "function") { const r = await DO.requestPermission(); if (r !== "granted") return false; } } catch { return false; }
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "live") return;
+    let got = false;
+    const on = (e: DeviceOrientationEvent) => {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      got = true; setGyro(true);
+      const orient = (screen.orientation?.angle ?? (window as any).orientation ?? 0) as number;
+      const q = qFromDevice(e.alpha, e.beta, e.gamma, orient);
+      const prev = devQ.current;
+      if (!prev) { devQ.current = q; return; }
+      // light smoothing to hide sensor jitter (nlerp)
+      const dot = prev[0] * q[0] + prev[1] * q[1] + prev[2] * q[2] + prev[3] * q[3];
+      const sgn = dot < 0 ? -1 : 1, a = 0.35;
+      const n: Q = [0, 1, 2, 3].map((i) => prev[i] * (1 - a) + q[i] * sgn * a) as Q;
+      const l = Math.hypot(...n) || 1;
+      devQ.current = n.map((v) => v / l) as Q;
+    };
+    window.addEventListener("deviceorientation", on, true);
+    const t = window.setTimeout(() => { if (!got) setGyro(false); }, 1500);
+    return () => { window.removeEventListener("deviceorientation", on, true); window.clearTimeout(t); };
+  }, [phase]);
+
+  // ---- render loop: only touches the DOM directly, never React state ----
+  useEffect(() => {
+    if (phase !== "live") return;
+    let raf = 0;
+    const loop = () => {
+      const m = man.current;
+      const yawOff = rotY(-(m.yaw - m.yaw0) * DEG);
+      const pitchOff = rotX(m.pitch * DEG);
+      const dev = devQ.current ? qToMat(devQ.current) : IDENT;
+      const rc = matMul(matMul(yawOff, dev), pitchOff);
+      const f = [-rc[0][2], -rc[1][2], -rc[2][2]];
+      look.current = { yaw: Math.atan2(f[0], -f[2]) / DEG, pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))) / DEG, rc };
+      // view = transpose, then flip y for CSS
+      const s = [1, -1, 1];
+      const col = (c: number) => [0, 1, 2].map((r) => rc[c][r] * s[r] * s[c]);
+      const c0 = col(0), c1 = col(1), c2 = col(2);
+      const mtx = `matrix3d(${c0[0]},${c0[1]},${c0[2]},0,${c1[0]},${c1[1]},${c1[2]},0,${c2[0]},${c2[1]},${c2[2]},0,0,0,0,1)`;
+      const ipd = stereoRef.current ? 14 : 0;
+      sceneEls.current.forEach((el, i) => {
+        if (!el) return;
+        const dx = stereoRef.current ? (i === 0 ? ipd : -ipd) : 0;
+        el.style.transform = `translate3d(${dx}px,0,0) ${mtx}`;
+      });
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
+
+  // track the size of the view
+  useEffect(() => {
+    if (phase !== "live") return;
+    const el = eyeRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el); setBox({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, [phase, stereo]);
+
   const enter = useCallback(async (face: "user" | "environment") => {
     setError(""); setPhase("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera. Use Chrome or Safari over https.");
-      await startCamera(face);
+      const low = detectLowEnd();
+      setLite(low); setHandsOn(!low); setGaze(low);
+      await startGyro();
+      await startCamera(face, low);
+      man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null;
+      setWins([]);
       setPhase("live");
+      setTimeout(() => setWins([spawn("help"), spawn("video")]), 600);
       try { await document.documentElement.requestFullscreen?.(); } catch { /* optional */ }
       try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* optional */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Camera permission was blocked. Allow the camera and try again.");
       setPhase("intro");
     }
-  }, [startCamera]);
+  }, [startCamera, startGyro, spawn]);
 
   const flip = useCallback(async () => {
-    try { await startCamera(facingRef.current === "user" ? "environment" : "user"); } catch { say("Could not switch camera"); }
-  }, [startCamera, say]);
+    try { await startCamera(facingRef.current === "user" ? "environment" : "user", lite); } catch { say("Could not switch camera"); }
+  }, [startCamera, say, lite]);
+
+  const recenter = useCallback(() => {
+    // bring your windows back in front of you, keeping their arrangement
+    setWins((p) => {
+      if (!p.length) return p;
+      const delta = look.current.yaw - p[0].az;
+      return p.map((w) => ({ ...w, az: w.az + delta }));
+    });
+    say("Windows brought back in front of you");
+  }, [say]);
 
   useEffect(() => { if (phase === "live") attachStream(); });
 
-  // ---- hand tracking ----
+  // ---- hand tracking (light, adaptive) ----
   useEffect(() => {
     if (phase !== "live" || !handsOn) return;
     let cancelled = false;
-    runningRef.current = true;
+    let timer = 0;
+    const work = document.createElement("canvas");
+    const width = lite ? 192 : 320;
     (async () => {
       try {
         await loadScript("/vr/hands/hands.js");
         const Ctor = (window as unknown as { Hands?: new (c: { locateFile: (f: string) => string }) => any }).Hands;
         if (!Ctor) throw new Error("no hands");
         const h = new Ctor({ locateFile: (f: string) => `/vr/hands/${f}` });
-        h.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+        h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.55, minTrackingConfidence: 0.5 });
         h.onResults((r: { multiHandLandmarks?: Lm[] }) => handleResults(r.multiHandLandmarks ?? []));
         handsRef.current = h;
-        const loop = async () => {
-          if (cancelled || !runningRef.current) return;
+        let interval = lite ? 100 : 50, avg = 0, lastSeen = performance.now();
+        const run = async () => {
+          if (cancelled) return;
           const v = videosRef.current[0];
-          if (v && v.readyState >= 2 && v.videoWidth) { try { await h.send({ image: v }); } catch { /* skip frame */ } }
-          if (!cancelled) requestAnimationFrame(loop);
+          const t0 = performance.now();
+          if (v && v.readyState >= 2 && v.videoWidth) {
+            work.width = width; work.height = Math.round((width * v.videoHeight) / v.videoWidth);
+            const cx = work.getContext("2d");
+            cx?.drawImage(v, 0, 0, work.width, work.height);
+            try { await h.send({ image: work }); } catch { /* skip frame */ }
+            if (handViews.current.length) lastSeen = performance.now();
+          }
+          const took = performance.now() - t0;
+          avg = avg ? avg * 0.8 + took * 0.2 : took;
+          // adapt: never spend more than ~60% of the time on tracking; idle slower when no hand is visible
+          const floor = lite ? 80 : 40;
+          interval = Math.min(220, Math.max(floor, avg / 0.6));
+          if (performance.now() - lastSeen > 2500) interval = Math.max(interval, 160);
+          timer = window.setTimeout(run, Math.max(0, interval - took));
         };
-        requestAnimationFrame(loop);
+        timer = window.setTimeout(run, 0);
       } catch {
-        if (!cancelled) { say("Hand tracking could not start. You can still tap the screen."); setHandsOn(false); }
+        if (!cancelled) { say("Hand tracking could not start. Looking at buttons still works."); setHandsOn(false); setGaze(true); }
       }
     })();
-    return () => { cancelled = true; runningRef.current = false; try { handsRef.current?.close?.(); } catch { /* */ } handsRef.current = null; setHands([]); };
+    return () => { cancelled = true; window.clearTimeout(timer); try { handsRef.current?.close?.(); } catch { /* */ } handsRef.current = null; handViews.current = []; drawHands(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, handsOn]);
+  }, [phase, handsOn, lite]);
 
   function mapPoint(lm: { x: number; y: number }, rect: DOMRect, vw: number, vh: number) {
     const scale = Math.max(rect.width / vw, rect.height / vh);
@@ -211,88 +396,144 @@ function VrPage() {
     return { fx: Math.min(1, Math.max(0, sx / rect.width)), fy: Math.min(1, Math.max(0, sy / rect.height)) };
   }
 
+  function drawHands() {
+    for (const cv of canvasEls.current) {
+      if (!cv) continue;
+      const w = cv.clientWidth, h = cv.clientHeight;
+      if (cv.width !== w) cv.width = w;
+      if (cv.height !== h) cv.height = h;
+      const c = cv.getContext("2d");
+      if (!c) continue;
+      c.clearRect(0, 0, w, h);
+      for (const hd of handViews.current) {
+        c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = 2; c.lineJoin = "round";
+        for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]) {
+          c.beginPath();
+          chain.forEach((i, n) => { const p = hd.lm[i]; if (!p) return; if (n) c.lineTo(p.x * w, p.y * h); else c.moveTo(p.x * w, p.y * h); });
+          c.stroke();
+        }
+        c.beginPath(); c.arc(hd.fx * w, hd.fy * h, hd.pinch ? 7 : 12, 0, Math.PI * 2);
+        c.strokeStyle = "#7dd3fc"; c.lineWidth = 3; c.stroke();
+        if (hd.pinch) { c.fillStyle = "#7dd3fc"; c.fill(); }
+      }
+    }
+  }
+
   function handleResults(all: Lm[]) {
-    const scene = sceneRef.current;
+    const eye = eyeRef.current;
     const v = videosRef.current[0];
-    if (!scene || !v || !v.videoWidth) return;
-    const rect = scene.getBoundingClientRect();
+    if (!eye || !v || !v.videoWidth) return;
+    const rect = eye.getBoundingClientRect();
     const vw = v.videoWidth, vh = v.videoHeight;
-    const next: Hand[] = all.slice(0, 2).map((lm, i) => {
-      const tip = mapPoint(lm[8], rect, vw, vh);
+    const next: HandView[] = all.slice(0, 2).map((lm, i) => {
+      // pointer = middle of thumb tip and index tip, smoothed so it doesn't shake
+      const mid = mapPoint({ x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 }, rect, vw, vh);
+      const sm = smooth.current.get(i) ?? { x: mid.fx, y: mid.fy };
+      sm.x += (mid.fx - sm.x) * 0.55; sm.y += (mid.fy - sm.y) * 0.55;
+      smooth.current.set(i, sm);
       const size = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y) || 0.1;
       const ratio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / size;
       const was = pinchPrev.current.get(i) ?? false;
-      const pinch = was ? ratio < 0.55 : ratio < 0.35;
-      return { id: i, fx: tip.fx, fy: tip.fy, pinch, lm: lm.map((p) => { const q = mapPoint(p, rect, vw, vh); return { x: q.fx, y: q.fy }; }) };
+      const pinch = was ? ratio < 0.6 : ratio < 0.38;
+      return { id: i, fx: sm.x, fy: sm.y, pinch, lm: lm.map((p) => { const q = mapPoint(p, rect, vw, vh); return { x: q.fx, y: q.fy }; }) };
     });
-    // act on pinch edges
     for (const hnd of next) {
       const was = pinchPrev.current.get(hnd.id) ?? false;
-      const px = rect.left + hnd.fx * rect.width, py = rect.top + hnd.fy * rect.height;
-      if (hnd.pinch && !was) pinchStart(hnd.id, px, py);
-      else if (hnd.pinch && was) pinchMove(hnd.id, px, py, rect);
+      if (hnd.pinch && !was) pinchStart(hnd.id, hnd.fx, hnd.fy, rect);
+      else if (hnd.pinch && was) pinchMove(hnd.id, hnd.fx, hnd.fy, rect);
       else if (!hnd.pinch && was) { grabs.current.delete(hnd.id); scaleRef.current = null; }
       pinchPrev.current.set(hnd.id, hnd.pinch);
     }
     for (const id of [...pinchPrev.current.keys()]) {
-      if (!next.some((h) => h.id === id)) { pinchPrev.current.delete(id); grabs.current.delete(id); scaleRef.current = null; }
+      if (!next.some((h) => h.id === id)) { pinchPrev.current.delete(id); grabs.current.delete(id); smooth.current.delete(id); scaleRef.current = null; }
     }
-    // two-hand pinch on a window = resize
-    const both = next.length === 2 && next[0].pinch && next[1].pinch;
-    if (both) {
+    if (next.length === 2 && next[0].pinch && next[1].pinch) {
       const d = Math.hypot(next[0].fx - next[1].fx, next[0].fy - next[1].fy);
       const grabbed = [...grabs.current.values()].find((g) => g.kind === "drag");
       if (grabbed?.id) {
         const cur = winsRef.current.find((w) => w.id === grabbed.id);
         if (cur && !scaleRef.current) scaleRef.current = { id: cur.id, dist: d || 0.01, w: cur.w };
         const s = scaleRef.current;
-        if (s) setWins((p) => p.map((w) => (w.id === s.id ? { ...w, w: Math.min(0.9, Math.max(0.2, s.w * (d / s.dist))) } : w)));
+        if (s) setWins((p) => p.map((w) => (w.id === s.id ? { ...w, w: Math.min(1100, Math.max(260, s.w * (d / s.dist))) } : w)));
       }
     }
-    setHands(next);
+    handViews.current = next;
+    drawHands();
   }
 
-  function hitEl(px: number, py: number): HTMLElement | null {
-    // In split (cardboard) mode the camera view maps onto the left eye only.
-    return document.elementFromPoint(px, py) as HTMLElement | null;
-  }
-
-  function pinchStart(id: number, px: number, py: number) {
-    const el = hitEl(px, py);
+  function pinchStart(id: number, fx: number, fy: number, rect: DOMRect) {
+    const el = document.elementFromPoint(rect.left + fx * rect.width, rect.top + fy * rect.height) as HTMLElement | null;
     if (!el) return;
     const winEl = el.closest("[data-win]") as HTMLElement | null;
-    if (winEl) bringFront(winEl.dataset.win!);
-    const grab = el.closest("[data-grab]") as HTMLElement | null;
-    if (grab && winEl) {
-      const r = winEl.getBoundingClientRect();
-      grabs.current.set(id, { kind: "drag", id: winEl.dataset.win, ox: px - r.left, oy: py - r.top, lastY: py });
-      return;
-    }
+    if (winEl?.dataset.win && winEl.dataset.win !== "dock") bringFront(winEl.dataset.win);
+    if (el.closest("[data-grab]") && winEl?.dataset.win) { grabs.current.set(id, { kind: "drag", id: winEl.dataset.win, lastY: 0 }); return; }
     const tap = el.closest("button, a, input, textarea, [data-tap]") as HTMLElement | null;
-    if (tap) {
-      if (tap instanceof HTMLInputElement || tap instanceof HTMLTextAreaElement) tap.focus(); else tap.click();
-      return;
-    }
+    if (tap) { if (tap instanceof HTMLInputElement || tap instanceof HTMLTextAreaElement) tap.focus(); else tap.click(); return; }
     const scroller = el.closest("[data-scroll]") as HTMLElement | null;
-    if (scroller) grabs.current.set(id, { kind: "scroll", el: scroller, ox: 0, oy: 0, lastY: py });
+    if (scroller) grabs.current.set(id, { kind: "scroll", el: scroller, lastY: fy * rect.height });
   }
 
-  function pinchMove(id: number, px: number, py: number, rect: DOMRect) {
+  function pinchMove(id: number, fx: number, fy: number, rect: DOMRect) {
     const g = grabs.current.get(id);
     if (!g) return;
-    if (g.kind === "drag" && g.id && !scaleRef.current) {
-      const fx = (px - g.ox - rect.left) / rect.width, fy = (py - g.oy - rect.top) / rect.height;
-      setWins((p) => p.map((w) => (w.id === g.id ? { ...w, x: Math.min(0.9, Math.max(-0.1, fx)), y: Math.min(0.9, Math.max(0, fy)) } : w)));
-    } else if (g.kind === "scroll" && g.el) {
-      g.el.scrollTop -= py - g.lastY;
-      g.lastY = py;
-    }
+    if (g.kind === "drag" && g.id && !scaleRef.current) dragTo(g.id, fx, fy);
+    else if (g.kind === "scroll" && g.el) { const y = fy * rect.height; g.el.scrollTop -= y - g.lastY; g.lastY = y; }
   }
+
+  // ---- gaze: look at a button for a moment to press it (works on any phone, no hand tracking needed) ----
+  useEffect(() => {
+    if (phase !== "live" || !gaze) { reticleEls.current.forEach((r) => r && (r.style.setProperty("--p", "0"))); return; }
+    let last: Element | null = null, held = 0, cool = 0;
+    const t = window.setInterval(() => {
+      const eye = eyeRef.current;
+      if (!eye) return;
+      const r = eye.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) as HTMLElement | null;
+      const tgt = el?.closest("button, a, [data-tap]") ?? null;
+      if (cool > 0) { cool -= 100; held = 0; }
+      else if (tgt && tgt === last) held += 100; else held = 0;
+      last = tgt;
+      const pct = tgt ? Math.min(1, held / 1100) : 0;
+      reticleEls.current.forEach((x) => x && x.style.setProperty("--p", String(pct)));
+      if (tgt && held >= 1100) { (tgt as HTMLElement).click(); held = 0; cool = 900; }
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [phase, gaze]);
+
+  // ---- look around by dragging the background (PC mouse / phone finger); drag a window title to move it ----
+  const lookDrag = useRef<{ x: number; y: number } | null>(null);
+  const winDrag = useRef<{ id: string; eye: HTMLElement } | null>(null);
+  const onBgDown = (e: React.PointerEvent) => {
+    const t = e.target as HTMLElement;
+    const grab = t.closest("[data-grab]") as HTMLElement | null;
+    const winEl = t.closest("[data-win]") as HTMLElement | null;
+    if (grab && winEl?.dataset.win) {
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      winDrag.current = { id: winEl.dataset.win, eye: e.currentTarget as HTMLElement };
+      bringFront(winEl.dataset.win);
+    } else if (!winEl && !t.closest("button")) {
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      lookDrag.current = { x: e.clientX, y: e.clientY };
+    }
+  };
+  const onBgMove = (e: React.PointerEvent) => {
+    if (winDrag.current) {
+      const r = winDrag.current.eye.getBoundingClientRect();
+      dragTo(winDrag.current.id, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    } else if (lookDrag.current) {
+      const dx = e.clientX - lookDrag.current.x, dy = e.clientY - lookDrag.current.y;
+      lookDrag.current = { x: e.clientX, y: e.clientY };
+      const perPx = (2.2 / (P * kRef.current)) / DEG;
+      man.current.yaw -= dx * perPx;
+      man.current.pitch = Math.max(-80, Math.min(80, man.current.pitch + dy * perPx));
+    }
+  };
+  const onBgUp = () => { winDrag.current = null; lookDrag.current = null; };
 
   // ---- keyboard & voice ----
   const typeKey = useCallback((key: string) => {
     const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
-    if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) { say("Pinch a text box first"); return; }
+    if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) { say("Tap a text box first"); return; }
     if (key === "⌫") setNativeValue(el, el.value.slice(0, -1));
     else if (key === "⏎") el.form?.requestSubmit?.() ?? el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     else setNativeValue(el, el.value + key);
@@ -302,18 +543,16 @@ function VrPage() {
     const t = raw.toLowerCase().trim();
     let m: RegExpMatchArray | null;
     if ((m = t.match(/^(?:remember|memorize|note|save)(?: that)? (.+)/))) { remember(m[1]); return; }
-    if ((m = t.match(/^(?:play|search|watch|open youtube(?: and play| for)?) (.+)/))) {
-      setWins((p) => (p.some((w) => w.kind === "video") ? p : [...p, { id: `w-video-${Date.now()}`, kind: "video", x: 0.28, y: 0.1, w: 0.44 }]));
-      void searchVideos(m[1]); return;
-    }
-    if (/open (youtube|video)/.test(t)) { if (!winsRef.current.some((w) => w.kind === "video")) openWin("video"); return; }
-    if (/(open|show) (memory|notes|memories)/.test(t)) { if (!winsRef.current.some((w) => w.kind === "memory")) openWin("memory"); return; }
-    if (/(open|show) keyboard/.test(t)) { if (!winsRef.current.some((w) => w.kind === "keyboard")) openWin("keyboard"); return; }
+    if ((m = t.match(/^(?:play|search|watch|open youtube(?: and play| for)?) (.+)/))) { ensureWin("video"); void searchVideos(m[1]); return; }
+    if (/open (youtube|video)/.test(t)) { ensureWin("video"); return; }
+    if (/(open|show) (memory|notes|memories)/.test(t)) { ensureWin("memory"); return; }
+    if (/(open|show) keyboard/.test(t)) { ensureWin("keyboard"); return; }
     if (/(close|hide) (all|everything)/.test(t)) { setWins([]); return; }
     if (/(switch|flip) camera/.test(t)) { void flip(); return; }
     if (/(split|cardboard|vr) mode/.test(t)) { setStereo((s) => !s); return; }
-    say(`Heard: “${raw.slice(0, 60)}”. Try “play lofi music” or “remember my locker code is on the desk”.`);
-  }, [remember, searchVideos, openWin, flip, say]);
+    if (/re-?center/.test(t)) { recenter(); return; }
+    say(`Heard: “${raw.slice(0, 60)}”. Try “play lofi music” or “remember my keys are in the bag”.`);
+  }, [remember, searchVideos, ensureWin, flip, recenter, say]);
 
   const toggleMic = useCallback(() => {
     if (listening) { recogRef.current?.stop(); setListening(false); return; }
@@ -340,9 +579,16 @@ function VrPage() {
     setPhase("intro");
   }, []);
 
-  const ctx = useMemo(() => ({
-    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, bringFront,
-  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, bringFront]);
+  const toggleLite = useCallback(() => {
+    const next = !lite;
+    setLite(next);
+    void startCamera(facingRef.current, next).catch(() => {});
+    say(next ? "Lite mode: smoother on weaker phones" : "Full mode: sharper, needs a stronger device");
+  }, [lite, startCamera, say]);
+
+  const ctx = useMemo<Ctx>(() => ({
+    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin,
+  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin]);
 
   if (phase !== "live") {
     return (
@@ -350,45 +596,72 @@ function VrPage() {
         <div className="max-w-md w-full space-y-5">
           <h1 className="text-2xl font-semibold tracking-tight">MIRADGE VR</h1>
           <p className="text-white/70 text-sm leading-relaxed">
-            Your camera becomes the screen. Floating windows hover in front of you, and you control them with your hands — pinch your thumb and finger to tap, drag and scroll.
+            Your camera becomes the room. Windows float in space around you and stay where you put them when you turn your head. Control them with hand pinches, or just look at a button for a second.
           </p>
           <ul className="text-sm text-white/60 space-y-1 list-disc pl-5">
-            <li>Back or front camera, full screen, landscape.</li>
+            <li>Back or front camera. Phone gyroscope turns your head; on a PC, drag to look around.</li>
             <li>YouTube player, memory notes, floating keyboard, voice commands.</li>
-            <li>Works with a cardboard headset in split mode. Camera and hands stay on your device.</li>
+            <li>Split mode for a cardboard headset. Camera and hands stay on your device.</li>
+            <li>Weak phone? MIRADGE picks a light mode automatically.</li>
           </ul>
           {error && <p className="text-sm text-red-300" role="alert">{error}</p>}
           <div className="grid grid-cols-2 gap-3">
             <button disabled={phase === "starting"} onClick={() => void enter("environment")} className="rounded-xl bg-white text-black py-3 font-medium disabled:opacity-60">Back camera</button>
             <button disabled={phase === "starting"} onClick={() => void enter("user")} className="rounded-xl border border-white/30 py-3 font-medium disabled:opacity-60">Front camera</button>
           </div>
-          <p className="text-xs text-white/40">The browser will ask for camera permission. <Link to="/" className="underline">Back to MIRADGE</Link></p>
+          <p className="text-xs text-white/40">The browser will ask for camera and motion permission. <Link to="/" className="underline">Back to MIRADGE</Link></p>
         </div>
       </main>
     );
   }
 
   const eyes = stereo ? 2 : 1;
+  const s = (P + R) / P;
   return (
     <div className="fixed inset-0 bg-black text-white select-none overflow-hidden" style={{ touchAction: "none" }}>
       <div className="absolute inset-0 flex">
         {Array.from({ length: eyes }).map((_, eye) => (
-          <div key={eye} ref={eye === 0 ? sceneRef : undefined} className="relative h-full overflow-hidden" style={{ width: `${100 / eyes}%`, borderRight: eye === 0 && stereo ? "2px solid #000" : undefined }}>
+          <div
+            key={eye}
+            ref={eye === 0 ? eyeRef : undefined}
+            data-eye
+            onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp}
+            className="relative h-full overflow-hidden"
+            style={{ width: `${100 / eyes}%`, borderRight: eye === 0 && stereo ? "2px solid #000" : undefined }}
+          >
             <video
               ref={(el) => { if (el) videosRef.current[eye] = el; }}
               autoPlay playsInline muted
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               style={{ transform: facing === "user" ? "scaleX(-1)" : undefined }}
             />
-            <div className="absolute inset-0 bg-black/10" />
-            {wins.map((w) => <WindowView key={w.id} w={w} ctx={ctx} mute={eye > 0} />)}
-            <HandLayer hands={hands} />
+            <div className="absolute inset-0 bg-black/20 pointer-events-none" />
+            {/* 3D room: the camera's own tilt and turn are applied to this layer every frame */}
+            <div style={{ position: "absolute", left: 0, top: 0, width: box.w / k, height: box.h / k, transform: `scale(${k})`, transformOrigin: "0 0", perspective: P, perspectiveOrigin: "50% 50%" }}>
+              <div
+                ref={(el) => { if (el) sceneEls.current[eye] = el; }}
+                style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0, transformStyle: "preserve-3d" }}
+              >
+                {wins.map((w) => (
+                  <WindowView key={w.id} w={w} s={s} ctx={ctx} mute={eye > 0} />
+                ))}
+              </div>
+            </div>
+            <canvas ref={(el) => { if (el) canvasEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" />
+            {gaze && (
+              <div
+                ref={(el) => { if (el) reticleEls.current[eye] = el; }}
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full pointer-events-none"
+                style={{ background: "conic-gradient(#7dd3fc calc(var(--p,0) * 360deg), rgba(255,255,255,0.35) 0)", WebkitMask: "radial-gradient(circle, transparent 9px, #000 10px)", mask: "radial-gradient(circle, transparent 9px, #000 10px)" }}
+              />
+            )}
             <Dock
-              handsOn={handsOn} listening={listening} stereo={stereo}
-              onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((s) => !s)}
-              onHands={() => setHandsOn((h) => !h)} onExit={exit}
+              handsOn={handsOn} gaze={gaze} lite={lite} listening={listening} stereo={stereo} gyro={gyro}
+              onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((x) => !x)}
+              onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
+              onCenter={recenter} onExit={exit}
             />
-            {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs">{toast}</div>}
+            {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs pointer-events-none">{toast}</div>}
           </div>
         ))}
       </div>
@@ -400,61 +673,52 @@ type Ctx = {
   memory: string[]; remember: (t: string) => void; setMemory: (m: string[]) => void;
   playing: string; setPlaying: (id: string) => void; videoHits: VideoHit[]; videoBusy: boolean;
   searchVideos: (q: string) => Promise<void>; playUrlOrId: (s: string) => boolean;
-  typeKey: (k: string) => void; closeWin: (id: string) => void; bringFront: (id: string) => void;
+  typeKey: (k: string) => void; closeWin: (id: string) => void;
 };
 
-function HandLayer({ hands }: { hands: Hand[] }) {
-  return (
-    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1 1" preserveAspectRatio="none">
-      {hands.map((h) => (
-        <g key={h.id} stroke="white" strokeOpacity="0.8" strokeWidth="0.003" fill="none" vectorEffect="non-scaling-stroke">
-          {[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]].map((chain, i) => (
-            <polyline key={i} points={chain.map((k) => `${h.lm[k]?.x ?? 0},${h.lm[k]?.y ?? 0}`).join(" ")} />
-          ))}
-        </g>
-      ))}
-      {hands.map((h) => (
-        <circle key={`c${h.id}`} cx={h.fx} cy={h.fy} r={h.pinch ? 0.008 : 0.014} fill={h.pinch ? "#7dd3fc" : "none"} stroke="#7dd3fc" strokeWidth="0.004" vectorEffect="non-scaling-stroke" />
-      ))}
-    </svg>
-  );
-}
-
 function Dock(p: {
-  handsOn: boolean; listening: boolean; stereo: boolean;
-  onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void; onExit: () => void;
+  handsOn: boolean; gaze: boolean; lite: boolean; listening: boolean; stereo: boolean; gyro: boolean;
+  onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
+  onGaze: () => void; onLite: () => void; onCenter: () => void; onExit: () => void;
 }) {
-  const b = "rounded-full bg-black/60 border border-white/20 px-3 py-1.5 text-xs backdrop-blur whitespace-nowrap";
+  const b = "rounded-full bg-black/70 border border-white/20 px-3 py-1.5 text-xs whitespace-nowrap";
+  const on = " !bg-sky-500/70";
   return (
     <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-1.5 w-[96%]" data-win="dock">
       <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
       <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
       <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
-      <button className={b + (p.listening ? " !bg-sky-500/70" : "")} onClick={p.onMic}>{p.listening ? "Mic on" : "Mic"}</button>
+      <button className={b + (p.listening ? on : "")} onClick={p.onMic}>{p.listening ? "Mic on" : "Mic"}</button>
       <button className={b} onClick={p.onFlip}>Flip cam</button>
-      <button className={b + (p.stereo ? " !bg-sky-500/70" : "")} onClick={p.onStereo}>Split</button>
-      <button className={b + (p.handsOn ? "" : " opacity-60")} onClick={p.onHands}>Hands {p.handsOn ? "on" : "off"}</button>
+      <button className={b + (p.stereo ? on : "")} onClick={p.onStereo}>Split</button>
+      <button className={b + (p.handsOn ? on : "")} onClick={p.onHands}>Hands</button>
+      <button className={b + (p.gaze ? on : "")} onClick={p.onGaze}>Gaze</button>
+      <button className={b} onClick={p.onLite}>{p.lite ? "Lite" : "Full"}</button>
+      <button className={b} onClick={p.onCenter}>Center</button>
       <button className={b} onClick={() => p.onOpen("help")}>Help</button>
       <button className={b} onClick={p.onExit}>Exit</button>
     </div>
   );
 }
 
-function WindowView({ w, ctx, mute }: { w: Win; ctx: Ctx; mute: boolean }) {
+const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: number; ctx: Ctx; mute: boolean }) {
   return (
     <div
       data-win={w.id}
-      className="absolute rounded-2xl bg-neutral-900/85 border border-white/15 shadow-2xl backdrop-blur-md overflow-hidden"
-      style={{ left: `${w.x * 100}%`, top: `${w.y * 100}%`, width: `${w.w * 100}%`, transform: "perspective(900px) rotateX(2deg)" }}
+      className="absolute rounded-2xl border border-white/20 shadow-2xl overflow-hidden"
+      style={{
+        left: 0, top: 0, width: w.w, background: "rgba(17,17,20,0.94)", transformOrigin: "0 0", backfaceVisibility: "hidden",
+        transform: `rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-R}px) scale(${s}) translate(-50%,-50%)`,
+      }}
     >
-      <div data-grab className="flex items-center justify-between px-3 py-2 bg-white/10 cursor-grab">
-        <span className="text-xs font-medium">{TITLES[w.kind]}</span>
+      <div data-grab className="flex items-center justify-between px-3 py-2 bg-white/10 cursor-grab touch-none">
+        <span className="text-sm font-medium">{TITLES[w.kind]}</span>
         <span className="flex items-center gap-2">
-          <span className="text-[10px] text-white/50">pinch here to move</span>
-          <button className="text-xs rounded-full bg-white/15 px-2 py-0.5" onClick={() => ctx.closeWin(w.id)} aria-label="Close window">✕</button>
+          <span className="text-[11px] text-white/50">drag or pinch here</span>
+          <button className="text-sm rounded-full bg-white/15 px-2.5 py-0.5" onClick={() => ctx.closeWin(w.id)} aria-label="Close window">✕</button>
         </span>
       </div>
-      <div className="p-2 text-sm">
+      <div className="p-3 text-base">
         {w.kind === "video" && <VideoWin ctx={ctx} mute={mute} />}
         {w.kind === "memory" && <MemoryWin ctx={ctx} />}
         {w.kind === "keyboard" && <KeyboardWin ctx={ctx} />}
@@ -462,16 +726,16 @@ function WindowView({ w, ctx, mute }: { w: Win; ctx: Ctx; mute: boolean }) {
       </div>
     </div>
   );
-}
+});
 
 function VideoWin({ ctx, mute }: { ctx: Ctx; mute: boolean }) {
   const [q, setQ] = useState("");
   const go = () => { if (!ctx.playUrlOrId(q)) void ctx.searchVideos(q); };
   return (
     <div className="space-y-2">
-      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex gap-1">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or paste a YouTube link" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-2 py-1.5 text-xs" />
-        <button type="submit" className="rounded-lg bg-white text-black px-3 text-xs font-medium">Go</button>
+      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or paste a YouTube link" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-3 py-2 text-sm" />
+        <button type="submit" className="rounded-lg bg-white text-black px-4 text-sm font-medium">Go</button>
       </form>
       {ctx.playing && (
         <div className="aspect-video w-full rounded-lg overflow-hidden bg-black">
@@ -483,12 +747,12 @@ function VideoWin({ ctx, mute }: { ctx: Ctx; mute: boolean }) {
           />
         </div>
       )}
-      <div data-scroll className="max-h-40 overflow-y-auto space-y-1">
-        {ctx.videoBusy && <p className="text-xs text-white/60">Searching…</p>}
+      <div data-scroll className="max-h-44 overflow-y-auto space-y-1.5">
+        {ctx.videoBusy && <p className="text-sm text-white/60">Searching…</p>}
         {ctx.videoHits.map((v) => (
-          <button key={v.id} onClick={() => ctx.setPlaying(v.id)} className="block w-full text-left rounded-lg bg-white/10 px-2 py-1.5 text-xs">{v.title}</button>
+          <button key={v.id} onClick={() => ctx.setPlaying(v.id)} className="block w-full text-left rounded-lg bg-white/10 px-3 py-2 text-sm">{v.title}</button>
         ))}
-        {!ctx.videoBusy && !ctx.videoHits.length && !ctx.playing && <p className="text-xs text-white/50">Say “play lofi music” or type above. Some YouTube videos block embedding.</p>}
+        {!ctx.videoBusy && !ctx.videoHits.length && !ctx.playing && <p className="text-sm text-white/50">Say “play lofi music” or type above. Some YouTube videos block embedding.</p>}
       </div>
     </div>
   );
@@ -498,16 +762,16 @@ function MemoryWin({ ctx }: { ctx: Ctx }) {
   const [t, setT] = useState("");
   return (
     <div className="space-y-2">
-      <form onSubmit={(e) => { e.preventDefault(); ctx.remember(t); setT(""); }} className="flex gap-1">
-        <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Remember something…" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-2 py-1.5 text-xs" />
-        <button type="submit" className="rounded-lg bg-white text-black px-3 text-xs font-medium">Save</button>
+      <form onSubmit={(e) => { e.preventDefault(); ctx.remember(t); setT(""); }} className="flex gap-2">
+        <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Remember something…" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-3 py-2 text-sm" />
+        <button type="submit" className="rounded-lg bg-white text-black px-4 text-sm font-medium">Save</button>
       </form>
-      <div data-scroll className="max-h-48 overflow-y-auto space-y-1">
-        {ctx.memory.length === 0 && <p className="text-xs text-white/50">Nothing yet. Say “remember …”. Saved only on this device.</p>}
+      <div data-scroll className="max-h-56 overflow-y-auto space-y-1.5">
+        {ctx.memory.length === 0 && <p className="text-sm text-white/50">Nothing yet. Say “remember …”. Saved only on this device.</p>}
         {ctx.memory.map((m) => (
-          <div key={m} className="flex items-start justify-between gap-2 rounded-lg bg-white/10 px-2 py-1.5 text-xs">
+          <div key={m} className="flex items-start justify-between gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm">
             <span>{m}</span>
-            <button aria-label="Forget this" onClick={() => { const n = ctx.memory.filter((x) => x !== m); ctx.setMemory(n); saveMemory(n); }} className="text-white/60">✕</button>
+            <button aria-label="Forget this" onClick={() => { const n = ctx.memory.filter((x) => x !== m); ctx.setMemory(n); saveMemory(n); }} className="text-white/60 px-1">✕</button>
           </div>
         ))}
       </div>
@@ -516,16 +780,14 @@ function MemoryWin({ ctx }: { ctx: Ctx }) {
 }
 
 function KeyboardWin({ ctx }: { ctx: Ctx }) {
-  const k = "rounded-md bg-white/15 py-2 text-sm min-w-0 flex-1 active:bg-white/30";
+  const k = "rounded-md bg-white/15 py-3 text-base min-w-0 flex-1 active:bg-white/30";
   return (
-    <div className="space-y-1" onMouseDown={(e) => e.preventDefault()}>
+    <div className="space-y-1.5" onMouseDown={(e) => e.preventDefault()}>
+      <div className="flex gap-1.5">{"1234567890".split("").map((c) => <button key={c} className={k} onClick={() => ctx.typeKey(c)}>{c}</button>)}</div>
       {KEY_ROWS.map((row) => (
-        <div key={row} className="flex gap-1">{row.split("").map((c) => <button key={c} className={k} onClick={() => ctx.typeKey(c)}>{c}</button>)}</div>
+        <div key={row} className="flex gap-1.5">{row.split("").map((c) => <button key={c} className={k} onClick={() => ctx.typeKey(c)}>{c}</button>)}</div>
       ))}
-      <div className="flex gap-1">
-        {["1","2","3","4","5","6","7","8","9","0"].map((c) => <button key={c} className={k} onClick={() => ctx.typeKey(c)}>{c}</button>)}
-      </div>
-      <div className="flex gap-1">
+      <div className="flex gap-1.5">
         <button className={k + " !flex-[4]"} onClick={() => ctx.typeKey(" ")}>space</button>
         <button className={k} onClick={() => ctx.typeKey(".")}>.</button>
         <button className={k} onClick={() => ctx.typeKey("-")}>-</button>
@@ -538,13 +800,13 @@ function KeyboardWin({ ctx }: { ctx: Ctx }) {
 
 function HelpWin() {
   return (
-    <ul className="space-y-1.5 text-xs text-white/80 list-disc pl-4">
-      <li>Point with your index finger. Pinch thumb + finger to tap a button or text box.</li>
-      <li>Pinch the window's top bar and move your hand to drag it. Pinch both hands on it to resize.</li>
-      <li>Pinch inside a list and move up or down to scroll.</li>
-      <li>Tap the Mic, then say: “play lofi music”, “remember my keys are in the bag”, “open memory”, “open keyboard”, “flip camera”.</li>
-      <li>Turn on Split and put your phone in a cardboard headset.</li>
-      <li>Not working? You can always tap the screen with your finger instead.</li>
+    <ul className="space-y-2 text-sm text-white/85 list-disc pl-5">
+      <li>Turn your head (or drag the background on a PC): the windows stay where they are in the room.</li>
+      <li>Weak phone? Turn on <b>Gaze</b> and look at a button for a second to press it.</li>
+      <li>Hands: pinch thumb + finger to tap. Pinch a window's top bar to move it; pinch it with both hands to resize.</li>
+      <li>Mic: “play lofi music”, “remember my keys are in the bag”, “open keyboard”, “center”.</li>
+      <li>Split + a cardboard headset gives the two-eye 3D view.</li>
+      <li>Lag? Tap <b>Lite</b>. Lost your view? Tap <b>Center</b>.</li>
     </ul>
   );
 }
