@@ -17,6 +17,7 @@ const { createExecutionLedger } = require("./execution-ledger.cjs");
 const { runHealthCheck } = require("./health-check.cjs");
 const { createPhoneTools } = require("./phone-tools.cjs");
 const { createFileTransfer } = require("./file-transfer.cjs");
+const { createFabricWorker } = require("./fabric-worker.cjs");
 const { createBrainService, createKeyStore, createFileMemory, createLocalGenerate } = require("./brain-service.cjs");
 const { AssistantUtilities } = require("./assistant-utilities.cjs");
 const { createVoiceOutput } = require("./voice-output.cjs");
@@ -39,6 +40,7 @@ let localAI;
 let localAgent;
 let brainService;
 let fileTransfer;
+let fabricWorker;
 let studioWindow = null;
 let studioPreview = null;
 let modelManager;
@@ -695,6 +697,7 @@ async function sendFileDialog() {
   } catch (error) { return { ok: false, message: String(error?.message || error) }; }
 }
 ipcMain.handle("transfer:send-dialog", () => sendFileDialog());
+ipcMain.handle("fabric:status", () => ({ state: fabricWorker ? fabricWorker.state() : "idle" }));
 
 function createTray() {
   if (tray) return;
@@ -984,6 +987,19 @@ app.whenReady().then(() => {
       },
     });
     fileTransfer.start();
+  });
+  guard("fabric-worker", () => {
+    fabricWorker = createFabricWorker({
+      getToken: () => loadToken(), baseUrl: BASE_URL,
+      runGoal: async (goal) => {
+        // Tasks from the phone run through the same brain and the same safety rules as a typed request.
+        const out = await ipcAssistantSubmit(goal);
+        if (out && out.kind === "action") return "This step needs your OK on the PC. Open MIRADGE there and confirm it.";
+        return (out && (out.answer || out.message)) || "Done.";
+      },
+      onTask: (goal) => { logStartup("task from phone: " + goal.slice(0, 80)); },
+    });
+    fabricWorker.start();
   });
   guard("local-ai", () => { localAI = new LocalAI({
     app,
