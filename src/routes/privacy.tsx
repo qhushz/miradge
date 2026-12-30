@@ -17,58 +17,84 @@ export const Route = createFileRoute("/privacy")({
 
 function Privacy() {
   return (
-    <LegalShell title="Privacy Policy" updated="Last updated: 9 November 2026">
-      <Section title="1. Who operates MIRADGE">
-        <p>MIRADGE (miradge.in) is an individually operated online service operated by Khush, based in North Rajasthan, India. For privacy questions, data requests and grievances, contact <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a>. This regional description is not a postal service address.</p>
-      </Section>
-      <Section title="2. Information we handle">
+    <LegalShell title="Privacy Policy" updated="Last updated: 29 December 2026">
+      <Section title="In short">
         <ul>
-          <li><strong>Account information:</strong> email address, authentication identifiers, date-of-birth eligibility information and basic Google profile information when you choose Google sign-in.</li>
-          <li><strong>Conversations and content:</strong> messages, files, prompts, generated media and related records depending on the feature and mode you use.</li>
-          <li><strong>Usage and device information:</strong> service activity, timestamps, usage counters, technical logs and device/agent pairing information needed to operate, secure and troubleshoot MIRADGE.</li>
-          <li><strong>Payments:</strong> plan, payment status, transaction and payment-provider references. Payment processing is handled by the provider shown at checkout; MIRADGE does not ask you to send full card or bank credentials in chat.</li>
-          <li><strong>Connected services:</strong> information needed to provide integrations you explicitly connect, such as Google services. The permissions and data available depend on the connection and scopes you authorize.</li>
+          <li>MIRADGE is an AI assistant that can control your phone and your computer when you ask it to. To do that it needs to see the screen it is working on, hear your voice and move files you choose.</li>
+          <li>We use your information to do the job you asked for, keep your account safe and run the service. We do not sell your personal data and we do not use it for advertising.</li>
+          <li>You decide: you can say no, withdraw consent, download or correct your data, delete it, or complain to us at any time.</li>
+          <li>We handle your data in line with India's Digital Personal Data Protection Act, 2023 and the DPDP Rules, 2025, whose duties are phasing in. This page is the notice we give you under that law.</li>
         </ul>
       </Section>
-      <Section title="3. How modes and features handle data">
+      <Section title="1. Who is responsible (Data Fiduciary)">
+        <p>MIRADGE (miradge.in) is operated by Khush, an individual based in North Rajasthan, India. For privacy questions, requests and grievances contact <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a> with the subject “Privacy / Grievance”. The operator acts as Grievance Officer.</p>
+      </Section>
+      <Section title="2. What we collect, and why">
         <ul>
-          <li><strong>Normal cloud chat:</strong> signed-in conversations may be stored in MIRADGE's cloud database so that chat history and related features work across sessions. You can use available account controls to delete supported records.</li>
-          <li><strong>Bring Your Own (BYO):</strong> prompts are processed through MIRADGE's service and forwarded to the selected provider using the key you save. BYO chats are not saved as MIRADGE cloud conversation history under the current implementation. Do not interpret this as meaning that prompts never pass through MIRADGE servers or that the selected provider does not retain or process them.</li>
-          <li><strong>Local Chat:</strong> local chat history and model processing are designed to run on your own device. Desktop agent pairing, cloud tasks, updates or connected features may still communicate with online services where those features are used. We do not promise that every desktop diagnostic or network request is offline.</li>
-          <li><strong>Image generation and AI tools:</strong> prompts, uploaded content and necessary context may be sent to the model or tool provider used to fulfil your request.</li>
-          <li><strong>Gmail and Google integrations:</strong> when you connect Google, MIRADGE processes the data and permissions needed for the actions you authorize, such as reading, drafting or sending email. Disconnect the integration and review Google account permissions when you no longer want access.</li>
-          <li><strong>Memory, projects, artifacts and scheduled tasks:</strong> information you save or ask MIRADGE to process may be stored to provide those features. Review and delete available saved items using the controls provided in the product.</li>
+          <li><strong>Account:</strong> email address, sign-in identifiers, basic Google profile details if you use Google sign-in, and the date-of-birth or age confirmation that shows you are 18 or older. Purpose: create and secure your account.</li>
+          <li><strong>What you ask and what we reply:</strong> your messages, prompts, files you upload, generated text or images, saved memory, projects and artifacts. Purpose: answer you and keep your saved work.</li>
+          <li><strong>Voice:</strong> when you use voice, your speech is turned into text so MIRADGE can act on it. On Android this uses your phone's speech recogniser, which is provided by Google or your phone maker and may process audio on-device or on their servers under their own policy. On Windows a voice model on your PC is used where installed. MIRADGE does not keep recordings of your voice. Replies read aloud are produced by sending the reply text to a text-to-speech provider. Always-listening mode, when you turn it on, shows a visible indicator and you can switch it off at any time.</li>
+          <li><strong>What is on the screen while an agent works:</strong> on Android, the text, labels and layout of the screen currently in front of the agent, and sometimes a screenshot, are sent to our server and to the AI provider so the next step can be chosen. On Windows the agent reads window controls and may take a screenshot for the same reason. Purpose: carry out the task you gave. The agent is built not to read or type into password fields and to hand one-time passwords (OTP), captchas, card numbers and PINs back to you to enter yourself. Anything shown on the screen can reach the AI provider, so do not run an agent while sensitive information you do not want processed is visible.</li>
+          <li><strong>Task records and learned skills:</strong> your goal, the steps taken, the outcome and short action labels so repeat tasks go faster and so you can review what the agent did. Learned skills keep action names and labels, not screen text.</li>
+          <li><strong>Devices:</strong> device name, platform, app version, online status and a pairing token (stored only as a one-way hash) so your phone and PC can work together and you can revoke any device.</li>
+          <li><strong>Files you send between your devices:</strong> the file and its name, size and type. See section 4.</li>
+          <li><strong>Support traces:</strong> a short technical trace (step names, page paths, error codes, service state and a random install identifier). It is designed never to contain tokens, passwords or the query strings of web addresses. Purpose: find and fix failures.</li>
+          <li><strong>Payments:</strong> plan, status, amounts and the payment provider's references. Card and bank details are entered with the payment provider (Razorpay) and are not received or stored by MIRADGE.</li>
+          <li><strong>Connected services:</strong> data from services you connect, such as Google, limited to the permissions you approve.</li>
         </ul>
       </Section>
-      <Section title="4. Why we use information">
-        <p>We use information to authenticate accounts, provide chat and agent features, maintain saved work, fulfil image and other AI requests, operate integrations you connect, process subscriptions, enforce usage limits, prevent abuse, maintain security, troubleshoot failures and respond to support or legal requests.</p>
+      <Section title="3. Phone permissions in plain words">
+        <ul>
+          <li><strong>Accessibility service:</strong> lets MIRADGE read what is on the screen and tap, type and scroll for you, only when you ask for a task. It is used for nothing else: not for ads, not for tracking, and not to watch your phone when no task is running.</li>
+          <li><strong>Microphone:</strong> only for voice commands you give.</li>
+          <li><strong>Display over other apps:</strong> to show the small orb, captions and the thin edge light while a task runs.</li>
+          <li><strong>Notifications, foreground service and battery settings:</strong> to keep the agent running reliably and to tell you what it is doing.</li>
+          <li><strong>Files and Share:</strong> only the files you choose or share to MIRADGE are read.</li>
+        </ul>
+        <p>You can switch any permission off in your phone settings at any time. Features that need it will then stop working.</p>
       </Section>
-      <Section title="5. AI and other service providers">
-        <p>To provide requested features, MIRADGE may send relevant prompts, files, account or task metadata to third-party AI model providers, cloud/database hosts, payment processors, email providers, Google and other service providers. Each provider processes data under its own terms and privacy practices. Provider retention and model-training practices may differ. Check the provider's terms before submitting sensitive information.</p>
+      <Section title="4. Sending files between your phone and PC">
+        <p>A file you send goes to a private storage area, is reachable only through a short-lived link given to your own paired receiving device, and is deleted as soon as that device confirms it arrived, or after 24 hours if it is never collected. Files can be up to 25 MB; programs and scripts cannot be sent. We do not open, scan for advertising or use the content of your files to train models.</p>
       </Section>
-      <Section title="6. Payments and subscriptions">
-        <p>Payments are processed by the payment provider displayed at checkout. MIRADGE receives transaction references and plan/payment status needed to activate and administer access. Provider fees, billing records and payment data may be subject to that provider's own privacy policy.</p>
+      <Section title="5. AI providers and other processors">
+        <p>To do what you ask, we send the relevant prompt, screen context, files you attach or task details to service providers acting for us, including AI model providers (depending on the feature and the model you choose, for example Google, OpenAI, OpenRouter, DeepSeek and Groq), database and file hosting (Supabase), web hosting (Vercel), text-to-speech (ElevenLabs), payments (Razorpay), email delivery and Google where you connect it. They may only use the data to provide their service to us under their terms. With BYO plans your prompts go to the provider using your own key and that provider's terms also apply. We do not use your content to train our own or third-party models without a separate opt-in from you.</p>
       </Section>
-      <Section title="7. Retention and deletion">
-        <p>We retain information for as long as reasonably needed to provide the service, maintain account and payment records, enforce agreements, resolve disputes, meet legal obligations and protect the service. Deleting an item in the app may not immediately remove every backup, provider copy, payment record or legally required record. Account deletion requests are handled through the available account controls or by contacting support; we will process them subject to applicable law and technical/provider limitations.</p>
+      <Section title="6. Modes">
+        <ul>
+          <li><strong>Cloud chat:</strong> signed-in conversations are stored so history works across devices. You can delete supported items in the app.</li>
+          <li><strong>BYO:</strong> prompts pass through MIRADGE to the provider you chose using your key. BYO chats are not saved as cloud history under the current design. Your key is stored encrypted for your account.</li>
+          <li><strong>Local Chat and Local Mode on PC:</strong> run on your device. Updates, sign-in and any cloud feature you use still connect to the internet.</li>
+        </ul>
       </Section>
-      <Section title="8. Security">
-        <p>We use access controls and security measures intended to protect information. No internet service or storage system can be guaranteed completely secure. This policy does not promise a particular encryption certification, security standard or absolute protection. Protect your account credentials and avoid submitting passwords, API secrets, financial credentials or other highly sensitive information in chat.</p>
+      <Section title="7. Your consent">
+        <p>We rely on your consent for the optional features that handle your data in new ways, such as screen reading by an agent, voice, always-listening, file send and connected services, and we ask for it when you first turn each one on. You may withdraw consent at any time as easily as you gave it, by turning the feature or permission off, disconnecting the service, revoking a device, or emailing us. Withdrawing stops future processing for that feature; it does not undo what was lawfully done before. We may also process data without consent where the law allows, for example to meet legal duties or respond to a legal order.</p>
       </Section>
-      <Section title="9. Children and eligibility">
-        <p>MIRADGE is intended for people aged 18 or older. Do not create an account if you are under 18.</p>
+      <Section title="8. How long we keep data">
+        <ul>
+          <li>Account, chats, memory and saved work: until you delete them or your account.</li>
+          <li>Files sent between devices: deleted on receipt, or within 24 hours.</li>
+          <li>Support traces: only as long as needed to fix problems.</li>
+          <li>Payment and billing records: for the period tax, accounting and other laws require.</li>
+          <li>When you delete your account we erase or anonymise your personal data, except what we must keep by law or to settle a dispute, after which it is also removed.</li>
+        </ul>
       </Section>
-      <Section title="10. Your choices and rights">
-        <p>Depending on applicable law, you may have rights to request access, correction, deletion, grievance redressal or other remedies concerning your personal data. You can use available account controls or email <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a>. We may need to verify your identity before responding. Nothing in this policy limits rights that cannot legally be waived.</p>
+      <Section title="9. Security">
+        <p>We use access controls, row-level security on our database, encrypted connections, hashed device tokens, private file storage with short-lived links and approval prompts before risky agent actions. No system is perfectly secure. If a personal data breach occurs that affects you we will tell you and the Data Protection Board of India as the law requires, describing what happened, what data is involved, what we have done and what you can do.</p>
       </Section>
-      <Section title="11. International processing">
-        <p>Some service providers may process information in locations outside your state or country. Where applicable, we take steps required by relevant data-protection law for such processing.</p>
+      <Section title="10. Children">
+        <p>MIRADGE is for people aged 18 or over. We do not knowingly collect personal data of anyone under 18 and we do not track, profile or advertise to children. If you are a parent or guardian and believe a child has created an account, email us and we will delete it.</p>
       </Section>
-      <Section title="12. Changes">
-        <p>We may update this policy as MIRADGE changes. We will update the date above and, where required, provide notice or request renewed consent for material changes.</p>
+      <Section title="11. Your rights">
+        <p>Under the DPDP Act you can: ask for a summary of the personal data we hold and how it is used; ask us to correct, complete or update it; ask us to erase it; get your grievance addressed; withdraw consent; and nominate another person to exercise these rights if you die or become unable to. Email <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a>. We may need to confirm it is you. We aim to acknowledge within 48 hours and resolve within 15 days; the law allows up to 90 days for grievances. If we have not resolved your complaint you may complain to the Data Protection Board of India. Nothing here limits rights that cannot legally be waived.</p>
       </Section>
-      <Section title="13. Contact and grievance">
-        <p>For privacy requests, complaints or grievances, email <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a> with the subject “Privacy / Grievance”. We aim to acknowledge complaints within 48 hours and address them within the period required by applicable law.</p>
+      <Section title="12. Where data is processed">
+        <p>Our providers may process data in India or in other countries. We transfer data only to the extent allowed by Indian law and the Government's notifications and we choose providers that commit to protect it.</p>
+      </Section>
+      <Section title="13. Changes">
+        <p>When we change how we handle personal data we will update this page and its date and, for material changes, tell you in the app or by email and ask for fresh consent where the law requires it.</p>
+      </Section>
+      <Section title="14. Contact and grievance officer">
+        <p>Khush, Grievance Officer, MIRADGE. Email <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a> with the subject “Privacy / Grievance”.</p>
       </Section>
     </LegalShell>
   );
