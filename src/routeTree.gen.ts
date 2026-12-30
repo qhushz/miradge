@@ -28,6 +28,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VaultRouteImport } from './routes/vault'
+import { Route as VrRouteImport } from './routes/vr'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
 import { Route as ApiAppDiagRouteImport } from './routes/api/app-diag'
@@ -47,6 +48,7 @@ import { Route as ApiResearchRouteImport } from './routes/api/research'
 import { Route as ApiRunCodeRouteImport } from './routes/api/run-code'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiUsageRouteImport } from './routes/api/usage'
+import { Route as ApiVrVideoRouteImport } from './routes/api/vr-video'
 import { Route as ApiWorkspaceRouteImport } from './routes/api/workspace'
 import { Route as AuthAppCompleteRouteImport } from './routes/auth/app-complete'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
@@ -172,6 +174,11 @@ const VaultRoute = VaultRouteImport.update({
   path: '/vault',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VrRoute = VrRouteImport.update({
+  id: '/vr',
+  path: '/vr',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkspaceRoute = WorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
@@ -265,6 +272,11 @@ const ApiTtsRoute = ApiTtsRouteImport.update({
 const ApiUsageRoute = ApiUsageRouteImport.update({
   id: '/api/usage',
   path: '/api/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVrVideoRoute = ApiVrVideoRouteImport.update({
+  id: '/api/vr-video',
+  path: '/api/vr-video',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWorkspaceRoute = ApiWorkspaceRouteImport.update({
@@ -433,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
+  '/vr': typeof VrRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/app-diag': typeof ApiAppDiagRoute
@@ -452,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/vr-video': typeof ApiVrVideoRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -502,6 +516,7 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
+  '/vr': typeof VrRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/app-diag': typeof ApiAppDiagRoute
@@ -521,6 +536,7 @@ export interface FileRoutesByTo {
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/vr-video': typeof ApiVrVideoRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -572,6 +588,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/vault': typeof VaultRoute
+  '/vr': typeof VrRoute
   '/workspace': typeof WorkspaceRoute
   '/api/account': typeof ApiAccountRoute
   '/api/app-diag': typeof ApiAppDiagRoute
@@ -591,6 +608,7 @@ export interface FileRoutesById {
   '/api/run-code': typeof ApiRunCodeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/usage': typeof ApiUsageRoute
+  '/api/vr-video': typeof ApiVrVideoRoute
   '/api/workspace': typeof ApiWorkspaceRoute
   '/auth/app-complete': typeof AuthAppCompleteRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -643,6 +661,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/vault'
+    | '/vr'
     | '/workspace'
     | '/api/account'
     | '/api/app-diag'
@@ -662,6 +681,7 @@ export interface FileRouteTypes {
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/vr-video'
     | '/api/workspace'
     | '/auth/app-complete'
     | '/auth/callback'
@@ -712,6 +732,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/vault'
+    | '/vr'
     | '/workspace'
     | '/api/account'
     | '/api/app-diag'
@@ -731,6 +752,7 @@ export interface FileRouteTypes {
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/vr-video'
     | '/api/workspace'
     | '/auth/app-complete'
     | '/auth/callback'
@@ -781,6 +803,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/vault'
+    | '/vr'
     | '/workspace'
     | '/api/account'
     | '/api/app-diag'
@@ -800,6 +823,7 @@ export interface FileRouteTypes {
     | '/api/run-code'
     | '/api/tts'
     | '/api/usage'
+    | '/api/vr-video'
     | '/api/workspace'
     | '/auth/app-complete'
     | '/auth/callback'
@@ -851,6 +875,7 @@ export interface RootRouteChildren {
   StudioRoute: typeof StudioRoute
   TermsRoute: typeof TermsRoute
   VaultRoute: typeof VaultRoute
+  VrRoute: typeof VrRoute
   WorkspaceRoute: typeof WorkspaceRoute
   ApiAccountRoute: typeof ApiAccountRoute
   ApiAppDiagRoute: typeof ApiAppDiagRoute
@@ -870,6 +895,7 @@ export interface RootRouteChildren {
   ApiRunCodeRoute: typeof ApiRunCodeRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiUsageRoute: typeof ApiUsageRoute
+  ApiVrVideoRoute: typeof ApiVrVideoRoute
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   ApiAgentAppHandoffRoute: typeof ApiAgentAppHandoffRoute
   ApiAgentAppPollRoute: typeof ApiAgentAppPollRoute
@@ -1033,6 +1059,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VaultRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/vr': {
+      id: '/vr'
+      path: '/vr'
+      fullPath: '/vr'
+      preLoaderRoute: typeof VrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workspace': {
       id: '/workspace'
       path: '/workspace'
@@ -1164,6 +1197,13 @@ declare module '@tanstack/react-router' {
       path: '/api/usage'
       fullPath: '/api/usage'
       preLoaderRoute: typeof ApiUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/vr-video': {
+      id: '/api/vr-video'
+      path: '/api/vr-video'
+      fullPath: '/api/vr-video'
+      preLoaderRoute: typeof ApiVrVideoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/workspace': {
@@ -1406,6 +1446,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudioRoute: StudioRoute,
   TermsRoute: TermsRoute,
   VaultRoute: VaultRoute,
+  VrRoute: VrRoute,
   WorkspaceRoute: WorkspaceRoute,
   ApiAccountRoute: ApiAccountRoute,
   ApiAppDiagRoute: ApiAppDiagRoute,
@@ -1425,6 +1466,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRunCodeRoute: ApiRunCodeRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiUsageRoute: ApiUsageRoute,
+  ApiVrVideoRoute: ApiVrVideoRoute,
   ApiWorkspaceRoute: ApiWorkspaceRoute,
   ApiAgentAppHandoffRoute: ApiAgentAppHandoffRoute,
   ApiAgentAppPollRoute: ApiAgentAppPollRoute,

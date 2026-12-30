@@ -15,3 +15,6 @@ this permission notice shall be included in all copies or substantial portions o
 The safety approach of UI-Automation-first control with confirmation before risky actions is inspired by
 **Open Ultron** (https://github.com/codeWithNitish01/OpenUltron, Apache-2.0), itself derived from Stanford
 **OpenJarvis** (Apache-2.0). No Open Ultron code is copied.
+
+## Google MediaPipe Hands (Apache-2.0)
+MIRADGE VR (`/vr`) uses the `@mediapipe/hands` runtime and model files (self-hosted under `public/vr/hands`) for on-device hand tracking. Copyright Google LLC, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Camera frames are processed in the browser and are not uploaded.
