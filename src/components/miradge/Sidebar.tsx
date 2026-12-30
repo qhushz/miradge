@@ -24,7 +24,7 @@ import {
   Moon,
   FolderKanban,
   Code2,
-  MapPinned,
+  MapPinned, Glasses,
   Search,
   Mail,
   HardDrive,
@@ -452,13 +452,14 @@ export function Sidebar({
             <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               MIRADGE modes
             </div>
-            <div className="grid grid-cols-5 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               {[
                 { label: "Code", Icon: Code2, run: () => { if (requireAuth("MIRADGE CODE")) navigate({ to: "/code" }); } },
                 { label: "Studio", Icon: Wand2, run: () => { if (requireAuth("MIRADGE Studio")) navigate({ to: "/studio" }); } },
                 { label: "Research", Icon: Search, run: () => navigate({ to: "/research" }) },
                 { label: "Workspace", Icon: FolderKanban, run: () => { if (requireAuth("MIRADGE Workspace")) openWorkspace("overview"); } },
                 { label: "Maps", Icon: MapPinned, run: () => navigate({ to: "/maps" }) },
+                { label: "VR", Icon: Glasses, run: () => navigate({ to: "/vr" }) },
               ].map(({ label, Icon, run }) => (
                 <button
                   key={label}
