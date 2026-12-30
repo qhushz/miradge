@@ -42,7 +42,7 @@ object NaturalVoice {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Authorization", "Bearer $token")
-                conn.outputStream.use { it.write(JSONObject().put("text", text.take(600)).put("voice", Prefs.voiceName(app)).toString().toByteArray()) }
+                conn.outputStream.use { it.write(JSONObject().put("text", text.take(600)).put("voice", Prefs.voiceName(app)).put("mood", moodFor(text)).toString().toByteArray()) }
                 if (conn.responseCode != 200) { main.post { if (mine == generation) onFail() }; return@Thread }
                 val audio = JSONObject(conn.inputStream.bufferedReader().readText()).optString("audio")
                 val b64 = audio.substringAfter("base64,", "")
@@ -87,5 +87,16 @@ object CommandGate {
         if (words.isEmpty() || words.size > 25) return false
         if (words.size == 1) return words[0] in standalone
         return words[0] in verbs || (words[0] == "please" && words.size > 2 && words[1] in verbs) || FastSpeechIntent.extractOpenApp(raw) != null
+    }
+}
+
+/** Delivery style from how the reply reads, sent to the voice service as an allow-listed word. */
+private fun moodFor(text: String): String {
+    val t = text.lowercase()
+    return when {
+        Regex("!|\\b(done|nice|awesome|great|got it|finished)\\b").containsMatchIn(t) -> "excited"
+        Regex("\\b(sir|obviously|naturally|of course|as you wish)\\b").containsMatchIn(t) -> "dry"
+        Regex("\\b(sorry|couldn't|can't|unable|error|failed|careful)\\b").containsMatchIn(t) -> "calm"
+        else -> "warm"
     }
 }

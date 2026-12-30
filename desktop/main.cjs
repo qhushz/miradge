@@ -914,6 +914,14 @@ ipcMain.handle("voice:stop-teleprompter", () => sendVoiceCommand({ type: "stop-t
 
 ipcMain.handle("agent:signIn", () => startDesktopSignIn());
 // Natural-sounding replies: the PC asks MIRADGE's voice service, using this PC's own device token. Null means "use the system voice".
+// Delivery style from how the reply reads: playful and dry, excited, calm, or warm by default.
+function moodFor(text) {
+  const t = String(text || "").toLowerCase();
+  if (/!{1}|\b(done|nice|awesome|great|got it|finished)\b/.test(t)) return "excited";
+  if (/\b(sir|obviously|naturally|of course|as you wish|shocking|surprise)\b/.test(t)) return "dry";
+  if (/\b(sorry|couldn't|can't|unable|error|failed|careful)\b/.test(t)) return "calm";
+  return "warm";
+}
 ipcMain.handle("voice:speakNatural", async (_event, text) => {
   const token = loadToken();
   const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 600);
@@ -922,7 +930,7 @@ ipcMain.handle("voice:speakNatural", async (_event, text) => {
     const response = await fetch(BASE_URL + "/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ text: clean, voice: "george" }),
+      body: JSON.stringify({ text: clean, voice: "george", mood: moodFor(clean) }),
       signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) return null;

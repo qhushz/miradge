@@ -9,7 +9,15 @@ import {
   requireString,
 } from "@/lib/miradge/validate.server";
 
-type Body = { text?: unknown; voice?: unknown };
+type Body = { text?: unknown; voice?: unknown; mood?: unknown };
+
+// Delivery styles, picked by the app from how the reply feels. Allow-listed numbers only; never passed through raw.
+const MOODS: Record<string, { stability: number; style: number; speed: number }> = {
+  warm: { stability: 0.42, style: 0.5, speed: 1.0 },
+  dry: { stability: 0.6, style: 0.3, speed: 0.96 },
+  excited: { stability: 0.3, style: 0.8, speed: 1.08 },
+  calm: { stability: 0.68, style: 0.12, speed: 0.95 },
+};
 
 
 // Voice catalogue exposed to the UI. Each entry maps to a provider-specific id.
@@ -41,7 +49,7 @@ function hexToBase64(hex: string): string {
   return toBase64(bytes.buffer);
 }
 
-async function elevenlabs(text: string, voiceId: string): Promise<string | null> {
+async function elevenlabs(text: string, voiceId: string, mood = MOODS.warm): Promise<string | null> {
   const key = process.env["ELEVENLABS_API_KEY"];
   if (!key) return null;
   const res = await fetch(
@@ -52,7 +60,7 @@ async function elevenlabs(text: string, voiceId: string): Promise<string | null>
       body: JSON.stringify({
         text,
         model_id: "eleven_multilingual_v2",
-        voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.4, use_speaker_boost: true },
+        voice_settings: { stability: mood.stability, similarity_boost: 0.8, style: mood.style, speed: mood.speed, use_speaker_boost: true },
       }),
     },
   );
@@ -109,6 +117,7 @@ export const Route = createFileRoute("/api/tts")({
         const quota = await consumeQuota(request, { failClosed: true });
         if (!quota.allowed) return quotaResponse(quota);
         let audioUnits = 1;
+        let mood = MOODS.warm;
 
         let clipped: string;
         let voice: string;
@@ -117,6 +126,7 @@ export const Route = createFileRoute("/api/tts")({
           clipped = requireString(body.text, LIMITS.ttsText, "text");
           audioUnits = Math.max(1, Math.ceil(clipped.length / 900));
           voice = optionalString(body.voice, 32);
+          mood = MOODS[optionalString(body.mood, 16)] ?? MOODS.warm;
         } catch (err) {
           await refundCredit(request, "requests");
           return badRequest(err);
@@ -131,7 +141,7 @@ export const Route = createFileRoute("/api/tts")({
 
 
         for (const attempt of [
-          () => elevenlabs(clipped, picked.eleven),
+          () => elevenlabs(clipped, picked.eleven, mood),
           () => minimax(clipped, picked.minimax),
           () => lovableTts(clipped, picked.openai),
         ]) {
