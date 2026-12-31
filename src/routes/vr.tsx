@@ -112,6 +112,9 @@ function VrPage() {
   const [playing, setPlaying] = useState("");
   const [videoBusy, setVideoBusy] = useState(false);
   const [box, setBox] = useState({ w: 800, h: 400 });
+  const [handStat, setHandStat] = useState<"off" | "loading" | "none" | "tracking">("off");
+  const statRef = useRef("off");
+  const setStat = (v: "off" | "loading" | "none" | "tracking") => { if (statRef.current !== v) { statRef.current = v; setHandStat(v); } };
 
   const streamRef = useRef<MediaStream | null>(null);
   const videosRef = useRef<HTMLVideoElement[]>([]);
@@ -136,7 +139,7 @@ function VrPage() {
   const man = useRef({ yaw: 0, pitch: 0, yaw0: 0 });
   const look = useRef({ yaw: 0, pitch: 0, rc: IDENT as Mat });
 
-  const k = Math.min(1.5, Math.max(0.6, box.h / 560));
+  const k = Math.min(1.3, Math.max(0.45, box.h / 700));
   kRef.current = k;
 
   useEffect(() => { setMemory(loadMemory()); }, []);
@@ -263,8 +266,9 @@ function VrPage() {
       devQ.current = n.map((v) => v / l) as Q;
     };
     window.addEventListener("deviceorientation", on, true);
+    window.addEventListener("deviceorientationabsolute", on as EventListener, true);
     const t = window.setTimeout(() => { if (!got) setGyro(false); }, 1500);
-    return () => { window.removeEventListener("deviceorientation", on, true); window.clearTimeout(t); };
+    return () => { window.removeEventListener("deviceorientation", on, true); window.removeEventListener("deviceorientationabsolute", on as EventListener, true); window.clearTimeout(t); };
   }, [phase]);
 
   // ---- render loop: only touches the DOM directly, never React state ----
@@ -311,7 +315,7 @@ function VrPage() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera. Use Chrome or Safari over https.");
       const low = detectLowEnd();
-      setLite(low); setHandsOn(!low); setGaze(low);
+      setLite(low); setHandsOn(true); setGaze(low);
       await startGyro();
       await startCamera(face, low);
       man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null;
@@ -347,15 +351,16 @@ function VrPage() {
     if (phase !== "live" || !handsOn) return;
     let cancelled = false;
     let timer = 0;
+    setStat("loading");
     const work = document.createElement("canvas");
-    const width = lite ? 192 : 320;
+    const width = lite ? 256 : 384;
     (async () => {
       try {
         await loadScript("/vr/hands/hands.js");
         const Ctor = (window as unknown as { Hands?: new (c: { locateFile: (f: string) => string }) => any }).Hands;
         if (!Ctor) throw new Error("no hands");
         const h = new Ctor({ locateFile: (f: string) => `/vr/hands/${f}` });
-        h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.55, minTrackingConfidence: 0.5 });
+        h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
         h.onResults((r: { multiHandLandmarks?: Lm[] }) => handleResults(r.multiHandLandmarks ?? []));
         handsRef.current = h;
         let interval = lite ? 100 : 50, avg = 0, lastSeen = performance.now();
@@ -383,7 +388,7 @@ function VrPage() {
         if (!cancelled) { say("Hand tracking could not start. Looking at buttons still works."); setHandsOn(false); setGaze(true); }
       }
     })();
-    return () => { cancelled = true; window.clearTimeout(timer); try { handsRef.current?.close?.(); } catch { /* */ } handsRef.current = null; handViews.current = []; drawHands(); };
+    return () => { cancelled = true; window.clearTimeout(timer); try { handsRef.current?.close?.(); } catch { /* */ } handsRef.current = null; handViews.current = []; drawHands(); setStat("off"); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, handsOn, lite]);
 
@@ -458,6 +463,7 @@ function VrPage() {
       }
     }
     handViews.current = next;
+    setStat(next.length ? "tracking" : "none");
     drawHands();
   }
 
@@ -618,7 +624,7 @@ function VrPage() {
   const eyes = stereo ? 2 : 1;
   const s = (P + R) / P;
   return (
-    <div className="fixed inset-0 bg-black text-white select-none overflow-hidden" style={{ touchAction: "none" }}>
+    <div className="fixed left-0 top-0 w-full bg-black text-white select-none overflow-hidden" style={{ touchAction: "none", height: "100dvh" }}>
       <div className="absolute inset-0 flex">
         {Array.from({ length: eyes }).map((_, eye) => (
           <div
@@ -661,6 +667,7 @@ function VrPage() {
               onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
               onCenter={recenter} onExit={exit}
             />
+            <div className="absolute left-2 top-2 z-50 rounded-full bg-black/60 px-2.5 py-1 text-[10px] pointer-events-none">{gyro ? "Gyro on" : "Gyro off — drag to look"} · {handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "tracking" ? "Hand seen" : "Show your hand"}</div>
             {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs pointer-events-none">{toast}</div>}
           </div>
         ))}
@@ -681,10 +688,10 @@ function Dock(p: {
   onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
   onGaze: () => void; onLite: () => void; onCenter: () => void; onExit: () => void;
 }) {
-  const b = "rounded-full bg-black/70 border border-white/20 px-3 py-1.5 text-xs whitespace-nowrap";
+  const b = "rounded-full bg-black/75 border border-white/25 px-2.5 py-1 text-[11px] whitespace-nowrap";
   const on = " !bg-sky-500/70";
   return (
-    <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-1.5 w-[96%]" data-win="dock">
+    <div className="absolute left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-1 w-[98%] z-50" style={{ bottom: "max(6px, env(safe-area-inset-bottom))" }} data-win="dock">
       <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
       <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
       <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
