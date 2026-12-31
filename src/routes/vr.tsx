@@ -3,7 +3,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppsWin, ControlsWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
 import { acceptTip, fitQuad, type Pt } from "@/lib/vr/portal";
-import { makeStars, project } from "@/lib/vr/space";
+import { makeStars, project, drawScene } from "@/lib/vr/space";
+import type { SceneId } from "@/lib/vr/space";
 import { Readiness } from "@/components/vr/readiness";
 import { DEG, IDENT, anglesFromQuaternion, cssViewMatrix, lookFromMatrix, matMul, qFromDevice, qToMat, rayFromScreen, rotX, rotY, type Mat, type Q } from "@/lib/vr/orientation";
 import type { Ctx, HandView, Kind, Lm, VideoHit, Win } from "@/lib/vr/types";
@@ -75,6 +76,8 @@ function VrPage() {
   const [glass, setGlass] = useState(0.94);
   const [spaceOn, setSpaceOn] = useState(false);
   const spaceRef = useRef(false); spaceRef.current = spaceOn;
+  const [scene, setScene] = useState<SceneId>("space");
+  const sceneRef = useRef<SceneId>("space"); sceneRef.current = scene;
   const [portal, setPortal] = useState<"off" | "capture" | "draw" | "on">("off");
   const portalRef = useRef<"off" | "capture" | "draw" | "on">("off"); portalRef.current = portal;
   const [count, setCount] = useState(0);
@@ -555,7 +558,7 @@ function VrPage() {
       const c = cv.getContext("2d");
       if (!c) return;
       c.clearRect(0, 0, W, H);
-      if (spaceRef.current) drawSpace(c, W, H, i); else drawPortal(c, W, H);
+      if (spaceRef.current) { if (sceneRef.current === "space") drawSpace(c, W, H, i); else drawScene(c, W, H, sceneRef.current, look.current.rc, P * kRef.current, stars); } else drawPortal(c, W, H);
     });
   }
 
@@ -789,8 +792,8 @@ function VrPage() {
 
   const ctx = useMemo<Ctx>(() => ({
     memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, openApp: ensureWin,
-    dim, setDim, glass, setGlass, spaceOn, toggleSpace: () => setSpaceOn((v) => !v),
-  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin, dim, glass, spaceOn]);
+    dim, setDim, glass, setGlass, spaceOn, toggleSpace: () => setSpaceOn((v) => !v), scene, setScene: (s: SceneId) => { setScene(s); setSpaceOn(true); },
+  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin, dim, glass, spaceOn, scene]);
 
   if (phase !== "live") {
     return (
