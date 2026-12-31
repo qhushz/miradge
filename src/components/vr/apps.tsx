@@ -187,7 +187,12 @@ export function ControlsWin({ ctx }: { ctx: Ctx }) {
         <input type="range" min={0} max={80} value={Math.round(ctx.dim * 100)} onChange={(e) => ctx.setDim(Number(e.target.value) / 100)} className="flex-1" /></label>
       <label className={row}><span className="w-24">Glass</span>
         <input type="range" min={40} max={100} value={Math.round(ctx.glass * 100)} onChange={(e) => ctx.setGlass(Number(e.target.value) / 100)} className="flex-1" /></label>
-      <button onClick={ctx.toggleSpace} className="rounded-lg bg-white/15 px-3 py-2 text-sm w-full">{ctx.spaceOn ? "Leave space" : "Enter space"}</button>
+      <div className="grid grid-cols-4 gap-2">
+        {(["space", "sunset", "ocean", "city"] as const).map((id) => (
+          <button key={id} onClick={() => ctx.setScene(id)} className={"rounded-lg px-2 py-2 text-xs capitalize " + (ctx.spaceOn && ctx.scene === id ? "bg-blue-600" : "bg-white/15")}>{id}</button>
+        ))}
+      </div>
+      {ctx.spaceOn && <button onClick={ctx.toggleSpace} className="rounded-lg bg-white/15 px-3 py-2 text-sm w-full">Back to camera</button>}
     </div>
   );
 }

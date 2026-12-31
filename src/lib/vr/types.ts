@@ -1,3 +1,4 @@
+import type { SceneId } from "./space";
 export type Kind = "video" | "memory" | "keyboard" | "help" | "apps" | "g2048" | "ttt" | "pairs" | "maps" | "home" | "controls";
 export type Win = { id: string; kind: Kind; az: number; el: number; w: number };
 export type Lm = { x: number; y: number }[];
@@ -9,5 +10,5 @@ export type Ctx = {
   searchVideos: (q: string) => Promise<void>; playUrlOrId: (s: string) => boolean;
   typeKey: (k: string) => void; closeWin: (id: string) => void; openApp: (k: Kind) => void;
   dim: number; setDim: (v: number) => void; glass: number; setGlass: (v: number) => void;
-  spaceOn: boolean; toggleSpace: () => void;
+  spaceOn: boolean; toggleSpace: () => void; scene: SceneId; setScene: (s: SceneId) => void;
 };
