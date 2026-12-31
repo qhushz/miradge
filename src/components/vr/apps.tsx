@@ -144,3 +144,50 @@ export function PairsGame() {
   );
 }
 
+
+// ---------- Home: round app icons floating in the room (our own glyphs; outside sites open in a new tab) ----------
+export function HomeWin({ ctx }: { ctx: Ctx }) {
+  const ico = "h-14 w-14 rounded-full flex items-center justify-center text-xl font-semibold shadow-lg";
+  const inner = (label: string, glyph: string, color: string, run: () => void) => (
+    <button key={label} onClick={run} className="flex flex-col items-center gap-1 text-xs">
+      <span className={ico} style={{ background: color }}>{glyph}</span>{label}
+    </button>
+  );
+  const outer = (label: string, glyph: string, color: string, url: string) => (
+    <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 text-xs">
+      <span className={ico} style={{ background: color }}>{glyph}</span>{label} ↗
+    </a>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-5 gap-3">
+        {inner("YouTube", "▶", "#dc2626", () => ctx.openApp("video"))}
+        {inner("Maps", "⌖", "#16a34a", () => ctx.openApp("maps"))}
+        {inner("Games", "◆", "#7c3aed", () => ctx.openApp("apps"))}
+        {inner("Memory", "✎", "#ca8a04", () => ctx.openApp("memory"))}
+        {inner("Space", "✦", "#1d4ed8", () => ctx.toggleSpace())}
+      </div>
+      <div className="grid grid-cols-5 gap-3">
+        {outer("ChatGPT", "C", "#0f766e", "https://chatgpt.com")}
+        {outer("WhatsApp", "W", "#15803d", "https://web.whatsapp.com")}
+        {outer("Instagram", "I", "#be185d", "https://www.instagram.com")}
+        {outer("Gmail", "M", "#b91c1c", "https://mail.google.com")}
+        {outer("Google", "G", "#2563eb", "https://www.google.com")}
+      </div>
+      <p className="text-[11px] text-white/45">Inner icons run inside VR. Icons with ↗ open the site in a new tab.</p>
+    </div>
+  );
+}
+
+export function ControlsWin({ ctx }: { ctx: Ctx }) {
+  const row = "flex items-center gap-3 text-sm";
+  return (
+    <div className="space-y-3">
+      <label className={row}><span className="w-24">Camera dim</span>
+        <input type="range" min={0} max={80} value={Math.round(ctx.dim * 100)} onChange={(e) => ctx.setDim(Number(e.target.value) / 100)} className="flex-1" /></label>
+      <label className={row}><span className="w-24">Glass</span>
+        <input type="range" min={40} max={100} value={Math.round(ctx.glass * 100)} onChange={(e) => ctx.setGlass(Number(e.target.value) / 100)} className="flex-1" /></label>
+      <button onClick={ctx.toggleSpace} className="rounded-lg bg-white/15 px-3 py-2 text-sm w-full">{ctx.spaceOn ? "Leave space" : "Enter space"}</button>
+    </div>
+  );
+}
