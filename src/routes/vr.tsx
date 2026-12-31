@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { AppsWin, Game2048, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
+import { AppsWin, ControlsWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
+import { acceptTip, fitQuad, type Pt } from "@/lib/vr/portal";
+import { makeStars, project } from "@/lib/vr/space";
 import { Readiness } from "@/components/vr/readiness";
 import { DEG, IDENT, anglesFromQuaternion, cssViewMatrix, lookFromMatrix, matMul, qFromDevice, qToMat, rayFromScreen, rotX, rotY, type Mat, type Q } from "@/lib/vr/orientation";
 import type { Ctx, HandView, Kind, Lm, VideoHit, Win } from "@/lib/vr/types";
@@ -21,7 +23,7 @@ export const Route = createFileRoute("/vr")({
 const P = 1000; // CSS perspective (logical px)
 const R = 820; // distance of windows from you (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
-const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps" };
+const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
 function loadMemory(): string[] {
@@ -65,10 +67,29 @@ function VrPage() {
   const [gyro, setGyro] = useState(false);
   const [gyroSrc, setGyroSrc] = useState("");
   const [menuOpen, setMenuOpen] = useState(true);
-  type FxStyle = "orbs" | "reactor" | "aura" | "off";
+  type FxStyle = "orbs" | "reactor" | "aura" | "strings" | "off";
   const [fx, setFx] = useState<FxStyle>("orbs");
   const fxRef = useRef<FxStyle>("orbs"); fxRef.current = fx;
   const [vh, setVh] = useState(0);
+  const [dim, setDim] = useState(0.2);
+  const [glass, setGlass] = useState(0.94);
+  const [spaceOn, setSpaceOn] = useState(false);
+  const spaceRef = useRef(false); spaceRef.current = spaceOn;
+  const [portal, setPortal] = useState<"off" | "capture" | "draw" | "on">("off");
+  const portalRef = useRef<"off" | "capture" | "draw" | "on">("off"); portalRef.current = portal;
+  const [count, setCount] = useState(0);
+  const bgRef = useRef<HTMLCanvasElement | null>(null);
+  const quadRef = useRef<Pt[] | null>(null);
+  const pathRef = useRef<Pt[]>([]);
+  const tipRef = useRef<Pt | null>(null);
+  const underEls = useRef<HTMLCanvasElement[]>([]);
+  const underDirty = useRef(false);
+  const stars = useMemo(() => makeStars(700), []);
+  const [beat, setBeat] = useState(false);
+  const levelRef = useRef(0);
+  const beatStop = useRef<(() => void) | null>(null);
+  const frameN = useRef(0);
+  const liteRef = useRef(true); liteRef.current = lite;
   const [frames, setFrames] = useState(0);
   const framesRef = useRef(0);
   const [wins, setWins] = useState<Win[]>([]);
@@ -132,6 +153,7 @@ function VrPage() {
       keyboard: { da: 0, de: -26, w: 560 }, help: { da: -32, de: 4, w: 320 },
       apps: { da: 0, de: 2, w: 440 }, g2048: { da: 30, de: 2, w: 340 }, ttt: { da: 30, de: 2, w: 320 },
       pairs: { da: 30, de: 2, w: 360 }, maps: { da: -30, de: 2, w: 520 },
+      home: { da: 0, de: -4, w: 520 }, controls: { da: -34, de: -4, w: 340 },
     };
     const s = set[kind];
     const narrow = (eyeRef.current?.clientWidth ?? 800) < (eyeRef.current?.clientHeight ?? 400);
@@ -276,6 +298,9 @@ function VrPage() {
         const dx = stereoRef.current ? (i === 0 ? ipd : -ipd) : 0;
         el.style.transform = `translate3d(${dx}px,0,0) ${mtx}`;
       });
+      frameN.current++;
+      drawUnder();
+      if (!liteRef.current || frameN.current % 2 === 0) drawHands();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -313,7 +338,7 @@ function VrPage() {
       man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null;
       setWins([]);
       setPhase("live");
-      setTimeout(() => setWins([spawn("help"), spawn("video")]), 600);
+      setTimeout(() => setWins(face === "user" ? [spawn("help")] : [spawn("home"), spawn("help")]), 600);
       try { await document.documentElement.requestFullscreen?.(); } catch { /* optional */ }
       try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* optional */ }
     } catch (e) {
@@ -404,6 +429,7 @@ function VrPage() {
       const c = cv.getContext("2d");
       if (!c) continue;
       c.clearRect(0, 0, w, h);
+      if (fxRef.current === "strings" && handViews.current.length === 2) drawStrings(c);
       for (const hd of handViews.current) {
         c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = 2; c.lineJoin = "round";
         for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]) {
@@ -456,6 +482,136 @@ function VrPage() {
     }
   }
 
+  function drawStrings(c: CanvasRenderingContext2D) {
+    const w = c.canvas.width, h = c.canvas.height;
+    const [a, b] = [...handViews.current].sort((p, q) => p.lm[0].x - q.lm[0].x);
+    const t = performance.now(), lvl = levelRef.current;
+    const notes = ["C", "D", "E", "F", "G"];
+    [4, 8, 12, 16, 20].forEach((tip, i) => {
+      const p = a.lm[tip], q = b.lm[tip];
+      if (!p || !q) return;
+      const x1 = p.x * w, y1 = p.y * h, x2 = q.x * w, y2 = q.y * h;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + Math.hypot(x2 - x1, y2 - y1) * 0.12;
+      const wob = Math.sin(t / (70 + i * 13)) * (4 + lvl * 90);
+      for (const [lw, al] of [[9, 0.12], [4, 0.3], [1.5, 0.95]] as const) {
+        c.strokeStyle = `rgba(190,170,255,${al})`; c.lineWidth = lw; c.lineCap = "round";
+        c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo(mx, my + wob, x2, y2); c.stroke();
+      }
+      c.fillStyle = "#fff"; c.font = "10px monospace";
+      c.fillText(notes[i], x1 - 12, y1 - 6); c.fillText(notes[(i + 2) % 5], x2 + 6, y2 - 6);
+      c.beginPath(); c.arc(x1, y1, 3, 0, 7); c.arc(x2, y2, 3, 0, 7); c.fill();
+    });
+  }
+
+  function finishPortalPath() {
+    const q = fitQuad(pathRef.current);
+    pathRef.current = []; tipRef.current = null;
+    if (q) { quadRef.current = q; setPortal("on"); say("Portal ready — step inside the window"); }
+    else say("Too small — pinch and draw a bigger window");
+  }
+
+  function startPortal() {
+    if (portalRef.current === "on" || portalRef.current === "draw") { setPortal("off"); quadRef.current = null; pathRef.current = []; say("Portal cleared"); return; }
+    if (portalRef.current === "capture") return;
+    setPortal("capture"); let n = 3; setCount(n);
+    say("Step out of view — capturing your empty room");
+    const timer = window.setInterval(() => {
+      n--; setCount(n);
+      if (n > 0) return;
+      window.clearInterval(timer);
+      const v = videosRef.current[0];
+      if (v && v.videoWidth) {
+        const cv = (bgRef.current ??= document.createElement("canvas"));
+        cv.width = v.videoWidth; cv.height = v.videoHeight;
+        cv.getContext("2d")?.drawImage(v, 0, 0);
+      }
+      setPortal("draw"); say("Pinch and draw a window outline in the air, then release");
+    }, 1000);
+  }
+
+  async function toggleBeat() {
+    if (beatStop.current) { beatStop.current(); beatStop.current = null; setBeat(false); levelRef.current = 0; return; }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const ac = new AC(); const an = ac.createAnalyser(); an.fftSize = 256;
+      ac.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.frequencyBinCount);
+      const id = window.setInterval(() => { an.getByteFrequencyData(buf); let sum = 0; for (const v of buf) sum += v; levelRef.current = levelRef.current * 0.6 + (sum / buf.length / 255) * 0.4; }, 50);
+      beatStop.current = () => { window.clearInterval(id); st.getTracks().forEach((t) => t.stop()); void ac.close(); };
+      setBeat(true); say("Strings now move with the sound around you");
+    } catch { say("Mic blocked — allow the microphone for Beat"); }
+  }
+
+  function drawUnder() {
+    const active = spaceRef.current || portalRef.current === "draw" || portalRef.current === "on";
+    if (!active && !underDirty.current) return;
+    underDirty.current = active;
+    underEls.current.forEach((cv, i) => {
+      if (!cv) return;
+      const W = cv.clientWidth, H = cv.clientHeight;
+      if (cv.width !== W) cv.width = W;
+      if (cv.height !== H) cv.height = H;
+      const c = cv.getContext("2d");
+      if (!c) return;
+      c.clearRect(0, 0, W, H);
+      if (spaceRef.current) drawSpace(c, W, H, i); else drawPortal(c, W, H);
+    });
+  }
+
+  function drawSpace(c: CanvasRenderingContext2D, W: number, H: number, eye: number) {
+    c.fillStyle = "#02030a"; c.fillRect(0, 0, W, H);
+    const f = P * kRef.current, rc = look.current.rc;
+    for (const st of stars) {
+      const p = project(rc, st.d, f, W / 2, H / 2);
+      if (!p.visible || p.x < 0 || p.y < 0 || p.x > W || p.y > H) continue;
+      c.globalAlpha = st.m; c.fillStyle = "#fff"; const sz = st.m > 0.8 ? 2 : 1; c.fillRect(p.x, p.y, sz, sz);
+    }
+    c.globalAlpha = 1;
+    const par = stereoRef.current ? (eye === 0 ? 8 : -8) : 0;
+    const norm = (d: number[]) => { const l = Math.hypot(d[0], d[1], d[2]); return d.map((v) => v / l); };
+    const earth = project(rc, norm([0.15, -0.5, -0.85]), f, W / 2 + par, H / 2);
+    if (earth.visible) {
+      const r = (f * Math.tan(0.4)) / -earth.z, x = earth.x, y = earth.y;
+      const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      g.addColorStop(0, "#8fd0ff"); g.addColorStop(0.5, "#1d5fd1"); g.addColorStop(1, "#06173f");
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+      c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.clip();
+      c.fillStyle = "rgba(47,125,74,0.75)";
+      for (let i = 0; i < 12; i++) { const a = i * 2.4, d = ((i * 37) % 70) / 100; c.beginPath(); c.ellipse(x + Math.cos(a) * r * d, y + Math.sin(a) * r * d, r * 0.16, r * 0.09, a, 0, 7); c.fill(); }
+      c.fillStyle = "rgba(255,214,120,0.9)";
+      for (let i = 0; i < 70; i++) { const a = i * 1.9, d = 0.35 + ((i * 53) % 55) / 100; c.fillRect(x + Math.cos(a) * r * d * 0.9 + r * 0.25, y + Math.sin(a) * r * d * 0.9 + r * 0.25, 1.5, 1.5); }
+      c.restore();
+      c.strokeStyle = "rgba(120,190,255,0.5)"; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r + 2, 0, Math.PI * 2); c.stroke();
+    }
+    const moon = project(rc, norm([0.6, 0.3, -0.75]), f, W / 2 + par, H / 2);
+    if (moon.visible) {
+      const r = (f * Math.tan(0.1)) / -moon.z, x = moon.x, y = moon.y;
+      const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      g.addColorStop(0, "#e5e7eb"); g.addColorStop(1, "#4b5563");
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "rgba(0,0,0,0.18)";
+      for (let i = 0; i < 9; i++) { const a = i * 2.1, d = ((i * 29) % 70) / 100; c.beginPath(); c.arc(x + Math.cos(a) * r * d, y + Math.sin(a) * r * d, r * (0.08 + (i % 3) * 0.04), 0, 7); c.fill(); }
+    }
+  }
+
+  function drawPortal(c: CanvasRenderingContext2D, W: number, H: number) {
+    const stage = portalRef.current;
+    if (stage === "draw" && pathRef.current.length > 1) {
+      c.strokeStyle = "#4ade80"; c.lineWidth = 3; c.lineJoin = "round"; c.beginPath();
+      pathRef.current.forEach((p, i) => (i ? c.lineTo(p.x * W, p.y * H) : c.moveTo(p.x * W, p.y * H))); c.stroke();
+    }
+    const q = quadRef.current, bg = bgRef.current;
+    if (stage !== "on" || !q || !bg) return;
+    c.save(); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(p.x * W, p.y * H) : c.moveTo(p.x * W, p.y * H))); c.closePath(); c.clip();
+    const sc = Math.max(W / bg.width, H / bg.height), dx = (W - bg.width * sc) / 2, dy = (H - bg.height * sc) / 2;
+    if (facingRef.current === "user") { c.translate(W, 0); c.scale(-1, 1); }
+    c.drawImage(bg, dx, dy, bg.width * sc, bg.height * sc);
+    c.restore();
+    c.strokeStyle = "#4ade80"; c.lineWidth = 3; c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(p.x * W, p.y * H) : c.moveTo(p.x * W, p.y * H))); c.closePath(); c.stroke();
+    c.fillStyle = "#fff"; q.forEach((p) => c.fillRect(p.x * W - 4, p.y * H - 4, 8, 8));
+  }
+
   function handleResults(all: Lm[]) {
     const eye = eyeRef.current;
     const v = videosRef.current[0];
@@ -474,9 +630,15 @@ function VrPage() {
       const pinch = was ? ratio < 0.6 : ratio < 0.38;
       return { id: i, fx: sm.x, fy: sm.y, pinch, lm: lm.map((p) => { const q = mapPoint(p, rect, vw, vh); return { x: q.fx, y: q.fy }; }) };
     });
+    if (portalRef.current === "draw") {
+      const h0 = next[0];
+      if (h0 && h0.pinch) { const tip = { x: h0.fx, y: h0.fy }; if (acceptTip(tipRef.current, tip)) { pathRef.current.push(tip); tipRef.current = tip; } }
+      else if (pathRef.current.length) finishPortalPath();
+    }
     for (const hnd of next) {
       const was = pinchPrev.current.get(hnd.id) ?? false;
-      if (hnd.pinch && !was) pinchStart(hnd.id, hnd.fx, hnd.fy, rect);
+      if (portalRef.current === "draw") { /* drawing a window: pinches draw, they don't click */ }
+      else if (hnd.pinch && !was) pinchStart(hnd.id, hnd.fx, hnd.fy, rect);
       else if (hnd.pinch && was) pinchMove(hnd.id, hnd.fx, hnd.fy, rect);
       else if (!hnd.pinch && was) { grabs.current.delete(hnd.id); scaleRef.current = null; }
       pinchPrev.current.set(hnd.id, hnd.pinch);
@@ -497,7 +659,6 @@ function VrPage() {
     handViews.current = next;
     framesRef.current++;
     setStat(next.length ? "tracking" : "none");
-    drawHands();
   }
 
   function pinchStart(id: number, fx: number, fy: number, rect: DOMRect) {
@@ -614,6 +775,7 @@ function VrPage() {
   const exit = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null; recogRef.current?.stop(); setListening(false);
+    beatStop.current?.(); beatStop.current = null; setBeat(false); setSpaceOn(false); setPortal("off");
     if (document.fullscreenElement) void document.exitFullscreen();
     setPhase("intro");
   }, []);
@@ -627,7 +789,8 @@ function VrPage() {
 
   const ctx = useMemo<Ctx>(() => ({
     memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, openApp: ensureWin,
-  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin]);
+    dim, setDim, glass, setGlass, spaceOn, toggleSpace: () => setSpaceOn((v) => !v),
+  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin, dim, glass, spaceOn]);
 
   if (phase !== "live") {
     return (
@@ -673,9 +836,10 @@ function VrPage() {
               ref={(el) => { if (el) videosRef.current[eye] = el; }}
               autoPlay playsInline muted
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-              style={{ transform: facing === "user" ? "scaleX(-1)" : undefined }}
+              style={{ transform: facing === "user" ? "scaleX(-1)" : undefined, opacity: spaceOn ? 0 : 1 }}
             />
-            <div className="absolute inset-0 bg-black/20 pointer-events-none" />
+            <canvas ref={(el) => { if (el) underEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" />
+            {!spaceOn && <div className="absolute inset-0 pointer-events-none" style={{ background: `rgba(0,0,0,${dim})` }} />}
             {/* 3D room: the camera's own tilt and turn are applied to this layer every frame */}
             <div style={{ position: "absolute", left: 0, top: 0, width: box.w / k, height: box.h / k, transform: `scale(${k})`, transformOrigin: "0 0", perspective: P, perspectiveOrigin: "50% 50%" }}>
               <div
@@ -698,7 +862,8 @@ function VrPage() {
             <button aria-label="Menu" onClick={() => setMenuOpen((m) => !m)} className="absolute right-2 top-2 z-50 h-9 w-9 rounded-full bg-black/75 border border-white/25 text-base">{menuOpen ? "✕" : "☰"}</button>
             {menuOpen && <Dock
               mode={facing === "user" ? "mirror" : "room"} landscape={box.w > box.h * 1.15}
-              fx={fx} onFx={() => setFx((f) => ({ orbs: "reactor", reactor: "aura", aura: "off", off: "orbs" } as const)[f])}
+              fx={fx} onFx={() => setFx((f) => ({ orbs: "reactor", reactor: "aura", aura: "strings", strings: "off", off: "orbs" } as const)[f])}
+              spaceOn={spaceOn} onSpace={() => setSpaceOn((v) => !v)} portal={portal} onPortal={startPortal} beat={beat} onBeat={() => void toggleBeat()}
               handsOn={handsOn} gaze={gaze} lite={lite} listening={listening} stereo={stereo}
               onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((x) => !x)}
               onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
@@ -709,6 +874,7 @@ function VrPage() {
               {" · "}{handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "error" ? "Hands failed" : handStat === "tracking" ? "Hand seen" : "Show your hand"}
               {handStat !== "off" && handStat !== "error" ? ` · ${frames} frames` : ""}
             </div>
+            {portal === "capture" && <div className="absolute inset-0 z-40 flex items-center justify-center pointer-events-none text-7xl font-bold text-white/90">{count}</div>}
             {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs pointer-events-none">{toast}</div>}
           </div>
         ))}
@@ -719,7 +885,7 @@ function VrPage() {
 
 
 function Dock(p: {
-  mode: "room" | "mirror"; landscape: boolean; fx: string; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean;
+  mode: "room" | "mirror"; landscape: boolean; fx: string; spaceOn: boolean; onSpace: () => void; portal: string; onPortal: () => void; beat: boolean; onBeat: () => void; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean;
   listening: boolean; stereo: boolean;
   onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
   onGaze: () => void; onLite: () => void; onCenter: () => void; onExit: () => void;
@@ -735,15 +901,21 @@ function Dock(p: {
     <div className={cls} style={style} data-win="dock">
       {p.mode === "room" ? (
         <>
+          <button className={b} onClick={() => p.onOpen("home")}>Home</button>
           <button className={b} onClick={() => p.onOpen("apps")}>Apps</button>
           <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
           <button className={b} onClick={() => p.onOpen("maps")}>Maps</button>
+          <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
+          <button className={b} onClick={() => p.onOpen("controls")}>Controls</button>
           <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
           <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
         </>
       ) : (
         <>
           <button className={b + (p.fx !== "off" ? on : "")} onClick={p.onFx}>Effect: {p.fx}</button>
+          <button className={b + (p.portal !== "off" ? on : "")} onClick={p.onPortal}>{p.portal === "off" ? "Portal" : p.portal === "capture" ? "Capturing…" : p.portal === "draw" ? "Draw window" : "Clear portal"}</button>
+          <button className={b + (p.beat ? on : "")} onClick={p.onBeat}>Beat</button>
+          <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
           <button className={b} onClick={() => p.onOpen("apps")}>Games</button>
           <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
           <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
@@ -769,7 +941,7 @@ const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: nu
       data-win={w.id}
       className="absolute rounded-2xl border border-white/20 shadow-2xl overflow-hidden"
       style={{
-        left: 0, top: 0, width: w.w, background: "rgba(17,17,20,0.94)", transformOrigin: "0 0", backfaceVisibility: "hidden",
+        left: 0, top: 0, width: w.w, background: `rgba(17,17,20,${ctx.glass})`, transformOrigin: "0 0", backfaceVisibility: "hidden",
         transform: `rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-R}px) scale(${s}) translate(-50%,-50%)`,
       }}
     >
@@ -786,6 +958,8 @@ const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: nu
         {w.kind === "keyboard" && <KeyboardWin ctx={ctx} />}
         {w.kind === "help" && <HelpWin />}
         {w.kind === "apps" && <AppsWin ctx={ctx} />}
+        {w.kind === "home" && <HomeWin ctx={ctx} />}
+        {w.kind === "controls" && <ControlsWin ctx={ctx} />}
         {w.kind === "g2048" && <Game2048 />}
         {w.kind === "ttt" && <TttGame />}
         {w.kind === "pairs" && <PairsGame />}
