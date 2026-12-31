@@ -385,14 +385,14 @@ function VrPage() {
     let timer = 0;
     setStat("loading");
     const work = document.createElement("canvas");
-    const width = lite ? 256 : 384;
+    const width = lite ? 320 : 480;
     (async () => {
       try {
         await loadScript("/vr/hands/hands.js");
         const Ctor = (window as unknown as { Hands?: new (c: { locateFile: (f: string) => string }) => any }).Hands;
         if (!Ctor) throw new Error("no hands");
         const h = new Ctor({ locateFile: (f: string) => `/vr/hands/${f}` });
-        h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+        h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.4, minTrackingConfidence: 0.4 });
         h.onResults((r: { multiHandLandmarks?: Lm[] }) => handleResults(r.multiHandLandmarks ?? []));
         handsRef.current = h;
         await h.initialize();
