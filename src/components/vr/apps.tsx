@@ -1,0 +1,146 @@
+import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import type { Ctx } from "@/lib/vr/types";
+
+// ---------- App hub: built-in apps and games that work inside VR (hand pinch / gaze / tap) ----------
+export function AppsWin({ ctx }: { ctx: Ctx }) {
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  useEffect(() => { void supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null)); }, []);
+  const tile = "rounded-xl bg-white/10 py-3 px-2 text-sm text-center";
+  const site = (label: string, url: string) => <a key={label} href={url} target="_blank" rel="noopener noreferrer" className={tile}>{label} ↗</a>;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl bg-white/10 p-2 text-sm flex items-center justify-between gap-2">
+        <span className="truncate">{email === undefined ? "…" : email ? `Signed in: ${email}` : "Not signed in"}</span>
+        {email === null && <Link to="/auth" className="rounded-lg bg-white text-black px-3 py-1.5 text-xs font-medium whitespace-nowrap">Sign in with Google</Link>}
+      </div>
+      <p className="text-xs text-white/50">Play inside VR</p>
+      <div className="grid grid-cols-3 gap-2">
+        <button className={tile} onClick={() => ctx.openApp("g2048")}>2048</button>
+        <button className={tile} onClick={() => ctx.openApp("ttt")}>Tic-Tac-Toe</button>
+        <button className={tile} onClick={() => ctx.openApp("pairs")}>Match pairs</button>
+        <button className={tile} onClick={() => ctx.openApp("video")}>YouTube</button>
+        <button className={tile} onClick={() => ctx.openApp("maps")}>Maps</button>
+        <button className={tile} onClick={() => ctx.openApp("memory")}>Memory</button>
+      </div>
+      <p className="text-xs text-white/50">Websites (open in a new tab — most sites don't allow floating)</p>
+      <div className="grid grid-cols-3 gap-2">
+        {site("Google", "https://www.google.com")}{site("Wikipedia", "https://www.wikipedia.org")}{site("Spotify", "https://open.spotify.com")}
+        {site("ChatGPT", "https://chatgpt.com")}{site("Gmail", "https://mail.google.com")}{site("Get MIRADGE apps", "/agent")}
+      </div>
+    </div>
+  );
+}
+
+export function MapsWin() {
+  const [q, setQ] = useState("");
+  const [src, setSrc] = useState("https://www.openstreetmap.org/export/embed.html?bbox=77.0%2C28.5%2C77.4%2C28.8&layer=mapnik");
+  const find = async () => {
+    const t = q.trim(); if (!t) return;
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(t)}`);
+      const j = await r.json();
+      if (j[0]) { const [s0, n0, w0, e0] = j[0].boundingbox.map(Number); setSrc(`https://www.openstreetmap.org/export/embed.html?bbox=${w0}%2C${s0}%2C${e0}%2C${n0}&layer=mapnik`); }
+    } catch { /* offline */ }
+  };
+  return (
+    <div className="space-y-2">
+      <form onSubmit={(e) => { e.preventDefault(); void find(); }} className="flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a place" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-3 py-2 text-sm" />
+        <button type="submit" className="rounded-lg bg-white text-black px-4 text-sm font-medium">Go</button>
+      </form>
+      <iframe title="Map" src={src} className="w-full h-64 rounded-lg border-0 bg-white" />
+    </div>
+  );
+}
+
+function slide(row: number[]): { row: number[]; gain: number } {
+  const v = row.filter(Boolean); let gain = 0;
+  for (let i = 0; i < v.length - 1; i++) if (v[i] === v[i + 1]) { v[i] *= 2; gain += v[i]; v.splice(i + 1, 1); }
+  while (v.length < 4) v.push(0);
+  return { row: v, gain };
+}
+export function Game2048() {
+  const fresh = () => { const g = Array(16).fill(0); for (let n = 0; n < 2; n++) { const e = g.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0); g[e[Math.floor(Math.random() * e.length)]] = 2; } return g; };
+  const [g, setG] = useState<number[]>(fresh);
+  const [score, setScore] = useState(0);
+  const move = (dir: "l" | "r" | "u" | "d") => {
+    const next = [...g]; let gain = 0;
+    for (let i = 0; i < 4; i++) {
+      const idx = [0, 1, 2, 3].map((j) => (dir === "l" || dir === "r" ? i * 4 + j : j * 4 + i));
+      const line = idx.map((x) => g[x]);
+      const rev = dir === "r" || dir === "d";
+      const out = slide(rev ? [...line].reverse() : line);
+      gain += out.gain;
+      const res = rev ? [...out.row].reverse() : out.row;
+      idx.forEach((x, j) => { next[x] = res[j]; });
+    }
+    if (next.every((v, i) => v === g[i])) return;
+    const e = next.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
+    if (e.length) next[e[Math.floor(Math.random() * e.length)]] = Math.random() < 0.9 ? 2 : 4;
+    setG(next); setScore((sc) => sc + gain);
+  };
+  const colors: Record<number, string> = { 0: "#2a2a2f", 2: "#4b5563", 4: "#6b7280", 8: "#d97706", 16: "#ea580c", 32: "#dc2626", 64: "#b91c1c", 128: "#ca8a04", 256: "#a16207", 512: "#15803d", 1024: "#0e7490", 2048: "#7c3aed" };
+  const btn = "rounded-lg bg-white/15 py-2 text-lg";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-sm"><span>Score {score}</span><button className="rounded-lg bg-white/15 px-3 py-1" onClick={() => { setG(fresh()); setScore(0); }}>New</button></div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {g.map((v, i) => <div key={i} className="aspect-square rounded-lg flex items-center justify-center font-bold" style={{ background: colors[v] ?? "#7c3aed", fontSize: v > 999 ? 18 : 24 }}>{v || ""}</div>)}
+      </div>
+      <div className="grid grid-cols-3 gap-1.5"><span /><button className={btn} onClick={() => move("u")}>▲</button><span />
+        <button className={btn} onClick={() => move("l")}>◀</button><button className={btn} onClick={() => move("d")}>▼</button><button className={btn} onClick={() => move("r")}>▶</button></div>
+    </div>
+  );
+}
+
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function tttWinner(b: string[]) { for (const [a, c, d] of LINES) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a]; return b.every(Boolean) ? "draw" : ""; }
+export function TttGame() {
+  const [b, setB] = useState<string[]>(Array(9).fill(""));
+  const w = tttWinner(b);
+  const play = (i: number) => {
+    if (b[i] || w) return;
+    const n = [...b]; n[i] = "X";
+    if (!tttWinner(n)) {
+      const free = n.map((x, k) => (x ? -1 : k)).filter((k) => k >= 0);
+      const tryWin = (m: string) => { for (const k of free) { const t = [...n]; t[k] = m; if (tttWinner(t) === m) return k; } return -1; };
+      let pick = tryWin("O"); if (pick < 0) pick = tryWin("X");
+      if (pick < 0) pick = n[4] ? free[Math.floor(Math.random() * free.length)] : 4;
+      n[pick] = "O";
+    }
+    setB(n);
+  };
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">{w === "draw" ? "Draw" : w ? `${w === "X" ? "You win!" : "MIRADGE wins"}` : "Your move (X)"}</p>
+      <div className="grid grid-cols-3 gap-1.5">{b.map((v, i) => <button key={i} onClick={() => play(i)} className="aspect-square rounded-lg bg-white/10 text-3xl font-bold">{v}</button>)}</div>
+      <button className="rounded-lg bg-white/15 px-3 py-1 text-sm" onClick={() => setB(Array(9).fill(""))}>New game</button>
+    </div>
+  );
+}
+
+export function PairsGame() {
+  const make = () => [..."🍎🚀🎧🌙🔥🎮🐙🍕"].flatMap((e) => [e, e]).sort(() => Math.random() - 0.5);
+  const [cards, setCards] = useState<string[]>(make);
+  const [open, setOpen] = useState<number[]>([]);
+  const [done, setDone] = useState<Set<number>>(new Set());
+  const [moves, setMoves] = useState(0);
+  const flip = (i: number) => {
+    if (open.includes(i) || done.has(i) || open.length === 2) return;
+    const o = [...open, i]; setOpen(o);
+    if (o.length === 2) {
+      setMoves((m) => m + 1);
+      if (cards[o[0]] === cards[o[1]]) { setDone((d) => new Set([...d, ...o])); setOpen([]); }
+      else window.setTimeout(() => setOpen([]), 700);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-sm"><span>{done.size === 16 ? `Done in ${moves} moves!` : `Moves ${moves}`}</span><button className="rounded-lg bg-white/15 px-3 py-1" onClick={() => { setCards(make()); setOpen([]); setDone(new Set()); setMoves(0); }}>New</button></div>
+      <div className="grid grid-cols-4 gap-1.5">{cards.map((c, i) => <button key={i} onClick={() => flip(i)} className="aspect-square rounded-lg bg-white/10 text-2xl">{open.includes(i) || done.has(i) ? c : "?"}</button>)}</div>
+    </div>
+  );
+}
+
