@@ -71,7 +71,7 @@ export default {
           "style-src 'self' 'unsafe-inline'",
           "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "connect-src 'self' https: wss:",
-          "frame-src 'self' blob: https://www.youtube-nocookie.com https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
+          "frame-src 'self' blob: https://www.youtube-nocookie.com https://www.openstreetmap.org https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "worker-src 'self' blob: https://challenges.cloudflare.com https://challenges.cloudflare-cn.com",
           "upgrade-insecure-requests",
         ].join("; "),
