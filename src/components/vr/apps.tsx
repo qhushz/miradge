@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Ctx } from "@/lib/vr/types";
+import type { Ctx, Kind } from "@/lib/vr/types";
 
 // ---------- App hub: built-in apps and games that work inside VR (hand pinch / gaze / tap) ----------
 export function AppsWin({ ctx }: { ctx: Ctx }) {
@@ -146,7 +146,54 @@ export function PairsGame() {
 
 
 // ---------- Home: round app icons floating in the room (our own glyphs; outside sites open in a new tab) ----------
+// ---------- App Store: catalog of in-VR apps and website shortcuts; "Add" pins an icon to Home ----------
+type StoreApp = { id: string; name: string; glyph: string; color: string; about: string; cat: "Games" | "Tools" | "Sites"; kind?: Kind; url?: string };
+export const CATALOG: StoreApp[] = [
+  { id: "g2048", name: "2048", glyph: "2", color: "#ca8a04", about: "Slide and merge tiles.", cat: "Games", kind: "g2048" },
+  { id: "ttt", name: "Tic-Tac-Toe", glyph: "X", color: "#7c3aed", about: "Beat the computer.", cat: "Games", kind: "ttt" },
+  { id: "pairs", name: "Match pairs", glyph: "?", color: "#db2777", about: "Memory card game.", cat: "Games", kind: "pairs" },
+  { id: "maps", name: "Maps", glyph: "⌖", color: "#16a34a", about: "Search and explore places.", cat: "Tools", kind: "maps" },
+  { id: "memory", name: "Memory", glyph: "✎", color: "#ca8a04", about: "Notes MIRADGE remembers.", cat: "Tools", kind: "memory" },
+  { id: "keyboard", name: "Keyboard", glyph: "⌨", color: "#475569", about: "Floating on-screen keyboard.", cat: "Tools", kind: "keyboard" },
+  { id: "spotify", name: "Spotify", glyph: "S", color: "#15803d", about: "Opens in a new tab.", cat: "Sites", url: "https://open.spotify.com" },
+  { id: "wiki", name: "Wikipedia", glyph: "W", color: "#334155", about: "Opens in a new tab.", cat: "Sites", url: "https://www.wikipedia.org" },
+  { id: "news", name: "Google News", glyph: "N", color: "#2563eb", about: "Opens in a new tab.", cat: "Sites", url: "https://news.google.com" },
+  { id: "drive", name: "Drive", glyph: "D", color: "#0891b2", about: "Opens in a new tab.", cat: "Sites", url: "https://drive.google.com" },
+];
+const KEY = "miradge.vr.apps.v1";
+function readIds(): string[] { try { const v = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } }
+function installed(): StoreApp[] { const ids = readIds(); return CATALOG.filter((c) => ids.includes(c.id)); }
+
+export function StoreWin({ ctx }: { ctx: Ctx }) {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => setIds(readIds()), []);
+  const toggle = (id: string) => {
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    setIds(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
+  };
+  return (
+    <div className="space-y-3">
+      {(["Games", "Tools", "Sites"] as const).map((cat) => (
+        <div key={cat} className="space-y-1.5">
+          <p className="text-xs text-white/50">{cat}</p>
+          {CATALOG.filter((c) => c.cat === cat).map((c) => (
+            <div key={c.id} className="flex items-center gap-3 rounded-xl bg-white/10 p-2">
+              <span className="h-10 w-10 shrink-0 rounded-full flex items-center justify-center font-semibold" style={{ background: c.color }}>{c.glyph}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm">{c.name}</span><span className="block text-[11px] text-white/50">{c.about}</span></span>
+              {c.kind && <button className="rounded-lg bg-white/15 px-2.5 py-1.5 text-xs" onClick={() => ctx.openApp(c.kind!)}>Open</button>}
+              <button className={"rounded-lg px-2.5 py-1.5 text-xs " + (ids.includes(c.id) ? "bg-white/15" : "bg-blue-600")} onClick={() => toggle(c.id)}>{ids.includes(c.id) ? "Remove" : "Add"}</button>
+            </div>
+          ))}
+        </div>
+      ))}
+      <p className="text-[11px] text-white/45">Added apps appear on Home. Saved only on this device.</p>
+    </div>
+  );
+}
+
 export function HomeWin({ ctx }: { ctx: Ctx }) {
+  const [, bump] = useState(0);
+  useEffect(() => { const t = setInterval(() => bump((n) => n + 1), 1500); return () => clearInterval(t); }, []);
   const ico = "h-14 w-14 rounded-full flex items-center justify-center text-xl font-semibold shadow-lg";
   const inner = (label: string, glyph: string, color: string, run: () => void) => (
     <button key={label} onClick={run} className="flex flex-col items-center gap-1 text-xs">
@@ -174,6 +221,11 @@ export function HomeWin({ ctx }: { ctx: Ctx }) {
         {outer("Gmail", "M", "#b91c1c", "https://mail.google.com")}
         {outer("Google", "G", "#2563eb", "https://www.google.com")}
       </div>
+      {installed().length > 0 && (
+        <div className="grid grid-cols-5 gap-3">
+          {installed().map((x) => x.kind ? inner(x.name, x.glyph, x.color, () => ctx.openApp(x.kind!)) : outer(x.name, x.glyph, x.color, x.url!))}
+        </div>
+      )}
       <p className="text-[11px] text-white/45">Inner icons run inside VR. Icons with ↗ open the site in a new tab.</p>
     </div>
   );

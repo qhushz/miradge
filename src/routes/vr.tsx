@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { AppsWin, ControlsWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
+import { AppsWin, ControlsWin, StoreWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
 import { acceptTip, fitQuad, type Pt } from "@/lib/vr/portal";
 import { makeStars, project, drawScene } from "@/lib/vr/space";
 import type { SceneId } from "@/lib/vr/space";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/vr")({
 const P = 1000; // CSS perspective (logical px)
 const R = 820; // distance of windows from you (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
-const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls" };
+const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls", store: "App Store" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 
 function loadMemory(): string[] {
@@ -156,7 +156,7 @@ function VrPage() {
       keyboard: { da: 0, de: -26, w: 560 }, help: { da: -32, de: 4, w: 320 },
       apps: { da: 0, de: 2, w: 440 }, g2048: { da: 30, de: 2, w: 340 }, ttt: { da: 30, de: 2, w: 320 },
       pairs: { da: 30, de: 2, w: 360 }, maps: { da: -30, de: 2, w: 520 },
-      home: { da: 0, de: -4, w: 520 }, controls: { da: -34, de: -4, w: 340 },
+      home: { da: 0, de: -4, w: 520 }, controls: { da: -34, de: -4, w: 340 }, store: { da: 30, de: -4, w: 420 },
     };
     const s = set[kind];
     const narrow = (eyeRef.current?.clientWidth ?? 800) < (eyeRef.current?.clientHeight ?? 400);
@@ -909,6 +909,7 @@ function Dock(p: {
           <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
           <button className={b} onClick={() => p.onOpen("maps")}>Maps</button>
           <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
+          <button className={b} onClick={() => p.onOpen("store")}>Store</button>
           <button className={b} onClick={() => p.onOpen("controls")}>Controls</button>
           <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
           <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
@@ -963,6 +964,7 @@ const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: nu
         {w.kind === "apps" && <AppsWin ctx={ctx} />}
         {w.kind === "home" && <HomeWin ctx={ctx} />}
         {w.kind === "controls" && <ControlsWin ctx={ctx} />}
+        {w.kind === "store" && <StoreWin ctx={ctx} />}
         {w.kind === "g2048" && <Game2048 />}
         {w.kind === "ttt" && <TttGame />}
         {w.kind === "pairs" && <PairsGame />}
