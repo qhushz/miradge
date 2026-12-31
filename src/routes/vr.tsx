@@ -14,7 +14,7 @@ export const Route = createFileRoute("/vr")({
   component: VrPage,
 });
 
-type Kind = "video" | "memory" | "keyboard" | "help";
+type Kind = "video" | "memory" | "keyboard" | "help" | "apps" | "g2048" | "ttt" | "pairs" | "maps";
 type Win = { id: string; kind: Kind; az: number; el: number; w: number };
 type Lm = { x: number; y: number }[];
 type HandView = { id: number; fx: number; fy: number; pinch: boolean; lm: Lm };
@@ -24,7 +24,7 @@ type Mat = number[][];
 const P = 1000; // CSS perspective (logical px)
 const R = 820; // distance of windows from you (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
-const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use" };
+const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const DEG = Math.PI / 180;
 
@@ -104,6 +104,10 @@ function VrPage() {
   const [handsOn, setHandsOn] = useState(false);
   const [gaze, setGaze] = useState(true);
   const [gyro, setGyro] = useState(false);
+  const [gyroSrc, setGyroSrc] = useState("");
+  const [menuOpen, setMenuOpen] = useState(true);
+  const [fx, setFx] = useState(true);
+  const fxRef = useRef(true); fxRef.current = fx;
   const [wins, setWins] = useState<Win[]>([]);
   const [memory, setMemory] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
@@ -112,9 +116,9 @@ function VrPage() {
   const [playing, setPlaying] = useState("");
   const [videoBusy, setVideoBusy] = useState(false);
   const [box, setBox] = useState({ w: 800, h: 400 });
-  const [handStat, setHandStat] = useState<"off" | "loading" | "none" | "tracking">("off");
+  const [handStat, setHandStat] = useState<"off" | "loading" | "none" | "tracking" | "error">("off");
   const statRef = useRef("off");
-  const setStat = (v: "off" | "loading" | "none" | "tracking") => { if (statRef.current !== v) { statRef.current = v; setHandStat(v); } };
+  const setStat = (v: "off" | "loading" | "none" | "tracking" | "error") => { if (statRef.current !== v) { statRef.current = v; setHandStat(v); } };
 
   const streamRef = useRef<MediaStream | null>(null);
   const videosRef = useRef<HTMLVideoElement[]>([]);
@@ -163,6 +167,8 @@ function VrPage() {
     const set: Record<Kind, { da: number; de: number; w: number }> = {
       video: { da: 0, de: 2, w: 480 }, memory: { da: 34, de: 4, w: 300 },
       keyboard: { da: 0, de: -26, w: 560 }, help: { da: -32, de: 4, w: 320 },
+      apps: { da: 0, de: 2, w: 440 }, g2048: { da: 30, de: 2, w: 340 }, ttt: { da: 30, de: 2, w: 320 },
+      pairs: { da: 30, de: 2, w: 360 }, maps: { da: -30, de: 2, w: 520 },
     };
     const s = set[kind];
     return { id: `w-${kind}-${Date.now()}`, kind, az: yaw + s.da, el: Math.max(-70, Math.min(70, pitch + s.de)), w: s.w } as Win;
@@ -253,7 +259,7 @@ function VrPage() {
     let got = false;
     const on = (e: DeviceOrientationEvent) => {
       if (e.alpha == null || e.beta == null || e.gamma == null) return;
-      got = true; setGyro(true);
+      got = true; setGyro(true); setGyroSrc(e.type === "deviceorientationabsolute" ? "compass" : "motion");
       const orient = (screen.orientation?.angle ?? (window as any).orientation ?? 0) as number;
       const q = qFromDevice(e.alpha, e.beta, e.gamma, orient);
       const prev = devQ.current;
@@ -267,8 +273,34 @@ function VrPage() {
     };
     window.addEventListener("deviceorientation", on, true);
     window.addEventListener("deviceorientationabsolute", on as EventListener, true);
-    const t = window.setTimeout(() => { if (!got) setGyro(false); }, 1500);
-    return () => { window.removeEventListener("deviceorientation", on, true); window.removeEventListener("deviceorientationabsolute", on as EventListener, true); window.clearTimeout(t); };
+    let sensor: any = null;
+    const t = window.setTimeout(() => {
+      if (got) return;
+      // Some phones don't send the old motion event. Try the newer sensor API (needs Chrome on Android).
+      try {
+        const S = (window as any).RelativeOrientationSensor;
+        if (!S) throw new Error("none");
+        sensor = new S({ frequency: 30, referenceFrame: "screen" });
+        sensor.addEventListener("reading", () => {
+          const q = sensor.quaternion as number[] | null;
+          if (!q) return;
+          const m = qToMat([q[0], q[1], q[2], q[3]]);
+          let alpha: number, beta: number, gamma: number;
+          if (m[2][2] > 0) { alpha = Math.atan2(-m[0][1], m[1][1]); beta = Math.asin(m[2][1]); gamma = Math.atan2(-m[2][0], m[2][2]); }
+          else { alpha = Math.atan2(m[0][1], -m[1][1]); beta = -Math.asin(m[2][1]); beta += beta >= 0 ? -Math.PI : Math.PI; gamma = Math.atan2(m[2][0], -m[2][2]); }
+          const nq = qFromDevice(alpha / DEG, beta / DEG, gamma / DEG, 0);
+          const prev = devQ.current;
+          if (!prev) { devQ.current = nq; setGyro(true); setGyroSrc("sensor"); return; }
+          const dot = prev[0] * nq[0] + prev[1] * nq[1] + prev[2] * nq[2] + prev[3] * nq[3], sg = dot < 0 ? -1 : 1;
+          const n = [0, 1, 2, 3].map((i) => prev[i] * 0.65 + nq[i] * sg * 0.35); const l = Math.hypot(n[0], n[1], n[2], n[3]) || 1;
+          devQ.current = n.map((v) => v / l) as Q;
+        });
+        sensor.addEventListener("error", () => { setGyro(false); setGyroSrc(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "blocked" : "none"); });
+        sensor.start();
+      } catch { setGyro(false); setGyroSrc("none"); }
+    }, 1200);
+    return () => {
+      try { sensor?.stop?.(); } catch { /* */ } window.removeEventListener("deviceorientation", on, true); window.removeEventListener("deviceorientationabsolute", on as EventListener, true); window.clearTimeout(t); };
   }, [phase]);
 
   // ---- render loop: only touches the DOM directly, never React state ----
@@ -363,6 +395,7 @@ function VrPage() {
         h.setOptions({ maxNumHands: lite ? 1 : 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
         h.onResults((r: { multiHandLandmarks?: Lm[] }) => handleResults(r.multiHandLandmarks ?? []));
         handsRef.current = h;
+        await h.initialize();
         let interval = lite ? 100 : 50, avg = 0, lastSeen = performance.now();
         const run = async () => {
           if (cancelled) return;
@@ -385,7 +418,7 @@ function VrPage() {
         };
         timer = window.setTimeout(run, 0);
       } catch {
-        if (!cancelled) { say("Hand tracking could not start. Looking at buttons still works."); setHandsOn(false); setGaze(true); }
+        if (!cancelled) { say("Hand tracking could not start on this phone. Gaze still works."); setStat("error"); setHandsOn(false); setGaze(true); }
       }
     })();
     return () => { cancelled = true; window.clearTimeout(timer); try { handsRef.current?.close?.(); } catch { /* */ } handsRef.current = null; handViews.current = []; drawHands(); setStat("off"); };
@@ -416,6 +449,20 @@ function VrPage() {
           c.beginPath();
           chain.forEach((i, n) => { const p = hd.lm[i]; if (!p) return; if (n) c.lineTo(p.x * w, p.y * h); else c.moveTo(p.x * w, p.y * h); });
           c.stroke();
+        }
+        if (fxRef.current) {
+          const orb = (x: number, y: number, r: number, c1: string, c2: string) => {
+            const g = c.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, "#fff"); g.addColorStop(0.25, c1); g.addColorStop(1, c2);
+            c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+          };
+          const pulse = 1 + 0.12 * Math.sin(performance.now() / 120);
+          const up = (tip: number, pip: number) => hd.lm[tip] && hd.lm[pip] && hd.lm[tip].y < hd.lm[pip].y - 0.02;
+          if (hd.pinch) orb(hd.fx * w, hd.fy * h, 34 * pulse, "rgba(200,120,255,0.95)", "rgba(120,0,200,0)");
+          else {
+            if (up(8, 6)) orb(hd.lm[8].x * w, hd.lm[8].y * h - 16, 20 * pulse, "rgba(90,170,255,0.95)", "rgba(0,60,255,0)");
+            if (up(12, 10)) orb(hd.lm[12].x * w, hd.lm[12].y * h - 16, 20 * pulse, "rgba(255,90,90,0.95)", "rgba(255,0,0,0)");
+          }
         }
         c.beginPath(); c.arc(hd.fx * w, hd.fy * h, hd.pinch ? 7 : 12, 0, Math.PI * 2);
         c.strokeStyle = "#7dd3fc"; c.lineWidth = 3; c.stroke();
@@ -593,8 +640,8 @@ function VrPage() {
   }, [lite, startCamera, say]);
 
   const ctx = useMemo<Ctx>(() => ({
-    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin,
-  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin]);
+    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, openApp: ensureWin,
+  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin]);
 
   if (phase !== "live") {
     return (
@@ -661,13 +708,15 @@ function VrPage() {
                 style={{ background: "conic-gradient(#7dd3fc calc(var(--p,0) * 360deg), rgba(255,255,255,0.35) 0)", WebkitMask: "radial-gradient(circle, transparent 9px, #000 10px)", mask: "radial-gradient(circle, transparent 9px, #000 10px)" }}
               />
             )}
-            <Dock
+            <button aria-label="Menu" onClick={() => setMenuOpen((m) => !m)} className="absolute right-2 top-2 z-50 h-9 w-9 rounded-full bg-black/75 border border-white/25 text-base">{menuOpen ? "✕" : "☰"}</button>
+            {menuOpen && <Dock
+              fx={fx} onFx={() => setFx((f) => !f)}
               handsOn={handsOn} gaze={gaze} lite={lite} listening={listening} stereo={stereo} gyro={gyro}
               onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((x) => !x)}
               onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
               onCenter={recenter} onExit={exit}
-            />
-            <div className="absolute left-2 top-2 z-50 rounded-full bg-black/60 px-2.5 py-1 text-[10px] pointer-events-none">{gyro ? "Gyro on" : "Gyro off — drag to look"} · {handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "tracking" ? "Hand seen" : "Show your hand"}</div>
+            />}
+            <div className="absolute left-2 top-2 z-50 rounded-full bg-black/60 px-2.5 py-1 text-[10px] pointer-events-none">{gyro ? `Gyro on (${gyroSrc})` : gyroSrc === "blocked" ? "Gyro blocked — allow Motion sensors in site settings" : "Gyro off — drag to look"} · {handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "tracking" ? "Hand seen" : handStat === "error" ? "Hands failed" : "Show your hand"}</div>
             {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs pointer-events-none">{toast}</div>}
           </div>
         ))}
@@ -680,18 +729,19 @@ type Ctx = {
   memory: string[]; remember: (t: string) => void; setMemory: (m: string[]) => void;
   playing: string; setPlaying: (id: string) => void; videoHits: VideoHit[]; videoBusy: boolean;
   searchVideos: (q: string) => Promise<void>; playUrlOrId: (s: string) => boolean;
-  typeKey: (k: string) => void; closeWin: (id: string) => void;
+  typeKey: (k: string) => void; closeWin: (id: string) => void; openApp: (k: Kind) => void;
 };
 
 function Dock(p: {
-  handsOn: boolean; gaze: boolean; lite: boolean; listening: boolean; stereo: boolean; gyro: boolean;
+  fx: boolean; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean; listening: boolean; stereo: boolean; gyro: boolean;
   onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
   onGaze: () => void; onLite: () => void; onCenter: () => void; onExit: () => void;
 }) {
-  const b = "rounded-full bg-black/75 border border-white/25 px-2.5 py-1 text-[11px] whitespace-nowrap";
+  const b = "shrink-0 rounded-full bg-black/75 border border-white/25 px-2.5 py-1 text-[11px] whitespace-nowrap";
   const on = " !bg-sky-500/70";
   return (
-    <div className="absolute left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-1 w-[98%] z-50" style={{ bottom: "max(6px, env(safe-area-inset-bottom))" }} data-win="dock">
+    <div className="absolute left-1/2 -translate-x-1/2 flex flex-nowrap gap-1 w-[98%] z-50 overflow-x-auto" style={{ bottom: "max(6px, env(safe-area-inset-bottom))" }} data-win="dock">
+      <button className={b} onClick={() => p.onOpen("apps")}>Apps</button>
       <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
       <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
       <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
@@ -700,6 +750,7 @@ function Dock(p: {
       <button className={b + (p.stereo ? on : "")} onClick={p.onStereo}>Split</button>
       <button className={b + (p.handsOn ? on : "")} onClick={p.onHands}>Hands</button>
       <button className={b + (p.gaze ? on : "")} onClick={p.onGaze}>Gaze</button>
+      <button className={b + (p.fx ? on : "")} onClick={p.onFx}>FX</button>
       <button className={b} onClick={p.onLite}>{p.lite ? "Lite" : "Full"}</button>
       <button className={b} onClick={p.onCenter}>Center</button>
       <button className={b} onClick={() => p.onOpen("help")}>Help</button>
@@ -730,6 +781,11 @@ const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: nu
         {w.kind === "memory" && <MemoryWin ctx={ctx} />}
         {w.kind === "keyboard" && <KeyboardWin ctx={ctx} />}
         {w.kind === "help" && <HelpWin />}
+        {w.kind === "apps" && <AppsWin ctx={ctx} />}
+        {w.kind === "g2048" && <Game2048 />}
+        {w.kind === "ttt" && <TttGame />}
+        {w.kind === "pairs" && <PairsGame />}
+        {w.kind === "maps" && <MapsWin />}
       </div>
     </div>
   );
@@ -815,5 +871,146 @@ function HelpWin() {
       <li>Split + a cardboard headset gives the two-eye 3D view.</li>
       <li>Lag? Tap <b>Lite</b>. Lost your view? Tap <b>Center</b>.</li>
     </ul>
+  );
+}
+
+// ---------- App hub: built-in apps and games that work inside VR (hand pinch / gaze / tap) ----------
+function AppsWin({ ctx }: { ctx: Ctx }) {
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  useEffect(() => { void supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user.email ?? null)); }, []);
+  const tile = "rounded-xl bg-white/10 py-3 px-2 text-sm text-center";
+  const site = (label: string, url: string) => <a key={label} href={url} target="_blank" rel="noopener noreferrer" className={tile}>{label} ↗</a>;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl bg-white/10 p-2 text-sm flex items-center justify-between gap-2">
+        <span className="truncate">{email === undefined ? "…" : email ? `Signed in: ${email}` : "Not signed in"}</span>
+        {email === null && <Link to="/auth" className="rounded-lg bg-white text-black px-3 py-1.5 text-xs font-medium whitespace-nowrap">Sign in with Google</Link>}
+      </div>
+      <p className="text-xs text-white/50">Play inside VR</p>
+      <div className="grid grid-cols-3 gap-2">
+        <button className={tile} onClick={() => ctx.openApp("g2048")}>2048</button>
+        <button className={tile} onClick={() => ctx.openApp("ttt")}>Tic-Tac-Toe</button>
+        <button className={tile} onClick={() => ctx.openApp("pairs")}>Match pairs</button>
+        <button className={tile} onClick={() => ctx.openApp("video")}>YouTube</button>
+        <button className={tile} onClick={() => ctx.openApp("maps")}>Maps</button>
+        <button className={tile} onClick={() => ctx.openApp("memory")}>Memory</button>
+      </div>
+      <p className="text-xs text-white/50">Websites (open in a new tab — most sites don't allow floating)</p>
+      <div className="grid grid-cols-3 gap-2">
+        {site("Google", "https://www.google.com")}{site("Wikipedia", "https://www.wikipedia.org")}{site("Spotify", "https://open.spotify.com")}
+        {site("ChatGPT", "https://chatgpt.com")}{site("Gmail", "https://mail.google.com")}{site("Get MIRADGE apps", "/agent")}
+      </div>
+    </div>
+  );
+}
+
+function MapsWin() {
+  const [q, setQ] = useState("");
+  const [src, setSrc] = useState("https://www.openstreetmap.org/export/embed.html?bbox=77.0%2C28.5%2C77.4%2C28.8&layer=mapnik");
+  const find = async () => {
+    const t = q.trim(); if (!t) return;
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(t)}`);
+      const j = await r.json();
+      if (j[0]) { const [s0, n0, w0, e0] = j[0].boundingbox.map(Number); setSrc(`https://www.openstreetmap.org/export/embed.html?bbox=${w0}%2C${s0}%2C${e0}%2C${n0}&layer=mapnik`); }
+    } catch { /* offline */ }
+  };
+  return (
+    <div className="space-y-2">
+      <form onSubmit={(e) => { e.preventDefault(); void find(); }} className="flex gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a place" className="flex-1 min-w-0 rounded-lg bg-black/50 border border-white/20 px-3 py-2 text-sm" />
+        <button type="submit" className="rounded-lg bg-white text-black px-4 text-sm font-medium">Go</button>
+      </form>
+      <iframe title="Map" src={src} className="w-full h-64 rounded-lg border-0 bg-white" />
+    </div>
+  );
+}
+
+function slide(row: number[]): { row: number[]; gain: number } {
+  const v = row.filter(Boolean); let gain = 0;
+  for (let i = 0; i < v.length - 1; i++) if (v[i] === v[i + 1]) { v[i] *= 2; gain += v[i]; v.splice(i + 1, 1); }
+  while (v.length < 4) v.push(0);
+  return { row: v, gain };
+}
+function Game2048() {
+  const fresh = () => { const g = Array(16).fill(0); for (let n = 0; n < 2; n++) { const e = g.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0); g[e[Math.floor(Math.random() * e.length)]] = 2; } return g; };
+  const [g, setG] = useState<number[]>(fresh);
+  const [score, setScore] = useState(0);
+  const move = (dir: "l" | "r" | "u" | "d") => {
+    const next = [...g]; let gain = 0;
+    for (let i = 0; i < 4; i++) {
+      const idx = [0, 1, 2, 3].map((j) => (dir === "l" || dir === "r" ? i * 4 + j : j * 4 + i));
+      const line = idx.map((x) => g[x]);
+      const rev = dir === "r" || dir === "d";
+      const out = slide(rev ? [...line].reverse() : line);
+      gain += out.gain;
+      const res = rev ? [...out.row].reverse() : out.row;
+      idx.forEach((x, j) => { next[x] = res[j]; });
+    }
+    if (next.every((v, i) => v === g[i])) return;
+    const e = next.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
+    if (e.length) next[e[Math.floor(Math.random() * e.length)]] = Math.random() < 0.9 ? 2 : 4;
+    setG(next); setScore((sc) => sc + gain);
+  };
+  const colors: Record<number, string> = { 0: "#2a2a2f", 2: "#4b5563", 4: "#6b7280", 8: "#d97706", 16: "#ea580c", 32: "#dc2626", 64: "#b91c1c", 128: "#ca8a04", 256: "#a16207", 512: "#15803d", 1024: "#0e7490", 2048: "#7c3aed" };
+  const btn = "rounded-lg bg-white/15 py-2 text-lg";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-sm"><span>Score {score}</span><button className="rounded-lg bg-white/15 px-3 py-1" onClick={() => { setG(fresh()); setScore(0); }}>New</button></div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {g.map((v, i) => <div key={i} className="aspect-square rounded-lg flex items-center justify-center font-bold" style={{ background: colors[v] ?? "#7c3aed", fontSize: v > 999 ? 18 : 24 }}>{v || ""}</div>)}
+      </div>
+      <div className="grid grid-cols-3 gap-1.5"><span /><button className={btn} onClick={() => move("u")}>▲</button><span />
+        <button className={btn} onClick={() => move("l")}>◀</button><button className={btn} onClick={() => move("d")}>▼</button><button className={btn} onClick={() => move("r")}>▶</button></div>
+    </div>
+  );
+}
+
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function tttWinner(b: string[]) { for (const [a, c, d] of LINES) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a]; return b.every(Boolean) ? "draw" : ""; }
+function TttGame() {
+  const [b, setB] = useState<string[]>(Array(9).fill(""));
+  const w = tttWinner(b);
+  const play = (i: number) => {
+    if (b[i] || w) return;
+    const n = [...b]; n[i] = "X";
+    if (!tttWinner(n)) {
+      const free = n.map((x, k) => (x ? -1 : k)).filter((k) => k >= 0);
+      const tryWin = (m: string) => { for (const k of free) { const t = [...n]; t[k] = m; if (tttWinner(t) === m) return k; } return -1; };
+      let pick = tryWin("O"); if (pick < 0) pick = tryWin("X");
+      if (pick < 0) pick = n[4] ? free[Math.floor(Math.random() * free.length)] : 4;
+      n[pick] = "O";
+    }
+    setB(n);
+  };
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">{w === "draw" ? "Draw" : w ? `${w === "X" ? "You win!" : "MIRADGE wins"}` : "Your move (X)"}</p>
+      <div className="grid grid-cols-3 gap-1.5">{b.map((v, i) => <button key={i} onClick={() => play(i)} className="aspect-square rounded-lg bg-white/10 text-3xl font-bold">{v}</button>)}</div>
+      <button className="rounded-lg bg-white/15 px-3 py-1 text-sm" onClick={() => setB(Array(9).fill(""))}>New game</button>
+    </div>
+  );
+}
+
+function PairsGame() {
+  const make = () => [..."🍎🚀🎧🌙🔥🎮🐙🍕"].flatMap((e) => [e, e]).sort(() => Math.random() - 0.5);
+  const [cards, setCards] = useState<string[]>(make);
+  const [open, setOpen] = useState<number[]>([]);
+  const [done, setDone] = useState<Set<number>>(new Set());
+  const [moves, setMoves] = useState(0);
+  const flip = (i: number) => {
+    if (open.includes(i) || done.has(i) || open.length === 2) return;
+    const o = [...open, i]; setOpen(o);
+    if (o.length === 2) {
+      setMoves((m) => m + 1);
+      if (cards[o[0]] === cards[o[1]]) { setDone((d) => new Set([...d, ...o])); setOpen([]); }
+      else window.setTimeout(() => setOpen([]), 700);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-sm"><span>{done.size === 16 ? `Done in ${moves} moves!` : `Moves ${moves}`}</span><button className="rounded-lg bg-white/15 px-3 py-1" onClick={() => { setCards(make()); setOpen([]); setDone(new Set()); setMoves(0); }}>New</button></div>
+      <div className="grid grid-cols-4 gap-1.5">{cards.map((c, i) => <button key={i} onClick={() => flip(i)} className="aspect-square rounded-lg bg-white/10 text-2xl">{open.includes(i) || done.has(i) ? c : "?"}</button>)}</div>
+    </div>
   );
 }

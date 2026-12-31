@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../../server.ts", import.meta.url), "utf8")
 test("server CSP blocks eval while preserving required SSR inline scripts", () => {
   assert.match(source, /Content-Security-Policy/);
   assert.match(source, /script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https:\/\/challenges\.cloudflare\.com/);
-  assert.match(source, /frame-src 'self' blob: https:\/\/www\.youtube-nocookie\.com https:\/\/challenges\.cloudflare\.com/);
+  assert.match(source, /frame-src 'self' blob: https:\/\/www\.youtube-nocookie\.com https:\/\/www\.openstreetmap\.org https:\/\/challenges\.cloudflare\.com/);
   assert.match(source, /worker-src 'self' blob: https:\/\/challenges\.cloudflare\.com/);
   assert.doesNotMatch(source, /script-src[^\"\n]*\shttps:\s/);
   assert.doesNotMatch(source, /(?<!wasm-)unsafe-eval/);
