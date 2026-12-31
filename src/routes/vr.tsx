@@ -159,8 +159,24 @@ function VrPage() {
       home: { da: 0, de: -4, w: 520 }, controls: { da: -34, de: -4, w: 340 }, store: { da: 30, de: -4, w: 420 },
     };
     const s = set[kind];
-    const narrow = (eyeRef.current?.clientWidth ?? 800) < (eyeRef.current?.clientHeight ?? 400);
-    return { id: `w-${kind}-${Date.now()}`, kind, az: yaw + s.da * (narrow ? 0.45 : 1), el: Math.max(-70, Math.min(70, pitch + s.de)), w: s.w } as Win;
+    // pick the nearest free spot in front of you so windows never sit on top of each other
+    const span = (w: number) => (w / P) * (180 / Math.PI) * 1.15 + 6;
+    const mine = span(s.w);
+    let best = { az: yaw + s.da, el: pitch + s.de }, found = false;
+    outer: for (const row of [s.de, s.de + 24, s.de - 24, s.de + 48, s.de - 48]) {
+      for (let step = 0; step <= 12; step++) {
+        for (const sign of step === 0 ? [1] : [1, -1]) {
+          const az = yaw + sign * step * 8, el = pitch + row;
+          const clash = winsRef.current.some((o) => {
+            let d = Math.abs(((o.az - az + 540) % 360) - 180);
+            return d < (span(o.w) + mine) / 2 && Math.abs(o.el - el) < 22;
+          });
+          if (!clash) { best = { az, el }; found = true; break outer; }
+        }
+      }
+    }
+    void found;
+    return { id: `w-${kind}-${Date.now()}`, kind, az: best.az, el: Math.max(-70, Math.min(70, best.el)), w: s.w } as Win;
   }, []);
 
   const openWin = useCallback((kind: Kind) => {
@@ -170,6 +186,22 @@ function VrPage() {
     });
   }, [spawn]);
   const ensureWin = useCallback((kind: Kind) => setWins((p) => (p.some((w) => w.kind === kind) ? p : [...p, spawn(kind)])), [spawn]);
+  const arrange = useCallback(() => {
+    setWins((p) => {
+      const { yaw, pitch } = look.current;
+      const span = (w: number) => (w / P) * (180 / Math.PI) * 1.15 + 6;
+      const sorted = [...p].sort((a, b) => a.az - b.az);
+      const rows: Win[][] = [[]];
+      let used = 0;
+      for (const w of sorted) { if (used + span(w.w) > 110 && rows[rows.length - 1].length) { rows.push([]); used = 0; } rows[rows.length - 1].push(w); used += span(w.w); }
+      const out = new Map<string, Win>();
+      rows.forEach((row, ri) => {
+        const total = row.reduce((a, w) => a + span(w.w), 0); let x = yaw - total / 2;
+        for (const w of row) { const c = x + span(w.w) / 2; out.set(w.id, { ...w, az: c, el: Math.max(-70, Math.min(70, pitch + 2 - ri * 24)) }); x += span(w.w); }
+      });
+      return p.map((w) => out.get(w.id) ?? w);
+    });
+  }, []);
   const closeWin = useCallback((id: string) => setWins((p) => p.filter((w) => w.id !== id)), []);
   const bringFront = useCallback((id: string) => setWins((p) => { const w = p.find((x) => x.id === id); return w && p[p.length - 1] !== w ? [...p.filter((x) => x.id !== id), w] : p; }), []);
 
@@ -335,13 +367,13 @@ function VrPage() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera. Use Chrome or Safari over https.");
       const low = detectLowEnd();
-      setLite(low); setHandsOn(true); setGaze(low && face === "environment"); setFx(face === "user" ? "reactor" : "orbs");
+      setLite(low); setHandsOn(true); setGaze(false); setFx(face === "user" ? "reactor" : "orbs");
       await startGyro();
       await startCamera(face, low);
       man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null;
       setWins([]);
       setPhase("live");
-      setTimeout(() => setWins(face === "user" ? [spawn("help")] : [spawn("home"), spawn("help")]), 600);
+      setTimeout(() => setWins(face === "user" ? [spawn("help")] : [spawn("home")]), 600);
       try { await document.documentElement.requestFullscreen?.(); } catch { /* optional */ }
       try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* optional */ }
     } catch (e) {
@@ -433,6 +465,11 @@ function VrPage() {
       if (!c) continue;
       c.clearRect(0, 0, w, h);
       if (fxRef.current === "strings" && handViews.current.length === 2) drawStrings(c);
+      for (const hd of handViews.current) {
+        c.beginPath(); c.arc(hd.fx * w, hd.fy * h, hd.pinch ? 9 : 13, 0, Math.PI * 2);
+        c.fillStyle = hd.pinch ? "rgba(74,222,128,0.9)" : "rgba(255,255,255,0.25)"; c.fill();
+        c.strokeStyle = hd.pinch ? "#16a34a" : "#fff"; c.lineWidth = 2; c.stroke();
+      }
       for (const hd of handViews.current) {
         c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = 2; c.lineJoin = "round";
         for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]) {
@@ -870,9 +907,9 @@ function VrPage() {
               handsOn={handsOn} gaze={gaze} lite={lite} listening={listening} stereo={stereo}
               onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((x) => !x)}
               onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
-              onCenter={recenter} onExit={exit}
+              onCenter={recenter} onArrange={arrange} onExit={exit}
             />}
-            <div className="absolute left-2 top-2 z-50 max-w-[70%] rounded-2xl bg-black/60 px-2.5 py-1 text-[10px] pointer-events-none">
+            <div onClick={() => { if (!gyro) say("Gyro: Chrome menu ⋮ → Settings → Site settings → Motion sensors → Allow, then reload"); }} className="absolute left-2 top-2 z-50 max-w-[70%] rounded-2xl bg-black/60 px-2.5 py-1 text-[10px]">
               {gyro ? `Gyro on (${gyroSrc})` : gyroSrc === "blocked" ? "Gyro blocked — allow Motion sensors" : "Gyro off — drag to look"}
               {" · "}{handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "error" ? "Hands failed" : handStat === "tracking" ? "Hand seen" : "Show your hand"}
               {handStat !== "off" && handStat !== "error" ? ` · ${frames} frames` : ""}
@@ -891,7 +928,7 @@ function Dock(p: {
   mode: "room" | "mirror"; landscape: boolean; fx: string; spaceOn: boolean; onSpace: () => void; portal: string; onPortal: () => void; beat: boolean; onBeat: () => void; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean;
   listening: boolean; stereo: boolean;
   onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
-  onGaze: () => void; onLite: () => void; onCenter: () => void; onExit: () => void;
+  onGaze: () => void; onLite: () => void; onCenter: () => void; onArrange: () => void; onExit: () => void;
 }) {
   const b = "shrink-0 rounded-full bg-black/80 border border-white/25 px-3 py-1.5 text-xs whitespace-nowrap";
   const on = " !bg-sky-500/70";
@@ -910,6 +947,7 @@ function Dock(p: {
           <button className={b} onClick={() => p.onOpen("maps")}>Maps</button>
           <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
           <button className={b} onClick={() => p.onOpen("store")}>Store</button>
+          <button className={b} onClick={p.onArrange}>Arrange</button>
           <button className={b} onClick={() => p.onOpen("controls")}>Controls</button>
           <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
           <button className={b} onClick={() => p.onOpen("keyboard")}>Keyboard</button>
