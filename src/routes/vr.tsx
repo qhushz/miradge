@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppsWin, ControlsWin, StoreWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
 import { acceptTip, fitQuad, type Pt } from "@/lib/vr/portal";
 import { makeStars, project, drawScene } from "@/lib/vr/space";
+import { arrangeAll, nearest, placeNew, wrap } from "@/lib/vr/layout";
+import { sameHemisphere, stepOrientation } from "@/lib/vr/smooth";
 import type { SceneId } from "@/lib/vr/space";
 import { Readiness } from "@/components/vr/readiness";
 import { DEG, IDENT, anglesFromQuaternion, cssViewMatrix, lookFromMatrix, matMul, qFromDevice, qToMat, rayFromScreen, rotX, rotY, type Mat, type Q } from "@/lib/vr/orientation";
@@ -22,10 +24,15 @@ export const Route = createFileRoute("/vr")({
 });
 
 const P = 1000; // CSS perspective (logical px)
-const R = 820; // distance of windows from you (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
 const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls", store: "App Store" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+// where (height in degrees, relative to where you look) and how wide each window opens
+const SPEC: Record<Kind, { de: number; w: number }> = {
+  video: { de: 2, w: 480 }, memory: { de: 2, w: 300 }, keyboard: { de: -26, w: 560 }, help: { de: 2, w: 320 },
+  apps: { de: 2, w: 440 }, g2048: { de: 2, w: 340 }, ttt: { de: 2, w: 320 }, pairs: { de: 2, w: 360 }, maps: { de: 2, w: 520 },
+  home: { de: 0, w: 460 }, controls: { de: 0, w: 340 }, store: { de: 0, w: 420 },
+};
 
 function loadMemory(): string[] {
   try { const v = JSON.parse(localStorage.getItem(MEM_KEY) || "[]"); return Array.isArray(v) ? v.filter((s) => typeof s === "string").slice(0, 200) : []; } catch { return []; }
@@ -73,7 +80,14 @@ function VrPage() {
   const fxRef = useRef<FxStyle>("orbs"); fxRef.current = fx;
   const [vh, setVh] = useState(0);
   const [dim, setDim] = useState(0.2);
-  const [glass, setGlass] = useState(0.94);
+  const [glass, setGlass] = useState(0.84);
+  const [size, setSize] = useState(1);
+  const [frost, setFrost] = useState(false); // real blur behind windows: prettier, but heavy for weaker phones
+  const [anim, setAnim] = useState(false);
+  const animTimer = useRef<number | undefined>(undefined);
+  const [inView, setInView] = useState("");
+  const devTarget = useRef<Q | null>(null);
+  const focusRef = useRef<{ az: number; el: number } | null>(null);
   const [spaceOn, setSpaceOn] = useState(false);
   const spaceRef = useRef(false); spaceRef.current = spaceOn;
   const [scene, setScene] = useState<SceneId>("space");
@@ -130,7 +144,7 @@ function VrPage() {
   const man = useRef({ yaw: 0, pitch: 0, yaw0: 0 });
   const look = useRef({ yaw: 0, pitch: 0, rc: IDENT as Mat });
 
-  const k = Math.min(1.3, Math.max(0.4, Math.min(box.h / 700, box.w / 620)));
+  const k = Math.min(1.8, Math.max(0.45, Math.min(box.h / 540, box.w / 540) * size));
   kRef.current = k;
 
   useEffect(() => { setMemory(loadMemory()); }, []);
@@ -148,60 +162,47 @@ function VrPage() {
     say("Remembered");
   }, [say]);
 
-  // ---- windows live at a spot in the room (az = left/right degrees, el = up/down degrees) ----
-  const spawn = useCallback((kind: Kind) => {
+  // ---- windows live on a ring around you (az = left/right degrees, el = up/down degrees) ----
+  // A new window opens right where you are looking and gently pushes its neighbours aside, so windows never pile up.
+  const makeWin = useCallback((kind: Kind): Win => {
     const { yaw, pitch } = look.current;
-    const set: Record<Kind, { da: number; de: number; w: number }> = {
-      video: { da: 0, de: 2, w: 480 }, memory: { da: 34, de: 4, w: 300 },
-      keyboard: { da: 0, de: -26, w: 560 }, help: { da: -32, de: 4, w: 320 },
-      apps: { da: 0, de: 2, w: 440 }, g2048: { da: 30, de: 2, w: 340 }, ttt: { da: 30, de: 2, w: 320 },
-      pairs: { da: 30, de: 2, w: 360 }, maps: { da: -30, de: 2, w: 520 },
-      home: { da: 0, de: -4, w: 520 }, controls: { da: -34, de: -4, w: 340 }, store: { da: 30, de: -4, w: 420 },
-    };
-    const s = set[kind];
-    // pick the nearest free spot in front of you so windows never sit on top of each other
-    const span = (w: number) => (w / P) * (180 / Math.PI) * 1.15 + 6;
-    const mine = span(s.w);
-    let best = { az: yaw + s.da, el: pitch + s.de }, found = false;
-    outer: for (const row of [s.de, s.de + 24, s.de - 24, s.de + 48, s.de - 48]) {
-      for (let step = 0; step <= 12; step++) {
-        for (const sign of step === 0 ? [1] : [1, -1]) {
-          const az = yaw + sign * step * 8, el = pitch + row;
-          const clash = winsRef.current.some((o) => {
-            let d = Math.abs(((o.az - az + 540) % 360) - 180);
-            return d < (span(o.w) + mine) / 2 && Math.abs(o.el - el) < 22;
-          });
-          if (!clash) { best = { az, el }; found = true; break outer; }
-        }
-      }
-    }
-    void found;
-    return { id: `w-${kind}-${Date.now()}`, kind, az: best.az, el: Math.max(-70, Math.min(70, best.el)), w: s.w } as Win;
+    return { id: `w-${kind}-${Date.now()}`, kind, az: yaw, el: Math.max(-60, Math.min(60, pitch + SPEC[kind].de)), w: SPEC[kind].w };
   }, []);
-
+  const flashAnim = useCallback(() => {
+    setAnim(true);
+    window.clearTimeout(animTimer.current);
+    animTimer.current = window.setTimeout(() => setAnim(false), 520);
+  }, []);
+  const focusOn = useCallback((w: Win) => { focusRef.current = { az: w.az, el: w.el }; }, []);
+  // tap an app: if it is already open you are taken to it; if it is right in front of you, tapping again closes it
   const openWin = useCallback((kind: Kind) => {
-    setWins((prev) => {
-      const ex = prev.find((w) => w.kind === kind);
-      return ex ? prev.filter((w) => w.id !== ex.id) : [...prev, spawn(kind)];
-    });
-  }, [spawn]);
-  const ensureWin = useCallback((kind: Kind) => setWins((p) => (p.some((w) => w.kind === kind) ? p : [...p, spawn(kind)])), [spawn]);
+    const ex = winsRef.current.find((w) => w.kind === kind);
+    if (ex) {
+      if (Math.abs(wrap(ex.az - look.current.yaw)) < 14 && Math.abs(ex.el - look.current.pitch) < 30) { flashAnim(); setWins((p) => p.filter((w) => w.id !== ex.id)); }
+      else focusOn(ex);
+      return;
+    }
+    flashAnim();
+    setWins((p) => placeNew(p, makeWin(kind)));
+  }, [makeWin, flashAnim, focusOn]);
+  const ensureWin = useCallback((kind: Kind) => {
+    const ex = winsRef.current.find((w) => w.kind === kind);
+    if (ex) { focusOn(ex); return; }
+    flashAnim();
+    setWins((p) => placeNew(p, makeWin(kind)));
+  }, [makeWin, flashAnim, focusOn]);
+  // opening an app from the Home launcher or the Store: the launcher steps aside, like on a headset
+  const launchApp = useCallback((kind: Kind) => {
+    const ex = winsRef.current.find((w) => w.kind === kind);
+    flashAnim();
+    if (ex) { focusOn(ex); setWins((p) => p.filter((w) => w.kind !== "home")); return; }
+    setWins((p) => placeNew(p.filter((w) => w.kind !== "home"), makeWin(kind)));
+  }, [makeWin, flashAnim, focusOn]);
   const arrange = useCallback(() => {
-    setWins((p) => {
-      const { yaw, pitch } = look.current;
-      const span = (w: number) => (w / P) * (180 / Math.PI) * 1.15 + 6;
-      const sorted = [...p].sort((a, b) => a.az - b.az);
-      const rows: Win[][] = [[]];
-      let used = 0;
-      for (const w of sorted) { if (used + span(w.w) > 110 && rows[rows.length - 1].length) { rows.push([]); used = 0; } rows[rows.length - 1].push(w); used += span(w.w); }
-      const out = new Map<string, Win>();
-      rows.forEach((row, ri) => {
-        const total = row.reduce((a, w) => a + span(w.w), 0); let x = yaw - total / 2;
-        for (const w of row) { const c = x + span(w.w) / 2; out.set(w.id, { ...w, az: c, el: Math.max(-70, Math.min(70, pitch + 2 - ri * 24)) }); x += span(w.w); }
-      });
-      return p.map((w) => out.get(w.id) ?? w);
-    });
-  }, []);
+    flashAnim();
+    setWins((p) => arrangeAll(p, look.current.yaw, look.current.pitch));
+    say("Windows lined up in front of you");
+  }, [flashAnim, say]);
   const closeWin = useCallback((id: string) => setWins((p) => p.filter((w) => w.id !== id)), []);
   const bringFront = useCallback((id: string) => setWins((p) => { const w = p.find((x) => x.id === id); return w && p[p.length - 1] !== w ? [...p.filter((x) => x.id !== id), w] : p; }), []);
 
@@ -268,36 +269,31 @@ function VrPage() {
     return true;
   }, []);
 
-  // Motion sensors: three sources, tried in order. Readings with a missing field (common on phones without a
-  // compass: alpha is null) are still used; only readings with no tilt at all are ignored.
+  // Motion sensors. IMPORTANT: use ONE source only. Chrome sends both a relative and a compass-based
+  // orientation; their headings differ, so mixing them makes the whole room jump back and forth (the "shaking").
+  // We take the relative one (pure gyroscope, smooth), the compass one only if nothing else arrives.
+  // The newest reading is only stored here; the render loop smooths it every frame.
   useEffect(() => {
     if (phase !== "live") return;
-    let got = false;
-    const feed = (alpha: number, beta: number, gamma: number, orient: number, src: string) => {
-      got = true; setGyro(true); setGyroSrc(src);
+    let src = "";
+    const feed = (alpha: number, beta: number, gamma: number, orient: number, name: string) => {
+      if (src && src !== name) return;
+      src = name; setGyro(true); setGyroSrc(name);
       const q = qFromDevice(alpha, beta, gamma, orient);
-      const prev = devQ.current;
-      if (!prev) { devQ.current = q; return; }
-      const dot = prev[0] * q[0] + prev[1] * q[1] + prev[2] * q[2] + prev[3] * q[3];
-      const sgn = dot < 0 ? -1 : 1, a = 0.35; // light smoothing against sensor jitter
-      const n = [0, 1, 2, 3].map((i) => prev[i] * (1 - a) + q[i] * sgn * a);
-      const l = Math.hypot(n[0], n[1], n[2], n[3]) || 1;
-      devQ.current = n.map((v) => v / l) as Q;
+      devTarget.current = devTarget.current ? sameHemisphere(devTarget.current, q) : q;
     };
-    const on = (e: DeviceOrientationEvent) => {
-      if (e.beta == null && e.gamma == null) return;
-      const orient = (screen.orientation?.angle ?? (window as any).orientation ?? 0) as number;
-      feed(e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0, orient, e.type === "deviceorientationabsolute" ? "compass" : "motion");
-    };
+    const orientNow = () => (screen.orientation?.angle ?? (window as any).orientation ?? 0) as number;
+    const on = (e: DeviceOrientationEvent) => { if (e.beta == null && e.gamma == null) return; feed(e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0, orientNow(), "motion"); };
+    const onAbs = (e: DeviceOrientationEvent) => { if (e.beta == null && e.gamma == null) return; feed(e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0, orientNow(), "compass"); };
     window.addEventListener("deviceorientation", on, true);
-    window.addEventListener("deviceorientationabsolute", on as EventListener, true);
     let sensor: any = null;
-    const t = window.setTimeout(() => {
-      if (got) return;
+    const t1 = window.setTimeout(() => { if (!src) window.addEventListener("deviceorientationabsolute", onAbs as EventListener, true); }, 1000);
+    const t2 = window.setTimeout(() => {
+      if (src) return;
       try {
         const S = (window as any).RelativeOrientationSensor;
         if (!S) throw new Error("none");
-        sensor = new S({ frequency: 30, referenceFrame: "screen" });
+        sensor = new S({ frequency: 60, referenceFrame: "screen" });
         sensor.addEventListener("reading", () => {
           if (!sensor.quaternion) return;
           const a = anglesFromQuaternion(sensor.quaternion as number[]);
@@ -306,21 +302,33 @@ function VrPage() {
         sensor.addEventListener("error", () => { setGyro(false); setGyroSrc(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "blocked" : "none"); });
         sensor.start();
       } catch { setGyro(false); setGyroSrc("none"); }
-    }, 1200);
+    }, 2200);
     return () => {
       try { sensor?.stop?.(); } catch { /* */ }
       window.removeEventListener("deviceorientation", on, true);
-      window.removeEventListener("deviceorientationabsolute", on as EventListener, true);
-      window.clearTimeout(t);
+      window.removeEventListener("deviceorientationabsolute", onAbs as EventListener, true);
+      window.clearTimeout(t1); window.clearTimeout(t2);
     };
   }, [phase]);
 
   // ---- render loop: only touches the DOM directly, never React state ----
   useEffect(() => {
     if (phase !== "live") return;
-    let raf = 0;
-    const loop = () => {
+    let raf = 0, last = 0;
+    const loop = (now: number) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+      last = now;
+      // smooth the phone's turn once per screen frame (firm when still, instant when you turn)
+      const tgt = devTarget.current;
+      if (tgt) devQ.current = devQ.current ? stepOrientation(devQ.current, tgt, dt) : tgt;
       const m = man.current;
+      // "go to this window": glide the view there
+      const f = focusRef.current;
+      if (f) {
+        const ey = wrap(f.az - look.current.yaw), ep = f.el - look.current.pitch, g = 1 - Math.exp(-dt * 10);
+        m.yaw += ey * g; m.pitch = Math.max(-80, Math.min(80, m.pitch + ep * g));
+        if (Math.abs(ey) < 0.3 && Math.abs(ep) < 0.3) focusRef.current = null;
+      }
       const yawOff = rotY(-(m.yaw - m.yaw0) * DEG);
       const pitchOff = rotX(m.pitch * DEG);
       const dev = devQ.current ? qToMat(devQ.current) : IDENT;
@@ -340,6 +348,16 @@ function VrPage() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
+  }, [phase]);
+
+  // which window you are looking at (for the window bar); a few times a second is plenty
+  useEffect(() => {
+    if (phase !== "live") return;
+    const t = window.setInterval(() => {
+      const n = nearest(winsRef.current, look.current.yaw, look.current.pitch);
+      setInView((prev) => (prev === (n?.id ?? "") ? prev : n?.id ?? ""));
+    }, 300);
+    return () => window.clearInterval(t);
   }, [phase]);
 
   // the visible height changes when the phone rotates or browser bars hide; follow it exactly
@@ -367,20 +385,20 @@ function VrPage() {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't open the camera. Use Chrome or Safari over https.");
       const low = detectLowEnd();
-      setLite(low); setHandsOn(true); setGaze(false); setFx(face === "user" ? "reactor" : "orbs");
+      setLite(low); setHandsOn(true); setGaze(false); setFx(face === "user" ? "reactor" : "orbs"); setGlass(0.82); setSize(1); setFrost(false);
       await startGyro();
       await startCamera(face, low);
-      man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null;
+      man.current = { yaw: 0, pitch: 0, yaw0: 0 }; devQ.current = null; devTarget.current = null; focusRef.current = null;
       setWins([]);
       setPhase("live");
-      setTimeout(() => setWins(face === "user" ? [spawn("help")] : [spawn("home")]), 600);
+      setTimeout(() => setWins([makeWin(face === "user" ? "help" : "home")]), 600);
       try { await document.documentElement.requestFullscreen?.(); } catch { /* optional */ }
       try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* optional */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Camera permission was blocked. Allow the camera and try again.");
       setPhase("intro");
     }
-  }, [startCamera, startGyro, spawn]);
+  }, [startCamera, startGyro, makeWin]);
 
   const flip = useCallback(async () => {
     const next = facingRef.current === "user" ? "environment" : "user";
@@ -828,9 +846,9 @@ function VrPage() {
   }, [lite, startCamera, say]);
 
   const ctx = useMemo<Ctx>(() => ({
-    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, openApp: ensureWin,
-    dim, setDim, glass, setGlass, spaceOn, toggleSpace: () => setSpaceOn((v) => !v), scene, setScene: (s: SceneId) => { setScene(s); setSpaceOn(true); },
-  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, ensureWin, dim, glass, spaceOn, scene]);
+    memory, remember, setMemory, playing, setPlaying, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, openApp: launchApp,
+    dim, setDim, glass, setGlass, size, setSize, frost, setFrost, spaceOn, toggleSpace: () => setSpaceOn((v) => !v), scene, setScene: (s: SceneId) => { setScene(s); setSpaceOn(true); },
+  }), [memory, remember, playing, videoHits, videoBusy, searchVideos, playUrlOrId, typeKey, closeWin, launchApp, dim, glass, size, frost, spaceOn, scene]);
 
   if (phase !== "live") {
     return (
@@ -859,9 +877,9 @@ function VrPage() {
   }
 
   const eyes = stereo ? 2 : 1;
-  const s = (P + R) / P;
   return (
     <div className="fixed left-0 top-0 w-full bg-black text-white select-none overflow-hidden" style={{ touchAction: "none", height: vh || "100dvh" }}>
+      <style>{"@keyframes vrPop{from{opacity:0}to{opacity:1}}"}</style>
       <div className="absolute inset-0 flex">
         {Array.from({ length: eyes }).map((_, eye) => (
           <div
@@ -884,11 +902,15 @@ function VrPage() {
             <div style={{ position: "absolute", left: 0, top: 0, width: box.w / k, height: box.h / k, transform: `scale(${k})`, transformOrigin: "0 0", perspective: P, perspectiveOrigin: "50% 50%" }}>
               <div
                 ref={(el) => { if (el) sceneEls.current[eye] = el; }}
-                style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0, transformStyle: "preserve-3d" }}
+                // the whole room turns around YOUR eye (the perspective point, P px in front of the screen plane),
+                // so a window pinned at some direction stays exactly there when you turn your head
+                style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0, transformStyle: "preserve-3d", transformOrigin: `0px 0px ${P}px` }}
               >
-                {wins.map((w) => (
-                  <WindowView key={w.id} w={w} s={s} ctx={ctx} mute={eye > 0} />
-                ))}
+                <div style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, transformStyle: "preserve-3d", transform: `translateZ(${P}px)` }}>
+                  {wins.map((w) => (
+                    <WindowView key={w.id} w={w} ctx={ctx} mute={eye > 0} anim={anim} blur={frost} />
+                  ))}
+                </div>
               </div>
             </div>
             <canvas ref={(el) => { if (el) canvasEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" />
@@ -914,6 +936,7 @@ function VrPage() {
               {" · "}{handStat === "off" ? "Hands off" : handStat === "loading" ? "Hands loading…" : handStat === "error" ? "Hands failed" : handStat === "tracking" ? "Hand seen" : "Show your hand"}
               {handStat !== "off" && handStat !== "error" ? ` · ${frames} frames` : ""}
             </div>
+            <Pager wins={wins} current={inView} landscape={box.w > box.h * 1.15} onGo={focusOn} />
             {portal === "capture" && <div className="absolute inset-0 z-40 flex items-center justify-center pointer-events-none text-7xl font-bold text-white/90">{count}</div>}
             {toast && <div className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-xs pointer-events-none">{toast}</div>}
           </div>
@@ -977,24 +1000,48 @@ function Dock(p: {
   );
 }
 
-const WindowView = memo(function WindowView({ w, s, ctx, mute }: { w: Win; s: number; ctx: Ctx; mute: boolean }) {
+function Pager(p: { wins: Win[]; current: string; landscape: boolean; onGo: (w: Win) => void }) {
+  if (p.wins.length < 2) return null;
+  const sorted = [...p.wins].sort((a, b) => a.az - b.az);
+  const at = Math.max(0, sorted.findIndex((w) => w.id === p.current));
+  const step = (d: number) => p.onGo(sorted[(at + d + sorted.length) % sorted.length]);
+  const chip = "shrink-0 rounded-full bg-black/75 border border-white/25 px-3 py-1.5 text-xs whitespace-nowrap";
+  return (
+    <div data-win="dock" className={"absolute z-50 flex items-center gap-1 " + (p.landscape ? "left-2 bottom-2 max-w-[calc(100%-150px)]" : "left-2 bottom-[54px] max-w-[calc(100%-16px)]")}>
+      <button className={chip} onClick={() => step(-1)} aria-label="Previous window">‹</button>
+      <div className="flex gap-1 overflow-x-auto">
+        {sorted.map((w) => <button key={w.id} onClick={() => p.onGo(w)} className={chip + (w.id === p.current ? " !bg-sky-500/70" : "")}>{TITLES[w.kind]}</button>)}
+      </div>
+      <button className={chip} onClick={() => step(1)} aria-label="Next window">›</button>
+    </div>
+  );
+}
+
+const WindowView = memo(function WindowView({ w, ctx, mute, anim, blur }: { w: Win; ctx: Ctx; mute: boolean; anim: boolean; blur: boolean }) {
+  const g = ctx.glass;
+  const frost = blur ? "blur(22px) saturate(1.5)" : undefined;
   return (
     <div
       data-win={w.id}
-      className="absolute rounded-2xl border border-white/20 shadow-2xl overflow-hidden"
+      className="absolute rounded-[26px] overflow-hidden"
       style={{
-        left: 0, top: 0, width: w.w, background: `rgba(17,17,20,${ctx.glass})`, transformOrigin: "0 0", backfaceVisibility: "hidden",
-        transform: `rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-R}px) scale(${s}) translate(-50%,-50%)`,
+        left: 0, top: 0, width: w.w, transformOrigin: "0 0", backfaceVisibility: "hidden", willChange: "transform",
+        // frosted glass: light edge on top, see-through body (blur only on stronger phones)
+        background: `linear-gradient(155deg, rgba(64,68,86,${g * 0.92}) 0%, rgba(24,26,34,${g}) 55%, rgba(14,15,22,${g}) 100%)`,
+        backdropFilter: frost, WebkitBackdropFilter: frost,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.30), inset 0 0 0 1px rgba(255,255,255,0.09), 0 24px 60px rgba(0,0,0,0.5)",
+        transition: anim ? "transform 420ms cubic-bezier(.2,.8,.2,1)" : undefined,
+        animation: "vrPop 320ms ease-out",
+        // windows sit on a ring of radius P around your eye, facing you
+        transform: `rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-P}px) translate(-50%,-50%)`,
       }}
     >
-      <div data-grab className="flex items-center justify-between px-3 py-2 bg-white/10 cursor-grab touch-none">
-        <span className="text-sm font-medium">{TITLES[w.kind]}</span>
-        <span className="flex items-center gap-2">
-          <span className="text-[11px] text-white/50">drag or pinch here</span>
-          <button className="text-sm rounded-full bg-white/15 px-2.5 py-0.5" onClick={() => ctx.closeWin(w.id)} aria-label="Close window">✕</button>
-        </span>
+      <div data-grab className="relative flex items-center justify-between gap-2 px-4 pt-4 pb-2 cursor-grab touch-none">
+        <span className="absolute left-1/2 top-1.5 h-1 w-12 -translate-x-1/2 rounded-full bg-white/45" />
+        <span className="text-[15px] font-medium tracking-wide">{TITLES[w.kind]}</span>
+        <button className="h-8 w-8 rounded-full bg-white/15 text-sm leading-none" onClick={() => ctx.closeWin(w.id)} aria-label="Close window">✕</button>
       </div>
-      <div className="p-3 text-base">
+      <div className="px-3.5 pb-3.5 pt-1 text-base">
         {w.kind === "video" && <VideoWin ctx={ctx} mute={mute} />}
         {w.kind === "memory" && <MemoryWin ctx={ctx} />}
         {w.kind === "keyboard" && <KeyboardWin ctx={ctx} />}
@@ -1031,7 +1078,7 @@ function VideoWin({ ctx, mute }: { ctx: Ctx; mute: boolean }) {
           />
         </div>
       )}
-      <div data-scroll className="max-h-44 overflow-y-auto space-y-1.5">
+      <div data-scroll className="max-h-28 overflow-y-auto space-y-1.5">
         {ctx.videoBusy && <p className="text-sm text-white/60">Searching…</p>}
         {ctx.videoHits.map((v) => (
           <button key={v.id} onClick={() => ctx.setPlaying(v.id)} className="block w-full text-left rounded-lg bg-white/10 px-3 py-2 text-sm">{v.title}</button>
@@ -1085,7 +1132,8 @@ function KeyboardWin({ ctx }: { ctx: Ctx }) {
 function HelpWin() {
   return (
     <ul className="space-y-2 text-sm text-white/85 list-disc pl-5">
-      <li>Turn your head (or drag the background on a PC): the windows stay where they are in the room.</li>
+      <li>Turn your head (or drag the background on a PC): the windows stay where they are in the room. New windows open right in front of you.</li>
+      <li>The bar at the bottom lists your windows. Tap one to turn to it; ‹ › go to the next one. <b>Arrange</b> lines them all up.</li>
       <li>Weak phone? Turn on <b>Gaze</b> and look at a button for a second to press it.</li>
       <li>Hands: pinch thumb + finger to tap. Pinch a window's top bar to move it; pinch it with both hands to resize.</li>
       <li>Mic: “play lofi music”, “remember my keys are in the bag”, “open keyboard”, “center”.</li>
