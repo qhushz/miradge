@@ -237,8 +237,13 @@ export function ControlsWin({ ctx }: { ctx: Ctx }) {
     <div className="space-y-3">
       <label className={row}><span className="w-24">Camera dim</span>
         <input type="range" min={0} max={80} value={Math.round(ctx.dim * 100)} onChange={(e) => ctx.setDim(Number(e.target.value) / 100)} className="flex-1" /></label>
+      <label className={row}><span className="w-24">Size</span>
+        <input type="range" min={70} max={160} value={Math.round(ctx.size * 100)} onChange={(e) => ctx.setSize(Number(e.target.value) / 100)} className="flex-1" /></label>
       <label className={row}><span className="w-24">Glass</span>
         <input type="range" min={40} max={100} value={Math.round(ctx.glass * 100)} onChange={(e) => ctx.setGlass(Number(e.target.value) / 100)} className="flex-1" /></label>
+      <label className={row}><span className="w-24">Frosted blur</span>
+        <input type="checkbox" checked={ctx.frost} onChange={(e) => ctx.setFrost(e.target.checked)} className="h-5 w-5" />
+        <span className="text-[11px] text-white/50">prettier; may lag on weaker phones</span></label>
       <div className="grid grid-cols-4 gap-2">
         {(["space", "sunset", "ocean", "city"] as const).map((id) => (
           <button key={id} onClick={() => ctx.setScene(id)} className={"rounded-lg px-2 py-2 text-xs capitalize " + (ctx.spaceOn && ctx.scene === id ? "bg-blue-600" : "bg-white/15")}>{id}</button>

@@ -9,6 +9,6 @@ export type Ctx = {
   playing: string; setPlaying: (id: string) => void; videoHits: VideoHit[]; videoBusy: boolean;
   searchVideos: (q: string) => Promise<void>; playUrlOrId: (s: string) => boolean;
   typeKey: (k: string) => void; closeWin: (id: string) => void; openApp: (k: Kind) => void;
-  dim: number; setDim: (v: number) => void; glass: number; setGlass: (v: number) => void;
+  dim: number; setDim: (v: number) => void; glass: number; setGlass: (v: number) => void; size: number; setSize: (v: number) => void; frost: boolean; setFrost: (v: boolean) => void;
   spaceOn: boolean; toggleSpace: () => void; scene: SceneId; setScene: (s: SceneId) => void;
 };
