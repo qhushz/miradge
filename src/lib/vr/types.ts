@@ -1,5 +1,5 @@
 import type { SceneId } from "./space";
-export type Kind = "video" | "memory" | "keyboard" | "help" | "apps" | "g2048" | "ttt" | "pairs" | "maps" | "home" | "controls" | "store";
+export type Kind = "video" | "memory" | "keyboard" | "help" | "apps" | "g2048" | "ttt" | "pairs" | "maps" | "home" | "controls" | "store" | "worlds";
 export type Win = { id: string; kind: Kind; az: number; el: number; w: number };
 export type Lm = { x: number; y: number }[];
 export type HandView = { id: number; fx: number; fy: number; pinch: boolean; lm: Lm };

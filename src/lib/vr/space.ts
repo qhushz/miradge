@@ -1,4 +1,5 @@
 import type { Mat } from "./orientation";
+import type { EnvId } from "./env";
 
 /** Project a world direction onto the screen for a camera with rotation rc and focal length f (px). */
 export function project(rc: Mat, dir: number[], f: number, cx: number, cy: number) {
@@ -17,10 +18,16 @@ export function makeStars(n: number, seed = 7): { d: number[]; m: number }[] {
   });
 }
 
-export type SceneId = "space" | "sunset" | "ocean" | "city";
+export type SceneId = EnvId;
+
+/** Phones without WebGL use this flat 2D drawing, which only knows four looks; the other worlds borrow the nearest one. */
+export const FALLBACK_LOOK: Record<SceneId, "space" | "sunset" | "ocean" | "city"> = {
+  space: "space", moon: "space", campfire: "city", aurora: "space", sunset: "sunset", ocean: "ocean", city: "city", mountains: "ocean",
+};
 
 /** Procedural 360° scenes with a world-fixed horizon (a straight line on screen). */
-export function drawScene(c: CanvasRenderingContext2D, W: number, H: number, id: SceneId, rc: Mat, f: number, stars: { d: number[]; m: number }[]) {
+export function drawScene(c: CanvasRenderingContext2D, W: number, H: number, scene: SceneId, rc: Mat, f: number, stars: { d: number[]; m: number }[]) {
+  const id = FALLBACK_LOOK[scene];
   const cx = W / 2, cy = H / 2;
   const pal = {
     sunset: { top: "#1e1b4b", mid: "#c2410c", low: "#fbbf24", g1: "#2a1530", g2: "#0b0612" },
