@@ -228,7 +228,7 @@ class MiradgeAccessibilityService : AccessibilityService() {
     @Volatile private var always = false
     @Volatile private var manualSession = false
     @Volatile private var windowUntil = 0L
-    private val wakeWord = Regex("\\b(miradge|mirage|miraj|meeraj|meerage|mira|meera|jarvis|maya)\\b[,.!]?\\s*", RegexOption.IGNORE_CASE)
+    private val wakeWord = Regex("(?:\\b(?:miradge|mirage|miraj|meeraj|meerage|miraaj|mirach|miradj|mirarj|meraj|marage|mirege|jarvis)\\b|^\\s*(?:mira|meera|maya|merge|mirror|mirrors|my rage|me raj|mi raj|meerut)\\b)[,.!]?\\s*", RegexOption.IGNORE_CASE)
 
     fun isAlwaysListening() = always
     fun setAlwaysListening(on: Boolean) {
@@ -323,12 +323,12 @@ class MiradgeAccessibilityService : AccessibilityService() {
                 // Open an allowlisted app while the user is still speaking. Interim speech can never call or send.
                 main.post {
                     if (listening && speculativeAppForUtterance == app) {
-                        if (openApp(app)) {
+                        // Only an exact app-name match is opened early; anything else waits for the finished sentence.
+                        if (openAppExact(app)) {
                             lastSpeculativeLaunch = app
                             setPill("Opening $app…")
                         } else {
                             speculativeAppForUtterance = null
-                            setPill("Could not find $app")
                         }
                     }
                 }
@@ -398,8 +398,9 @@ class MiradgeAccessibilityService : AccessibilityService() {
     fun handleCommand(raw: String): String = when (val a = PhoneIntents.parse(raw)) {
         is PhoneAction.OpenApp -> {
             val normalized = a.name.lowercase().replace(" ", "")
-            if (lastSpeculativeLaunch?.replace(" ", "") == normalized) "Opening ${a.name}"
-            else if (openApp(a.name)) "Opening ${a.name}" else "I could not find ${a.name}"
+            // No spoken "Opening…": the app appearing is the answer, and talking would pause listening for seconds.
+            if (lastSpeculativeLaunch?.replace(" ", "") == normalized) ""
+            else if (openApp(a.name)) "" else "I could not find ${a.name}"
         }
         is PhoneAction.ClickText -> clickText(a.text, a.confirmed)
         is PhoneAction.TypeText -> typeText(a.text)
@@ -555,6 +556,18 @@ class MiradgeAccessibilityService : AccessibilityService() {
         if (r.isEmpty) return false
         val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null)
+    }
+
+    /** Opens an app only when its name matches exactly (spaces ignored). Safe to call on half-heard speech. */
+    private fun openAppExact(name: String): Boolean {
+        val pm = packageManager
+        val want = name.lowercase().replace(" ", "")
+        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase().replace(" ", "") == want } ?: return false
+        val intent = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return true
     }
 
     private fun openApp(name: String): Boolean {

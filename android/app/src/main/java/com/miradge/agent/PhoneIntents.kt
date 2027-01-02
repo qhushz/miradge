@@ -84,6 +84,14 @@ object PhoneIntents {
                 if (name.isNotEmpty() && isAppName(name)) return PhoneAction.OpenApp(name)
             }
         }
+        // "open chat of Rahul", "Rahul ki chat kholo", "chat with Rahul": find the chat in the list, never the profile photo.
+        val chatOf = Regex("^(?:open |kholo |show )?(?:the )?(?:whatsapp |snapchat |instagram |telegram )?(?:chat|chats|conversation|message|messages) (?:of|with|from|ka|ki|ke) ([\\p{L}][\\p{L} ]{0,30})$").find(t)
+            ?: Regex("^([\\p{L}][\\p{L} ]{0,30}?) (?:ki|ka|ke|ki wali) (?:chat|chats|conversation|message|messages)(?: kholo| khol do| open| dikhao)?$").find(t)
+        if (chatOf != null) {
+            val who = chatOf.groupValues[1].trim()
+            val app = Regex("\\b(whatsapp|snapchat|instagram|telegram)\\b").find(t)?.value ?: "WhatsApp"
+            return PhoneAction.Agent("Open the $app chat with \"$who\". Open $app, tap the search (magnifier) icon, type the name, and tap the matching CHAT ROW by its name text. Never tap the round profile photo: that only opens a picture preview. Verify the conversation screen is open with $who in the header. If several people match, read them out and ask which one.")
+        }
         // "click send" / "tap on search" / "confirm click send"
         val confirmed = t.startsWith("confirm ")
         val body = t.removePrefix("confirm ").trim()

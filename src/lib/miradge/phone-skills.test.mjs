@@ -70,3 +70,10 @@ test("secret and money goals are never learned, and the table is owner-scoped", 
   assert.match(route, /learnFromTask\(db, taskId, uid/);
   assert.match(route, /YOUR PAST|formatLearnedSkill/);
 });
+
+test("opening a chat is a chat recipe that warns about profile photos", () => {
+  const s = matchPhoneSkill("open chat of rahul");
+  assert.equal(s?.id, "open-chat");
+  assert.match(s.recipe, /NEVER tap the round profile photo/);
+  assert.equal(matchPhoneSkill("rahul ki chat kholo")?.id, "open-chat");
+});
