@@ -194,7 +194,8 @@ function SafetyVault() {
       <div className="mx-auto max-w-2xl">
         <Link to="/" className="mb-8 inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" /> Back to chat</Link>
         <div className="mb-8 flex items-center gap-3"><BrandMark size={34} motion="idle" tile /><span className="text-sm font-bold tracking-[0.25em]">MIRADGE</span></div>
-        <div className="flex items-center gap-3"><div className="rounded-xl border border-primary/30 bg-primary/5 p-3"><LockKeyhole className="h-6 w-6 text-primary" /></div><div><h1 className="text-3xl font-semibold tracking-tight">Safety Vault</h1><p className="mt-1 text-sm text-muted-foreground">Your credentials. Your control.</p></div></div>
+        <div className="flex items-center gap-3"><div className="rounded-xl border border-primary/30 bg-primary/5 p-3"><LockKeyhole className="h-6 w-6 text-primary" /></div><div><h1 className="text-3xl font-semibold tracking-tight">Safety Vault</h1>
+          <Link to="/council" className="mt-2 inline-block text-sm text-primary underline">Try the Council: ask up to 10 AIs at once →</Link><p className="mt-1 text-sm text-muted-foreground">Your credentials. Your control.</p></div></div>
 
         {!ready ? (
           <div className="mt-8 rounded-xl border border-border p-5 text-sm text-muted-foreground">Checking your account…</div>

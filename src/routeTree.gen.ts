@@ -15,6 +15,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AgentRouteImport } from './routes/agent'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CodeRouteImport } from './routes/code'
+import { Route as CouncilRouteImport } from './routes/council'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as MapsRouteImport } from './routes/maps'
 import { Route as PricingRouteImport } from './routes/pricing'
@@ -37,6 +38,7 @@ import { Route as ApiAutonomousTasksRouteImport } from './routes/api/autonomous-
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiCodeRouteImport } from './routes/api/code'
+import { Route as ApiCouncilRouteImport } from './routes/api/council'
 import { Route as ApiCronRouteImport } from './routes/api/cron'
 import { Route as ApiGenerateImageRouteImport } from './routes/api/generate-image'
 import { Route as ApiGenerateVideoRouteImport } from './routes/api/generate-video'
@@ -107,6 +109,11 @@ const AuthRoute = AuthRouteImport.update({
 const CodeRoute = CodeRouteImport.update({
   id: '/code',
   path: '/code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CouncilRoute = CouncilRouteImport.update({
+  id: '/council',
+  path: '/council',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LinkRoute = LinkRouteImport.update({
@@ -217,6 +224,11 @@ const ApiChatRoute = ApiChatRouteImport.update({
 const ApiCodeRoute = ApiCodeRouteImport.update({
   id: '/api/code',
   path: '/api/code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCouncilRoute = ApiCouncilRouteImport.update({
+  id: '/api/council',
+  path: '/api/council',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCronRoute = ApiCronRouteImport.update({
@@ -432,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/council': typeof CouncilRoute
   '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
@@ -454,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
   '/api/code': typeof ApiCodeRoute
+  '/api/council': typeof ApiCouncilRoute
   '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
@@ -503,6 +517,7 @@ export interface FileRoutesByTo {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/council': typeof CouncilRoute
   '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
@@ -525,6 +540,7 @@ export interface FileRoutesByTo {
   '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
   '/api/code': typeof ApiCodeRoute
+  '/api/council': typeof ApiCouncilRoute
   '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
@@ -575,6 +591,7 @@ export interface FileRoutesById {
   '/agent': typeof AgentRoute
   '/auth': typeof AuthRouteWithChildren
   '/code': typeof CodeRoute
+  '/council': typeof CouncilRoute
   '/link': typeof LinkRoute
   '/maps': typeof MapsRoute
   '/pricing': typeof PricingRoute
@@ -597,6 +614,7 @@ export interface FileRoutesById {
   '/api/billing': typeof ApiBillingRoute
   '/api/chat': typeof ApiChatRoute
   '/api/code': typeof ApiCodeRoute
+  '/api/council': typeof ApiCouncilRoute
   '/api/cron': typeof ApiCronRoute
   '/api/generate-image': typeof ApiGenerateImageRoute
   '/api/generate-video': typeof ApiGenerateVideoRoute
@@ -648,6 +666,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/council'
     | '/link'
     | '/maps'
     | '/pricing'
@@ -670,6 +689,7 @@ export interface FileRouteTypes {
     | '/api/billing'
     | '/api/chat'
     | '/api/code'
+    | '/api/council'
     | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
@@ -719,6 +739,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/council'
     | '/link'
     | '/maps'
     | '/pricing'
@@ -741,6 +762,7 @@ export interface FileRouteTypes {
     | '/api/billing'
     | '/api/chat'
     | '/api/code'
+    | '/api/council'
     | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
@@ -790,6 +812,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/auth'
     | '/code'
+    | '/council'
     | '/link'
     | '/maps'
     | '/pricing'
@@ -812,6 +835,7 @@ export interface FileRouteTypes {
     | '/api/billing'
     | '/api/chat'
     | '/api/code'
+    | '/api/council'
     | '/api/cron'
     | '/api/generate-image'
     | '/api/generate-video'
@@ -862,6 +886,7 @@ export interface RootRouteChildren {
   AgentRoute: typeof AgentRoute
   AuthRoute: typeof AuthRouteWithChildren
   CodeRoute: typeof CodeRoute
+  CouncilRoute: typeof CouncilRoute
   LinkRoute: typeof LinkRoute
   MapsRoute: typeof MapsRoute
   PricingRoute: typeof PricingRoute
@@ -884,6 +909,7 @@ export interface RootRouteChildren {
   ApiBillingRoute: typeof ApiBillingRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiCodeRoute: typeof ApiCodeRoute
+  ApiCouncilRoute: typeof ApiCouncilRoute
   ApiCronRoute: typeof ApiCronRoute
   ApiGenerateImageRoute: typeof ApiGenerateImageRoute
   ApiGenerateVideoRoute: typeof ApiGenerateVideoRoute
@@ -966,6 +992,13 @@ declare module '@tanstack/react-router' {
       path: '/code'
       fullPath: '/code'
       preLoaderRoute: typeof CodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/council': {
+      id: '/council'
+      path: '/council'
+      fullPath: '/council'
+      preLoaderRoute: typeof CouncilRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/link': {
@@ -1120,6 +1153,13 @@ declare module '@tanstack/react-router' {
       path: '/api/code'
       fullPath: '/api/code'
       preLoaderRoute: typeof ApiCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/council': {
+      id: '/api/council'
+      path: '/api/council'
+      fullPath: '/api/council'
+      preLoaderRoute: typeof ApiCouncilRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cron': {
@@ -1433,6 +1473,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentRoute: AgentRoute,
   AuthRoute: AuthRouteWithChildren,
   CodeRoute: CodeRoute,
+  CouncilRoute: CouncilRoute,
   LinkRoute: LinkRoute,
   MapsRoute: MapsRoute,
   PricingRoute: PricingRoute,
@@ -1455,6 +1496,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBillingRoute: ApiBillingRoute,
   ApiChatRoute: ApiChatRoute,
   ApiCodeRoute: ApiCodeRoute,
+  ApiCouncilRoute: ApiCouncilRoute,
   ApiCronRoute: ApiCronRoute,
   ApiGenerateImageRoute: ApiGenerateImageRoute,
   ApiGenerateVideoRoute: ApiGenerateVideoRoute,
