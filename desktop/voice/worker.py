@@ -63,9 +63,10 @@ def format_dictation(text: str) -> str:
 # "MIRADGE" is said like "mirage" and is not in the small speech model's vocabulary, so accept the
 # spellings and near-misses the recogniser really produces ("hay", "hi", "my rage", "mira age").
 WAKE_GREETINGS = ("hey", "hay", "hi", "hei", "okay hey")
-WAKE_NAMES = ("miradge", "miradg", "mirage", "mirrage", "my rage", "mira age", "mirah", "mirage")
-WAKE_RE = re.compile(r"\b(?:" + "|".join(WAKE_GREETINGS) + r")\s+(?:" + "|".join(WAKE_NAMES) + r")\b")
-WAKE_GRAMMAR = sorted({g + " " + n for g in WAKE_GREETINGS for n in WAKE_NAMES if " " not in g}) + ["[unk]"]
+WAKE_NAMES = ("miradge", "miradg", "mirage", "mirrage", "my rage", "mira age", "mirah", "miraj", "meeraj", "mira j")
+# "Hey Mirage" works, and so does just "Mirage" as long as it opens the sentence ("a mirage in the desert" does not wake it).
+WAKE_RE = re.compile(r"\b(?:" + "|".join(WAKE_GREETINGS) + r")\s+(?:" + "|".join(WAKE_NAMES) + r")\b|^(?:" + "|".join(WAKE_NAMES) + r")\b")
+WAKE_GRAMMAR = sorted({g + " " + n for g in WAKE_GREETINGS for n in WAKE_NAMES if " " not in g} | set(WAKE_NAMES)) + ["[unk]"]
 
 
 def is_wake_phrase(text: str) -> bool:
@@ -76,7 +77,7 @@ def is_wake_phrase(text: str) -> bool:
 
 def strip_wake_prefix(text: str) -> str:
     return re.sub(
-        r"^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?(?:" + "|".join(WAKE_GREETINGS) + r")\s+(?:" + "|".join(WAKE_NAMES) + r")\b[\s,:;.!?\-]*",
+        r"^\s*(?:(?:okay|ok|so|please|yeah)\s*[,;:.!?-]?\s*)?(?:(?:" + "|".join(WAKE_GREETINGS) + r")\s+)?(?:" + "|".join(WAKE_NAMES) + r")\b[\s,:;.!?\-]*",
         "",
         str(text or ""),
         count=1,

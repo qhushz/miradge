@@ -18,10 +18,14 @@ class VoiceTextTests(unittest.TestCase):
         self.assertTrue(is_wake_phrase("hey mirage"))
         self.assertTrue(is_wake_phrase("hay miradge"))
         self.assertTrue(is_wake_phrase("hi my rage"))
+        self.assertTrue(is_wake_phrase("mirage"))
+        self.assertTrue(is_wake_phrase("mirage open chrome"))
+        self.assertEqual(strip_wake_prefix("mirage open chrome"), "open chrome")
+        self.assertEqual(strip_wake_prefix("hey mirage open chrome"), "open chrome")
         self.assertFalse(is_wake_phrase("a mirage in the desert"))
         self.assertFalse(is_wake_phrase("hey nixi"))
         self.assertFalse(is_wake_phrase("hello there"))
-        self.assertFalse(is_wake_phrase("miradge"))
+        self.assertTrue(is_wake_phrase("miradge"))  # just the name works: the user asked for it
 
     def test_wake_phrase_is_removed_before_command_parsing(self):
         self.assertEqual(strip_wake_prefix("hey miradge, open Chrome"), "open Chrome")

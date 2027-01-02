@@ -7,7 +7,12 @@ export const PHONE_SKILLS: PhoneSkill[] = [
   {
     id: "whatsapp-message",
     match: /\b(whats\s?app|wa)\b.*\b(message|msg|text|send|bhej)|\b(message|msg|text|send|bhej)\b.*\b(on|in|via)\s+whats\s?app/i,
-    recipe: "open_app WhatsApp. Tap the search icon (top right) or the contact in the chats list. Type the contact name, open the matching chat. Tap the message field, type the text. The send button is risky: put it alone as the last action so the user confirms. Verify the message shows in the chat.",
+    recipe: "open_app WhatsApp. Tap the search icon (top right) or the contact in the chats list. Type the contact name, open the matching chat by tapping the name text (never the round profile photo, which only shows a picture). Tap the message field, type the text. The send button is risky: put it alone as the last action so the user confirms. Verify the message shows in the chat.",
+  },
+  {
+    id: "open-chat",
+    match: /\b(open|kholo|show)\b.*\b(chat|conversation)\b|\b(chat|conversation)\s+(of|with)\b|\b(ki|ka)\s+chat\b/i,
+    recipe: "open_app the messaging app (WhatsApp unless another is named). Tap the search icon, type the person's name, then tap the CHAT ROW by its name text in the results. NEVER tap the round profile photo at the left of a row: it only opens a picture preview; if a photo preview opens, press back and tap the name text instead. Verify the conversation screen shows the name in its header and a message box at the bottom.",
   },
   {
     id: "youtube-search",
