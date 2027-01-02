@@ -4,7 +4,8 @@ package com.miradge.agent
 object FastSpeechIntent {
     // "open <anything short>" at the end of what has been heard so far. Whether it is a real app is decided by an exact name match on the phone.
     private val appPattern = Regex(
-        "(?:^|\\b)(?:(?:hey|okay|ok|miradge|mirage|miraj|jarvis)\\s*[,!.]?\\s*)*(?:please\\s+)?(?:open|launch|start)\\s+(?:the\\s+)?([\\p{L}\\p{N}][\\p{L}\\p{N} ]{1,28}?)(?:\\s+app)?\\s*$",
+        "(?:^|\\b)(?:(?:hey|okay|ok|miradge|mirage|miraj|jarvis)\\s*[,!.]?\\s*)*(?:please\\s+)?(?:open|launch|start)\\s+(?:the\\s+)?(?!(?:my|your|a|an|some)\\b)" +
+            "([\\p{L}\\p{N}]+(?: (?!(?:and|then|aur|phir|now|please|for|on)\\b)[\\p{L}\\p{N}]+)?)(?:\\s+app)?(?=\\s*$|\\s+(?:and|then|aur|phir|now|please|for|on)\\b)",
         RegexOption.IGNORE_CASE
     )
     private val aliases = mapOf(

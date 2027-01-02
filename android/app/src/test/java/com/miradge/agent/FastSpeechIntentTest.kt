@@ -18,4 +18,9 @@ class FastSpeechIntentTest {
     @Test fun supportsPartialHindiEnglishPhrase() {
         assertEquals("whatsapp", FastSpeechIntent.extractOpenApp("please open WhatsApp aur"))
     }
+    @Test fun worksForAnyAppNameAndAliases() {
+        assertEquals("snapchat", FastSpeechIntent.extractOpenApp("open Snapchat"))
+        assertEquals("snapchat", FastSpeechIntent.extractOpenApp("miradge open snap chat"))
+        assertEquals("instagram", FastSpeechIntent.extractOpenApp("open insta"))
+    }
 }
