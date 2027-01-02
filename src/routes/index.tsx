@@ -8,9 +8,9 @@ export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({ links: [{ rel: "icon", href: "/miradge.svg", type: "image/svg+xml" }], meta: [
     { title: "MIRADGE — Chat" },
-    { name: "description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
+    { name: "description", content: "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research." },
     { property: "og:title", content: "MIRADGE — Chat" },
-    { property: "og:description", content: "Talk to MIRADGE, create images and explore ideas in one place." },
+    { property: "og:description", content: "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),

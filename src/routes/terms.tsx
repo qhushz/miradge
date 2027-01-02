@@ -15,7 +15,7 @@ export const Route = createFileRoute("/terms")({
 
 function Terms() {
   return (
-    <LegalShell title="Terms of Service" updated="Last updated: 29 December 2026">
+    <LegalShell title="Terms of Service" updated="Last updated: 2 January 2027">
       <Section title="1. Operator and contact">
         <p>MIRADGE (miradge.in) is an individually operated online service operated by Khush, based in North Rajasthan, India. Support and grievance contact: <a className="text-primary underline" href="mailto:support@miradge.in">support@miradge.in</a>. This regional description is not a postal service address.</p>
       </Section>
@@ -46,6 +46,12 @@ function Terms() {
       </Section>
       <Section title="5C. Android permissions">
         <p>The phone agent needs Android's Accessibility service, microphone and display-over-apps permissions. We use them only to carry out tasks you request, as described in the Privacy Policy. You can revoke them in your phone settings at any time.</p>
+      </Section>
+      <Section title="5D. VR mode">
+        <p>VR mode shows a 360° workspace on your phone or computer using your camera and motion sensors. It is not a medical or safety device. Use it only where it is safe: do not use it while walking, driving or near hazards, take breaks if you feel dizzy or uncomfortable, and do not use it if you are prone to motion sickness or seizures triggered by visual effects. Do not point the camera at people without their agreement and follow the law on recording and privacy. Apps, sites and games opened inside VR belong to their owners and their own terms apply.</p>
+      </Section>
+      <Section title="5E. Multiple AI models and agents">
+        <p>Some features may send your request to several AI models or agents at once. Each is a third-party service with its own terms and limits. You may add your own API keys where offered; you are responsible for the provider's charges and for following its terms. You may not use MIRADGE to share, resell or pool accounts or keys, and you must not give MIRADGE your passwords for other services. Answers from different models may disagree or be wrong; see section 9.</p>
       </Section>
       <Section title="6. Plans, credits and usage">
         <p>Available plans, prices, included credits, duration and limits are displayed on the Pricing page or at checkout. Usage may be subject to rate limits, provider limits, fair-use controls and technical safeguards. BYO plans require your own supported provider key; the provider may charge you separately for its API usage. A MIRADGE BYO access fee does not pay the provider's charges.</p>

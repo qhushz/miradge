@@ -3,7 +3,7 @@ import { ArrowLeft, BrainCircuit, Code2, Search, FolderKanban, ShieldCheck, Cabl
 
 export const Route = createFileRoute("/about")({
   ssr: false,
-  head: () => ({ meta: [{ title: "About MIRADGE" }, { name: "description", content: "About MIRADGE, your AI workspace for reasoning, research, coding, and execution." }] }),
+  head: () => ({ meta: [{ title: "About MIRADGE" }, { name: "description", content: "About MIRADGE: an AI agent from India that controls your phone and PC by voice, with a 360° VR workspace, chat, image creation and research." }] }),
   component: AboutPage,
 });
 
