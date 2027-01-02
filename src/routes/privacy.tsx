@@ -17,7 +17,7 @@ export const Route = createFileRoute("/privacy")({
 
 function Privacy() {
   return (
-    <LegalShell title="Privacy Policy" updated="Last updated: 29 December 2026">
+    <LegalShell title="Privacy Policy" updated="Last updated: 2 January 2027">
       <Section title="In short">
         <ul>
           <li>MIRADGE is an AI assistant that can control your phone and your computer when you ask it to. To do that it needs to see the screen it is working on, hear your voice and move files you choose.</li>
@@ -53,8 +53,21 @@ function Privacy() {
         </ul>
         <p>You can switch any permission off in your phone settings at any time. Features that need it will then stop working.</p>
       </Section>
+      <Section title="3A. VR mode (miradge.in/vr)">
+        <ul>
+          <li><strong>Camera:</strong> the camera picture is shown on your screen and used on your device to track your hands. Hand tracking runs in your browser using files hosted by us. Camera images and hand positions are not uploaded, recorded or stored by MIRADGE.</li>
+          <li><strong>Motion sensors:</strong> your phone's gyroscope and accelerometer turn the view as you turn your head. Readings stay on your device.</li>
+          <li><strong>Microphone:</strong> only if you use voice in VR, as described in section 2.</li>
+          <li><strong>What does leave your device:</strong> the text you type to search YouTube, and anything you choose to open or send in a VR window (for example a website, or a question to MIRADGE), which is handled as described elsewhere in this policy.</li>
+          <li><strong>Saved on your device only:</strong> VR notes, installed VR apps and settings are kept in your browser's storage. Clearing site data removes them.</li>
+          <li>Anyone in view of the camera is visible on your screen. Do not point it at people who have not agreed.</li>
+        </ul>
+      </Section>
       <Section title="4. Sending files between your phone and PC">
         <p>A file you send goes to a private storage area, is reachable only through a short-lived link given to your own paired receiving device, and is deleted as soon as that device confirms it arrived, or after 24 hours if it is never collected. Files can be up to 25 MB; programs and scripts cannot be sent. We do not open, scan for advertising or use the content of your files to train models.</p>
+      </Section>
+      <Section title="4A. Multiple AI models and agents">
+        <p>Where a feature lets several AI models or agents work on your request, the relevant text and files are sent to each model provider you or the feature selects, under that provider's own terms. If you add your own API key for a provider, it is stored encrypted for your account and used only for your requests. MIRADGE does not sign in to your accounts on other AI websites and does not ask for your passwords to them. You can remove a key at any time and we will delete it.</p>
       </Section>
       <Section title="5. AI providers and other processors">
         <p>To do what you ask, we send the relevant prompt, screen context, files you attach or task details to service providers acting for us, including AI model providers (depending on the feature and the model you choose, for example Google, OpenAI, OpenRouter, DeepSeek and Groq), database and file hosting (Supabase), web hosting (Vercel), text-to-speech (ElevenLabs), payments (Razorpay), email delivery and Google where you connect it. They may only use the data to provide their service to us under their terms. With BYO plans your prompts go to the provider using your own key and that provider's terms also apply. We do not use your content to train our own or third-party models without a separate opt-in from you.</p>

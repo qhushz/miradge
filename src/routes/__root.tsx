@@ -85,18 +85,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Miradge" },
+      { title: "MIRADGE: AI agent for your phone, PC and VR" },
       {
         name: "description",
         content:
-          "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done.",
+          "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research.",
       },
       { name: "author", content: "MIRADGE" },
       { property: "og:title", content: "Miradge" },
       {
         property: "og:description",
         content:
-          "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done.",
+          "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -105,9 +105,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "MIRADGE" },
       { name: "twitter:title", content: "Miradge" },
-      { name: "description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
-      { property: "og:description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
-      { name: "twitter:description", content: "MIRADGE is a premium AI workspace for research, coding, creation, and getting work done." },
+      { name: "description", content: "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research." },
+      { property: "og:description", content: "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research." },
+      { name: "twitter:description", content: "MIRADGE is an AI agent from India that does things for you: it controls your phone and Windows PC by voice, and includes a 360° VR workspace, AI chat, image creation and research." },
       { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/5229677a-274c-4cff-a39b-c744433a3d1c/id-preview-41da7833--dbd68820-cc2a-4890-bd70-8b1aa27a2134.lovable.app-1783330124518.png" },
     ],

@@ -20,7 +20,7 @@ import type { Ctx, HandView, Kind, Lm, VideoHit, Win } from "@/lib/vr/types";
 
 export const Route = createFileRoute("/vr")({
   ssr: false,
-  head: () => ({ meta: [{ title: "MIRADGE VR — your camera, floating windows, hand control" }] }),
+  head: () => ({ meta: [{ title: "MIRADGE VR — your camera, floating windows, hand control" }, { name: "description", content: "MIRADGE VR turns your phone into a 360° workspace: floating glass windows pinned in the room, hand control, 3D worlds like Space, Campfire and Aurora. Runs in your browser." }] }),
   component: VrPage,
 });
 
