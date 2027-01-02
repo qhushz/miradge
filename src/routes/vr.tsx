@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { AppsWin, ControlsWin, StoreWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
+import { AppsWin, ControlsWin, StoreWin, WorldsWin, Game2048, HomeWin, MapsWin, PairsGame, TttGame } from "@/components/vr/apps";
 import { acceptTip, fitQuad, type Pt } from "@/lib/vr/portal";
-import { makeStars, project, drawScene } from "@/lib/vr/space";
+import { makeStars, project, drawScene, FALLBACK_LOOK } from "@/lib/vr/space";
+import { createEnv, type EnvRenderer } from "@/lib/vr/env";
 import { arrangeAll, nearest, placeNew, wrap } from "@/lib/vr/layout";
 import { sameHemisphere, stepOrientation } from "@/lib/vr/smooth";
 import type { SceneId } from "@/lib/vr/space";
@@ -25,13 +26,13 @@ export const Route = createFileRoute("/vr")({
 
 const P = 1000; // CSS perspective (logical px)
 const MEM_KEY = "miradge.vr.memory.v1";
-const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls", store: "App Store" };
+const TITLES: Record<Kind, string> = { video: "YouTube", memory: "Memory", keyboard: "Keyboard", help: "How to use", apps: "Apps", g2048: "2048", ttt: "Tic-Tac-Toe", pairs: "Match pairs", maps: "Maps", home: "Home", controls: "Controls", store: "App Store", worlds: "Worlds" };
 const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 // where (height in degrees, relative to where you look) and how wide each window opens
 const SPEC: Record<Kind, { de: number; w: number }> = {
   video: { de: 2, w: 480 }, memory: { de: 2, w: 300 }, keyboard: { de: -26, w: 560 }, help: { de: 2, w: 320 },
   apps: { de: 2, w: 440 }, g2048: { de: 2, w: 340 }, ttt: { de: 2, w: 320 }, pairs: { de: 2, w: 360 }, maps: { de: 2, w: 520 },
-  home: { de: 0, w: 460 }, controls: { de: 0, w: 340 }, store: { de: 0, w: 420 },
+  home: { de: 0, w: 460 }, controls: { de: 0, w: 340 }, store: { de: 0, w: 420 }, worlds: { de: 0, w: 440 },
 };
 
 function loadMemory(): string[] {
@@ -101,6 +102,13 @@ function VrPage() {
   const tipRef = useRef<Pt | null>(null);
   const underEls = useRef<HTMLCanvasElement[]>([]);
   const underDirty = useRef(false);
+  // GPU worlds: one WebGL canvas per eye under everything else; the 2D drawing above stays as a fallback
+  const envEls = useRef<HTMLCanvasElement[]>([]);
+  const envRend = useRef<({ cv: HTMLCanvasElement; r: EnvRenderer | null } | undefined)[]>([]);
+  const envScale = useRef(0.5); // drawing size relative to the screen; adapts to how fast this phone is
+  const envDrawn = useRef(false);
+  const envAdapt = useRef({ acc: 0, n: 0 });
+  const envYaw0 = useRef(0); // the direction you faced when you entered the world = its "front"
   const stars = useMemo(() => makeStars(700), []);
   const [beat, setBeat] = useState(false);
   const levelRef = useRef(0);
@@ -342,6 +350,7 @@ function VrPage() {
         el.style.transform = `translate3d(${dx}px,0,0) ${mtx}`;
       });
       frameN.current++;
+      drawEnv(now, dt);
       drawUnder();
       if (!liteRef.current || frameN.current % 2 === 0) drawHands();
       raf = requestAnimationFrame(loop);
@@ -349,6 +358,9 @@ function VrPage() {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [phase]);
+
+  // entering (or changing) a world: its "front" is where you are facing right now
+  useEffect(() => { if (spaceOn) envYaw0.current = look.current.yaw; }, [spaceOn, scene]);
 
   // which window you are looking at (for the window bar); a few times a second is plenty
   useEffect(() => {
@@ -601,8 +613,41 @@ function VrPage() {
     } catch { say("Mic blocked — allow the microphone for Beat"); }
   }
 
+  // the GPU-drawn 360° world behind everything; returns quietly (and the 2D fallback takes over) if WebGL is missing
+  function drawEnv(now: number, dt: number) {
+    envDrawn.current = false;
+    if (!spaceRef.current) return;
+    const maxS = liteRef.current ? 0.55 : 0.85;
+    if (envScale.current > maxS) envScale.current = maxS;
+    let drew = 0, want = 0;
+    envEls.current.forEach((cv, i) => {
+      if (!cv || !cv.isConnected) return;
+      want++;
+      let slot = envRend.current[i];
+      if (!slot || slot.cv !== cv) { slot = { cv, r: createEnv(cv) }; envRend.current[i] = slot; }
+      if (!slot.r) return;
+      const W = cv.clientWidth, H = cv.clientHeight;
+      if (W < 2 || H < 2) return;
+      const s = envScale.current, w = Math.max(16, Math.round(W * s)), h = Math.max(16, Math.round(H * s));
+      if (cv.width !== w) cv.width = w;
+      if (cv.height !== h) cv.height = h;
+      // the world stays put while you turn: its rotation is the camera's, turned so that its "front" is where you faced at the start
+      const rot = matMul(rotY(envYaw0.current * DEG), look.current.rc);
+      if (slot.r.draw(sceneRef.current, rot, P * kRef.current * (w / W), (now / 1000) % 7200, 0)) drew++;
+    });
+    envDrawn.current = want > 0 && drew === want;
+    // adapt the drawing size to the phone: slower than ~24 fps -> draw smaller, comfortably fast -> sharper
+    const ad = envAdapt.current; ad.acc += dt; ad.n++;
+    if (ad.acc >= 1.5) {
+      const avg = ad.acc / ad.n; ad.acc = 0; ad.n = 0;
+      if (avg > 1 / 24) envScale.current = Math.max(0.28, envScale.current * 0.82);
+      else if (avg < 1 / 50) envScale.current = Math.min(maxS, envScale.current * 1.1);
+    }
+  }
+
   function drawUnder() {
-    const active = spaceRef.current || portalRef.current === "draw" || portalRef.current === "on";
+    const space = spaceRef.current, portalOn = portalRef.current === "draw" || portalRef.current === "on";
+    const active = space ? !envDrawn.current : portalOn; // when the GPU world is showing, the flat layer stays empty
     if (!active && !underDirty.current) return;
     underDirty.current = active;
     underEls.current.forEach((cv, i) => {
@@ -613,7 +658,8 @@ function VrPage() {
       const c = cv.getContext("2d");
       if (!c) return;
       c.clearRect(0, 0, W, H);
-      if (spaceRef.current) { if (sceneRef.current === "space") drawSpace(c, W, H, i); else drawScene(c, W, H, sceneRef.current, look.current.rc, P * kRef.current, stars); } else drawPortal(c, W, H);
+      if (!active) return;
+      if (space) { if (FALLBACK_LOOK[sceneRef.current] === "space") drawSpace(c, W, H, i); else drawScene(c, W, H, sceneRef.current, look.current.rc, P * kRef.current, stars); } else drawPortal(c, W, H);
     });
   }
 
@@ -828,12 +874,14 @@ function VrPage() {
   useEffect(() => () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     try { recogRef.current?.stop(); } catch { /* */ }
+    envRend.current.forEach((sl) => sl?.r?.dispose()); envRend.current = []; envEls.current = [];
   }, []);
 
   const exit = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null; recogRef.current?.stop(); setListening(false);
     beatStop.current?.(); beatStop.current = null; setBeat(false); setSpaceOn(false); setPortal("off");
+    envRend.current.forEach((sl) => sl?.r?.dispose()); envRend.current = []; envEls.current = [];
     if (document.fullscreenElement) void document.exitFullscreen();
     setPhase("intro");
   }, []);
@@ -896,6 +944,7 @@ function VrPage() {
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               style={{ transform: facing === "user" ? "scaleX(-1)" : undefined, opacity: spaceOn ? 0 : 1 }}
             />
+            <canvas ref={(el) => { if (el) envEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" style={{ visibility: spaceOn ? "visible" : "hidden" }} />
             <canvas ref={(el) => { if (el) underEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" />
             {!spaceOn && <div className="absolute inset-0 pointer-events-none" style={{ background: `rgba(0,0,0,${dim})` }} />}
             {/* 3D room: the camera's own tilt and turn are applied to this layer every frame */}
@@ -906,11 +955,9 @@ function VrPage() {
                 // so a window pinned at some direction stays exactly there when you turn your head
                 style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0, transformStyle: "preserve-3d", transformOrigin: `0px 0px ${P}px` }}
               >
-                <div style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, transformStyle: "preserve-3d", transform: `translateZ(${P}px)` }}>
-                  {wins.map((w) => (
-                    <WindowView key={w.id} w={w} ctx={ctx} mute={eye > 0} anim={anim} blur={frost} />
-                  ))}
-                </div>
+                {wins.map((w) => (
+                  <WindowView key={w.id} w={w} ctx={ctx} mute={eye > 0} anim={anim} blur={frost} />
+                ))}
               </div>
             </div>
             <canvas ref={(el) => { if (el) canvasEls.current[eye] = el; }} className="absolute inset-0 w-full h-full pointer-events-none" />
@@ -925,7 +972,7 @@ function VrPage() {
             {menuOpen && <Dock
               mode={facing === "user" ? "mirror" : "room"} landscape={box.w > box.h * 1.15}
               fx={fx} onFx={() => setFx((f) => ({ orbs: "reactor", reactor: "aura", aura: "strings", strings: "off", off: "orbs" } as const)[f])}
-              spaceOn={spaceOn} onSpace={() => setSpaceOn((v) => !v)} portal={portal} onPortal={startPortal} beat={beat} onBeat={() => void toggleBeat()}
+              spaceOn={spaceOn} portal={portal} onPortal={startPortal} beat={beat} onBeat={() => void toggleBeat()}
               handsOn={handsOn} gaze={gaze} lite={lite} listening={listening} stereo={stereo}
               onOpen={openWin} onMic={toggleMic} onFlip={() => void flip()} onStereo={() => setStereo((x) => !x)}
               onHands={() => setHandsOn((h) => !h)} onGaze={() => setGaze((g) => !g)} onLite={toggleLite}
@@ -948,7 +995,7 @@ function VrPage() {
 
 
 function Dock(p: {
-  mode: "room" | "mirror"; landscape: boolean; fx: string; spaceOn: boolean; onSpace: () => void; portal: string; onPortal: () => void; beat: boolean; onBeat: () => void; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean;
+  mode: "room" | "mirror"; landscape: boolean; fx: string; spaceOn: boolean; portal: string; onPortal: () => void; beat: boolean; onBeat: () => void; onFx: () => void; handsOn: boolean; gaze: boolean; lite: boolean;
   listening: boolean; stereo: boolean;
   onOpen: (k: Kind) => void; onMic: () => void; onFlip: () => void; onStereo: () => void; onHands: () => void;
   onGaze: () => void; onLite: () => void; onCenter: () => void; onArrange: () => void; onExit: () => void;
@@ -968,7 +1015,7 @@ function Dock(p: {
           <button className={b} onClick={() => p.onOpen("apps")}>Apps</button>
           <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
           <button className={b} onClick={() => p.onOpen("maps")}>Maps</button>
-          <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
+          <button className={b + (p.spaceOn ? on : "")} onClick={() => p.onOpen("worlds")}>Worlds</button>
           <button className={b} onClick={() => p.onOpen("store")}>Store</button>
           <button className={b} onClick={p.onArrange}>Arrange</button>
           <button className={b} onClick={() => p.onOpen("controls")}>Controls</button>
@@ -980,7 +1027,7 @@ function Dock(p: {
           <button className={b + (p.fx !== "off" ? on : "")} onClick={p.onFx}>Effect: {p.fx}</button>
           <button className={b + (p.portal !== "off" ? on : "")} onClick={p.onPortal}>{p.portal === "off" ? "Portal" : p.portal === "capture" ? "Capturing…" : p.portal === "draw" ? "Draw window" : "Clear portal"}</button>
           <button className={b + (p.beat ? on : "")} onClick={p.onBeat}>Beat</button>
-          <button className={b + (p.spaceOn ? on : "")} onClick={p.onSpace}>Space</button>
+          <button className={b + (p.spaceOn ? on : "")} onClick={() => p.onOpen("worlds")}>Worlds</button>
           <button className={b} onClick={() => p.onOpen("apps")}>Games</button>
           <button className={b} onClick={() => p.onOpen("video")}>YouTube</button>
           <button className={b} onClick={() => p.onOpen("memory")}>Memory</button>
@@ -1033,7 +1080,9 @@ const WindowView = memo(function WindowView({ w, ctx, mute, anim, blur }: { w: W
         transition: anim ? "transform 420ms cubic-bezier(.2,.8,.2,1)" : undefined,
         animation: "vrPop 320ms ease-out",
         // windows sit on a ring of radius P around your eye, facing you
-        transform: `rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-P}px) translate(-50%,-50%)`,
+        // the first translateZ puts the turning point at your eye. It is NOT a separate parent layer on purpose: a layer
+        // sitting exactly at the eye has no hit area, and then taps, pinches and gaze presses never reach the buttons inside windows.
+        transform: `translateZ(${P}px) rotateY(${-w.az}deg) rotateX(${-w.el}deg) translateZ(${-P}px) translate(-50%,-50%)`,
       }}
     >
       <div data-grab className="relative flex items-center justify-between gap-2 px-4 pt-4 pb-2 cursor-grab touch-none">
@@ -1050,6 +1099,7 @@ const WindowView = memo(function WindowView({ w, ctx, mute, anim, blur }: { w: W
         {w.kind === "home" && <HomeWin ctx={ctx} />}
         {w.kind === "controls" && <ControlsWin ctx={ctx} />}
         {w.kind === "store" && <StoreWin ctx={ctx} />}
+        {w.kind === "worlds" && <WorldsWin ctx={ctx} />}
         {w.kind === "g2048" && <Game2048 />}
         {w.kind === "ttt" && <TttGame />}
         {w.kind === "pairs" && <PairsGame />}
@@ -1134,6 +1184,7 @@ function HelpWin() {
     <ul className="space-y-2 text-sm text-white/85 list-disc pl-5">
       <li>Turn your head (or drag the background on a PC): the windows stay where they are in the room. New windows open right in front of you.</li>
       <li>The bar at the bottom lists your windows. Tap one to turn to it; ‹ › go to the next one. <b>Arrange</b> lines them all up.</li>
+      <li><b>Worlds</b> takes you to another place: Space, Moon, Campfire, Aurora, Sunset, Ocean, City or Mountains. Look all around; your windows come with you. <b>Back to camera</b> returns.</li>
       <li>Weak phone? Turn on <b>Gaze</b> and look at a button for a second to press it.</li>
       <li>Hands: pinch thumb + finger to tap. Pinch a window's top bar to move it; pinch it with both hands to resize.</li>
       <li>Mic: “play lofi music”, “remember my keys are in the bag”, “open keyboard”, “center”.</li>

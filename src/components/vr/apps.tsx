@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { ENV_LIST, type EnvId } from "@/lib/vr/env";
 import type { Ctx, Kind } from "@/lib/vr/types";
 
 // ---------- App hub: built-in apps and games that work inside VR (hand pinch / gaze / tap) ----------
@@ -212,7 +213,7 @@ export function HomeWin({ ctx }: { ctx: Ctx }) {
         {inner("Maps", "⌖", "#16a34a", () => ctx.openApp("maps"))}
         {inner("Games", "◆", "#7c3aed", () => ctx.openApp("apps"))}
         {inner("Memory", "✎", "#ca8a04", () => ctx.openApp("memory"))}
-        {inner("Space", "✦", "#1d4ed8", () => ctx.toggleSpace())}
+        {inner("Worlds", "✦", "#1d4ed8", () => ctx.openApp("worlds"))}
       </div>
       <div className="grid grid-cols-5 gap-3">
         {outer("ChatGPT", "C", "#0f766e", "https://chatgpt.com")}
@@ -244,12 +245,39 @@ export function ControlsWin({ ctx }: { ctx: Ctx }) {
       <label className={row}><span className="w-24">Frosted blur</span>
         <input type="checkbox" checked={ctx.frost} onChange={(e) => ctx.setFrost(e.target.checked)} className="h-5 w-5" />
         <span className="text-[11px] text-white/50">prettier; may lag on weaker phones</span></label>
-      <div className="grid grid-cols-4 gap-2">
-        {(["space", "sunset", "ocean", "city"] as const).map((id) => (
-          <button key={id} onClick={() => ctx.setScene(id)} className={"rounded-lg px-2 py-2 text-xs capitalize " + (ctx.spaceOn && ctx.scene === id ? "bg-blue-600" : "bg-white/15")}>{id}</button>
-        ))}
-      </div>
+      <button onClick={() => ctx.openApp("worlds")} className="rounded-lg bg-white/15 px-3 py-2 text-sm w-full">Worlds: go to another place</button>
       {ctx.spaceOn && <button onClick={ctx.toggleSpace} className="rounded-lg bg-white/15 px-3 py-2 text-sm w-full">Back to camera</button>}
+    </div>
+  );
+}
+
+// little colour previews of each world (plain CSS, costs nothing)
+const WORLD_LOOK: Record<EnvId, string> = {
+  space: "radial-gradient(circle at 68% 72%, #60a5fa 0 13%, #1d4ed8 14% 19%, transparent 22%), radial-gradient(circle at 25% 30%, rgba(124,58,237,.55), transparent 55%), #02030a",
+  moon: "radial-gradient(circle at 25% 22%, #60a5fa 0 7%, transparent 8%), linear-gradient(#05060c 0 52%, #8b8a86 52% 100%)",
+  campfire: "radial-gradient(ellipse at 50% 78%, #fdba74 0 6%, #ea580c 14%, rgba(124,45,18,.6) 32%, transparent 60%), linear-gradient(#0b1030 0 60%, #0a0f08 60%)",
+  aurora: "linear-gradient(170deg, #020617 15%, rgba(16,185,129,.85) 42%, rgba(124,58,237,.8) 62%, #020617 85%)",
+  sunset: "linear-gradient(#1e1b4b 0, #9a3412 40%, #fb923c 56%, #fde68a 60%, #3b1d2e 60%, #120a18 100%)",
+  ocean: "linear-gradient(#7dd3fc 0 48%, #bae6fd 48% 52%, #0e7490 52% 100%)",
+  city: "linear-gradient(#6b21a8 0, #1e1b4b 45%, #0b0b16 45% 100%)",
+  mountains: "linear-gradient(#60a5fa 0 38%, #e5e7eb 38% 52%, #14532d 52% 62%, #0f766e 62% 100%)",
+};
+
+export function WorldsWin({ ctx }: { ctx: Ctx }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-white/55">Pick a place. Turn your phone or drag to look all around. Your windows stay in front of you.</p>
+      <div className="grid grid-cols-4 gap-2">
+        {ENV_LIST.map((w) => {
+          const on = ctx.spaceOn && ctx.scene === w.id;
+          return (
+            <button key={w.id} onClick={() => ctx.setScene(w.id)} className={"relative aspect-[3/4] overflow-hidden rounded-xl text-left " + (on ? "ring-2 ring-sky-400" : "ring-1 ring-white/20")} style={{ background: WORLD_LOOK[w.id] }} aria-pressed={on}>
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1.5 pt-5 text-[11px] font-medium">{w.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button onClick={ctx.toggleSpace} disabled={!ctx.spaceOn} className={"rounded-lg px-3 py-2 text-sm w-full " + (ctx.spaceOn ? "bg-white/15" : "bg-white/5 text-white/35")}>Back to camera</button>
     </div>
   );
 }
